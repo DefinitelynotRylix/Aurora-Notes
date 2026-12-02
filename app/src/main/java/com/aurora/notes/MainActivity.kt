@@ -77,8 +77,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.max
+import kotlin.math.roundToInt
 import com.aurora.notes.ui.screens.NoteEditorScreen
 import com.aurora.notes.ui.screens.NotesScreen
 import com.aurora.notes.ui.screens.SettingsScreen
@@ -1385,6 +1388,7 @@ private fun PreloadedTabViewport(
                     }
 
                     val startTab = selectedTabFlow.value.coerceIn(0, 3)
+                    var lastLiveHoveredTab = startTab
                     var totalDx = 0f
                     var totalDy = 0f
                     var aborted = false
@@ -1393,6 +1397,11 @@ private fun PreloadedTabViewport(
                     var lastTimeMs = down.uptimeMillis
                     var smoothedVelocityPxPerSec = 0f
                     var lastEffectiveDelta = 0f
+
+                    // Warm all preloaded tabs on first touch so swiping immediately shows adjacent pages
+                    if (!tab1Mounted) tab1Mounted = true
+                    if (!tab2Mounted) tab2Mounted = true
+                    if (!tab3Mounted) tab3Mounted = true
 
                     try {
                         while (true) {
@@ -1427,46 +1436,60 @@ private fun PreloadedTabViewport(
                                 aborted = true
                                 break
                             }
-                            if (!isHorizontalSwipeLocked && abs(totalDx) > touchSlopPx * 1.15f && abs(totalDx) > abs(totalDy) * 1.25f) {
+                            if (!isHorizontalSwipeLocked && abs(totalDx) > touchSlopPx * 1.1f && abs(totalDx) > abs(totalDy) * 1.2f) {
                                 isHorizontalSwipeLocked = true
                                 swipeSettleJob?.cancel()
                                 isSettlingSwipe = false
-                                // Ensure adjacent preloaded menus are mounted immediately so they peek in live
-                                if (!tab1Mounted) tab1Mounted = true
-                                if (!tab2Mounted) tab2Mounted = true
-                                if (!tab3Mounted) tab3Mounted = true
                                 isDraggingTabs = true
                             }
                             if (isHorizontalSwipeLocked) {
                                 change.consume()
                                 val rawDelta = -totalDx / widthPx
-                                val isEdgeOverscroll =
-                                    (startTab == 0 && rawDelta < 0f) || (startTab == 3 && rawDelta > 0f)
-                                val effectiveDelta = if (isEdgeOverscroll) {
-                                    (rawDelta * 0.22f).coerceIn(-0.14f, 0.14f)
-                                } else {
-                                    rawDelta.coerceIn(-1f, 1f)
+                                val rawPagePos = startTab.toFloat() + rawDelta
+                                val continuousPos = when {
+                                    rawPagePos < 0f -> (rawPagePos * 0.22f).coerceAtLeast(-0.14f)
+                                    rawPagePos > 3f -> 3f + ((rawPagePos - 3f) * 0.22f).coerceAtMost(0.14f)
+                                    else -> rawPagePos
                                 }
-                                lastEffectiveDelta = effectiveDelta
-                                val continuousPos = startTab.toFloat() + effectiveDelta
+                                lastEffectiveDelta = continuousPos - startTab.toFloat()
                                 liveDragPos = continuousPos
-                                currentOnLiveSwipePos(continuousPos.coerceIn(0f, 3f))
+                                val clampedPillPos = continuousPos.coerceIn(0f, 3f)
+                                currentOnLiveSwipePos(clampedPillPos)
+
+                                // Live-load and activate hovered page BEFORE releasing finger
+                                val hoveredTab = clampedPillPos.roundToInt().coerceIn(0, 3)
+                                if (hoveredTab != lastLiveHoveredTab) {
+                                    lastLiveHoveredTab = hoveredTab
+                                    skipNextFlowSlideForTab = hoveredTab
+                                    currentOnSwipeToTab(hoveredTab)
+                                }
                             }
                         }
                     } finally {
                         if (isHorizontalSwipeLocked) {
-                            val forwardCommit = !aborted && currentIsSwipeEnabled() && (
-                                lastEffectiveDelta >= 0.22f ||
-                                    (lastEffectiveDelta > 0.04f && smoothedVelocityPxPerSec <= -flingVelocityThresholdPxPerSec)
-                                )
-                            val backwardCommit = !aborted && currentIsSwipeEnabled() && (
-                                lastEffectiveDelta <= -0.22f ||
-                                    (lastEffectiveDelta < -0.04f && smoothedVelocityPxPerSec >= flingVelocityThresholdPxPerSec)
-                                )
-                            val targetTab = when {
-                                forwardCommit && startTab < 3 -> startTab + 1
-                                backwardCommit && startTab > 0 -> startTab - 1
-                                else -> startTab
+                            val clampedPos = liveDragPos.coerceIn(0f, 3f)
+                            val targetTab = if (aborted || !currentIsSwipeEnabled()) {
+                                startTab
+                            } else if (abs(lastEffectiveDelta) >= 0.5f) {
+                                when {
+                                    smoothedVelocityPxPerSec <= -flingVelocityThresholdPxPerSec ->
+                                        ceil(clampedPos).toInt().coerceIn(0, 3)
+                                    smoothedVelocityPxPerSec >= flingVelocityThresholdPxPerSec ->
+                                        floor(clampedPos).toInt().coerceIn(0, 3)
+                                    else -> clampedPos.roundToInt().coerceIn(0, 3)
+                                }
+                            } else {
+                                val forwardCommit =
+                                    lastEffectiveDelta >= 0.22f ||
+                                        (lastEffectiveDelta > 0.04f && smoothedVelocityPxPerSec <= -flingVelocityThresholdPxPerSec)
+                                val backwardCommit =
+                                    lastEffectiveDelta <= -0.22f ||
+                                        (lastEffectiveDelta < -0.04f && smoothedVelocityPxPerSec >= flingVelocityThresholdPxPerSec)
+                                when {
+                                    forwardCommit && startTab < 3 -> startTab + 1
+                                    backwardCommit && startTab > 0 -> startTab - 1
+                                    else -> startTab
+                                }
                             }
 
                             val releasePos = liveDragPos
@@ -1475,12 +1498,12 @@ private fun PreloadedTabViewport(
                                 swipeSettleAnim.snapTo(releasePos)
                                 isSettlingSwipe = true
                                 isDraggingTabs = false
-                                if (targetTab != startTab) {
+                                if (targetTab != selectedTabFlow.value) {
                                     skipNextFlowSlideForTab = targetTab
                                     currentOnSwipeToTab(targetTab)
                                 }
                                 val remaining = abs(targetTab.toFloat() - releasePos).coerceIn(0f, 1f)
-                                val settleMs = (115f + remaining * 155f).toInt().coerceIn(115, 270)
+                                val settleMs = (110f + remaining * 150f).toInt().coerceIn(110, 260)
                                 swipeSettleAnim.animateTo(
                                     targetValue = targetTab.toFloat(),
                                     animationSpec = tween(

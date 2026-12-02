@@ -1536,11 +1536,11 @@ export interface ViewModeSelectionPlan {
 }
 
 /**
- * Computes the sequenced rollable view-picker animation plan:
- * - Shows the purple checkmark crisply for `checkmarkHoldMs` (~75ms) before rolling shut.
- * - Starts morphing the notes right as the menu begins closing (`applyDelayAfterCloseStartMs`)
- *   so switching between Grid and Column views feels immediate and silky-smooth with zero dead wait.
- * - Prevents rapid view-mode spam while a selection is already committing.
+ * Computes the rollable view-picker animation plan:
+ * - Immediately starts the Grid <-> Column morph (`checkmarkHoldMs: 0`, `applyDelayAfterCloseStartMs: 0`)
+ *   so note cards start animating right away without waiting for the rollable window to disappear.
+ * - Simultaneously rolls the window smoothly shut over `closeDurationMs` (~175ms) while showing
+ *   the purple checkmark and blocking rapid spam clicks until the close completes.
  */
 export function resolveViewModeSelectionPlan(
   currentIsGrid: boolean,
@@ -1560,35 +1560,37 @@ export function resolveViewModeSelectionPlan(
     return {
       shouldSwitchMode: false,
       targetIsGrid,
-      checkmarkHoldMs: 65,
+      checkmarkHoldMs: 0,
       applyDelayAfterCloseStartMs: 0,
-      closeDurationMs: 125,
+      closeDurationMs: 160,
     };
   }
   return {
     shouldSwitchMode: true,
     targetIsGrid,
-    checkmarkHoldMs: 75,
-    applyDelayAfterCloseStartMs: 20,
-    closeDurationMs: 135,
+    checkmarkHoldMs: 0,
+    applyDelayAfterCloseStartMs: 0,
+    closeDurationMs: 175,
   };
 }
 
 export interface InteractiveTabSwipeProgress {
-  /** Fractional page offset relative to currentIndex (-1..1, damped at edges) */
+  /** Fractional page offset relative to currentIndex (can span multiple tabs continuously) */
   effectiveDelta: number;
-  /** Continuous page position for rendering sliding pages (may slightly overscroll at edges) */
+  /** Continuous page position for rendering sliding pages (may slightly overscroll at outer edges) */
   continuousPagePos: number;
   /** Clamped [0, tabCount - 1] continuous pill slot position for bottom navigation bar sync */
   pillPosition: number;
+  /** Menu index currently hovered under the user's finger — switches live even before releasing */
+  hoveredTabIndex: number;
   /** Adjacent tab index currently peeking into view during the swipe, or null at rest/overscroll */
   peekTabIndex: number | null;
 }
 
 /**
- * Computes real-time interactive swipe state while the user drags horizontally across menus.
- * Dragging finger left (`dragOffsetPx < 0`) advances toward `currentIndex + 1`;
- * dragging finger right (`dragOffsetPx > 0`) retreats toward `currentIndex - 1`.
+ * Computes real-time interactive swipe state while the user holds and drags horizontally across menus.
+ * Supports continuous scrubbing across all tabs without releasing so the next page is already loaded
+ * and active the moment the user hovers over it.
  */
 export function computeInteractiveTabSwipeProgress(params: {
   currentIndex: number;
@@ -1604,31 +1606,35 @@ export function computeInteractiveTabSwipeProgress(params: {
       effectiveDelta: 0,
       continuousPagePos: clampedCurrent,
       pillPosition: clampedCurrent,
+      hoveredTabIndex: clampedCurrent,
       peekTabIndex: null,
     };
   }
 
   const rawDelta = -dragOffsetPx / viewportWidth;
-  const isOverscrollingLeftEdge = clampedCurrent === 0 && rawDelta < 0;
-  const isOverscrollingRightEdge = clampedCurrent === maxIndex && rawDelta > 0;
+  const rawPagePos = clampedCurrent + rawDelta;
+  const isOverscrollingLeftEdge = rawPagePos < 0;
+  const isOverscrollingRightEdge = rawPagePos > maxIndex;
 
-  let effectiveDelta: number;
-  if (isOverscrollingLeftEdge || isOverscrollingRightEdge) {
-    // Gentle rubber-band resistance at the first/last menu boundary
-    effectiveDelta = Math.max(-0.14, Math.min(0.14, rawDelta * 0.22));
+  let continuousPagePos: number;
+  if (isOverscrollingLeftEdge) {
+    continuousPagePos = Math.max(-0.14, rawPagePos * 0.22);
+  } else if (isOverscrollingRightEdge) {
+    continuousPagePos = maxIndex + Math.min(0.14, (rawPagePos - maxIndex) * 0.22);
   } else {
-    effectiveDelta = Math.max(-1, Math.min(1, rawDelta));
+    continuousPagePos = rawPagePos;
   }
 
-  const continuousPagePos = clampedCurrent + effectiveDelta;
+  const effectiveDelta = continuousPagePos - clampedCurrent;
   const pillPosition = Math.max(0, Math.min(maxIndex, continuousPagePos));
+  const hoveredTabIndex = Math.max(0, Math.min(maxIndex, Math.round(pillPosition)));
 
   let peekTabIndex: number | null = null;
   if (!isOverscrollingLeftEdge && !isOverscrollingRightEdge) {
-    if (effectiveDelta > 0.002 && clampedCurrent + 1 <= maxIndex) {
-      peekTabIndex = clampedCurrent + 1;
-    } else if (effectiveDelta < -0.002 && clampedCurrent - 1 >= 0) {
-      peekTabIndex = clampedCurrent - 1;
+    if (continuousPagePos > clampedCurrent + 0.002) {
+      peekTabIndex = Math.min(maxIndex, Math.ceil(continuousPagePos));
+    } else if (continuousPagePos < clampedCurrent - 0.002) {
+      peekTabIndex = Math.max(0, Math.floor(continuousPagePos));
     }
   }
 
@@ -1636,14 +1642,15 @@ export function computeInteractiveTabSwipeProgress(params: {
     effectiveDelta,
     continuousPagePos,
     pillPosition,
+    hoveredTabIndex,
     peekTabIndex,
   };
 }
 
 /**
  * Resolves the target menu index when the user releases an interactive horizontal swipe.
- * Commits to the adjacent page if dragged past `commitFraction` (default 22% of screen width)
- * OR flicked rapidly in the drag direction.
+ * Supports multi-page drags (lands on the hovered page) as well as single-page drags
+ * past `commitFraction` (default 22% of screen width) or fast horizontal flings.
  */
 export function resolveInteractiveSwipeTarget(params: {
   currentIndex: number;
@@ -1663,6 +1670,18 @@ export function resolveInteractiveSwipeTarget(params: {
   } = params;
   const maxIndex = Math.max(0, tabCount - 1);
   const clampedCurrent = Math.max(0, Math.min(maxIndex, currentIndex));
+
+  const continuousPos = Math.max(0, Math.min(maxIndex, clampedCurrent + effectiveDelta));
+  if (Math.abs(effectiveDelta) >= 0.5) {
+    const nearest = Math.round(continuousPos);
+    if (velocityPxPerSec <= -flingVelocityPxPerSec) {
+      return Math.min(maxIndex, Math.ceil(continuousPos));
+    }
+    if (velocityPxPerSec >= flingVelocityPxPerSec) {
+      return Math.max(0, Math.floor(continuousPos));
+    }
+    return nearest;
+  }
 
   const forwardCommit =
     effectiveDelta >= commitFraction ||

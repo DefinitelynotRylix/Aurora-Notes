@@ -901,15 +901,13 @@ import {
   resolveInteractiveSwipeTarget,
 } from './editorRules';
 
-test('resolveViewModeSelectionPlan keeps purple checkmark snappy, starts morph smoothly without dead wait, and blocks spam while committing', () => {
+test('resolveViewModeSelectionPlan starts layout morph immediately without waiting for rollable menu to disappear and blocks spam', () => {
   const switching = resolveViewModeSelectionPlan(true, false, false);
   assert.equal(switching.shouldSwitchMode, true);
   assert.equal(switching.targetIsGrid, false);
-  assert.ok(switching.checkmarkHoldMs >= 60 && switching.checkmarkHoldMs <= 100, 'checkmark flashes crisply without sluggish delay');
-  assert.ok(
-    switching.applyDelayAfterCloseStartMs < switching.closeDurationMs,
-    'layout morph begins smoothly as the menu starts rolling shut instead of waiting for full teardown'
-  );
+  assert.equal(switching.checkmarkHoldMs, 0, 'morph must start immediately with zero pre-delay');
+  assert.equal(switching.applyDelayAfterCloseStartMs, 0, 'morph must not wait for rollable menu to disappear');
+  assert.ok(switching.closeDurationMs >= 150, 'rollable menu still smoothly closes while locking out spam');
 
   const sameMode = resolveViewModeSelectionPlan(true, true, false);
   assert.equal(sameMode.shouldSwitchMode, false);
@@ -917,10 +915,10 @@ test('resolveViewModeSelectionPlan keeps purple checkmark snappy, starts morph s
 
   const blockedSpam = resolveViewModeSelectionPlan(true, false, true);
   assert.equal(blockedSpam.shouldSwitchMode, false);
-  assert.equal(blockedSpam.checkmarkHoldMs, 0);
+  assert.equal(blockedSpam.closeDurationMs, 0);
 });
 
-test('computeInteractiveTabSwipeProgress reveals peeking adjacent page and moves pill continuously while swiping', () => {
+test('computeInteractiveTabSwipeProgress reveals peeking pages, updates hoveredTabIndex live across multiple tabs, and moves pill continuously', () => {
   // Swiping left halfway from Notes (0) toward Archive (1)
   const midLeft = computeInteractiveTabSwipeProgress({
     currentIndex: 0,
@@ -929,9 +927,20 @@ test('computeInteractiveTabSwipeProgress reveals peeking adjacent page and moves
     viewportWidth: 390,
   });
   assert.equal(midLeft.peekTabIndex, 1, 'Archive tab should immediately peek in while dragging left');
+  assert.equal(midLeft.hoveredTabIndex, 1, 'hovered tab updates live at midpoint even before releasing');
   assert.ok(Math.abs(midLeft.effectiveDelta - 0.5) < 0.001);
   assert.ok(Math.abs(midLeft.continuousPagePos - 0.5) < 0.001);
   assert.ok(Math.abs(midLeft.pillPosition - 0.5) < 0.001, 'bottom pill should move halfway to Archive');
+
+  // Continuous drag across multiple pages without releasing (Notes 0 -> Trash 2)
+  const multiPage = computeInteractiveTabSwipeProgress({
+    currentIndex: 0,
+    tabCount: 4,
+    dragOffsetPx: -740,
+    viewportWidth: 390,
+  });
+  assert.equal(multiPage.hoveredTabIndex, 2, 'Trash tab becomes live hovered tab without releasing');
+  assert.ok(multiPage.pillPosition > 1.8 && multiPage.pillPosition < 2.0);
 
   // Swiping right 30% from Trash (2) toward Archive (1)
   const midRight = computeInteractiveTabSwipeProgress({
@@ -941,6 +950,7 @@ test('computeInteractiveTabSwipeProgress reveals peeking adjacent page and moves
     viewportWidth: 390,
   });
   assert.equal(midRight.peekTabIndex, 1);
+  assert.equal(midRight.hoveredTabIndex, 2);
   assert.ok(Math.abs(midRight.pillPosition - 1.7) < 0.001);
 
   // Overscrolling right at Notes (0) applies rubber-band damping and keeps pill clamped at 0
@@ -952,6 +962,7 @@ test('computeInteractiveTabSwipeProgress reveals peeking adjacent page and moves
   });
   assert.equal(leftEdgeOverscroll.peekTabIndex, null);
   assert.equal(leftEdgeOverscroll.pillPosition, 0);
+  assert.equal(leftEdgeOverscroll.hoveredTabIndex, 0);
   assert.ok(leftEdgeOverscroll.effectiveDelta < 0 && leftEdgeOverscroll.effectiveDelta >= -0.14);
 
   // Overscrolling left at Settings (3) keeps pill clamped at 3
@@ -963,10 +974,11 @@ test('computeInteractiveTabSwipeProgress reveals peeking adjacent page and moves
   });
   assert.equal(rightEdgeOverscroll.peekTabIndex, null);
   assert.equal(rightEdgeOverscroll.pillPosition, 3);
+  assert.equal(rightEdgeOverscroll.hoveredTabIndex, 3);
   assert.ok(rightEdgeOverscroll.effectiveDelta > 0 && rightEdgeOverscroll.effectiveDelta <= 0.14);
 });
 
-test('resolveInteractiveSwipeTarget commits on distance threshold or fast fling and snaps back on short slow drags', () => {
+test('resolveInteractiveSwipeTarget commits on distance threshold, multi-page hover, or fast fling and snaps back on short slow drags', () => {
   // Past 22% threshold -> commits to Archive (1)
   assert.equal(
     resolveInteractiveSwipeTarget({
@@ -976,6 +988,17 @@ test('resolveInteractiveSwipeTarget commits on distance threshold or fast fling 
       velocityPxPerSec: -50,
     }),
     1
+  );
+
+  // Multi-page drag past 1.85 pages -> lands on Trash (2)
+  assert.equal(
+    resolveInteractiveSwipeTarget({
+      currentIndex: 0,
+      tabCount: 4,
+      effectiveDelta: 1.85,
+      velocityPxPerSec: 0,
+    }),
+    2
   );
 
   // Short drag (10%) with slow velocity -> snaps back to Notes (0)

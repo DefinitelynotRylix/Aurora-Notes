@@ -364,7 +364,17 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
     }
 
     if (gestureRef.current.holdModeActive) {
-      setDragTabPos(computeDragPosFromClientX(e.clientX));
+      const nextDragPos = computeDragPosFromClientX(e.clientX);
+      setDragTabPos(nextDragPos);
+      const hoveredIndex = Math.min(
+        items.length - 1,
+        Math.max(0, Math.round(nextDragPos))
+      );
+      if (hoveredIndex !== gestureRef.current.tappedIndex) {
+        gestureRef.current.tappedIndex = hoveredIndex;
+        triggerWebHaptic(isHapticsEnabled);
+        onChangeTab(items[hoveredIndex].id);
+      }
     }
   };
 
@@ -377,7 +387,7 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
     }
 
     const wasHolding = gestureRef.current.holdModeActive;
-    const tappedIdx = gestureRef.current.tappedIndex;
+    const lastAppliedIdx = gestureRef.current.tappedIndex;
     const finalDragPos = computeDragPosFromClientX(e.clientX);
     gestureRef.current.pointerId = null;
     gestureRef.current.holdModeActive = false;
@@ -388,7 +398,7 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
         items.length - 1,
         Math.max(0, Math.round(finalDragPos))
       );
-      if (landedIndex !== tappedIdx) {
+      if (landedIndex !== lastAppliedIdx) {
         triggerWebHaptic(isHapticsEnabled);
         onChangeTab(items[landedIndex].id);
       }

@@ -121,6 +121,7 @@ export default function App() {
     lastTime: number;
     velocityX: number;
     startTabIndex: number;
+    lastLiveHoveredIndex: number;
     viewportWidth: number;
     locked: boolean;
     aborted: boolean;
@@ -236,6 +237,7 @@ export default function App() {
       lastTime: performance.now(),
       velocityX: 0,
       startTabIndex: activeTabIndex,
+      lastLiveHoveredIndex: activeTabIndex,
       viewportWidth,
       locked: false,
       aborted: false,
@@ -304,6 +306,13 @@ export default function App() {
 
     applyInteractivePanelTransforms(progress.continuousPagePos, swipe.viewportWidth);
     liquidNavbarSwipeSyncRef.current?.(progress.pillPosition);
+
+    // Live-activate the hovered menu even BEFORE releasing finger so header, FAB, and page are already loaded
+    if (progress.hoveredTabIndex !== swipe.lastLiveHoveredIndex) {
+      swipe.lastLiveHoveredIndex = progress.hoveredTabIndex;
+      setOutgoingTab(null);
+      setActiveTab(tabOrder[progress.hoveredTabIndex]);
+    }
   };
 
   const finishInteractiveMainSwipe = (e?: React.PointerEvent<HTMLElement>, cancelled: boolean = false) => {
@@ -334,7 +343,7 @@ export default function App() {
     const startPos = swipe.continuousPagePos;
     const endPos = targetIdx;
     const remaining = Math.min(1, Math.abs(endPos - startPos));
-    const durationMs = Math.round(120 + remaining * 145);
+    const durationMs = Math.round(115 + remaining * 145);
     const startTime = performance.now();
     const maxTabIdx = tabOrder.length - 1;
 
@@ -354,7 +363,7 @@ export default function App() {
         swipeSettleRafRef.current = requestAnimationFrame(tickSettle);
       } else {
         swipeSettleRafRef.current = null;
-        if (targetIdx !== swipe.startTabIndex) {
+        if (targetIdx !== swipe.lastLiveHoveredIndex) {
           setSelectedNoteIds([]);
           setOutgoingTab(null);
           setActiveTab(tabOrder[targetIdx]);

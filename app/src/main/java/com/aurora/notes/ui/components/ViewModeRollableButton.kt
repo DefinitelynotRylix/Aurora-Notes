@@ -34,7 +34,6 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import com.aurora.notes.ui.theme.AuroraRoyalViolet
 import com.aurora.notes.ui.theme.LocalAuroraDarkTheme
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -89,21 +88,16 @@ fun ViewModeRollableButton(
         isCommittingSelection = true
         highlightedIsGrid = targetIsGrid
         val isChanging = targetIsGrid != isGridView
+        // Start Grid <-> Column morph immediately without waiting for the rollable window to disappear
+        if (isChanging) {
+            onSelectGridView(targetIsGrid)
+        }
         coroutineScope.launch {
-            // Crisp purple checkmark confirmation before rolling shut on GPU
-            delay(if (isChanging) 75L else 60L)
-            val rollCloseJob = launch {
-                rollProgress.animateTo(
-                    targetValue = 0f,
-                    animationSpec = tween(durationMillis = 135, easing = smoothRollEasing)
-                )
-            }
-            if (isChanging) {
-                // Start layout morph right as the rollable window begins closing so there is zero dead wait
-                delay(20L)
-                onSelectGridView(targetIsGrid)
-            }
-            rollCloseJob.join()
+            // Smoothly disappear the rollable window on the GPU concurrently while notes morph underneath
+            rollProgress.animateTo(
+                targetValue = 0f,
+                animationSpec = tween(durationMillis = 175, easing = smoothRollEasing)
+            )
             isPopupMounted = false
             isCommittingSelection = false
         }

@@ -541,8 +541,15 @@ fun FloatingPillNavigationBar(
 
                             if (holdModeActive && !pointerReleased) {
                                 isHoldingPill = true
+                                var lastLiveHoveredTab = initialTappedTab
                                 dragTabPos = ((currentX / tabWidthPx) - 0.5f)
                                     .coerceIn(0f, (items.size - 1).toFloat())
+                                val initialHovered = dragTabPos.roundToInt().coerceIn(0, items.size - 1)
+                                if (initialHovered != lastLiveHoveredTab) {
+                                    lastLiveHoveredTab = initialHovered
+                                    triggerNavbarHaptic(view, context, currentHapticsEnabled)
+                                    currentOnTabSelected(initialHovered)
+                                }
 
                                 while (true) {
                                     val event = awaitPointerEvent(PointerEventPass.Main)
@@ -555,11 +562,17 @@ fun FloatingPillNavigationBar(
                                     change.consume()
                                     dragTabPos = ((currentX / tabWidthPx) - 0.5f)
                                         .coerceIn(0f, (items.size - 1).toFloat())
+                                    val liveHovered = dragTabPos.roundToInt().coerceIn(0, items.size - 1)
+                                    if (liveHovered != lastLiveHoveredTab) {
+                                        lastLiveHoveredTab = liveHovered
+                                        triggerNavbarHaptic(view, context, currentHapticsEnabled)
+                                        currentOnTabSelected(liveHovered)
+                                    }
                                 }
 
                                 val landedTab = dragTabPos.roundToInt().coerceIn(0, items.size - 1)
                                 isHoldingPill = false
-                                if (landedTab != initialTappedTab) {
+                                if (landedTab != lastLiveHoveredTab) {
                                     triggerNavbarHaptic(view, context, currentHapticsEnabled)
                                     currentOnTabSelected(landedTab)
                                 }
