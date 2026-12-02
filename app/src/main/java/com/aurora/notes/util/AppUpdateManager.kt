@@ -241,64 +241,88 @@ object AppUpdateManager {
 
     private fun fetchLatestReleaseJson(repoSlug: String): JsonObject? {
         val candidates = mutableListOf<JsonObject>()
+        val seenTags = mutableSetOf<String>()
+        var lastErrorStatus: Int? = null
 
-        // 1. Fetch recent releases list first so we can inspect the newest releases with APK assets
-        val listUrl = URL("https://api.github.com/repos/$repoSlug/releases?per_page=10")
-        val listConn = (listUrl.openConnection() as HttpURLConnection).apply {
+        fun addCandidate(obj: JsonObject) {
+            val isDraft = obj.get("draft")?.asBoolean ?: false
+            if (isDraft) return
+            val tagKey = obj.get("tag_name")?.asString?.trim().orEmpty()
+            if (tagKey.isNotEmpty() && !seenTags.add(tagKey)) return
+            candidates.add(obj)
+        }
+
+        // 1. Always check /releases/latest first: GitHub's /releases list index can lag behind
+        // newly published releases, whereas /releases/latest reflects the new APK immediately.
+        val latestUrl = URL("https://api.github.com/repos/$repoSlug/releases/latest")
+        val latestConn = (latestUrl.openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
+            useCaches = false
             connectTimeout = 10000
             readTimeout = 10000
             setRequestProperty("Accept", "application/vnd.github+json")
+            setRequestProperty("Cache-Control", "no-cache")
+            setRequestProperty("Pragma", "no-cache")
             setRequestProperty("User-Agent", "AuroraNotes-Android-Updater/${BuildConfig.VERSION_NAME}")
         }
 
         try {
-            if (listConn.responseCode in 200..299) {
+            val code = latestConn.responseCode
+            if (code in 200..299) {
+                val body = latestConn.inputStream.bufferedReader().use { it.readText() }
+                val parsed = JsonParser.parseString(body)
+                if (parsed.isJsonObject) {
+                    addCandidate(parsed.asJsonObject)
+                }
+            } else {
+                lastErrorStatus = code
+            }
+        } catch (_: Exception) {
+            // Fall through to recent releases list
+        } finally {
+            latestConn.disconnect()
+        }
+
+        // 2. Also fetch recent releases list to catch newer APK releases not flagged as --latest
+        val listUrl = URL("https://api.github.com/repos/$repoSlug/releases?per_page=10")
+        val listConn = (listUrl.openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            useCaches = false
+            connectTimeout = 10000
+            readTimeout = 10000
+            setRequestProperty("Accept", "application/vnd.github+json")
+            setRequestProperty("Cache-Control", "no-cache")
+            setRequestProperty("Pragma", "no-cache")
+            setRequestProperty("User-Agent", "AuroraNotes-Android-Updater/${BuildConfig.VERSION_NAME}")
+        }
+
+        try {
+            val code = listConn.responseCode
+            if (code in 200..299) {
                 val body = listConn.inputStream.bufferedReader().use { it.readText() }
                 val parsed = JsonParser.parseString(body)
                 if (parsed.isJsonArray) {
                     for (item in parsed.asJsonArray) {
                         if (item.isJsonObject) {
-                            val obj = item.asJsonObject
-                            val isDraft = obj.get("draft")?.asBoolean ?: false
-                            if (!isDraft) {
-                                candidates.add(obj)
-                            }
+                            addCandidate(item.asJsonObject)
                         }
                     }
                 }
+            } else {
+                lastErrorStatus = code
             }
         } catch (_: Exception) {
-            // Fall through to /releases/latest fallback
+            // Keep any candidate already obtained from /releases/latest
         } finally {
             listConn.disconnect()
         }
 
-        // 2. Also check /releases/latest if candidates list is empty
         if (candidates.isEmpty()) {
-            val latestUrl = URL("https://api.github.com/repos/$repoSlug/releases/latest")
-            val latestConn = (latestUrl.openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                connectTimeout = 10000
-                readTimeout = 10000
-                setRequestProperty("Accept", "application/vnd.github+json")
-                setRequestProperty("User-Agent", "AuroraNotes-Android-Updater/${BuildConfig.VERSION_NAME}")
+            if (lastErrorStatus == 403 || lastErrorStatus == 429) {
+                throw IllegalStateException("GitHub API rate limit reached (HTTP $lastErrorStatus). Please try again in a few minutes.")
             }
-
-            try {
-                if (latestConn.responseCode in 200..299) {
-                    val body = latestConn.inputStream.bufferedReader().use { it.readText() }
-                    val parsed = JsonParser.parseString(body)
-                    if (parsed.isJsonObject) {
-                        candidates.add(parsed.asJsonObject)
-                    }
-                }
-            } finally {
-                latestConn.disconnect()
-            }
+            return null
         }
-
-        if (candidates.isEmpty()) return null
 
         // Prefer releases that have an attached .apk asset, sorted by highest version / CI run number
         val withApk = candidates.filter { hasApkAsset(it) }

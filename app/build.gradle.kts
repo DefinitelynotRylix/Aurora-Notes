@@ -7,17 +7,20 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
-val persistentKeystoreFile = file("${rootDir}/debug.keystore")
-val encodedKeystoreFile = file("signing/debug.keystore.b64")
-if ((!persistentKeystoreFile.exists() || persistentKeystoreFile.length() == 0L) && encodedKeystoreFile.exists()) {
-    val cleanBase64 = encodedKeystoreFile.readText().replace("\\s".toRegex(), "")
-    persistentKeystoreFile.writeBytes(Base64.getDecoder().decode(cleanBase64))
+val persistentKeystoreFile = rootProject.layout.projectDirectory.file("debug.keystore").asFile
+val encodedKeystoreFile = layout.projectDirectory.file("signing/debug.keystore.b64")
+if ((!persistentKeystoreFile.exists() || persistentKeystoreFile.length() == 0L) && encodedKeystoreFile.asFile.exists()) {
+    val cleanBase64 = providers.fileContents(encodedKeystoreFile).asText.orNull
+        ?.replace("\\s".toRegex(), "")
+    if (!cleanBase64.isNullOrEmpty()) {
+        persistentKeystoreFile.writeBytes(Base64.getDecoder().decode(cleanBase64))
+    }
 }
 
-val ghRunNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()
+val ghRunNumber = providers.environmentVariable("GITHUB_RUN_NUMBER").orNull?.toIntOrNull()
 val computedVersionCode = if (ghRunNumber != null) 100 + ghRunNumber else 100
 val computedVersionName = if (ghRunNumber != null) "1.3.$ghRunNumber" else "1.3.0"
-val ghRepository = System.getenv("GITHUB_REPOSITORY") ?: "DefinitelynotRylix/Aurora-Notes"
+val ghRepository = providers.environmentVariable("GITHUB_REPOSITORY").orNull ?: "DefinitelynotRylix/Aurora-Notes"
 
 base {
     archivesName.set("Aurora Notes")
