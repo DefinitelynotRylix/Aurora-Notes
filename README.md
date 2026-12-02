@@ -3,7 +3,7 @@
 Aurora Notes is a privacy-first, local-only note-taking app built natively for Android using **Kotlin** and **Jetpack Compose**, protected by mandatory **hardware-backed AES-256-GCM cryptography**.
 
 > ### Care, Maintenance, Cryptography & Privacy Notice
-> **Aurora Notes** has been created with the help of **Argon 4 Gemini**. This app receives its deserved care and ongoing maintenance while strictly respecting the user's privacy — all notes, checklists, images, and categories stay 100% locally on your device with zero tracking or telemetry. Every note in the Room SQLite database and mirrored private device storage is permanently encrypted at rest using **AndroidKeyStore AES-256-GCM cryptography**.
+> **Aurora Notes** has been created with the help of **Gemini 4**. This app receives its deserved care and ongoing maintenance while strictly respecting the user's privacy — all notes, checklists, images, and categories stay 100% locally on your device with zero tracking or telemetry. Every note in the Room SQLite database and mirrored private device storage is permanently encrypted at rest using **AndroidKeyStore AES-256-GCM cryptography**.
 
 ---
 
