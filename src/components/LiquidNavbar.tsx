@@ -88,10 +88,31 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
   const trackRef = useRef<HTMLDivElement>(null);
   const pillRef = useRef<HTMLDivElement>(null);
   const trackWidthRef = useRef<number>(320);
+  const [isPillPressed, setIsPillPressed] = useState(false);
   const [isHoldingPill, setIsHoldingPill] = useState(false);
   const [dragTabPos, setDragTabPos] = useState(targetIndex);
   const dragTabPosRef = useRef<number>(targetIndex);
   dragTabPosRef.current = dragTabPos;
+
+  useEffect(() => {
+    if (!isPillPressed) return;
+    const handleGlobalRelease = () => {
+      if (gestureRef.current.holdTimer !== null) {
+        window.clearTimeout(gestureRef.current.holdTimer);
+        gestureRef.current.holdTimer = null;
+      }
+      gestureRef.current.pointerId = null;
+      gestureRef.current.holdModeActive = false;
+      setIsPillPressed(false);
+      setIsHoldingPill(false);
+    };
+    window.addEventListener('pointerup', handleGlobalRelease);
+    window.addEventListener('pointercancel', handleGlobalRelease);
+    return () => {
+      window.removeEventListener('pointerup', handleGlobalRelease);
+      window.removeEventListener('pointercancel', handleGlobalRelease);
+    };
+  }, [isPillPressed]);
 
   const animRef = useRef({
     currentLeft: targetIndex,
@@ -249,7 +270,12 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!trackRef.current || isSelectionMode) return;
-    e.currentTarget.setPointerCapture(e.pointerId);
+    setIsPillPressed(true);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // ignore synthetic pointer capture errors
+    }
     const rect = trackRef.current.getBoundingClientRect();
     const relX = e.clientX - rect.left;
     const tabWidth = Math.max(1, rect.width / items.length);
@@ -305,6 +331,7 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
   };
 
   const finishGesture = (e: React.PointerEvent<HTMLDivElement>) => {
+    setIsPillPressed(false);
     if (gestureRef.current.pointerId !== e.pointerId) return;
     if (gestureRef.current.holdTimer !== null) {
       window.clearTimeout(gestureRef.current.holdTimer);
@@ -351,32 +378,40 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
         <nav
           aria-label="Bottom Navigation"
           aria-hidden={isSelectionMode}
-          className={`absolute inset-0 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+          className={`absolute inset-0 flex items-end transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
             isSelectionMode
               ? 'translate-y-28 opacity-0 pointer-events-none'
               : 'translate-y-0 opacity-100 pointer-events-auto'
           }`}
         >
-          <div className="glass-floating rounded-full p-1.5 flex items-center justify-between shadow-[0_14px_32px_-4px_rgba(89,37,220,0.26)] dark:shadow-[0_14px_32px_-4px_rgba(0,0,0,0.72)] border border-white/80 dark:border-white/15 bg-white/95 dark:bg-[#140E21]/95 backdrop-blur-xl overflow-hidden">
+          <div
+            data-testid="navbar-pill-shell"
+            className="glass-floating w-full h-[56px] rounded-full p-1 flex items-center justify-between border border-white/80 dark:border-white/15 bg-white/95 dark:bg-[#140E21]/95 backdrop-blur-xl overflow-hidden shadow-[0_14px_32px_-4px_rgba(89,37,220,0.26)] dark:shadow-[0_14px_32px_-4px_rgba(0,0,0,0.72)]"
+          >
             <div
               ref={trackRef}
               onPointerDown={handlePointerDown}
               onPointerMove={handlePointerMove}
               onPointerUp={finishGesture}
               onPointerCancel={finishGesture}
-              className="relative grid grid-cols-4 w-full rounded-full overflow-hidden touch-none select-none"
+              className="relative grid grid-cols-4 w-full h-full items-center rounded-full overflow-hidden touch-none select-none"
             >
-              {/* GPU-Composited Active Pill (transform-only, zero SVG filter blur, zero per-frame React re-renders) */}
+              {/* GPU-Composited Active Pill: only this inner purple pill thickens when held */}
               <div
                 ref={pillRef}
                 aria-hidden="true"
                 data-testid="navbar-active-pill"
+                data-pill-held={isPillPressed || isHoldingPill ? 'true' : 'false'}
                 style={{
                   width: `${100 / Math.max(1, items.length)}%`,
                   transformOrigin: 'left center',
                   willChange: 'transform',
                 }}
-                className="pointer-events-none absolute top-0 bottom-0 left-0 z-0 rounded-full bg-gradient-to-r from-[#6929F5] via-[#7B35E8] to-[#B86BFF] border border-white/30 shadow-[0_2px_12px_rgba(105,41,245,0.45)]"
+                className={`pointer-events-none absolute left-0 z-0 rounded-full bg-gradient-to-r from-[#6929F5] via-[#7B35E8] to-[#B86BFF] border border-white/30 transition-[top,bottom,box-shadow] duration-200 ease-[cubic-bezier(0.34,1.56,0.64,1)] ${
+                  isPillPressed || isHoldingPill
+                    ? 'top-0 bottom-0 shadow-[0_4px_20px_rgba(105,41,245,0.62)]'
+                    : 'top-[5px] bottom-[5px] shadow-[0_2px_12px_rgba(105,41,245,0.45)]'
+                }`}
               />
 
               {items.map((item, idx) => {

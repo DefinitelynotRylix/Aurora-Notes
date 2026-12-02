@@ -1483,6 +1483,92 @@ export function shouldSkipStartupNoteFileWrite(params: {
   return params.fileLastModifiedMs >= params.noteUpdatedAtMs;
 }
 
+/**
+ * Evaluates a hand swipe gesture across the main viewport to switch between top-level menus
+ * (Notes <-> Archive <-> Trash <-> Settings).
+ * Ignores swipes starting inside the system edge-back zone, vertical scroll gestures,
+ * short jitters, and out-of-bounds swipes.
+ */
+export function resolveHorizontalTabSwipe(params: {
+  currentIndex: number;
+  tabCount: number;
+  startX: number;
+  viewportWidth: number;
+  deltaX: number;
+  deltaY: number;
+  edgeGuardPx?: number;
+  minSwipeDistancePx?: number;
+}): number | null {
+  const {
+    currentIndex,
+    tabCount,
+    startX,
+    viewportWidth,
+    deltaX,
+    deltaY,
+    edgeGuardPx = 28,
+    minSwipeDistancePx = 56,
+  } = params;
+
+  if (tabCount <= 1 || viewportWidth <= 0) return null;
+  if (startX <= edgeGuardPx || startX >= viewportWidth - edgeGuardPx) {
+    return null;
+  }
+
+  const absX = Math.abs(deltaX);
+  const absY = Math.abs(deltaY);
+  if (absX < minSwipeDistancePx) return null;
+  if (absX <= absY * 1.35) return null;
+
+  const nextIndex = deltaX < 0 ? currentIndex + 1 : currentIndex - 1;
+  if (nextIndex < 0 || nextIndex >= tabCount || nextIndex === currentIndex) {
+    return null;
+  }
+  return nextIndex;
+}
+
+export interface ViewModeSelectionPlan {
+  shouldSwitchMode: boolean;
+  targetIsGrid: boolean;
+  checkmarkHoldMs: number;
+  closeDurationMs: number;
+}
+
+/**
+ * Computes the sequenced rollable view-picker animation plan:
+ * - Shows the purple checkmark on the chosen item for `checkmarkHoldMs` before rolling shut
+ *   and morphing notes into the selected view mode.
+ * - Prevents rapid view-mode spam while a selection is already committing.
+ */
+export function resolveViewModeSelectionPlan(
+  currentIsGrid: boolean,
+  targetIsGrid: boolean,
+  isCommitting: boolean = false
+): ViewModeSelectionPlan {
+  if (isCommitting) {
+    return {
+      shouldSwitchMode: false,
+      targetIsGrid: currentIsGrid,
+      checkmarkHoldMs: 0,
+      closeDurationMs: 0,
+    };
+  }
+  if (currentIsGrid === targetIsGrid) {
+    return {
+      shouldSwitchMode: false,
+      targetIsGrid,
+      checkmarkHoldMs: 120,
+      closeDurationMs: 170,
+    };
+  }
+  return {
+    shouldSwitchMode: true,
+    targetIsGrid,
+    checkmarkHoldMs: 200,
+    closeDurationMs: 190,
+  };
+}
+
 
 
 

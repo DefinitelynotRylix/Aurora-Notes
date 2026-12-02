@@ -791,3 +791,123 @@ test('shouldSkipStartupNoteFileWrite skips rewriting unchanged encrypted files a
   );
 });
 
+import {
+  resolveHorizontalTabSwipe,
+  resolveViewModeSelectionPlan,
+} from './editorRules';
+
+test('resolveHorizontalTabSwipe navigates adjacent menus while respecting edge guards and vertical scroll', () => {
+  // Swipe left on Notes (0) -> Archive (1)
+  assert.equal(
+    resolveHorizontalTabSwipe({
+      currentIndex: 0,
+      tabCount: 4,
+      startX: 220,
+      viewportWidth: 390,
+      deltaX: -90,
+      deltaY: 12,
+    }),
+    1
+  );
+
+  // Swipe right on Archive (1) -> Notes (0)
+  assert.equal(
+    resolveHorizontalTabSwipe({
+      currentIndex: 1,
+      tabCount: 4,
+      startX: 160,
+      viewportWidth: 390,
+      deltaX: 85,
+      deltaY: -10,
+    }),
+    0
+  );
+
+  // Ignore edge-back zone swipes (left edge <= 28px or right edge >= width - 28px)
+  assert.equal(
+    resolveHorizontalTabSwipe({
+      currentIndex: 1,
+      tabCount: 4,
+      startX: 14,
+      viewportWidth: 390,
+      deltaX: 120,
+      deltaY: 5,
+    }),
+    null
+  );
+  assert.equal(
+    resolveHorizontalTabSwipe({
+      currentIndex: 1,
+      tabCount: 4,
+      startX: 375,
+      viewportWidth: 390,
+      deltaX: -120,
+      deltaY: 5,
+    }),
+    null
+  );
+
+  // Ignore diagonal/vertical scrolls and short jitters
+  assert.equal(
+    resolveHorizontalTabSwipe({
+      currentIndex: 1,
+      tabCount: 4,
+      startX: 200,
+      viewportWidth: 390,
+      deltaX: -70,
+      deltaY: 80,
+    }),
+    null
+  );
+  assert.equal(
+    resolveHorizontalTabSwipe({
+      currentIndex: 1,
+      tabCount: 4,
+      startX: 200,
+      viewportWidth: 390,
+      deltaX: -30,
+      deltaY: 0,
+    }),
+    null
+  );
+
+  // Bounds check at tab 0 (swiping right) and tab 3 (swiping left)
+  assert.equal(
+    resolveHorizontalTabSwipe({
+      currentIndex: 0,
+      tabCount: 4,
+      startX: 200,
+      viewportWidth: 390,
+      deltaX: 100,
+      deltaY: 0,
+    }),
+    null
+  );
+  assert.equal(
+    resolveHorizontalTabSwipe({
+      currentIndex: 3,
+      tabCount: 4,
+      startX: 200,
+      viewportWidth: 390,
+      deltaX: -100,
+      deltaY: 0,
+    }),
+    null
+  );
+});
+
+test('resolveViewModeSelectionPlan sequences checkmark hold before closing and blocks spam while committing', () => {
+  const switching = resolveViewModeSelectionPlan(true, false, false);
+  assert.equal(switching.shouldSwitchMode, true);
+  assert.equal(switching.targetIsGrid, false);
+  assert.ok(switching.checkmarkHoldMs >= 160, 'checkmark should stay visible briefly before roll-up');
+  assert.ok(switching.closeDurationMs >= 150);
+
+  const sameMode = resolveViewModeSelectionPlan(true, true, false);
+  assert.equal(sameMode.shouldSwitchMode, false);
+  assert.equal(sameMode.targetIsGrid, true);
+
+  const blockedSpam = resolveViewModeSelectionPlan(true, false, true);
+  assert.equal(blockedSpam.shouldSwitchMode, false);
+  assert.equal(blockedSpam.checkmarkHoldMs, 0);
+});

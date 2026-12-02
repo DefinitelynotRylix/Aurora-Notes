@@ -35,6 +35,7 @@ import com.aurora.notes.ui.components.MorphingNotesGrid
 import com.aurora.notes.ui.components.NoteCard
 import com.aurora.notes.ui.components.SelectionActionBarState
 import com.aurora.notes.ui.components.ShareNoteDialog
+import com.aurora.notes.ui.components.ViewModeRollableButton
 import com.aurora.notes.ui.components.rememberAuroraAdaptiveLayout
 import com.aurora.notes.ui.theme.AuroraDangerRed
 import com.aurora.notes.ui.theme.AuroraRoyalViolet
@@ -50,7 +51,7 @@ fun NotesScreen(
     selectedCategory: String,
     onSelectCategory: (String) -> Unit,
     isGridView: Boolean,
-    onToggleGridView: () -> Unit,
+    onSelectGridView: (Boolean) -> Unit,
     onSelectNote: (Note) -> Unit,
     onTogglePin: (Note) -> Unit,
     onDeleteNote: (String) -> Unit,
@@ -59,7 +60,6 @@ fun NotesScreen(
     onUnarchiveNote: (String) -> Unit = {},
     onUnarchiveNotesBatch: (List<String>) -> Unit = { ids -> ids.forEach(onUnarchiveNote) },
     onToggleCheckItem: (String, String) -> Unit,
-    onAddNote: () -> Unit = {},
     onSaveNoteDetails: (Note) -> Unit = {},
     onReorderNotes: (List<String>) -> Unit = {},
     onTagNotesBatch: (List<String>, List<String>) -> Unit = { _, _ -> },
@@ -694,24 +694,11 @@ fun NotesScreen(
 
                     Spacer(modifier = Modifier.width(8.dp))
 
-                    IconButton(
-                        onClick = onToggleGridView,
-                        modifier = Modifier.size(44.dp)
-                    ) {
-                        AnimatedContent(
-                            targetState = isGridView,
-                            transitionSpec = {
-                                (scaleIn(initialScale = 0.75f, animationSpec = tween(220)) + fadeIn(tween(220)))
-                                    .togetherWith(scaleOut(targetScale = 0.75f, animationSpec = tween(160)) + fadeOut(tween(160)))
-                            },
-                            label = "masonry_column_icon_anim_tablet"
-                        ) { gridMode ->
-                            Icon(
-                                imageVector = if (gridMode) Icons.AutoMirrored.Filled.ViewList else Icons.Default.GridView,
-                                contentDescription = "Toggle View Layout"
-                            )
-                        }
-                    }
+                    ViewModeRollableButton(
+                        isGridView = isGridView,
+                        onSelectGridView = onSelectGridView,
+                        buttonSize = 44.dp
+                    )
                 }
             }
         } else {
@@ -769,24 +756,11 @@ fun NotesScreen(
 
                 Spacer(modifier = Modifier.width(8.dp))
 
-                IconButton(
-                    onClick = onToggleGridView,
-                    modifier = Modifier.size(44.dp)
-                ) {
-                    AnimatedContent(
-                        targetState = isGridView,
-                        transitionSpec = {
-                            (scaleIn(initialScale = 0.75f, animationSpec = tween(220)) + fadeIn(tween(220)))
-                                .togetherWith(scaleOut(targetScale = 0.75f, animationSpec = tween(160)) + fadeOut(tween(160)))
-                        },
-                        label = "masonry_column_icon_anim"
-                    ) { gridMode ->
-                        Icon(
-                            imageVector = if (gridMode) Icons.AutoMirrored.Filled.ViewList else Icons.Default.GridView,
-                            contentDescription = "Toggle View Layout"
-                        )
-                    }
-                }
+                ViewModeRollableButton(
+                    isGridView = isGridView,
+                    onSelectGridView = onSelectGridView,
+                    buttonSize = 44.dp
+                )
             }
         }
 

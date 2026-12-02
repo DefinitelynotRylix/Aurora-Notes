@@ -146,6 +146,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
   const [title, setTitle] = useState(note.title);
   const category = note.category || 'General';
   const [showShareModal, setShowShareModal] = useState(false);
+  const editorOverlayRef = useRef<HTMLDivElement | null>(null);
 
   // Active Formatting Modes ('small' | 'medium' | 'large', Bold, Italic)
   const [textSizeMode, setTextSizeMode] = useState<'small' | 'medium' | 'large'>('small');
@@ -2039,42 +2040,77 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
       ? (predictiveSwipeEdge === 'left' ? 1 : -1) * predictiveBackProgress * 36
       : 0;
   const backBorderRadius = predictiveBackProgress > 0 ? predictiveBackProgress * 28 : 0;
+  const closeDeltaX =
+    originX - (typeof window !== 'undefined' ? window.innerWidth / 2 : 200);
+  const closeDeltaY =
+    originY - (typeof window !== 'undefined' ? window.innerHeight / 2 : 400);
+
+  // Play circular opening reveal from the Create Note circle button using fill: 'none',
+  // so once opened there is ZERO residual clip-path during predictive back or closing.
+  useEffect(() => {
+    const el = editorOverlayRef.current;
+    if (!el || typeof el.animate !== 'function') return;
+    const anim = el.animate(
+      [
+        { clipPath: `circle(${originRadius}px at ${originX}px ${originY}px)` },
+        { clipPath: `circle(${maxRevealRadius}px at ${originX}px ${originY}px)` },
+      ],
+      {
+        duration: 240,
+        easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+        fill: 'none',
+      }
+    );
+    return () => {
+      anim.cancel();
+    };
+  }, []);
 
   return (
     <motion.div
+      ref={editorOverlayRef}
+      data-testid="note-editor-overlay"
+      data-predictive-back-progress={predictiveBackProgress.toFixed(2)}
       initial={{
-        clipPath: `circle(${originRadius}px at ${originX}px ${originY}px)`,
+        x: 0,
+        y: 0,
+        scale: 1,
+        borderRadius: 0,
+        opacity: 1,
       }}
       animate={{
-        clipPath: `circle(${maxRevealRadius}px at ${originX}px ${originY}px)`,
+        x: backTranslateX,
+        y: 0,
+        scale: backScale,
+        borderRadius: backBorderRadius,
+        opacity: 1,
       }}
       exit={{
-        clipPath: `circle(${originRadius}px at ${originX}px ${originY}px)`,
+        x: closeDeltaX,
+        y: closeDeltaY,
+        scale: 0.18,
+        borderRadius: 28,
         opacity: 0,
       }}
-      transition={{
-        duration: 0.24,
-        ease: [0.22, 1, 0.36, 1],
-      }}
+      transition={
+        predictiveBackProgress > 0
+          ? { duration: 0 }
+          : {
+              duration: 0.22,
+              ease: [0.22, 1, 0.36, 1],
+            }
+      }
       onPointerDown={handleEdgePointerDown}
       onPointerMove={handleEdgePointerMove}
       onPointerUp={handleEdgePointerUp}
       onPointerCancel={handleEdgePointerUp}
-      style={
-        predictiveBackProgress > 0
-          ? {
-              transform: `translateX(${backTranslateX}px) scale(${backScale})`,
-              borderRadius: `${backBorderRadius}px`,
-            }
-          : undefined
-      }
       className="fixed inset-0 z-50 flex flex-col w-full h-full bg-white dark:bg-[#1B1524] overflow-hidden shadow-2xl"
     >
-      {/* Smooth Purple Circle Morph Overlay from the Create Note Circle Button */}
+      {/* Smooth Purple Circle Morph Overlay (opening reveal only; never flashes on close) */}
       <motion.div
         initial={{ opacity: 0.88 }}
         animate={{ opacity: 0 }}
-        exit={{ opacity: 0.85 }}
+        exit={{ opacity: 0 }}
         transition={{ duration: 0.24, ease: 'easeOut' }}
         className="pointer-events-none absolute inset-0 z-50 bg-gradient-to-tr from-[#5925DC] via-[#7B35E8] to-[#9B51E0]"
       />

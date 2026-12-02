@@ -393,9 +393,19 @@ fun FloatingPillNavigationBar(
         )
     }
 
-    // Hold-and-slide state for dragging the purple pill across the menus
+    // Hold-and-slide state for dragging the purple pill across the menus, plus hold-to-thicken feedback
+    var isPillPressed by remember { mutableStateOf(false) }
     var isHoldingPill by remember { mutableStateOf(false) }
     var dragTabPos by remember { mutableFloatStateOf(activeTargetTab.toFloat()) }
+
+    val pillHoldExpandState = animateFloatAsState(
+        targetValue = if (isPillPressed || isHoldingPill) 1f else 0f,
+        animationSpec = spring(
+            dampingRatio = 0.56f,
+            stiffness = 460f
+        ),
+        label = "pill_hold_expand"
+    )
 
     LaunchedEffect(activeTargetTab) {
         if (!isHoldingPill) {
@@ -473,7 +483,7 @@ fun FloatingPillNavigationBar(
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(5.dp)
+                    .padding(horizontal = 3.dp, vertical = 2.dp)
                     .clip(RoundedCornerShape(100.dp))
                     .pointerInput(items.size) {
                         val touchSlopPx = viewConfiguration.touchSlop
@@ -481,6 +491,8 @@ fun FloatingPillNavigationBar(
 
                         awaitEachGesture {
                             val down = awaitFirstDown(requireUnconsumed = false)
+                            isPillPressed = true
+                            try {
 
                             val trackWidthPx = size.width.toFloat().coerceAtLeast(1f)
                             val tabWidthPx = trackWidthPx / items.size.toFloat()
@@ -546,6 +558,10 @@ fun FloatingPillNavigationBar(
                             } else {
                                 isHoldingPill = false
                             }
+                            } finally {
+                                isPillPressed = false
+                                isHoldingPill = false
+                            }
                         }
                     }
             ) {
@@ -556,7 +572,9 @@ fun FloatingPillNavigationBar(
                         .drawWithCache {
                             val h = size.height
                             val tabWidthPx = (size.width / tabCount.coerceAtLeast(1)).coerceAtLeast(1f)
-                            val pillCornerRadius = CornerRadius(h / 2f, h / 2f)
+                            val restingVertInsetPx = 6.dp.toPx()
+                            val restingHorizInsetPx = 2.dp.toPx()
+                            val holdHorizGrowPx = 2.5.dp.toPx()
                             val fillBrush = Brush.horizontalGradient(
                                 colors = listOf(
                                     AuroraRoyalViolet,
@@ -586,24 +604,34 @@ fun FloatingPillNavigationBar(
                                     containerHeightPx = h,
                                     outBounds = bounds
                                 )
-                                val leftPx = bounds[0]
-                                val pillWidth = (bounds[1] - leftPx).coerceAtLeast(h)
-                                val pillSize = Size(pillWidth, h)
+                                val holdT = pillHoldExpandState.value
+                                val vertInset = (restingVertInsetPx * (1f - holdT)).coerceIn(0f, h * 0.25f)
+                                val pillHeightPx = (h - vertInset * 2f).coerceAtLeast(1f)
+                                val horizDelta = (restingHorizInsetPx * (1f - holdT)) - (holdHorizGrowPx * holdT)
+                                val maxRight = size.width.coerceAtLeast(1f)
+                                val minPillWidth = pillHeightPx.coerceAtMost(maxRight)
+                                val clampedLeft = (bounds[0] + horizDelta)
+                                    .coerceIn(0f, (maxRight - minPillWidth).coerceAtLeast(0f))
+                                val clampedRight = (bounds[1] - horizDelta)
+                                    .coerceIn(clampedLeft + minPillWidth, maxRight)
+                                val pillWidth = (clampedRight - clampedLeft).coerceAtLeast(minPillWidth)
+                                val pillSize = Size(pillWidth, pillHeightPx)
+                                val dynamicCornerRadius = CornerRadius(pillHeightPx / 2f, pillHeightPx / 2f)
 
-                                translate(left = leftPx) {
+                                translate(left = clampedLeft, top = vertInset) {
                                     // Single GPU-accelerated rounded rect fill (zero Path/Brush allocations per frame)
                                     drawRoundRect(
                                         brush = fillBrush,
                                         topLeft = Offset.Zero,
                                         size = pillSize,
-                                        cornerRadius = pillCornerRadius
+                                        cornerRadius = dynamicCornerRadius
                                     )
                                     // Crisp rim highlight along the capsule contour
                                     drawRoundRect(
                                         brush = rimBrush,
                                         topLeft = Offset.Zero,
                                         size = pillSize,
-                                        cornerRadius = pillCornerRadius,
+                                        cornerRadius = dynamicCornerRadius,
                                         style = rimStroke
                                     )
                                 }

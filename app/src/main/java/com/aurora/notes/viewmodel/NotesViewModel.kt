@@ -234,6 +234,12 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         _isGridView.value = !_isGridView.value
     }
 
+    fun setGridView(isGrid: Boolean) {
+        if (_isGridView.value != isGrid) {
+            _isGridView.value = isGrid
+        }
+    }
+
     private fun checkAndConsumeWhatsNewOnce(): Boolean {
         val lastSeenVersion = prefs.getString(KEY_WHATS_NEW_SEEN_VERSION, null)
         if (lastSeenVersion != CURRENT_MAJOR_UPDATE_ID) {

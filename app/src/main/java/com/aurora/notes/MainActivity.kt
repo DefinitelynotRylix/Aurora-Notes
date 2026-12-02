@@ -49,6 +49,10 @@ import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.text.font.FontWeight
@@ -349,6 +353,8 @@ fun AuroraApp(
         val coroutineScope = rememberCoroutineScope()
         var displayedEditorNote by remember { mutableStateOf<Note?>(activeEditingNote) }
         val editorRevealProgress = remember { Animatable(if (activeEditingNote != null) 1f else 0f) }
+        val editorCloseProgress = remember { Animatable(0f) }
+        var isOpeningReveal by remember { mutableStateOf(false) }
         var isClosingEditor by remember { mutableStateOf(false) }
 
         // Bottom selection action navbar state when holding down a note
@@ -374,21 +380,27 @@ fun AuroraApp(
         LaunchedEffect(activeEditingNote) {
             if (activeEditingNote != null) {
                 isClosingEditor = false
+                isOpeningReveal = true
                 displayedEditorNote = activeEditingNote
                 editorBackProgress = 0f
+                editorCloseProgress.snapTo(0f)
                 editorRevealProgress.snapTo(0f)
                 editorRevealProgress.animateTo(
                     targetValue = 1f,
                     animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing)
                 )
+                isOpeningReveal = false
             } else if (displayedEditorNote != null && !isClosingEditor) {
                 isClosingEditor = true
-                editorRevealProgress.animateTo(
-                    targetValue = 0f,
-                    animationSpec = tween(durationMillis = 190, easing = FastOutSlowInEasing)
+                isOpeningReveal = false
+                editorCloseProgress.snapTo(0f)
+                editorCloseProgress.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing)
                 )
                 displayedEditorNote = null
                 editorBackProgress = 0f
+                editorCloseProgress.snapTo(0f)
                 isClosingEditor = false
             }
         }
@@ -396,14 +408,17 @@ fun AuroraApp(
         fun animateCloseEditor(onBeforeClose: () -> Unit = {}) {
             if (isClosingEditor) return
             isClosingEditor = true
+            isOpeningReveal = false
             onBeforeClose()
             coroutineScope.launch {
-                editorRevealProgress.animateTo(
-                    targetValue = 0f,
-                    animationSpec = tween(durationMillis = 190, easing = FastOutSlowInEasing)
+                editorCloseProgress.snapTo(0f)
+                editorCloseProgress.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing)
                 )
                 displayedEditorNote = null
                 editorBackProgress = 0f
+                editorCloseProgress.snapTo(0f)
                 isClosingEditor = false
                 viewModel.closeEditor()
             }
@@ -465,6 +480,8 @@ fun AuroraApp(
                 PreloadedTabViewport(
                     selectedTabFlow = viewModel.selectedTab,
                     tabBackProgressProvider = { tabBackProgress },
+                    isSwipeEnabledProvider = { !selectionBarState.isVisible && displayedEditorNote == null },
+                    onSwipeToTab = { targetTab -> viewModel.setSelectedTab(targetTab) },
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(paddingValues),
@@ -477,7 +494,7 @@ fun AuroraApp(
                             selectedCategory = selectedCategory,
                             onSelectCategory = { viewModel.setSelectedCategory(it) },
                             isGridView = isGridView,
-                            onToggleGridView = { viewModel.toggleGridView() },
+                            onSelectGridView = { viewModel.setGridView(it) },
                             onSelectNote = { viewModel.openEditNote(it) },
                             onTogglePin = { viewModel.togglePin(it) },
                             onDeleteNote = { viewModel.moveToTrash(it) },
@@ -486,7 +503,6 @@ fun AuroraApp(
                             onToggleCheckItem = { noteId, itemId ->
                                 viewModel.toggleChecklistItem(noteId, itemId)
                             },
-                            onAddNote = { viewModel.openNewNote() },
                             onSaveNoteDetails = { updatedNote -> viewModel.saveNote(updatedNote) },
                             onReorderNotes = { orderedIds -> viewModel.reorderNotes(orderedIds, isArchive = false) },
                             onTagNotesBatch = { ids, tags -> viewModel.tagNotesBatch(ids, tags, isArchive = false) },
@@ -509,7 +525,7 @@ fun AuroraApp(
                             selectedCategory = selectedCategory,
                             onSelectCategory = { viewModel.setSelectedCategory(it) },
                             isGridView = isGridView,
-                            onToggleGridView = { viewModel.toggleGridView() },
+                            onSelectGridView = { viewModel.setGridView(it) },
                             onSelectNote = { viewModel.openEditNote(it) },
                             onTogglePin = { viewModel.togglePin(it) },
                             onDeleteNote = { viewModel.moveToTrash(it) },
@@ -519,7 +535,6 @@ fun AuroraApp(
                             onToggleCheckItem = { noteId, itemId ->
                                 viewModel.toggleChecklistItem(noteId, itemId)
                             },
-                            onAddNote = { viewModel.openNewNote() },
                             onReorderNotes = { orderedIds -> viewModel.reorderNotes(orderedIds, isArchive = true) },
                             onTagNotesBatch = { ids, tags -> viewModel.tagNotesBatch(ids, tags, isArchive = true) },
                             onCreateTag = { newTag -> viewModel.addUserTag(newTag) },
@@ -538,7 +553,7 @@ fun AuroraApp(
                             searchQuery = searchQuery,
                             onSearchChange = { viewModel.setSearchQuery(it) },
                             isGridView = isGridView,
-                            onToggleGridView = { viewModel.toggleGridView() },
+                            onSelectGridView = { viewModel.setGridView(it) },
                             onSelectNote = { viewModel.openEditNote(it) },
                             onRestoreNote = { viewModel.restoreFromTrash(it) },
                             onDeletePermanently = { viewModel.deletePermanently(it) },
@@ -580,17 +595,44 @@ fun AuroraApp(
             }
             }
 
-            // Full-Screen Circular Reveal Note Editor Overlay with Predictive Back Gesture Support
+            // Full-Screen Note Editor Overlay:
+            // - Opening: keeps circular reveal expanding from the Create Note circle button
+            // - Predictive Back: preserves the phone's original rectangular shape with smooth rounded corners
+            // - Closing: shrinks & glides back toward the Create Note circle button without a circular closing clip
             val currentEditorNote = displayedEditorNote
             if (currentEditorNote != null) {
-                val effectiveReveal = (editorRevealProgress.value * (1f - editorBackProgress * 0.22f)).coerceIn(0f, 1f)
-                val purpleCircleTintAlpha = ((1f - (effectiveReveal / 0.28f)).coerceIn(0f, 1f)) * 0.85f
+                val openProgress = editorRevealProgress.value.coerceIn(0f, 1f)
+                val closeProgress = if (isClosingEditor) editorCloseProgress.value.coerceIn(0f, 1f) else 0f
+                val showCircleOpenReveal =
+                    isOpeningReveal && !isClosingEditor && editorBackProgress <= 0.001f && openProgress < 0.999f
+                val purpleCircleTintAlpha = if (showCircleOpenReveal) {
+                    ((1f - (openProgress / 0.28f)).coerceIn(0f, 1f)) * 0.85f
+                } else {
+                    0f
+                }
+                val roundedBackDp = when {
+                    closeProgress > 0f -> (28f * closeProgress + editorBackProgress * 28f).coerceAtMost(32f)
+                    editorBackProgress > 0f -> editorBackProgress * 28f
+                    else -> 0f
+                }
 
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .graphicsLayer {
-                            if (editorBackProgress > 0f) {
+                            if (closeProgress > 0f) {
+                                val startScale = 1f - (editorBackProgress * 0.12f)
+                                val currentScale = startScale + (0.16f - startScale) * closeProgress
+                                scaleX = currentScale
+                                scaleY = currentScale
+                                val targetX = if (fabCenterX > 0f) fabCenterX else size.width - 72f
+                                val targetY = if (fabCenterY > 0f) fabCenterY else size.height - 140f
+                                val edgeDir = if (editorBackSwipeEdge == 0) 1f else -1f
+                                val startTx = edgeDir * editorBackProgress * 36f
+                                translationX = startTx + ((targetX - size.width * 0.5f) - startTx) * closeProgress
+                                translationY = (targetY - size.height * 0.5f) * closeProgress
+                                alpha = (1f - closeProgress * 1.12f).coerceIn(0f, 1f)
+                            } else if (editorBackProgress > 0f) {
                                 val backScale = 1f - (editorBackProgress * 0.12f)
                                 scaleX = backScale
                                 scaleY = backScale
@@ -599,17 +641,15 @@ fun AuroraApp(
                             }
                         }
                         .clip(
-                            if (effectiveReveal < 0.999f) {
+                            if (showCircleOpenReveal) {
                                 CircularRevealShape(
-                                    progress = effectiveReveal,
+                                    progress = openProgress,
                                     originX = fabCenterX,
                                     originY = fabCenterY,
                                     minRadiusPx = fabRadiusPx
                                 )
-                            } else if (editorBackProgress > 0f) {
-                                RoundedCornerShape((editorBackProgress * 28f).dp)
                             } else {
-                                RoundedCornerShape(0.dp)
+                                RoundedCornerShape(roundedBackDp.dp)
                             }
                         )
                 ) {
@@ -1182,6 +1222,8 @@ private fun TabPredictiveBackEffect(
 private fun PreloadedTabViewport(
     selectedTabFlow: StateFlow<Int>,
     tabBackProgressProvider: () -> Float,
+    isSwipeEnabledProvider: () -> Boolean,
+    onSwipeToTab: (Int) -> Unit,
     modifier: Modifier = Modifier,
     tab0: @Composable () -> Unit,
     tab1: @Composable () -> Unit,
@@ -1198,6 +1240,8 @@ private fun PreloadedTabViewport(
     var tab3Mounted by remember { mutableStateOf(selectedTabFlow.value == 3) }
     val slideProgress = remember { Animatable(1f) }
     val smoothMenuEasing = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
+    val currentOnSwipeToTab by rememberUpdatedState(onSwipeToTab)
+    val currentIsSwipeEnabled by rememberUpdatedState(isSwipeEnabledProvider)
 
     LaunchedEffect(Unit) {
         withFrameNanos { }
@@ -1274,6 +1318,72 @@ private fun PreloadedTabViewport(
     Box(
         modifier = modifier
             .fillMaxSize()
+            .pointerInput(Unit) {
+                val edgeGuardPx = 32.dp.toPx()
+                val minSwipeDistancePx = 64.dp.toPx()
+                val touchSlopPx = viewConfiguration.touchSlop
+
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    if (!currentIsSwipeEnabled()) return@awaitEachGesture
+                    val widthPx = size.width.toFloat()
+                    // Ignore touches inside system edge-back gesture zones
+                    if (down.position.x <= edgeGuardPx || down.position.x >= widthPx - edgeGuardPx) {
+                        return@awaitEachGesture
+                    }
+
+                    var totalDx = 0f
+                    var totalDy = 0f
+                    var aborted = false
+                    var isHorizontalSwipeLocked = false
+                    var lastPos = down.position
+
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Main)
+                        val change = event.changes.firstOrNull { it.id == down.id }
+                            ?: event.changes.firstOrNull()
+                        if (change == null || !change.pressed) {
+                            if (isHorizontalSwipeLocked) {
+                                change?.consume()
+                            }
+                            break
+                        }
+                        // Respect horizontal scrolls (e.g. tag filter bar) or note drag-reordering
+                        if (change.isConsumed || !currentIsSwipeEnabled()) {
+                            aborted = true
+                            break
+                        }
+                        val stepDx = change.position.x - lastPos.x
+                        val stepDy = change.position.y - lastPos.y
+                        lastPos = change.position
+                        totalDx += stepDx
+                        totalDy += stepDy
+
+                        if (!isHorizontalSwipeLocked && abs(totalDy) > touchSlopPx && abs(totalDy) > abs(totalDx) * 1.15f) {
+                            aborted = true
+                            break
+                        }
+                        if (!isHorizontalSwipeLocked && abs(totalDx) > touchSlopPx * 1.35f && abs(totalDx) > abs(totalDy) * 1.35f) {
+                            isHorizontalSwipeLocked = true
+                        }
+                        if (isHorizontalSwipeLocked) {
+                            change.consume()
+                        }
+                    }
+
+                    if (!aborted && currentIsSwipeEnabled()) {
+                        val absDx = abs(totalDx)
+                        val absDy = abs(totalDy)
+                        if (absDx >= minSwipeDistancePx && absDx > absDy * 1.35f) {
+                            val curTab = selectedTabFlow.value
+                            val nextTab = if (totalDx < 0f) curTab + 1 else curTab - 1
+                            if (nextTab in 0..3 && nextTab != curTab) {
+                                currentOnSwipeToTab(nextTab)
+                            }
+                        }
+                    }
+                }
+            }
             .graphicsLayer {
                 val backProgress = tabBackProgressProvider()
                 if (backProgress > 0f) {

@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aurora.notes.model.Note
 import com.aurora.notes.ui.components.MorphingNotesGrid
+import com.aurora.notes.ui.components.ViewModeRollableButton
 import com.aurora.notes.ui.components.buildBoundedNoteCardPreview
 import com.aurora.notes.ui.components.rememberAuroraAdaptiveLayout
 import com.aurora.notes.ui.theme.AuroraDangerRed
@@ -45,7 +46,7 @@ fun TrashScreen(
     searchQuery: String,
     onSearchChange: (String) -> Unit,
     isGridView: Boolean,
-    onToggleGridView: () -> Unit,
+    onSelectGridView: (Boolean) -> Unit,
     onSelectNote: (Note) -> Unit = {},
     onRestoreNote: (String) -> Unit,
     onDeletePermanently: (String) -> Unit,
@@ -175,22 +176,11 @@ fun TrashScreen(
                 )
             )
 
-            IconButton(onClick = onToggleGridView, modifier = Modifier.size(36.dp)) {
-                AnimatedContent(
-                    targetState = isGridView,
-                    transitionSpec = {
-                        (scaleIn(initialScale = 0.75f, animationSpec = tween(220)) + fadeIn(tween(220)))
-                            .togetherWith(scaleOut(targetScale = 0.75f, animationSpec = tween(160)) + fadeOut(tween(160)))
-                    },
-                    label = "trash_masonry_column_icon_anim"
-                ) { gridMode ->
-                    Icon(
-                        imageVector = if (gridMode) Icons.AutoMirrored.Filled.ViewList else Icons.Default.GridView,
-                        contentDescription = "Toggle Grid Layout",
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
+            ViewModeRollableButton(
+                isGridView = isGridView,
+                onSelectGridView = onSelectGridView,
+                buttonSize = 38.dp
+            )
         }
 
         Spacer(modifier = Modifier.height(6.dp))

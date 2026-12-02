@@ -24,6 +24,7 @@ import {
   resolveFirstSelectedNoteForShare,
   parseMarkdownToNoteDraft,
   parseAppLaunchAction,
+  resolveHorizontalTabSwipe,
 } from './utils/editorRules';
 import { FileText, Plus, Fingerprint, Smartphone, X, Archive, Tag, Pin, Check } from 'lucide-react';
 
@@ -104,6 +105,97 @@ export default function App() {
       setOutgoingTab(null);
       tabTransitionTimerRef.current = null;
     }, 300);
+  };
+
+  // Hand-gesture horizontal swiping across menus (Notes <-> Archive <-> Trash <-> Settings)
+  const mainSwipeStartRef = useRef<{ pointerId: number; x: number; y: number } | null>(null);
+  const suppressNextClickAfterSwipeRef = useRef<boolean>(false);
+
+  const isTargetInsideSwipeExcludedElement = (target: EventTarget | null): boolean => {
+    let el = target as HTMLElement | null;
+    while (el && el !== document.body) {
+      const tag = el.tagName;
+      if (
+        tag === 'INPUT' ||
+        tag === 'TEXTAREA' ||
+        tag === 'SELECT' ||
+        el.isContentEditable ||
+        el.getAttribute('data-no-tab-swipe') === 'true'
+      ) {
+        return true;
+      }
+      if (el.scrollWidth > el.clientWidth + 6) {
+        const style = window.getComputedStyle(el);
+        if (style.overflowX === 'auto' || style.overflowX === 'scroll') {
+          return true;
+        }
+      }
+      el = el.parentElement;
+    }
+    return false;
+  };
+
+  const handleMainPointerDown = (e: React.PointerEvent<HTMLElement>) => {
+    if (
+      e.button !== 0 ||
+      selectedNoteIds.length > 0 ||
+      activeNote !== null ||
+      isWelcomeOpen ||
+      isWhatsNewOpen ||
+      editingDetailsNote !== null ||
+      showBatchTagModal ||
+      showBatchDeleteConfirm ||
+      notesToShare.length > 0 ||
+      isTargetInsideSwipeExcludedElement(e.target)
+    ) {
+      mainSwipeStartRef.current = null;
+      return;
+    }
+    mainSwipeStartRef.current = {
+      pointerId: e.pointerId,
+      x: e.clientX,
+      y: e.clientY,
+    };
+  };
+
+  const handleMainPointerUp = (e: React.PointerEvent<HTMLElement>) => {
+    const start = mainSwipeStartRef.current;
+    mainSwipeStartRef.current = null;
+    if (!start || start.pointerId !== e.pointerId || selectedNoteIds.length > 0 || activeNote !== null) {
+      return;
+    }
+    const nextIdx = resolveHorizontalTabSwipe({
+      currentIndex: activeTabIndex,
+      tabCount: tabOrder.length,
+      startX: start.x,
+      viewportWidth: typeof window !== 'undefined' ? window.innerWidth : 400,
+      deltaX: e.clientX - start.x,
+      deltaY: e.clientY - start.y,
+    });
+    if (nextIdx !== null) {
+      suppressNextClickAfterSwipeRef.current = true;
+      window.setTimeout(() => {
+        suppressNextClickAfterSwipeRef.current = false;
+      }, 160);
+      try {
+        window.getSelection()?.removeAllRanges();
+      } catch {
+        // ignore selection clear errors
+      }
+      handleSelectNavTab(tabOrder[nextIdx]);
+    }
+  };
+
+  const handleMainPointerCancel = () => {
+    mainSwipeStartRef.current = null;
+  };
+
+  const handleMainClickCapture = (e: React.MouseEvent<HTMLElement>) => {
+    if (suppressNextClickAfterSwipeRef.current) {
+      suppressNextClickAfterSwipeRef.current = false;
+      e.stopPropagation();
+      e.preventDefault();
+    }
   };
 
   const getTabPanelClassName = (tab: ActiveTab) => {
@@ -1102,14 +1194,19 @@ export default function App() {
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
         isGridView={isGridView}
-        onToggleGridView={() => setIsGridView(!isGridView)}
+        onSelectGridView={setIsGridView}
+        showViewModeSwitcher={activeTab !== 'settings'}
         noteCount={activeNotes.length}
       />
 
       {/* Main Workspace: All 4 menus permanently preloaded for instant, smooth GPU switching */}
       <main
         data-active-tab={activeTab}
-        className="max-w-6xl w-full mx-auto px-3 sm:px-6 pt-4 flex-1 overflow-x-hidden relative"
+        onPointerDown={handleMainPointerDown}
+        onPointerUp={handleMainPointerUp}
+        onPointerCancel={handleMainPointerCancel}
+        onClickCapture={handleMainClickCapture}
+        className="max-w-6xl w-full mx-auto px-3 sm:px-6 pt-4 flex-1 overflow-x-hidden relative touch-pan-y"
       >
         {/* Tab 0: Notes (permanently mounted) */}
         <section
@@ -1137,18 +1234,11 @@ export default function App() {
               <h3 className="font-bold text-base text-[#1E1A24] dark:text-[#F7EEFC] mb-1">
                 {searchQuery ? 'No matching notes found' : 'No notes has been created.'}
               </h3>
-              <p className="text-xs text-[#797487] dark:text-[#A39BAC] max-w-xs mb-5">
+              <p className="text-xs text-[#797487] dark:text-[#A39BAC] max-w-xs">
                 {searchQuery
                   ? 'Try a different keyword or reset the filter.'
                   : 'Tap the circular button in the bottom right corner to write a note.'}
               </p>
-              <button
-                onClick={handleCreateNote}
-                className="px-4 py-2 rounded-xl bg-gradient-to-r from-[#5925DC] to-[#9B51E0] dark:from-[#9D5AF5] dark:to-[#C296FD] text-white text-xs font-semibold shadow-xs flex items-center gap-1.5 transition-all hover:scale-[1.02] active:scale-95 cursor-pointer"
-              >
-                <Plus className="w-4 h-4" />
-                <span>Create Note</span>
-              </button>
             </div>
           ) : (
             <MorphingNotesGrid

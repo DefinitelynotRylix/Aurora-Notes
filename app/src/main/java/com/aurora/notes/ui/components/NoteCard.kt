@@ -521,25 +521,12 @@ fun NoteCard(
             HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f), thickness = 0.8.dp)
             Spacer(modifier = Modifier.height(6.dp))
 
-            // Footer Row: Restore shortcut (when archived) & Updated Date
+            // Footer Row: Updated Date (Archived notes keep only the top-right Restore icon)
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                if (note.isArchived && onUnarchive != null && !isSelectionMode) {
-                    Text(
-                        text = "Restore",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = AuroraRoyalViolet
-                        ),
-                        modifier = Modifier.clickable { onUnarchive() }
-                    )
-                } else {
-                    Spacer(modifier = Modifier.width(1.dp))
-                }
                 Row(
                     verticalAlignment = Alignment.CenterVertically
                 ) {

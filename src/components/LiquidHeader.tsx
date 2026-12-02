@@ -1,26 +1,28 @@
 import React from 'react';
-import { Search, LayoutGrid, List } from 'lucide-react';
+import { Search } from 'lucide-react';
+import { ViewModeRollableButton } from './ViewModeRollableButton';
 
 interface LiquidHeaderProps {
   searchQuery: string;
   onSearchChange: (query: string) => void;
   isGridView: boolean;
-  onToggleGridView: () => void;
+  onSelectGridView: (isGrid: boolean) => void;
+  showViewModeSwitcher?: boolean;
   noteCount: number;
-  onCreateNote?: () => void;
 }
 
 export const LiquidHeader: React.FC<LiquidHeaderProps> = ({
   searchQuery,
   onSearchChange,
   isGridView,
-  onToggleGridView,
+  onSelectGridView,
+  showViewModeSwitcher = true,
   noteCount,
 }) => {
   return (
     <header className="sticky top-0 z-30 w-full glass-panel border-b border-[#EADBFC]/70 dark:border-[#322742]/70 px-4 sm:px-6 py-3 transition-all">
       <div className="max-w-6xl mx-auto flex flex-col md:flex-row md:items-center justify-between gap-3">
-        {/* Brand & Requested Text */}
+        {/* Brand & Subtitle */}
         <div className="flex items-center justify-between">
           <div>
             <div className="flex items-center gap-2">
@@ -33,19 +35,18 @@ export const LiquidHeader: React.FC<LiquidHeaderProps> = ({
             </p>
           </div>
 
-          {/* Mobile Actions: View Toggle */}
-          <div className="flex items-center gap-1.5 md:hidden">
-            <button
-              onClick={onToggleGridView}
-              aria-label={isGridView ? 'Switch to single column view' : 'Switch to grid view'}
-              className="p-2 rounded-xl bg-white/80 dark:bg-[#1B1524] border border-[#EADBFC] dark:border-[#322742] text-[#484455] dark:text-[#A39BAC] active:scale-95 transition-all"
-            >
-              {isGridView ? <List className="w-4 h-4" /> : <LayoutGrid className="w-4 h-4" />}
-            </button>
-          </div>
+          {/* Mobile Actions: Rollable View Switcher */}
+          {showViewModeSwitcher && (
+            <div className="flex items-center gap-1.5 md:hidden">
+              <ViewModeRollableButton
+                isGridView={isGridView}
+                onSelectGridView={onSelectGridView}
+              />
+            </div>
+          )}
         </div>
 
-        {/* Search Bar & Desktop View Toggle */}
+        {/* Search Bar & Desktop Rollable View Switcher */}
         <div className="flex items-center gap-2 flex-1 md:max-w-md md:justify-end">
           <div className="relative flex-1">
             <Search className="w-4 h-4 text-[#797487] dark:text-[#A39BAC] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -59,6 +60,7 @@ export const LiquidHeader: React.FC<LiquidHeaderProps> = ({
             />
             {searchQuery && (
               <button
+                type="button"
                 onClick={() => onSearchChange('')}
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-[#797487] hover:text-[#1E1A24] dark:hover:text-[#F7EEFC] px-1"
                 aria-label="Clear search query"
@@ -68,17 +70,15 @@ export const LiquidHeader: React.FC<LiquidHeaderProps> = ({
             )}
           </div>
 
-          {/* Desktop View Switcher */}
-          <div className="hidden md:flex items-center gap-1.5">
-            <button
-              onClick={onToggleGridView}
-              aria-label={isGridView ? 'Switch to single column view' : 'Switch to grid view'}
-              className="p-2 rounded-xl bg-white dark:bg-[#1B1524] border border-[#EADBFC] dark:border-[#322742] text-[#484455] dark:text-[#A39BAC] hover:text-[#5925DC] dark:hover:text-[#C296FD] transition-all shadow-xs"
-              title={isGridView ? 'Single Column View' : 'Masonry Grid View'}
-            >
-              {isGridView ? <List className="w-4 h-4" /> : <LayoutGrid className="w-4 h-4" />}
-            </button>
-          </div>
+          {/* Desktop Rollable View Switcher */}
+          {showViewModeSwitcher && (
+            <div className="hidden md:flex items-center gap-1.5">
+              <ViewModeRollableButton
+                isGridView={isGridView}
+                onSelectGridView={onSelectGridView}
+              />
+            </div>
+          )}
         </div>
       </div>
     </header>
