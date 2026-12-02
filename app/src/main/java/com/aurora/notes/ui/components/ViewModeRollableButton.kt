@@ -1,14 +1,12 @@
 package com.aurora.notes.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -24,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -40,9 +39,8 @@ import kotlinx.coroutines.launch
 
 /**
  * Rollable / expandable view-mode window button replacing the direct Grid/Column toggle.
- * Tapping opens a smooth roll-down card showing "Column view" and "Grid view".
- * Selecting an option displays a purple checkmark briefly before rolling shut and
- * smoothly morphing the notes into the selected layout (preventing rapid toggle spam).
+ * Uses pure GPU-layer scaling from TransformOrigin(1f, 0f) so Android Popup never triggers
+ * per-frame WindowManager re-layouts, keeping Grid <-> Column transitions silky-smooth.
  */
 @Composable
 fun ViewModeRollableButton(
@@ -56,9 +54,9 @@ fun ViewModeRollableButton(
     val density = LocalDensity.current
 
     var isPopupMounted by remember { mutableStateOf(false) }
-    var isMenuRolledOpen by remember { mutableStateOf(false) }
     var isCommittingSelection by remember { mutableStateOf(false) }
     var highlightedIsGrid by remember(isGridView) { mutableStateOf(isGridView) }
+    val rollProgress = remember { Animatable(0f) }
 
     val smoothRollEasing = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
     val purpleAccent = if (isDarkTheme) Color(0xFFC296FD) else AuroraRoyalViolet
@@ -77,8 +75,10 @@ fun ViewModeRollableButton(
     fun closeMenuGracefully() {
         if (!isPopupMounted) return
         coroutineScope.launch {
-            isMenuRolledOpen = false
-            delay(175L)
+            rollProgress.animateTo(
+                targetValue = 0f,
+                animationSpec = tween(durationMillis = 130, easing = smoothRollEasing)
+            )
             isPopupMounted = false
             isCommittingSelection = false
         }
@@ -90,29 +90,34 @@ fun ViewModeRollableButton(
         highlightedIsGrid = targetIsGrid
         val isChanging = targetIsGrid != isGridView
         coroutineScope.launch {
-            // Let the user clearly see the purple checkmark appear next to the selected item
-            delay(if (isChanging) 200L else 120L)
-            isMenuRolledOpen = false
-            delay(175L)
-            isPopupMounted = false
-            isCommittingSelection = false
+            // Crisp purple checkmark confirmation before rolling shut on GPU
+            delay(if (isChanging) 75L else 60L)
+            val rollCloseJob = launch {
+                rollProgress.animateTo(
+                    targetValue = 0f,
+                    animationSpec = tween(durationMillis = 135, easing = smoothRollEasing)
+                )
+            }
             if (isChanging) {
+                // Start layout morph right as the rollable window begins closing so there is zero dead wait
+                delay(20L)
                 onSelectGridView(targetIsGrid)
             }
+            rollCloseJob.join()
+            isPopupMounted = false
+            isCommittingSelection = false
         }
     }
 
     LaunchedEffect(isPopupMounted) {
         if (isPopupMounted) {
-            isMenuRolledOpen = true
+            rollProgress.snapTo(0f)
+            rollProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 165, easing = smoothRollEasing)
+            )
         }
     }
-
-    val chevronRotation by animateFloatAsState(
-        targetValue = if (isMenuRolledOpen) 0f else 180f,
-        animationSpec = tween(durationMillis = 200, easing = smoothRollEasing),
-        label = "view_mode_chevron_rotation"
-    )
 
     Box(modifier = modifier) {
         Surface(
@@ -149,6 +154,7 @@ fun ViewModeRollableButton(
 
         if (isPopupMounted) {
             val verticalOffsetPx = with(density) { (buttonSize + 8.dp).roundToPx() }
+            val slideLiftPx = with(density) { 8.dp.toPx() }
             Popup(
                 alignment = Alignment.TopEnd,
                 offset = IntOffset(0, verticalOffsetPx),
@@ -159,39 +165,37 @@ fun ViewModeRollableButton(
                 },
                 properties = PopupProperties(focusable = true)
             ) {
-                AnimatedVisibility(
-                    visible = isMenuRolledOpen,
-                    enter = expandVertically(
-                        expandFrom = Alignment.Top,
-                        animationSpec = tween(durationMillis = 210, easing = smoothRollEasing)
-                    ) + fadeIn(animationSpec = tween(durationMillis = 160)),
-                    exit = shrinkVertically(
-                        shrinkTowards = Alignment.Top,
-                        animationSpec = tween(durationMillis = 175, easing = smoothRollEasing)
-                    ) + fadeOut(animationSpec = tween(durationMillis = 140))
+                Surface(
+                    shape = RoundedCornerShape(22.dp),
+                    color = cardBackground,
+                    border = BorderStroke(1.dp, cardBorder),
+                    shadowElevation = 14.dp,
+                    modifier = Modifier
+                        .width(236.dp)
+                        .graphicsLayer {
+                            val p = rollProgress.value.coerceIn(0f, 1f)
+                            transformOrigin = TransformOrigin(1f, 0f)
+                            scaleY = 0.78f + (0.22f * p)
+                            scaleX = 0.94f + (0.06f * p)
+                            translationY = -slideLiftPx * (1f - p)
+                            alpha = p
+                        }
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(22.dp),
-                        color = cardBackground,
-                        border = BorderStroke(1.dp, cardBorder),
-                        shadowElevation = 14.dp,
-                        modifier = Modifier.width(236.dp)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 8.dp)
                     ) {
-                        Column(
+                        // Header row matching rollable switch-view window design
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 8.dp)
+                                .clickable(enabled = !isCommittingSelection) {
+                                    closeMenuGracefully()
+                                }
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            // Header row matching rollable switch-view window design
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable(enabled = !isCommittingSelection) {
-                                        closeMenuGracefully()
-                                    }
-                                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
                                 Icon(
                                     imageVector = if (highlightedIsGrid) Icons.Default.GridView else Icons.AutoMirrored.Filled.ViewList,
                                     contentDescription = null,
@@ -214,42 +218,41 @@ fun ViewModeRollableButton(
                                         lineHeight = 16.sp
                                     )
                                 }
-                                Icon(
-                                    imageVector = Icons.Default.KeyboardArrowUp,
-                                    contentDescription = "Collapse view menu",
-                                    tint = secondaryText,
-                                    modifier = Modifier
-                                        .size(20.dp)
-                                        .graphicsLayer { rotationZ = chevronRotation }
-                                )
-                            }
-
-                            HorizontalDivider(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
-                                thickness = 1.dp,
-                                color = dividerColor
-                            )
-
-                            // Option 1: Column view
-                            RollableViewOptionRow(
-                                label = "Column view",
-                                isSelected = !highlightedIsGrid,
-                                accentColor = purpleAccent,
-                                defaultTextColor = primaryText,
-                                enabled = !isCommittingSelection,
-                                onClick = { selectViewMode(targetIsGrid = false) }
-                            )
-
-                            // Option 2: Grid view
-                            RollableViewOptionRow(
-                                label = "Grid view",
-                                isSelected = highlightedIsGrid,
-                                accentColor = purpleAccent,
-                                defaultTextColor = primaryText,
-                                enabled = !isCommittingSelection,
-                                onClick = { selectViewMode(targetIsGrid = true) }
+                            Icon(
+                                imageVector = Icons.Default.KeyboardArrowUp,
+                                contentDescription = "Collapse view menu",
+                                tint = secondaryText,
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .graphicsLayer { rotationZ = 180f * (1f - rollProgress.value.coerceIn(0f, 1f)) }
                             )
                         }
+
+                        HorizontalDivider(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
+                            thickness = 1.dp,
+                            color = dividerColor
+                        )
+
+                        // Option 1: Column view
+                        RollableViewOptionRow(
+                            label = "Column view",
+                            isSelected = !highlightedIsGrid,
+                            accentColor = purpleAccent,
+                            defaultTextColor = primaryText,
+                            enabled = !isCommittingSelection,
+                            onClick = { selectViewMode(targetIsGrid = false) }
+                        )
+
+                        // Option 2: Grid view
+                        RollableViewOptionRow(
+                            label = "Grid view",
+                            isSelected = highlightedIsGrid,
+                            accentColor = purpleAccent,
+                            defaultTextColor = primaryText,
+                            enabled = !isCommittingSelection,
+                            onClick = { selectViewMode(targetIsGrid = true) }
+                        )
                     }
                 }
             }

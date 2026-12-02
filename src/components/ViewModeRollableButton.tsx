@@ -72,16 +72,19 @@ export const ViewModeRollableButton: React.FC<ViewModeRollableButtonProps> = ({
     setIsCommitting(true);
     setHighlightedIsGrid(targetIsGrid);
 
-    // Hold briefly so the purple checkmark is clearly visible before rolling the window shut
+    // Flash purple checkmark crisply, then roll shut and start morphing without dead wait
     const closeTimer = window.setTimeout(() => {
       setIsOpen(false);
-      const applyTimer = window.setTimeout(() => {
-        setIsCommitting(false);
-        if (plan.shouldSwitchMode) {
+      if (plan.shouldSwitchMode) {
+        const applyTimer = window.setTimeout(() => {
           onSelectGridView(plan.targetIsGrid);
-        }
+        }, plan.applyDelayAfterCloseStartMs);
+        timersRef.current.push(applyTimer);
+      }
+      const unlockTimer = window.setTimeout(() => {
+        setIsCommitting(false);
       }, plan.closeDurationMs);
-      timersRef.current.push(applyTimer);
+      timersRef.current.push(unlockTimer);
     }, plan.checkmarkHoldMs);
 
     timersRef.current.push(closeTimer);
@@ -114,10 +117,10 @@ export const ViewModeRollableButton: React.FC<ViewModeRollableButtonProps> = ({
             role="menu"
             aria-label="Switch view"
             data-testid="view-mode-rollable-menu"
-            initial={{ opacity: 0, scaleY: 0.72, y: -6 }}
+            initial={{ opacity: 0, scaleY: 0.78, y: -6 }}
             animate={{ opacity: 1, scaleY: 1, y: 0 }}
-            exit={{ opacity: 0, scaleY: 0.72, y: -6 }}
-            transition={{ duration: 0.19, ease: [0.22, 1, 0.36, 1] }}
+            exit={{ opacity: 0, scaleY: 0.78, y: -6 }}
+            transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
             style={{ transformOrigin: 'top right' }}
             className="absolute right-0 mt-2 w-60 rounded-[22px] bg-white dark:bg-[#211B2B] border border-[#EADBFC] dark:border-[#392E4D] shadow-[0_18px_40px_-8px_rgba(30,26,36,0.28)] dark:shadow-[0_18px_40px_-8px_rgba(0,0,0,0.75)] py-2 z-50 overflow-hidden"
           >

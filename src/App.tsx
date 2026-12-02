@@ -24,7 +24,8 @@ import {
   resolveFirstSelectedNoteForShare,
   parseMarkdownToNoteDraft,
   parseAppLaunchAction,
-  resolveHorizontalTabSwipe,
+  computeInteractiveTabSwipeProgress,
+  resolveInteractiveSwipeTarget,
 } from './utils/editorRules';
 import { FileText, Plus, Fingerprint, Smartphone, X, Archive, Tag, Pin, Check } from 'lucide-react';
 
@@ -107,9 +108,73 @@ export default function App() {
     }, 300);
   };
 
-  // Hand-gesture horizontal swiping across menus (Notes <-> Archive <-> Trash <-> Settings)
-  const mainSwipeStartRef = useRef<{ pointerId: number; x: number; y: number } | null>(null);
+  // Interactive finger-tracking horizontal swiping across menus (Notes <-> Archive <-> Trash <-> Settings)
+  // Reveals the adjacent preloaded page side-by-side in real time and moves the bottom purple pill in lockstep.
+  const tabPanelRefs = useRef<Array<HTMLElement | null>>([null, null, null, null]);
+  const liquidNavbarSwipeSyncRef = useRef<((pos: number | null) => void) | null>(null);
+  const swipeSettleRafRef = useRef<number | null>(null);
+  const mainSwipeRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    lastX: number;
+    lastTime: number;
+    velocityX: number;
+    startTabIndex: number;
+    viewportWidth: number;
+    locked: boolean;
+    aborted: boolean;
+    effectiveDelta: number;
+    continuousPagePos: number;
+  } | null>(null);
   const suppressNextClickAfterSwipeRef = useRef<boolean>(false);
+
+  const clearInlinePanelSwipeStyles = () => {
+    for (let i = 0; i < tabOrder.length; i++) {
+      const panel = tabPanelRefs.current[i];
+      if (!panel) continue;
+      panel.style.transition = '';
+      panel.style.transform = '';
+      panel.style.opacity = '';
+      panel.style.visibility = '';
+      panel.style.zIndex = '';
+      delete panel.dataset.swiping;
+    }
+  };
+
+  const applyInteractivePanelTransforms = (continuousPagePos: number, viewportWidth: number) => {
+    const width = Math.max(1, viewportWidth);
+    for (let i = 0; i < tabOrder.length; i++) {
+      const panel = tabPanelRefs.current[i];
+      if (!panel) continue;
+      const offsetPages = i - continuousPagePos;
+      if (Math.abs(offsetPages) < 1.02) {
+        const tx = offsetPages * width;
+        const s = 1 - 0.014 * Math.min(1, Math.abs(offsetPages));
+        panel.style.transition = 'none';
+        panel.style.visibility = 'visible';
+        panel.style.opacity = '1';
+        panel.style.transform = `translate3d(${tx.toFixed(1)}px, 0, 0) scale(${s.toFixed(4)})`;
+        panel.style.zIndex = Math.abs(offsetPages) < 0.5 ? '11' : '10';
+        panel.dataset.swiping = 'true';
+      } else {
+        panel.style.transition = 'none';
+        panel.style.visibility = 'hidden';
+        panel.style.opacity = '0';
+        panel.style.transform = `translate3d(${(offsetPages > 0 ? width : -width).toFixed(1)}px, 0, 0)`;
+        panel.style.zIndex = '0';
+        delete panel.dataset.swiping;
+      }
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      if (swipeSettleRafRef.current !== null) {
+        cancelAnimationFrame(swipeSettleRafRef.current);
+      }
+    };
+  }, []);
 
   const isTargetInsideSwipeExcludedElement = (target: EventTarget | null): boolean => {
     let el = target as HTMLElement | null;
@@ -148,46 +213,168 @@ export default function App() {
       notesToShare.length > 0 ||
       isTargetInsideSwipeExcludedElement(e.target)
     ) {
-      mainSwipeStartRef.current = null;
+      mainSwipeRef.current = null;
       return;
     }
-    mainSwipeStartRef.current = {
+    const viewportWidth = e.currentTarget.clientWidth || (typeof window !== 'undefined' ? window.innerWidth : 400);
+    // Respect system edge-back gesture zones
+    if (e.clientX <= 28 || e.clientX >= (typeof window !== 'undefined' ? window.innerWidth : viewportWidth) - 28) {
+      mainSwipeRef.current = null;
+      return;
+    }
+    if (swipeSettleRafRef.current !== null) {
+      cancelAnimationFrame(swipeSettleRafRef.current);
+      swipeSettleRafRef.current = null;
+      clearInlinePanelSwipeStyles();
+      liquidNavbarSwipeSyncRef.current?.(null);
+    }
+    mainSwipeRef.current = {
       pointerId: e.pointerId,
-      x: e.clientX,
-      y: e.clientY,
+      startX: e.clientX,
+      startY: e.clientY,
+      lastX: e.clientX,
+      lastTime: performance.now(),
+      velocityX: 0,
+      startTabIndex: activeTabIndex,
+      viewportWidth,
+      locked: false,
+      aborted: false,
+      effectiveDelta: 0,
+      continuousPagePos: activeTabIndex,
     };
   };
 
-  const handleMainPointerUp = (e: React.PointerEvent<HTMLElement>) => {
-    const start = mainSwipeStartRef.current;
-    mainSwipeStartRef.current = null;
-    if (!start || start.pointerId !== e.pointerId || selectedNoteIds.length > 0 || activeNote !== null) {
+  const handleMainPointerMove = (e: React.PointerEvent<HTMLElement>) => {
+    const swipe = mainSwipeRef.current;
+    if (!swipe || swipe.pointerId !== e.pointerId || swipe.aborted) return;
+    if (selectedNoteIds.length > 0 || activeNote !== null) {
+      swipe.aborted = true;
+      if (swipe.locked) {
+        clearInlinePanelSwipeStyles();
+        liquidNavbarSwipeSyncRef.current?.(null);
+      }
       return;
     }
-    const nextIdx = resolveHorizontalTabSwipe({
-      currentIndex: activeTabIndex,
-      tabCount: tabOrder.length,
-      startX: start.x,
-      viewportWidth: typeof window !== 'undefined' ? window.innerWidth : 400,
-      deltaX: e.clientX - start.x,
-      deltaY: e.clientY - start.y,
-    });
-    if (nextIdx !== null) {
-      suppressNextClickAfterSwipeRef.current = true;
-      window.setTimeout(() => {
-        suppressNextClickAfterSwipeRef.current = false;
-      }, 160);
-      try {
-        window.getSelection()?.removeAllRanges();
-      } catch {
-        // ignore selection clear errors
-      }
-      handleSelectNavTab(tabOrder[nextIdx]);
+
+    const totalDx = e.clientX - swipe.startX;
+    const totalDy = e.clientY - swipe.startY;
+    const now = performance.now();
+    const dt = Math.max(1, now - swipe.lastTime);
+    const stepDx = e.clientX - swipe.lastX;
+    if (Math.abs(stepDx) > 0.25) {
+      const instantVel = (stepDx / dt) * 1000;
+      swipe.velocityX = swipe.velocityX * 0.45 + instantVel * 0.55;
     }
+    swipe.lastX = e.clientX;
+    swipe.lastTime = now;
+
+    if (!swipe.locked) {
+      if (Math.abs(totalDy) > 10 && Math.abs(totalDy) > Math.abs(totalDx) * 1.15) {
+        swipe.aborted = true;
+        return;
+      }
+      if (Math.abs(totalDx) > 10 && Math.abs(totalDx) > Math.abs(totalDy) * 1.2) {
+        swipe.locked = true;
+        try {
+          e.currentTarget.setPointerCapture(e.pointerId);
+        } catch {
+          // ignore synthetic pointer capture errors
+        }
+        if (!secondaryTabsReady) {
+          setSecondaryTabsReady(true);
+        }
+        try {
+          window.getSelection()?.removeAllRanges();
+        } catch {
+          // ignore selection clear errors
+        }
+      } else {
+        return;
+      }
+    }
+
+    const progress = computeInteractiveTabSwipeProgress({
+      currentIndex: swipe.startTabIndex,
+      tabCount: tabOrder.length,
+      dragOffsetPx: totalDx,
+      viewportWidth: swipe.viewportWidth,
+    });
+    swipe.effectiveDelta = progress.effectiveDelta;
+    swipe.continuousPagePos = progress.continuousPagePos;
+
+    applyInteractivePanelTransforms(progress.continuousPagePos, swipe.viewportWidth);
+    liquidNavbarSwipeSyncRef.current?.(progress.pillPosition);
   };
 
-  const handleMainPointerCancel = () => {
-    mainSwipeStartRef.current = null;
+  const finishInteractiveMainSwipe = (e?: React.PointerEvent<HTMLElement>, cancelled: boolean = false) => {
+    const swipe = mainSwipeRef.current;
+    mainSwipeRef.current = null;
+    if (!swipe || (e && swipe.pointerId !== e.pointerId)) {
+      return;
+    }
+    if (!swipe.locked) {
+      return;
+    }
+
+    suppressNextClickAfterSwipeRef.current = true;
+    window.setTimeout(() => {
+      suppressNextClickAfterSwipeRef.current = false;
+    }, 180);
+
+    const targetIdx =
+      cancelled || swipe.aborted || selectedNoteIds.length > 0 || activeNote !== null
+        ? swipe.startTabIndex
+        : resolveInteractiveSwipeTarget({
+            currentIndex: swipe.startTabIndex,
+            tabCount: tabOrder.length,
+            effectiveDelta: swipe.effectiveDelta,
+            velocityPxPerSec: swipe.velocityX,
+          });
+
+    const startPos = swipe.continuousPagePos;
+    const endPos = targetIdx;
+    const remaining = Math.min(1, Math.abs(endPos - startPos));
+    const durationMs = Math.round(120 + remaining * 145);
+    const startTime = performance.now();
+    const maxTabIdx = tabOrder.length - 1;
+
+    if (swipeSettleRafRef.current !== null) {
+      cancelAnimationFrame(swipeSettleRafRef.current);
+    }
+
+    const tickSettle = (now: number) => {
+      const t = Math.min(1, (now - startTime) / durationMs);
+      // Cubic ease-out matching smoothMenuEasing
+      const eased = 1 - Math.pow(1 - t, 3);
+      const pos = startPos + (endPos - startPos) * eased;
+      applyInteractivePanelTransforms(pos, swipe.viewportWidth);
+      liquidNavbarSwipeSyncRef.current?.(Math.max(0, Math.min(maxTabIdx, pos)));
+
+      if (t < 1) {
+        swipeSettleRafRef.current = requestAnimationFrame(tickSettle);
+      } else {
+        swipeSettleRafRef.current = null;
+        if (targetIdx !== swipe.startTabIndex) {
+          setSelectedNoteIds([]);
+          setOutgoingTab(null);
+          setActiveTab(tabOrder[targetIdx]);
+        }
+        requestAnimationFrame(() => {
+          clearInlinePanelSwipeStyles();
+          liquidNavbarSwipeSyncRef.current?.(null);
+        });
+      }
+    };
+
+    swipeSettleRafRef.current = requestAnimationFrame(tickSettle);
+  };
+
+  const handleMainPointerUp = (e: React.PointerEvent<HTMLElement>) => {
+    finishInteractiveMainSwipe(e, false);
+  };
+
+  const handleMainPointerCancel = (e: React.PointerEvent<HTMLElement>) => {
+    finishInteractiveMainSwipe(e, true);
   };
 
   const handleMainClickCapture = (e: React.MouseEvent<HTMLElement>) => {
@@ -1203,6 +1390,7 @@ export default function App() {
       <main
         data-active-tab={activeTab}
         onPointerDown={handleMainPointerDown}
+        onPointerMove={handleMainPointerMove}
         onPointerUp={handleMainPointerUp}
         onPointerCancel={handleMainPointerCancel}
         onClickCapture={handleMainClickCapture}
@@ -1210,6 +1398,9 @@ export default function App() {
       >
         {/* Tab 0: Notes (permanently mounted) */}
         <section
+          ref={(el) => {
+            tabPanelRefs.current[0] = el;
+          }}
           data-tab-panel="notes"
           data-active={activeTab === 'notes'}
           aria-hidden={activeTab !== 'notes'}
@@ -1281,6 +1472,9 @@ export default function App() {
 
         {/* Tab 1: Archive (warmed after first frame, then permanently mounted) */}
         <section
+          ref={(el) => {
+            tabPanelRefs.current[1] = el;
+          }}
           data-tab-panel="archive"
           data-active={activeTab === 'archive'}
           aria-hidden={activeTab !== 'archive'}
@@ -1356,6 +1550,9 @@ export default function App() {
 
         {/* Tab 2: Trash (warmed after first frame, then permanently mounted) */}
         <section
+          ref={(el) => {
+            tabPanelRefs.current[2] = el;
+          }}
           data-tab-panel="trash"
           data-active={activeTab === 'trash'}
           aria-hidden={activeTab !== 'trash'}
@@ -1380,6 +1577,9 @@ export default function App() {
 
         {/* Tab 3: Settings (warmed after first frame, then permanently mounted) */}
         <section
+          ref={(el) => {
+            tabPanelRefs.current[3] = el;
+          }}
           data-tab-panel="settings"
           data-active={activeTab === 'settings'}
           aria-hidden={activeTab !== 'settings'}
@@ -1812,6 +2012,7 @@ export default function App() {
         }}
         onDeleteSelected={() => setShowBatchDeleteConfirm(true)}
         onClearSelection={() => setSelectedNoteIds([])}
+        swipeSyncRef={liquidNavbarSwipeSyncRef}
       />
 
       {/* Note Editor Modal with Circular Reveal & Predictive Back */}

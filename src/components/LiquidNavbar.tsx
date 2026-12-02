@@ -28,6 +28,7 @@ interface LiquidNavbarProps {
   onEditSelected?: () => void;
   onDeleteSelected?: () => void;
   onClearSelection?: () => void;
+  swipeSyncRef?: React.MutableRefObject<((pos: number | null) => void) | null>;
 }
 
 interface NavItem {
@@ -69,6 +70,7 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
   onEditSelected,
   onDeleteSelected,
   onClearSelection,
+  swipeSyncRef,
 }) => {
   const isSelectionMode = selectedCount > 0;
   const effectiveTab = isNavTransitionPending && pendingTab ? pendingTab : activeTab;
@@ -91,6 +93,8 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
   const [isPillPressed, setIsPillPressed] = useState(false);
   const [isHoldingPill, setIsHoldingPill] = useState(false);
   const [dragTabPos, setDragTabPos] = useState(targetIndex);
+  const [swipeHighlightIndex, setSwipeHighlightIndex] = useState<number | null>(null);
+  const externalSwipePosRef = useRef<number | null>(null);
   const dragTabPosRef = useRef<number>(targetIndex);
   dragTabPosRef.current = dragTabPos;
 
@@ -170,6 +174,40 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
     return () => window.removeEventListener('resize', updateMeasure);
   }, []);
 
+  // Imperative 60/120fps bridge so horizontal page swiping moves the bottom purple pill in lockstep
+  useEffect(() => {
+    if (!swipeSyncRef) return;
+    swipeSyncRef.current = (pos: number | null) => {
+      if (pos === null) {
+        externalSwipePosRef.current = null;
+        if (pillRef.current) {
+          delete pillRef.current.dataset.swipePos;
+        }
+        setSwipeHighlightIndex((prev) => (prev !== null ? null : prev));
+        return;
+      }
+      if (isHoldingPill) return;
+      const clamped = Math.max(0, Math.min(Math.max(0, items.length - 1), pos));
+      externalSwipePosRef.current = clamped;
+      cancelAnimationFrame(animRef.current.rafId);
+      animRef.current.currentLeft = clamped;
+      animRef.current.currentRight = clamped + 1;
+      animRef.current.targetLeft = clamped;
+      animRef.current.targetRight = clamped + 1;
+      applyPillTransform(clamped, clamped + 1);
+      if (pillRef.current) {
+        pillRef.current.dataset.swipePos = clamped.toFixed(3);
+      }
+      const nearest = Math.min(items.length - 1, Math.max(0, Math.round(clamped)));
+      setSwipeHighlightIndex((prev) => (prev === nearest ? prev : nearest));
+    };
+    return () => {
+      if (swipeSyncRef) {
+        swipeSyncRef.current = null;
+      }
+    };
+  }, [swipeSyncRef, isHoldingPill, items.length]);
+
   // Follow finger smoothly when holding and sliding across buttons (pure rAF DOM transform, zero setState)
   useEffect(() => {
     if (!isHoldingPill) return;
@@ -193,7 +231,7 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
 
   // Single solid GPU-composited pill travels smoothly at 60/120fps with interruptible retargeting
   useEffect(() => {
-    if (isHoldingPill) return;
+    if (isHoldingPill || externalSwipePosRef.current !== null) return;
     const state = animRef.current;
     if (
       state.targetLeft === targetIndex &&
@@ -359,7 +397,9 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
 
   const visualActiveIndex = isHoldingPill
     ? Math.min(items.length - 1, Math.max(0, Math.round(dragTabPos)))
-    : targetIndex;
+    : swipeHighlightIndex !== null
+      ? swipeHighlightIndex
+      : targetIndex;
 
   const lastActiveCountRef = useRef<number>(1);
   if (selectedCount > 0) {

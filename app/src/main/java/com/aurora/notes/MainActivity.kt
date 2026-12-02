@@ -71,6 +71,7 @@ import com.aurora.notes.ui.components.AnimatedBottomPillBar
 import com.aurora.notes.ui.components.SelectionActionBarState
 import com.aurora.notes.ui.components.rememberAuroraAdaptiveLayout
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -451,6 +452,8 @@ fun AuroraApp(
                 editorBackProgress <= 0.001f &&
                 !isClosingEditor
 
+        val liveSwipeTabPos = remember { mutableStateOf<Float?>(null) }
+
         Box(modifier = Modifier.fillMaxSize()) {
             if (!isEditorFullyCoveringScreen) {
             Scaffold(
@@ -473,7 +476,8 @@ fun AuroraApp(
                         archivedCount = archivedCount,
                         trashCount = trashCount,
                         isHapticsEnabled = isHapticsEnabled,
-                        selectionState = selectionBarState
+                        selectionState = selectionBarState,
+                        swipeTabPositionProvider = { liveSwipeTabPos.value }
                     )
                 }
             ) { paddingValues ->
@@ -482,6 +486,7 @@ fun AuroraApp(
                     tabBackProgressProvider = { tabBackProgress },
                     isSwipeEnabledProvider = { !selectionBarState.isVisible && displayedEditorNote == null },
                     onSwipeToTab = { targetTab -> viewModel.setSelectedTab(targetTab) },
+                    onLiveSwipeTabPositionChange = { pos -> liveSwipeTabPos.value = pos },
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(paddingValues),
@@ -1181,7 +1186,8 @@ private fun AuroraBottomBarHost(
     archivedCount: Int,
     trashCount: Int,
     isHapticsEnabled: Boolean,
-    selectionState: SelectionActionBarState
+    selectionState: SelectionActionBarState,
+    swipeTabPositionProvider: () -> Float? = { null }
 ) {
     val selectedTab by selectedTabFlow.collectAsState()
     AnimatedBottomPillBar(
@@ -1192,7 +1198,8 @@ private fun AuroraBottomBarHost(
         archivedCount = archivedCount,
         trashCount = trashCount,
         isHapticsEnabled = isHapticsEnabled,
-        selectionState = selectionState
+        selectionState = selectionState,
+        swipeTabPositionProvider = swipeTabPositionProvider
     )
 }
 
@@ -1224,6 +1231,7 @@ private fun PreloadedTabViewport(
     tabBackProgressProvider: () -> Float,
     isSwipeEnabledProvider: () -> Boolean,
     onSwipeToTab: (Int) -> Unit,
+    onLiveSwipeTabPositionChange: (Float?) -> Unit = {},
     modifier: Modifier = Modifier,
     tab0: @Composable () -> Unit,
     tab1: @Composable () -> Unit,
@@ -1241,7 +1249,17 @@ private fun PreloadedTabViewport(
     val slideProgress = remember { Animatable(1f) }
     val smoothMenuEasing = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
     val currentOnSwipeToTab by rememberUpdatedState(onSwipeToTab)
+    val currentOnLiveSwipePos by rememberUpdatedState(onLiveSwipeTabPositionChange)
     val currentIsSwipeEnabled by rememberUpdatedState(isSwipeEnabledProvider)
+
+    // Interactive finger-tracking swipe state (read inside graphicsLayer to avoid recomposition per frame)
+    var isDraggingTabs by remember { mutableStateOf(false) }
+    var isSettlingSwipe by remember { mutableStateOf(false) }
+    var liveDragPos by remember { mutableFloatStateOf(selectedTabFlow.value.toFloat()) }
+    val swipeSettleAnim = remember { Animatable(selectedTabFlow.value.toFloat()) }
+    var skipNextFlowSlideForTab by remember { mutableIntStateOf(-1) }
+    val swipeScope = rememberCoroutineScope()
+    var swipeSettleJob by remember { mutableStateOf<Job?>(null) }
 
     LaunchedEffect(Unit) {
         withFrameNanos { }
@@ -1260,7 +1278,18 @@ private fun PreloadedTabViewport(
             if (targetTab == 1 && !tab1Mounted) tab1Mounted = true
             if (targetTab == 2 && !tab2Mounted) tab2Mounted = true
             if (targetTab == 3 && !tab3Mounted) tab3Mounted = true
+            if (targetTab == skipNextFlowSlideForTab) {
+                skipNextFlowSlideForTab = -1
+                fromTab = targetTab
+                toTab = targetTab
+                slideProgress.snapTo(1f)
+                return@collectLatest
+            }
             if (targetTab != toTab) {
+                swipeSettleJob?.cancel()
+                isDraggingTabs = false
+                isSettlingSwipe = false
+                currentOnLiveSwipePos(null)
                 fromTab = toTab
                 toTab = targetTab
                 slideProgress.snapTo(0f)
@@ -1277,10 +1306,33 @@ private fun PreloadedTabViewport(
     }
 
     fun Modifier.preloadedTabLayer(tabIndex: Int): Modifier = this.graphicsLayer {
+        val widthPx = size.width.coerceAtLeast(1f)
+        val interactivePos: Float? = when {
+            isDraggingTabs -> liveDragPos
+            isSettlingSwipe -> swipeSettleAnim.value
+            else -> null
+        }
+
+        if (interactivePos != null) {
+            val offsetPages = tabIndex.toFloat() - interactivePos
+            if (abs(offsetPages) < 1.02f) {
+                translationX = offsetPages * widthPx
+                val s = 1f - (0.014f * abs(offsetPages).coerceIn(0f, 1f))
+                scaleX = s
+                scaleY = s
+                alpha = 1f
+            } else {
+                translationX = widthPx * 2.5f
+                scaleX = 1f
+                scaleY = 1f
+                alpha = 0f
+            }
+            return@graphicsLayer
+        }
+
         val progress = slideProgress.value
         val curFrom = fromTab
         val curTo = toTab
-        val widthPx = size.width.coerceAtLeast(1f)
         val slideDir = if (curTo >= curFrom) 1f else -1f
         val slideSpan = widthPx * 0.26f
 
@@ -1320,66 +1372,133 @@ private fun PreloadedTabViewport(
             .fillMaxSize()
             .pointerInput(Unit) {
                 val edgeGuardPx = 32.dp.toPx()
-                val minSwipeDistancePx = 64.dp.toPx()
                 val touchSlopPx = viewConfiguration.touchSlop
+                val flingVelocityThresholdPxPerSec = 320.dp.toPx()
 
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     if (!currentIsSwipeEnabled()) return@awaitEachGesture
-                    val widthPx = size.width.toFloat()
+                    val widthPx = size.width.toFloat().coerceAtLeast(1f)
                     // Ignore touches inside system edge-back gesture zones
                     if (down.position.x <= edgeGuardPx || down.position.x >= widthPx - edgeGuardPx) {
                         return@awaitEachGesture
                     }
 
+                    val startTab = selectedTabFlow.value.coerceIn(0, 3)
                     var totalDx = 0f
                     var totalDy = 0f
                     var aborted = false
                     var isHorizontalSwipeLocked = false
                     var lastPos = down.position
+                    var lastTimeMs = down.uptimeMillis
+                    var smoothedVelocityPxPerSec = 0f
+                    var lastEffectiveDelta = 0f
 
-                    while (true) {
-                        val event = awaitPointerEvent(PointerEventPass.Main)
-                        val change = event.changes.firstOrNull { it.id == down.id }
-                            ?: event.changes.firstOrNull()
-                        if (change == null || !change.pressed) {
+                    try {
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Main)
+                            val change = event.changes.firstOrNull { it.id == down.id }
+                                ?: event.changes.firstOrNull()
+                            if (change == null || !change.pressed) {
+                                if (isHorizontalSwipeLocked) {
+                                    change?.consume()
+                                }
+                                break
+                            }
+                            // Respect horizontal scrolls (e.g. tag filter bar) or note drag-reordering
+                            if (change.isConsumed || !currentIsSwipeEnabled()) {
+                                aborted = true
+                                break
+                            }
+                            val stepDx = change.position.x - lastPos.x
+                            val stepDy = change.position.y - lastPos.y
+                            val nowMs = change.uptimeMillis
+                            val dtMs = (nowMs - lastTimeMs).coerceAtLeast(1L)
+                            if (abs(stepDx) > 0.25f) {
+                                val instantVel = (stepDx / dtMs.toFloat()) * 1000f
+                                smoothedVelocityPxPerSec = smoothedVelocityPxPerSec * 0.45f + instantVel * 0.55f
+                            }
+                            lastPos = change.position
+                            lastTimeMs = nowMs
+                            totalDx += stepDx
+                            totalDy += stepDy
+
+                            if (!isHorizontalSwipeLocked && abs(totalDy) > touchSlopPx && abs(totalDy) > abs(totalDx) * 1.15f) {
+                                aborted = true
+                                break
+                            }
+                            if (!isHorizontalSwipeLocked && abs(totalDx) > touchSlopPx * 1.15f && abs(totalDx) > abs(totalDy) * 1.25f) {
+                                isHorizontalSwipeLocked = true
+                                swipeSettleJob?.cancel()
+                                isSettlingSwipe = false
+                                // Ensure adjacent preloaded menus are mounted immediately so they peek in live
+                                if (!tab1Mounted) tab1Mounted = true
+                                if (!tab2Mounted) tab2Mounted = true
+                                if (!tab3Mounted) tab3Mounted = true
+                                isDraggingTabs = true
+                            }
                             if (isHorizontalSwipeLocked) {
-                                change?.consume()
+                                change.consume()
+                                val rawDelta = -totalDx / widthPx
+                                val isEdgeOverscroll =
+                                    (startTab == 0 && rawDelta < 0f) || (startTab == 3 && rawDelta > 0f)
+                                val effectiveDelta = if (isEdgeOverscroll) {
+                                    (rawDelta * 0.22f).coerceIn(-0.14f, 0.14f)
+                                } else {
+                                    rawDelta.coerceIn(-1f, 1f)
+                                }
+                                lastEffectiveDelta = effectiveDelta
+                                val continuousPos = startTab.toFloat() + effectiveDelta
+                                liveDragPos = continuousPos
+                                currentOnLiveSwipePos(continuousPos.coerceIn(0f, 3f))
                             }
-                            break
                         }
-                        // Respect horizontal scrolls (e.g. tag filter bar) or note drag-reordering
-                        if (change.isConsumed || !currentIsSwipeEnabled()) {
-                            aborted = true
-                            break
-                        }
-                        val stepDx = change.position.x - lastPos.x
-                        val stepDy = change.position.y - lastPos.y
-                        lastPos = change.position
-                        totalDx += stepDx
-                        totalDy += stepDy
-
-                        if (!isHorizontalSwipeLocked && abs(totalDy) > touchSlopPx && abs(totalDy) > abs(totalDx) * 1.15f) {
-                            aborted = true
-                            break
-                        }
-                        if (!isHorizontalSwipeLocked && abs(totalDx) > touchSlopPx * 1.35f && abs(totalDx) > abs(totalDy) * 1.35f) {
-                            isHorizontalSwipeLocked = true
-                        }
+                    } finally {
                         if (isHorizontalSwipeLocked) {
-                            change.consume()
-                        }
-                    }
-
-                    if (!aborted && currentIsSwipeEnabled()) {
-                        val absDx = abs(totalDx)
-                        val absDy = abs(totalDy)
-                        if (absDx >= minSwipeDistancePx && absDx > absDy * 1.35f) {
-                            val curTab = selectedTabFlow.value
-                            val nextTab = if (totalDx < 0f) curTab + 1 else curTab - 1
-                            if (nextTab in 0..3 && nextTab != curTab) {
-                                currentOnSwipeToTab(nextTab)
+                            val forwardCommit = !aborted && currentIsSwipeEnabled() && (
+                                lastEffectiveDelta >= 0.22f ||
+                                    (lastEffectiveDelta > 0.04f && smoothedVelocityPxPerSec <= -flingVelocityThresholdPxPerSec)
+                                )
+                            val backwardCommit = !aborted && currentIsSwipeEnabled() && (
+                                lastEffectiveDelta <= -0.22f ||
+                                    (lastEffectiveDelta < -0.04f && smoothedVelocityPxPerSec >= flingVelocityThresholdPxPerSec)
+                                )
+                            val targetTab = when {
+                                forwardCommit && startTab < 3 -> startTab + 1
+                                backwardCommit && startTab > 0 -> startTab - 1
+                                else -> startTab
                             }
+
+                            val releasePos = liveDragPos
+                            swipeSettleJob?.cancel()
+                            swipeSettleJob = swipeScope.launch {
+                                swipeSettleAnim.snapTo(releasePos)
+                                isSettlingSwipe = true
+                                isDraggingTabs = false
+                                if (targetTab != startTab) {
+                                    skipNextFlowSlideForTab = targetTab
+                                    currentOnSwipeToTab(targetTab)
+                                }
+                                val remaining = abs(targetTab.toFloat() - releasePos).coerceIn(0f, 1f)
+                                val settleMs = (115f + remaining * 155f).toInt().coerceIn(115, 270)
+                                swipeSettleAnim.animateTo(
+                                    targetValue = targetTab.toFloat(),
+                                    animationSpec = tween(
+                                        durationMillis = settleMs,
+                                        easing = smoothMenuEasing
+                                    )
+                                ) {
+                                    currentOnLiveSwipePos(value.coerceIn(0f, 3f))
+                                }
+                                fromTab = targetTab
+                                toTab = targetTab
+                                slideProgress.snapTo(1f)
+                                isSettlingSwipe = false
+                                currentOnLiveSwipePos(null)
+                            }
+                        } else if (isDraggingTabs) {
+                            isDraggingTabs = false
+                            currentOnLiveSwipePos(null)
                         }
                     }
                 }

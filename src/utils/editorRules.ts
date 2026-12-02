@@ -1531,13 +1531,15 @@ export interface ViewModeSelectionPlan {
   shouldSwitchMode: boolean;
   targetIsGrid: boolean;
   checkmarkHoldMs: number;
+  applyDelayAfterCloseStartMs: number;
   closeDurationMs: number;
 }
 
 /**
  * Computes the sequenced rollable view-picker animation plan:
- * - Shows the purple checkmark on the chosen item for `checkmarkHoldMs` before rolling shut
- *   and morphing notes into the selected view mode.
+ * - Shows the purple checkmark crisply for `checkmarkHoldMs` (~75ms) before rolling shut.
+ * - Starts morphing the notes right as the menu begins closing (`applyDelayAfterCloseStartMs`)
+ *   so switching between Grid and Column views feels immediate and silky-smooth with zero dead wait.
  * - Prevents rapid view-mode spam while a selection is already committing.
  */
 export function resolveViewModeSelectionPlan(
@@ -1550,6 +1552,7 @@ export function resolveViewModeSelectionPlan(
       shouldSwitchMode: false,
       targetIsGrid: currentIsGrid,
       checkmarkHoldMs: 0,
+      applyDelayAfterCloseStartMs: 0,
       closeDurationMs: 0,
     };
   }
@@ -1557,18 +1560,122 @@ export function resolveViewModeSelectionPlan(
     return {
       shouldSwitchMode: false,
       targetIsGrid,
-      checkmarkHoldMs: 120,
-      closeDurationMs: 170,
+      checkmarkHoldMs: 65,
+      applyDelayAfterCloseStartMs: 0,
+      closeDurationMs: 125,
     };
   }
   return {
     shouldSwitchMode: true,
     targetIsGrid,
-    checkmarkHoldMs: 200,
-    closeDurationMs: 190,
+    checkmarkHoldMs: 75,
+    applyDelayAfterCloseStartMs: 20,
+    closeDurationMs: 135,
   };
 }
 
+export interface InteractiveTabSwipeProgress {
+  /** Fractional page offset relative to currentIndex (-1..1, damped at edges) */
+  effectiveDelta: number;
+  /** Continuous page position for rendering sliding pages (may slightly overscroll at edges) */
+  continuousPagePos: number;
+  /** Clamped [0, tabCount - 1] continuous pill slot position for bottom navigation bar sync */
+  pillPosition: number;
+  /** Adjacent tab index currently peeking into view during the swipe, or null at rest/overscroll */
+  peekTabIndex: number | null;
+}
 
+/**
+ * Computes real-time interactive swipe state while the user drags horizontally across menus.
+ * Dragging finger left (`dragOffsetPx < 0`) advances toward `currentIndex + 1`;
+ * dragging finger right (`dragOffsetPx > 0`) retreats toward `currentIndex - 1`.
+ */
+export function computeInteractiveTabSwipeProgress(params: {
+  currentIndex: number;
+  tabCount: number;
+  dragOffsetPx: number;
+  viewportWidth: number;
+}): InteractiveTabSwipeProgress {
+  const { currentIndex, tabCount, dragOffsetPx, viewportWidth } = params;
+  const maxIndex = Math.max(0, tabCount - 1);
+  const clampedCurrent = Math.max(0, Math.min(maxIndex, currentIndex));
+  if (tabCount <= 1 || viewportWidth <= 0) {
+    return {
+      effectiveDelta: 0,
+      continuousPagePos: clampedCurrent,
+      pillPosition: clampedCurrent,
+      peekTabIndex: null,
+    };
+  }
 
+  const rawDelta = -dragOffsetPx / viewportWidth;
+  const isOverscrollingLeftEdge = clampedCurrent === 0 && rawDelta < 0;
+  const isOverscrollingRightEdge = clampedCurrent === maxIndex && rawDelta > 0;
 
+  let effectiveDelta: number;
+  if (isOverscrollingLeftEdge || isOverscrollingRightEdge) {
+    // Gentle rubber-band resistance at the first/last menu boundary
+    effectiveDelta = Math.max(-0.14, Math.min(0.14, rawDelta * 0.22));
+  } else {
+    effectiveDelta = Math.max(-1, Math.min(1, rawDelta));
+  }
+
+  const continuousPagePos = clampedCurrent + effectiveDelta;
+  const pillPosition = Math.max(0, Math.min(maxIndex, continuousPagePos));
+
+  let peekTabIndex: number | null = null;
+  if (!isOverscrollingLeftEdge && !isOverscrollingRightEdge) {
+    if (effectiveDelta > 0.002 && clampedCurrent + 1 <= maxIndex) {
+      peekTabIndex = clampedCurrent + 1;
+    } else if (effectiveDelta < -0.002 && clampedCurrent - 1 >= 0) {
+      peekTabIndex = clampedCurrent - 1;
+    }
+  }
+
+  return {
+    effectiveDelta,
+    continuousPagePos,
+    pillPosition,
+    peekTabIndex,
+  };
+}
+
+/**
+ * Resolves the target menu index when the user releases an interactive horizontal swipe.
+ * Commits to the adjacent page if dragged past `commitFraction` (default 22% of screen width)
+ * OR flicked rapidly in the drag direction.
+ */
+export function resolveInteractiveSwipeTarget(params: {
+  currentIndex: number;
+  tabCount: number;
+  effectiveDelta: number;
+  velocityPxPerSec?: number;
+  commitFraction?: number;
+  flingVelocityPxPerSec?: number;
+}): number {
+  const {
+    currentIndex,
+    tabCount,
+    effectiveDelta,
+    velocityPxPerSec = 0,
+    commitFraction = 0.22,
+    flingVelocityPxPerSec = 320,
+  } = params;
+  const maxIndex = Math.max(0, tabCount - 1);
+  const clampedCurrent = Math.max(0, Math.min(maxIndex, currentIndex));
+
+  const forwardCommit =
+    effectiveDelta >= commitFraction ||
+    (effectiveDelta > 0.04 && velocityPxPerSec <= -flingVelocityPxPerSec);
+  const backwardCommit =
+    effectiveDelta <= -commitFraction ||
+    (effectiveDelta < -0.04 && velocityPxPerSec >= flingVelocityPxPerSec);
+
+  if (forwardCommit && clampedCurrent + 1 <= maxIndex) {
+    return clampedCurrent + 1;
+  }
+  if (backwardCommit && clampedCurrent - 1 >= 0) {
+    return clampedCurrent - 1;
+  }
+  return clampedCurrent;
+}

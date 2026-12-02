@@ -896,12 +896,20 @@ test('resolveHorizontalTabSwipe navigates adjacent menus while respecting edge g
   );
 });
 
-test('resolveViewModeSelectionPlan sequences checkmark hold before closing and blocks spam while committing', () => {
+import {
+  computeInteractiveTabSwipeProgress,
+  resolveInteractiveSwipeTarget,
+} from './editorRules';
+
+test('resolveViewModeSelectionPlan keeps purple checkmark snappy, starts morph smoothly without dead wait, and blocks spam while committing', () => {
   const switching = resolveViewModeSelectionPlan(true, false, false);
   assert.equal(switching.shouldSwitchMode, true);
   assert.equal(switching.targetIsGrid, false);
-  assert.ok(switching.checkmarkHoldMs >= 160, 'checkmark should stay visible briefly before roll-up');
-  assert.ok(switching.closeDurationMs >= 150);
+  assert.ok(switching.checkmarkHoldMs >= 60 && switching.checkmarkHoldMs <= 100, 'checkmark flashes crisply without sluggish delay');
+  assert.ok(
+    switching.applyDelayAfterCloseStartMs < switching.closeDurationMs,
+    'layout morph begins smoothly as the menu starts rolling shut instead of waiting for full teardown'
+  );
 
   const sameMode = resolveViewModeSelectionPlan(true, true, false);
   assert.equal(sameMode.shouldSwitchMode, false);
@@ -911,3 +919,96 @@ test('resolveViewModeSelectionPlan sequences checkmark hold before closing and b
   assert.equal(blockedSpam.shouldSwitchMode, false);
   assert.equal(blockedSpam.checkmarkHoldMs, 0);
 });
+
+test('computeInteractiveTabSwipeProgress reveals peeking adjacent page and moves pill continuously while swiping', () => {
+  // Swiping left halfway from Notes (0) toward Archive (1)
+  const midLeft = computeInteractiveTabSwipeProgress({
+    currentIndex: 0,
+    tabCount: 4,
+    dragOffsetPx: -195,
+    viewportWidth: 390,
+  });
+  assert.equal(midLeft.peekTabIndex, 1, 'Archive tab should immediately peek in while dragging left');
+  assert.ok(Math.abs(midLeft.effectiveDelta - 0.5) < 0.001);
+  assert.ok(Math.abs(midLeft.continuousPagePos - 0.5) < 0.001);
+  assert.ok(Math.abs(midLeft.pillPosition - 0.5) < 0.001, 'bottom pill should move halfway to Archive');
+
+  // Swiping right 30% from Trash (2) toward Archive (1)
+  const midRight = computeInteractiveTabSwipeProgress({
+    currentIndex: 2,
+    tabCount: 4,
+    dragOffsetPx: 117,
+    viewportWidth: 390,
+  });
+  assert.equal(midRight.peekTabIndex, 1);
+  assert.ok(Math.abs(midRight.pillPosition - 1.7) < 0.001);
+
+  // Overscrolling right at Notes (0) applies rubber-band damping and keeps pill clamped at 0
+  const leftEdgeOverscroll = computeInteractiveTabSwipeProgress({
+    currentIndex: 0,
+    tabCount: 4,
+    dragOffsetPx: 200,
+    viewportWidth: 390,
+  });
+  assert.equal(leftEdgeOverscroll.peekTabIndex, null);
+  assert.equal(leftEdgeOverscroll.pillPosition, 0);
+  assert.ok(leftEdgeOverscroll.effectiveDelta < 0 && leftEdgeOverscroll.effectiveDelta >= -0.14);
+
+  // Overscrolling left at Settings (3) keeps pill clamped at 3
+  const rightEdgeOverscroll = computeInteractiveTabSwipeProgress({
+    currentIndex: 3,
+    tabCount: 4,
+    dragOffsetPx: -200,
+    viewportWidth: 390,
+  });
+  assert.equal(rightEdgeOverscroll.peekTabIndex, null);
+  assert.equal(rightEdgeOverscroll.pillPosition, 3);
+  assert.ok(rightEdgeOverscroll.effectiveDelta > 0 && rightEdgeOverscroll.effectiveDelta <= 0.14);
+});
+
+test('resolveInteractiveSwipeTarget commits on distance threshold or fast fling and snaps back on short slow drags', () => {
+  // Past 22% threshold -> commits to Archive (1)
+  assert.equal(
+    resolveInteractiveSwipeTarget({
+      currentIndex: 0,
+      tabCount: 4,
+      effectiveDelta: 0.25,
+      velocityPxPerSec: -50,
+    }),
+    1
+  );
+
+  // Short drag (10%) with slow velocity -> snaps back to Notes (0)
+  assert.equal(
+    resolveInteractiveSwipeTarget({
+      currentIndex: 0,
+      tabCount: 4,
+      effectiveDelta: 0.1,
+      velocityPxPerSec: -80,
+    }),
+    0
+  );
+
+  // Short drag (8%) with fast left fling -> commits to Archive (1)
+  assert.equal(
+    resolveInteractiveSwipeTarget({
+      currentIndex: 0,
+      tabCount: 4,
+      effectiveDelta: 0.08,
+      velocityPxPerSec: -520,
+    }),
+    1
+  );
+
+  // Short right drag with fast right fling from Archive (1) -> commits to Notes (0)
+  assert.equal(
+    resolveInteractiveSwipeTarget({
+      currentIndex: 1,
+      tabCount: 4,
+      effectiveDelta: -0.09,
+      velocityPxPerSec: 480,
+    }),
+    0
+  );
+});
+

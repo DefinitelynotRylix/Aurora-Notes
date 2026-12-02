@@ -95,6 +95,7 @@ fun AnimatedBottomPillBar(
     trashCount: Int = 0,
     isHapticsEnabled: Boolean = true,
     selectionState: SelectionActionBarState = SelectionActionBarState(),
+    swipeTabPositionProvider: () -> Float? = { null },
     modifier: Modifier = Modifier
 ) {
     val density = LocalDensity.current
@@ -126,6 +127,7 @@ fun AnimatedBottomPillBar(
                 archivedCount = archivedCount,
                 trashCount = trashCount,
                 isHapticsEnabled = isHapticsEnabled,
+                swipeTabPositionProvider = swipeTabPositionProvider,
                 modifier = Modifier.graphicsLayer {
                     val p = selectionProgressState.value
                     translationY = p * slideDistancePx
@@ -373,6 +375,7 @@ fun FloatingPillNavigationBar(
     archivedCount: Int = 0,
     trashCount: Int = 0,
     isHapticsEnabled: Boolean = true,
+    swipeTabPositionProvider: () -> Float? = { null },
     modifier: Modifier = Modifier
 ) {
     val view = LocalView.current
@@ -436,11 +439,16 @@ fun FloatingPillNavigationBar(
         label = "pill_trail_pos"
     )
 
-    // Highlight the hovered or selected menu immediately
-    val visualSelectedTab = if (isHoldingPill) {
-        dragTabPos.roundToInt().coerceIn(0, items.size - 1)
-    } else {
-        activeTargetTab
+    // Highlight the hovered, swiped, or selected menu immediately
+    val visualSelectedTab by remember(items.size, activeTargetTab) {
+        derivedStateOf {
+            val externalSwipePos = swipeTabPositionProvider()
+            when {
+                isHoldingPill -> dragTabPos.roundToInt().coerceIn(0, items.size - 1)
+                externalSwipePos != null -> externalSwipePos.roundToInt().coerceIn(0, items.size - 1)
+                else -> activeTargetTab
+            }
+        }
     }
 
     val pillSurfaceColor = if (isDarkTheme) Color(0xFF1B1524) else Color(0xFFFFFFFF)
@@ -596,9 +604,21 @@ fun FloatingPillNavigationBar(
                             val bounds = FloatArray(2)
 
                             onDrawBehind {
+                                val externalSwipePos = swipeTabPositionProvider()
+                                val clampedExternal = externalSwipePos?.coerceIn(0f, (tabCount - 1).toFloat())
+                                val drawDropPos = if (!isHoldingPill && clampedExternal != null) {
+                                    clampedExternal
+                                } else {
+                                    dropTabPosState.value
+                                }
+                                val drawBodyPos = if (!isHoldingPill && clampedExternal != null) {
+                                    clampedExternal
+                                } else {
+                                    bodyTabPosState.value
+                                }
                                 FluidDropPathBuilder.computeCapsuleBounds(
-                                    dropPos = dropTabPosState.value,
-                                    bodyPos = bodyTabPosState.value,
+                                    dropPos = drawDropPos,
+                                    bodyPos = drawBodyPos,
                                     tabCount = tabCount,
                                     containerWidthPx = size.width,
                                     containerHeightPx = h,
