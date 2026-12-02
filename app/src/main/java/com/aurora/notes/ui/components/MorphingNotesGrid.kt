@@ -812,7 +812,7 @@ fun MorphingNotesGrid(
                 // Target center of the dropped card for outward nearby-note wave motion
                 var glowOriginCx = 0f
                 var glowOriginCy = 0f
-                if (isGlowRunning && activeGlowId != null) {
+                if (isGlowRunning) {
                     val gSlot = effectiveOrderIds.indexOf(activeGlowId)
                     if (gSlot >= 0) {
                         val gRect = slotBoundsMap[gSlot]
