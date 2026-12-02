@@ -22,7 +22,7 @@ import {
 } from '../utils/nativeAuth';
 import { compareReleaseVersions, extractReleaseRunNumber } from '../utils/editorRules';
 
-const DEFAULT_APP_VERSION = '1.3.40';
+const DEFAULT_APP_VERSION = '1.4.0';
 const DEFAULT_APP_BUILD_CODE = 140;
 const DEFAULT_GITHUB_REPO = 'DefinitelynotRylix/Aurora-Notes';
 

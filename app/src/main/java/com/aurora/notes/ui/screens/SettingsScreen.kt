@@ -33,6 +33,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.aurora.notes.ui.components.rememberAuroraAdaptiveLayout
 import com.aurora.notes.ui.theme.AuroraDangerRed
 import com.aurora.notes.ui.theme.AuroraRoyalViolet
 import com.aurora.notes.util.AppUpdateManager
@@ -233,10 +234,23 @@ fun SettingsScreen(
         )
     }
 
-    LazyColumn(
+    val adaptive = rememberAuroraAdaptiveLayout()
+
+    Box(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 96.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        contentAlignment = Alignment.TopCenter
+    ) {
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .widthIn(max = adaptive.settingsMaxWidth),
+        contentPadding = PaddingValues(
+            start = adaptive.horizontalPadding,
+            end = adaptive.horizontalPadding,
+            top = if (adaptive.isTablet) 14.dp else 8.dp,
+            bottom = 96.dp
+        ),
+        verticalArrangement = Arrangement.spacedBy(if (adaptive.isTablet) 12.dp else 10.dp)
     ) {
         // Compact Header
         item(key = "settings_header") {
@@ -804,5 +818,6 @@ fun SettingsScreen(
                 }
             }
         }
+    }
     }
 }

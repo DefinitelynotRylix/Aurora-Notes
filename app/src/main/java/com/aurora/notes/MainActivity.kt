@@ -65,7 +65,9 @@ import androidx.fragment.app.FragmentActivity
 import com.aurora.notes.model.Note
 import com.aurora.notes.ui.components.AnimatedBottomPillBar
 import com.aurora.notes.ui.components.SelectionActionBarState
+import com.aurora.notes.ui.components.rememberAuroraAdaptiveLayout
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -231,8 +233,6 @@ fun AuroraApp(
     val isWhatsNewOpen by viewModel.isWhatsNewOpen.collectAsState()
     val isHapticsEnabled by viewModel.isHapticsEnabled.collectAsState()
     val isDbEncryptionEnabled by viewModel.isDbEncryptionEnabled.collectAsState()
-    val storageStats by viewModel.storageStats.collectAsState()
-    val lastCleanupSummary by viewModel.lastCleanupSummary.collectAsState()
 
     // Synchronously compute Active Notes (Tab 0) and Archived Notes (Tab 1)
     val allFilteredNotes = remember(allActiveNotes, searchQuery, selectedCategory) {
@@ -539,6 +539,7 @@ fun AuroraApp(
                             onSearchChange = { viewModel.setSearchQuery(it) },
                             isGridView = isGridView,
                             onToggleGridView = { viewModel.toggleGridView() },
+                            onSelectNote = { viewModel.openEditNote(it) },
                             onRestoreNote = { viewModel.restoreFromTrash(it) },
                             onDeletePermanently = { viewModel.deletePermanently(it) },
                             onEmptyTrash = { viewModel.emptyTrash() },
@@ -546,6 +547,8 @@ fun AuroraApp(
                         )
                     },
                     tab3 = {
+                        val settingsStorageStats by viewModel.storageStats.collectAsState()
+                        val settingsLastCleanupSummary by viewModel.lastCleanupSummary.collectAsState()
                         SettingsScreen(
                             themeMode = themeMode,
                             onSelectThemeMode = { mode -> viewModel.setThemeMode(mode) },
@@ -555,8 +558,8 @@ fun AuroraApp(
                             onSetDatabaseEncryption = { enabled ->
                                 viewModel.setDatabaseEncryptionEnabled(enabled)
                             },
-                            storageStats = storageStats,
-                            lastCleanupSummary = lastCleanupSummary,
+                            storageStats = settingsStorageStats,
+                            lastCleanupSummary = settingsLastCleanupSummary,
                             onCleanUpOrphanedFiles = { onComplete ->
                                 viewModel.cleanUpOrphanedFiles(onComplete)
                             },
@@ -629,6 +632,12 @@ fun AuroraApp(
                         },
                         onDeleteNote = { noteId ->
                             viewModel.moveToTrash(noteId)
+                        },
+                        onRestoreFromTrash = { noteId ->
+                            viewModel.restoreFromTrash(noteId)
+                        },
+                        onDeletePermanently = { noteId ->
+                            viewModel.deletePermanently(noteId)
                         },
                         onDeleteTagGlobal = { tag ->
                             viewModel.deleteTagAndDetachFromNotes(tag)
@@ -717,6 +726,8 @@ private fun WelcomeTourDialog(
         Icons.Default.Lock
     )
 
+    val adaptive = rememberAuroraAdaptiveLayout()
+
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -729,7 +740,7 @@ private fun WelcomeTourDialog(
             shadowElevation = 24.dp,
             modifier = Modifier
                 .fillMaxWidth(0.92f)
-                .widthIn(max = 420.dp)
+                .widthIn(max = adaptive.dialogMaxWidth)
         ) {
             Column(
                 modifier = Modifier
@@ -881,28 +892,34 @@ private fun WhatsNewDialog(
     val features = remember {
         listOf(
             WhatsNewFeatureItem(
-                title = "Silky-Smooth Preloaded Menu Transitions",
+                title = "Read-Only Trashed Note Viewer",
+                badge = "TRASH",
+                description = "Tap any note in Trash to open and read its full content safely in read-only mode—complete with one-tap Restore and confirmed permanent Delete actions, just like Archived notes.",
+                icon = Icons.Default.Lock
+            ),
+            WhatsNewFeatureItem(
+                title = "Instant, Lag-Free Startup",
                 badge = "PERFORMANCE",
-                description = "All four menus stay permanently loaded in memory and glide smoothly with zero-recomposition GPU motion and depth scaling, eliminating switching lag and stutter.",
+                description = "Eliminated multi-second cold-start lag by caching the hardware KeyStore key in memory, skipping redundant startup storage rewrites, and warming up secondary menus right after the first frame draws.",
                 icon = Icons.Default.AutoAwesome
             ),
             WhatsNewFeatureItem(
-                title = "Fluid View Morph & Outline Release Glow",
-                badge = "MOTION",
-                description = "Switching between Masonry Grid and Column view morphs every note smoothly in place, while releasing a held note lights up its outline and ripples gently to nearby notes.",
+                title = "Adaptive Tablet Layout & Android SDK 37",
+                badge = "TABLET & SDK",
+                description = "Scales cleanly across phones, portrait tablets (3 columns), and landscape tablets (4 columns) with comfortable centered reading widths, upgraded to Android SDK 37 and Gradle 9.9.3.",
                 icon = Icons.Default.CheckCircle
             ),
             WhatsNewFeatureItem(
-                title = "Word & Paste Undo/Redo + Single-Row Enter",
-                badge = "EDITOR",
-                description = "Undo and Redo now group full words, isolate pasted items, and step cleanly through spaces and punctuation, while pressing Enter always starts a single crisp row.",
+                title = "Zero-Lag View Morphing for 30K+ Notes",
+                badge = "MOTION",
+                description = "Toggling rapidly between Grid and Column views stays silky smooth even with 30,000+ character notes thanks to bounded previews and GPU-accelerated card morphing.",
                 icon = Icons.Default.Edit
             ),
             WhatsNewFeatureItem(
-                title = "Streamlined Settings & Reliable Actions",
-                badge = "RELIABILITY",
-                description = "Removed unused overhead for a leaner Settings screen, made hold-to-select 100% consistent, kept pins intact when restoring archived notes, and locked Share to your first selected note.",
-                icon = Icons.Default.Lock
+                title = "Open .md Files & Quick Create Shortcut",
+                badge = "SHORTCUTS",
+                description = "Open saved Markdown (.md) files directly from your file manager with Aurora Notes, or long-press the app icon on your home screen to launch straight into a new note.",
+                icon = Icons.Default.Add
             )
         )
     }
@@ -911,6 +928,7 @@ private fun WhatsNewDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
+        val adaptive = rememberAuroraAdaptiveLayout()
         val configuration = LocalConfiguration.current
         val screenHeight = configuration.screenHeightDp.dp
         val maxDialogHeight = (screenHeight * 0.88f).coerceAtLeast(320.dp)
@@ -923,7 +941,7 @@ private fun WhatsNewDialog(
             shadowElevation = 24.dp,
             modifier = Modifier
                 .fillMaxWidth(0.92f)
-                .widthIn(max = 430.dp)
+                .widthIn(max = adaptive.dialogMaxWidth)
                 .heightIn(max = maxDialogHeight)
                 .padding(vertical = 12.dp)
         ) {
@@ -1093,13 +1111,16 @@ private fun AuroraFabHost(
     onFabPositioned: (Float, Float, Float) -> Unit
 ) {
     val selectedTab by selectedTabFlow.collectAsState()
+    val adaptive = rememberAuroraAdaptiveLayout()
     if (selectedTab == 0 && !isSelectionVisible) {
         FloatingActionButton(
             onClick = onCreateNote,
             containerColor = AuroraRoyalViolet,
             contentColor = Color.White,
             shape = CircleShape,
-            modifier = Modifier.onGloballyPositioned { coords ->
+            modifier = Modifier
+                .padding(end = if (adaptive.isTablet) 12.dp else 0.dp, bottom = if (adaptive.isTablet) 6.dp else 0.dp)
+                .onGloballyPositioned { coords ->
                 val pos = coords.positionInRoot()
                 onFabPositioned(
                     pos.x + coords.size.width / 2f,
@@ -1167,16 +1188,34 @@ private fun PreloadedTabViewport(
     tab2: @Composable () -> Unit,
     tab3: @Composable () -> Unit
 ) {
-    // All 4 pages stay permanently loaded in memory from first launch.
-    // Snapshot state (`fromTab`, `toTab`, `slideProgress`) is read STRICTLY inside `.graphicsLayer`
-    // (RenderNode/Draw phase ONLY), so switching menus triggers ZERO recompositions and ZERO re-layouts.
+    // Frame 0 composes ONLY the active home tab so cold start paints instantaneously with zero lag.
+    // Right after the first frame renders, hidden tabs warm up staggered one by one (~180ms total)
+    // and then stay permanently loaded in memory for zero-recomposition GPU menu transitions.
     var fromTab by remember { mutableIntStateOf(selectedTabFlow.value) }
     var toTab by remember { mutableIntStateOf(selectedTabFlow.value) }
+    var tab1Mounted by remember { mutableStateOf(selectedTabFlow.value == 1) }
+    var tab2Mounted by remember { mutableStateOf(selectedTabFlow.value == 2) }
+    var tab3Mounted by remember { mutableStateOf(selectedTabFlow.value == 3) }
     val slideProgress = remember { Animatable(1f) }
     val smoothMenuEasing = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
 
+    LaunchedEffect(Unit) {
+        withFrameNanos { }
+        delay(60L)
+        tab1Mounted = true
+        withFrameNanos { }
+        delay(60L)
+        tab2Mounted = true
+        withFrameNanos { }
+        delay(60L)
+        tab3Mounted = true
+    }
+
     LaunchedEffect(selectedTabFlow) {
         selectedTabFlow.collectLatest { targetTab ->
+            if (targetTab == 1 && !tab1Mounted) tab1Mounted = true
+            if (targetTab == 2 && !tab2Mounted) tab2Mounted = true
+            if (targetTab == 3 && !tab3Mounted) tab3Mounted = true
             if (targetTab != toTab) {
                 fromTab = toTab
                 toTab = targetTab
@@ -1246,9 +1285,15 @@ private fun PreloadedTabViewport(
             }
     ) {
         Box(modifier = Modifier.fillMaxSize().preloadedTabLayer(0)) { tab0() }
-        Box(modifier = Modifier.fillMaxSize().preloadedTabLayer(1)) { tab1() }
-        Box(modifier = Modifier.fillMaxSize().preloadedTabLayer(2)) { tab2() }
-        Box(modifier = Modifier.fillMaxSize().preloadedTabLayer(3)) { tab3() }
+        if (tab1Mounted) {
+            Box(modifier = Modifier.fillMaxSize().preloadedTabLayer(1)) { tab1() }
+        }
+        if (tab2Mounted) {
+            Box(modifier = Modifier.fillMaxSize().preloadedTabLayer(2)) { tab2() }
+        }
+        if (tab3Mounted) {
+            Box(modifier = Modifier.fillMaxSize().preloadedTabLayer(3)) { tab3() }
+        }
     }
 }
 

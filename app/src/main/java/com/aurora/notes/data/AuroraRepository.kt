@@ -31,7 +31,7 @@ class AuroraRepository(
     }.flowOn(Dispatchers.IO)
 
     suspend fun saveNote(note: Note) {
-        if (note.isArchived) return
+        if (note.isArchived || note.isDeleted) return
         val plainUpdated = PrivateStorageManager.decryptNoteFromRoom(note).copy(
             updatedAt = System.currentTimeMillis()
         )
@@ -70,7 +70,7 @@ class AuroraRepository(
     }
 
     suspend fun togglePin(note: Note) {
-        if (note.isArchived) return
+        if (note.isArchived || note.isDeleted) return
         val nextPinned = !note.isPinned
         val plainUpdated = PrivateStorageManager.decryptNoteFromRoom(note).copy(
             isPinned = nextPinned,
@@ -101,7 +101,7 @@ class AuroraRepository(
     suspend fun toggleChecklistItem(noteId: String, itemId: String) {
         val rawNote = noteDao.getNoteById(noteId) ?: return
         val plainNote = PrivateStorageManager.decryptNoteFromRoom(rawNote)
-        if (plainNote.isArchived) return
+        if (plainNote.isArchived || plainNote.isDeleted) return
         val updatedList = plainNote.checklist.map { item ->
             if (item.id == itemId) item.copy(completed = !item.completed) else item
         }
@@ -203,10 +203,13 @@ class AuroraRepository(
 
     suspend fun syncAndCleanupOnStartup(): Pair<StorageCleanupReport, PrivateStorageStats> {
         val allRaw = noteDao.getAllNotesSnapshot()
-        val migratedRoomEntities = allRaw.map { raw ->
-            PrivateStorageManager.encryptNoteForRoom(raw, encryptionEnabled = true)
-        }
-        if (migratedRoomEntities.isNotEmpty()) {
+        // Only migrate notes that still contain unencrypted fields; skipping Room writes
+        // on already-encrypted notes avoids a Room invalidation + full-table re-decryption storm at launch.
+        val notesNeedingEncryption = allRaw.filter { !PrivateStorageManager.isNoteFullyEncrypted(it) }
+        if (notesNeedingEncryption.isNotEmpty()) {
+            val migratedRoomEntities = notesNeedingEncryption.map { raw ->
+                PrivateStorageManager.encryptNoteForRoom(raw, encryptionEnabled = true)
+            }
             noteDao.insertAll(migratedRoomEntities)
         }
         val plainNotes = allRaw.map { PrivateStorageManager.decryptNoteFromRoom(it) }

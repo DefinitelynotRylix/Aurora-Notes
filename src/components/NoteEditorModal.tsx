@@ -11,6 +11,7 @@ import {
   ArrowLeft,
   Share2,
   ArchiveRestore,
+  RotateCcw,
   Trash2,
   Lock,
   Clock,
@@ -35,6 +36,7 @@ import {
   redoEditorHistory,
   canUndoEditorHistory,
   canRedoEditorHistory,
+  getNoteReadOnlyState,
   EditorHistoryState,
 } from '../utils/editorRules';
 import { ShareNoteModal } from './ShareNoteModal';
@@ -121,6 +123,8 @@ interface NoteEditorModalProps {
   onSave: (updatedNote: Note) => void;
   onUnarchive?: (id: string) => void;
   onDelete?: (id: string) => void;
+  onRestoreFromTrash?: (id: string) => void;
+  onPermanentDelete?: (id: string) => void;
   onClose: () => void;
 }
 
@@ -131,9 +135,14 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
   onSave,
   onUnarchive,
   onDelete,
+  onRestoreFromTrash,
+  onPermanentDelete,
   onClose,
 }) => {
-  const isReadOnly = Boolean(note.isArchived);
+  const readOnlyState = getNoteReadOnlyState(note);
+  const isReadOnly = readOnlyState.isReadOnly;
+  const isTrashedReadOnly = readOnlyState.mode === 'trashed';
+  const [confirmPermanentDelete, setConfirmPermanentDelete] = useState(false);
   const [title, setTitle] = useState(note.title);
   const category = note.category || 'General';
   const [showShareModal, setShowShareModal] = useState(false);
@@ -2078,7 +2087,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
           <button
             type="button"
             onClick={handleAutoSaveAndClose}
-            aria-label={isReadOnly ? 'Return to Archive' : 'Save and return'}
+            aria-label={isTrashedReadOnly ? 'Return to Trash' : isReadOnly ? 'Return to Archive' : 'Save and return'}
             className="w-8 h-8 rounded-lg bg-white dark:bg-[#120E17] border border-[#EADBFC] dark:border-[#322742] text-[#1E1A24] dark:text-[#F7EEFC] hover:text-[#5925DC] dark:hover:text-[#C296FD] flex items-center justify-center transition-all cursor-pointer active:scale-95 shrink-0"
             title={isReadOnly ? 'Close' : 'Auto-Save & Close'}
           >
@@ -2087,9 +2096,16 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
 
           {/* Current Category Pill or Read-Only Badge */}
           {isReadOnly ? (
-            <div className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#F4EBFF] dark:bg-[#2B1E3E] text-[11px] font-bold text-[#5925DC] dark:text-[#C296FD] border border-[#EADBFC]/80 dark:border-[#322742] shrink-0">
+            <div
+              data-testid="readonly-status-badge"
+              className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border shrink-0 ${
+                isTrashedReadOnly
+                  ? 'bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 border-rose-200 dark:border-rose-800'
+                  : 'bg-[#F4EBFF] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD] border-[#EADBFC]/80 dark:border-[#322742]'
+              }`}
+            >
               <Lock className="w-3 h-3" />
-              <span>Archived</span>
+              <span>{isTrashedReadOnly ? 'Trashed' : 'Archived'}</span>
             </div>
           ) : (
             <div className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#F4EBFF] dark:bg-[#2B1E3E] text-[11px] font-semibold text-[#5925DC] dark:text-[#C296FD] border border-[#EADBFC]/80 dark:border-[#322742] shrink-0">
@@ -2110,39 +2126,70 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
           </div>
         </div>
 
-        {/* Right side: Restore + Delete when archived, or Share + Undo + Redo + Save Checkmark when active */}
+        {/* Right side: Restore + Delete when archived/trashed, or Share + Undo + Redo + Save Checkmark when active */}
         <div className="flex items-center gap-1 shrink-0">
           {isReadOnly ? (
-            <>
-              {onUnarchive && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    hasSavedRef.current = true;
-                    onUnarchive(note.id);
-                    onClose();
-                  }}
-                  className="h-7.5 px-2.5 rounded-lg bg-[#5925DC] dark:bg-[#9D5AF5] text-white text-[11px] font-bold shadow-xs flex items-center gap-1 transition-all active:scale-95 cursor-pointer whitespace-nowrap shrink-0"
-                >
-                  <ArchiveRestore className="w-3 h-3" />
-                  <span>Restore</span>
-                </button>
-              )}
-              {onDelete && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    hasSavedRef.current = true;
-                    onDelete(note.id);
-                    onClose();
-                  }}
-                  className="h-7.5 px-2.5 rounded-lg bg-rose-600 text-white text-[11px] font-bold shadow-xs flex items-center gap-1 transition-all active:scale-95 cursor-pointer whitespace-nowrap shrink-0"
-                >
-                  <Trash2 className="w-3 h-3" />
-                  <span>Delete</span>
-                </button>
-              )}
-            </>
+            isTrashedReadOnly ? (
+              <>
+                {onRestoreFromTrash && (
+                  <button
+                    type="button"
+                    data-testid="trash-viewer-restore-btn"
+                    onClick={() => {
+                      hasSavedRef.current = true;
+                      onRestoreFromTrash(note.id);
+                      onClose();
+                    }}
+                    className="h-7.5 px-2.5 rounded-lg bg-[#5925DC] dark:bg-[#9D5AF5] text-white text-[11px] font-bold shadow-xs flex items-center gap-1 transition-all active:scale-95 cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    <RotateCcw className="w-3 h-3" />
+                    <span>Restore</span>
+                  </button>
+                )}
+                {onPermanentDelete && (
+                  <button
+                    type="button"
+                    data-testid="trash-viewer-delete-btn"
+                    onClick={() => setConfirmPermanentDelete(true)}
+                    className="h-7.5 px-2.5 rounded-lg bg-rose-600 text-white text-[11px] font-bold shadow-xs flex items-center gap-1 transition-all active:scale-95 cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                    <span>Delete</span>
+                  </button>
+                )}
+              </>
+            ) : (
+              <>
+                {onUnarchive && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      hasSavedRef.current = true;
+                      onUnarchive(note.id);
+                      onClose();
+                    }}
+                    className="h-7.5 px-2.5 rounded-lg bg-[#5925DC] dark:bg-[#9D5AF5] text-white text-[11px] font-bold shadow-xs flex items-center gap-1 transition-all active:scale-95 cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    <ArchiveRestore className="w-3 h-3" />
+                    <span>Restore</span>
+                  </button>
+                )}
+                {onDelete && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      hasSavedRef.current = true;
+                      onDelete(note.id);
+                      onClose();
+                    }}
+                    className="h-7.5 px-2.5 rounded-lg bg-rose-600 text-white text-[11px] font-bold shadow-xs flex items-center gap-1 transition-all active:scale-95 cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                    <span>Delete</span>
+                  </button>
+                )}
+              </>
+            )
           ) : (
             <>
               {showSavedIndicator && (
@@ -2226,6 +2273,47 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
         />
       )}
 
+      {confirmPermanentDelete && isTrashedReadOnly && (
+        <div
+          className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs"
+          onClick={() => setConfirmPermanentDelete(false)}
+        >
+          <div
+            className="w-full max-w-sm rounded-2xl bg-white dark:bg-[#1B1524] border border-rose-200 dark:border-rose-900 shadow-2xl p-5 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="font-bold text-sm text-[#1E1A24] dark:text-[#F7EEFC]">
+              Delete Forever?
+            </h3>
+            <p className="text-xs text-[#484455] dark:text-[#A39BAC] leading-relaxed">
+              This note will be permanently deleted from your local storage and cannot be recovered.
+            </p>
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmPermanentDelete(false)}
+                className="px-3.5 py-2 rounded-xl text-xs font-semibold text-[#484455] dark:text-[#A39BAC] border border-[#EADBFC] dark:border-[#322742] cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                data-testid="trash-viewer-confirm-delete-btn"
+                onClick={() => {
+                  setConfirmPermanentDelete(false);
+                  hasSavedRef.current = true;
+                  onPermanentDelete?.(note.id);
+                  onClose();
+                }}
+                className="px-4 py-2 rounded-xl text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 cursor-pointer"
+              >
+                Delete Forever
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* 
         MAXIMIZED FULL-PAGE WRITING CANVAS
       */}
@@ -2237,8 +2325,23 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
         className="p-4 sm:p-8 pb-40 overflow-y-auto space-y-4 flex-1 max-w-3xl mx-auto w-full scroll-smooth"
       >
         {isReadOnly && (
-          <div className="p-3 rounded-xl bg-[#F4EBFF]/70 dark:bg-[#2B1E3E]/60 border border-[#EADBFC] dark:border-[#322742] text-xs font-medium text-[#5925DC] dark:text-[#C296FD]">
-            This archived note is read-only. Tap <strong>Restore</strong> above to edit it again, or <strong>Delete</strong> to move it to Trash.
+          <div
+            data-testid="readonly-banner"
+            className={`p-3 rounded-xl border text-xs font-medium ${
+              isTrashedReadOnly
+                ? 'bg-rose-50/80 dark:bg-rose-950/30 border-rose-200 dark:border-rose-800/70 text-rose-700 dark:text-rose-300'
+                : 'bg-[#F4EBFF]/70 dark:bg-[#2B1E3E]/60 border-[#EADBFC] dark:border-[#322742] text-[#5925DC] dark:text-[#C296FD]'
+            }`}
+          >
+            {isTrashedReadOnly ? (
+              <>
+                This note is in Trash and read-only. Tap <strong>Restore</strong> above to move it back to Notes and edit it, or <strong>Delete</strong> to permanently remove it.
+              </>
+            ) : (
+              <>
+                This archived note is read-only. Tap <strong>Restore</strong> above to edit it again, or <strong>Delete</strong> to move it to Trash.
+              </>
+            )}
           </div>
         )}
 

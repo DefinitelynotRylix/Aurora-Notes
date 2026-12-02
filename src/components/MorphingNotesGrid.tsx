@@ -1,7 +1,9 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
+  computeAdaptiveGridColumns,
   computeDropGlowRipple,
   computeFlipMorphTransform,
+  computeSingleColumnLayout,
   DropGlowRippleSample,
   FlipRect,
 } from '../utils/editorRules';
@@ -231,18 +233,27 @@ export const MorphingNotesGrid: React.FC<MorphingNotesGridProps> = ({
     byId: Record<string, RectBox>;
   } => {
     const gap = width >= 640 ? 14 : 10;
-    const itemWidth = gridMode ? Math.max(1, (width - gap) / 2) : width;
+    const colCount = computeAdaptiveGridColumns(width, gridMode);
+    const singleCol = computeSingleColumnLayout(width, 760);
+    const itemWidth = gridMode
+      ? Math.max(1, (width - gap * (colCount - 1)) / colCount)
+      : singleCol.itemWidth;
     const slots: RectBox[] = [];
     const byId: Record<string, RectBox> = {};
 
     if (gridMode) {
-      const colHeights = [0, 0];
+      const colHeights = new Array<number>(colCount).fill(0);
       for (let s = 0; s < orderIds.length; s++) {
         const id = orderIds[s];
         const h = heightsRef.current[id] ?? 148;
-        const lane = colHeights[0] <= colHeights[1] ? 0 : 1;
-        const sx = lane === 0 ? 0 : width - itemWidth;
-        const sy = s === 0 || s === 1 ? 0 : colHeights[lane];
+        let lane = 0;
+        for (let c = 1; c < colCount; c++) {
+          if (colHeights[c] < colHeights[lane]) {
+            lane = c;
+          }
+        }
+        const sx = lane * (itemWidth + gap);
+        const sy = s < colCount ? 0 : colHeights[lane];
         const box: RectBox = {
           left: sx,
           top: sy,
@@ -259,7 +270,7 @@ export const MorphingNotesGrid: React.FC<MorphingNotesGridProps> = ({
       }
       const totalHeight = Math.max(
         0,
-        Math.max(colHeights[0], colHeights[1]) - (orderIds.length > 0 ? gap : 0)
+        Math.max(...colHeights) - (orderIds.length > 0 ? gap : 0)
       );
       return { itemWidth, totalHeight, slots, byId };
     } else {
@@ -268,13 +279,13 @@ export const MorphingNotesGrid: React.FC<MorphingNotesGridProps> = ({
         const id = orderIds[s];
         const h = heightsRef.current[id] ?? 148;
         const box: RectBox = {
-          left: 0,
+          left: singleCol.offsetX,
           top: runningY,
-          right: itemWidth,
+          right: singleCol.offsetX + itemWidth,
           bottom: runningY + h,
           width: itemWidth,
           height: h,
-          cx: itemWidth * 0.5,
+          cx: singleCol.offsetX + itemWidth * 0.5,
           cy: runningY + h * 0.5,
         };
         slots[s] = box;
@@ -869,7 +880,9 @@ export const MorphingNotesGrid: React.FC<MorphingNotesGridProps> = ({
       <div
         ref={containerRef}
         className={`w-full grid gap-2.5 sm:gap-3.5 items-start ${
-          isGridView ? 'grid-cols-2' : 'grid-cols-1'
+          isGridView
+            ? 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4'
+            : 'grid-cols-1 max-w-3xl mx-auto'
         }`}
       >
         {items.map((child, idx) => {
@@ -891,13 +904,18 @@ export const MorphingNotesGrid: React.FC<MorphingNotesGridProps> = ({
   }
 
   const gap = containerWidth >= 640 ? 14 : 10;
-  const targetItemWidth = isGridView ? Math.max(1, (containerWidth - gap) / 2) : containerWidth;
+  const adaptiveColCount = computeAdaptiveGridColumns(containerWidth, isGridView);
+  const singleColLayout = computeSingleColumnLayout(containerWidth, 760);
+  const targetItemWidth = isGridView
+    ? Math.max(1, (containerWidth - gap * (adaptiveColCount - 1)) / adaptiveColCount)
+    : singleColLayout.itemWidth;
 
   return (
     <div
       ref={containerRef}
       data-testid="morphing-notes-grid"
       data-grid-mode={isGridView ? 'grid' : 'column'}
+      data-grid-columns={adaptiveColCount}
       className="relative w-full"
       style={{
         height: `${Math.round(lastTotalHeightRef.current || 148)}px`,

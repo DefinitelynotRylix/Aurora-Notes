@@ -16,6 +16,8 @@ import {
   cleanupOrphanedPrivateStorageEntries,
   PRIVATE_EXTERNAL_FILE_PREFIX,
   TEMP_CACHE_FILE_PREFIX,
+  computeAdaptiveGridColumns,
+  computeSingleColumnLayout,
 } from './editorRules';
 
 test('toggleLineCheckboxAtCursor enables and disables checkbox on every specific line with -1 rule', () => {
@@ -686,3 +688,106 @@ test('parseAppLaunchAction recognizes create_note shortcut deep link', () => {
   assert.equal(parseAppLaunchAction('?foo=bar'), null);
   assert.equal(parseAppLaunchAction(''), null);
 });
+
+test('computeAdaptiveGridColumns and computeSingleColumnLayout adapt across phone, tablet portrait, and tablet landscape', () => {
+  // Single column mode is always 1 regardless of screen width
+  assert.equal(computeAdaptiveGridColumns(390, false), 1);
+  assert.equal(computeAdaptiveGridColumns(768, false), 1);
+  assert.equal(computeAdaptiveGridColumns(1280, false), 1);
+
+  // Masonry grid scales 2 -> 3 -> 4 columns across phone, portrait tablet, landscape tablet
+  assert.equal(computeAdaptiveGridColumns(360, true), 2);
+  assert.equal(computeAdaptiveGridColumns(599, true), 2);
+  assert.equal(computeAdaptiveGridColumns(720, true), 3);
+  assert.equal(computeAdaptiveGridColumns(900, true), 3);
+  assert.equal(computeAdaptiveGridColumns(980, true), 4);
+  assert.equal(computeAdaptiveGridColumns(1280, true), 4);
+
+  // Single-column layout stays full-width on phone and centers cleanly on wide tablets
+  assert.deepEqual(computeSingleColumnLayout(360, 760), { itemWidth: 360, offsetX: 0 });
+  assert.deepEqual(computeSingleColumnLayout(760, 760), { itemWidth: 760, offsetX: 0 });
+  assert.deepEqual(computeSingleColumnLayout(1100, 760), { itemWidth: 760, offsetX: 170 });
+});
+
+import {
+  getNoteReadOnlyState,
+  shouldSkipStartupNoteFileWrite,
+} from './editorRules';
+
+test('getNoteReadOnlyState enforces read-only for trashed and archived notes while allowing active edits', () => {
+  assert.deepEqual(getNoteReadOnlyState({ isArchived: false, isDeleted: false }), {
+    isReadOnly: false,
+    mode: 'editable',
+  });
+  assert.deepEqual(getNoteReadOnlyState({}), {
+    isReadOnly: false,
+    mode: 'editable',
+  });
+  assert.deepEqual(getNoteReadOnlyState({ isArchived: true, isDeleted: false }), {
+    isReadOnly: true,
+    mode: 'archived',
+  });
+  assert.deepEqual(getNoteReadOnlyState({ isArchived: false, isDeleted: true }), {
+    isReadOnly: true,
+    mode: 'trashed',
+  });
+  // Trashed takes precedence when a previously archived note was deleted
+  assert.deepEqual(getNoteReadOnlyState({ isArchived: true, isDeleted: true }), {
+    isReadOnly: true,
+    mode: 'trashed',
+  });
+});
+
+test('shouldSkipStartupNoteFileWrite skips rewriting unchanged encrypted files and rewrites stale or unencrypted files', () => {
+  assert.equal(
+    shouldSkipStartupNoteFileWrite({
+      fileExists: true,
+      fileSizeBytes: 512,
+      fileLastModifiedMs: 2000,
+      noteUpdatedAtMs: 1500,
+      requireEncrypted: true,
+      fileStartsWithEncPrefix: true,
+    }),
+    true
+  );
+
+  // Stale file (older than note.updatedAt) must be rewritten
+  assert.equal(
+    shouldSkipStartupNoteFileWrite({
+      fileExists: true,
+      fileSizeBytes: 512,
+      fileLastModifiedMs: 1000,
+      noteUpdatedAtMs: 1500,
+      requireEncrypted: true,
+      fileStartsWithEncPrefix: true,
+    }),
+    false
+  );
+
+  // Unencrypted file when encryption is required must be rewritten
+  assert.equal(
+    shouldSkipStartupNoteFileWrite({
+      fileExists: true,
+      fileSizeBytes: 512,
+      fileLastModifiedMs: 2000,
+      noteUpdatedAtMs: 1500,
+      requireEncrypted: true,
+      fileStartsWithEncPrefix: false,
+    }),
+    false
+  );
+
+  // Missing or empty file must be rewritten
+  assert.equal(
+    shouldSkipStartupNoteFileWrite({
+      fileExists: false,
+      fileSizeBytes: 0,
+      fileLastModifiedMs: 0,
+      noteUpdatedAtMs: 1500,
+      requireEncrypted: true,
+      fileStartsWithEncPrefix: false,
+    }),
+    false
+  );
+});
+

@@ -76,31 +76,45 @@ object PrivateStorageManager {
         }
     }
 
-    @Synchronized
+    @Volatile
+    private var cachedSecretKey: SecretKey? = null
+    @Volatile
+    private var cachedPrivateImagesDir: File? = null
+    @Volatile
+    private var cachedPrivateExternalNotesDir: File? = null
+    @Volatile
+    private var cachedInternalFallbackNotesDir: File? = null
+
     private fun getOrCreateSecretKey(): SecretKey {
-        val keyStore = KeyStore.getInstance(KEYSTORE_PROVIDER).apply {
-            load(null)
-        }
-        val existingEntry = keyStore.getEntry(KEY_ALIAS, null) as? KeyStore.SecretKeyEntry
-        if (existingEntry != null) {
-            return existingEntry.secretKey
-        }
+        cachedSecretKey?.let { return it }
+        synchronized(this) {
+            cachedSecretKey?.let { return it }
+            val keyStore = KeyStore.getInstance(KEYSTORE_PROVIDER).apply {
+                load(null)
+            }
+            val existingEntry = keyStore.getEntry(KEY_ALIAS, null) as? KeyStore.SecretKeyEntry
+            val resolvedKey = if (existingEntry != null) {
+                existingEntry.secretKey
+            } else {
+                val keyGenerator = KeyGenerator.getInstance(
+                    KeyProperties.KEY_ALGORITHM_AES,
+                    KEYSTORE_PROVIDER
+                )
+                val spec = KeyGenParameterSpec.Builder(
+                    KEY_ALIAS,
+                    KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+                )
+                    .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                    .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                    .setKeySize(256)
+                    .build()
 
-        val keyGenerator = KeyGenerator.getInstance(
-            KeyProperties.KEY_ALGORITHM_AES,
-            KEYSTORE_PROVIDER
-        )
-        val spec = KeyGenParameterSpec.Builder(
-            KEY_ALIAS,
-            KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
-        )
-            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-            .setKeySize(256)
-            .build()
-
-        keyGenerator.init(spec)
-        return keyGenerator.generateKey()
+                keyGenerator.init(spec)
+                keyGenerator.generateKey()
+            }
+            cachedSecretKey = resolvedKey
+            return resolvedKey
+        }
     }
 
     fun isEncryptedValue(value: String): Boolean {
@@ -214,7 +228,19 @@ object PrivateStorageManager {
         }
     }
 
+    fun isNoteFullyEncrypted(note: Note): Boolean {
+        fun fieldOk(value: String): Boolean = value.isEmpty() || isEncryptedValue(value)
+        return fieldOk(note.title) &&
+            fieldOk(note.content) &&
+            fieldOk(note.styleSpansJson) &&
+            fieldOk(note.category) &&
+            note.tags.all { fieldOk(it) } &&
+            note.checklist.all { fieldOk(it.text) } &&
+            note.images.all { fieldOk(it.uri) }
+    }
+
     fun encryptNoteForRoom(note: Note, encryptionEnabled: Boolean): Note {
+        if (encryptionEnabled && isNoteFullyEncrypted(note)) return note
         val plain = decryptNoteFromRoom(note)
         if (!encryptionEnabled) return plain
         return plain.copy(
@@ -267,6 +293,9 @@ object PrivateStorageManager {
     }
 
     fun getPrivateImagesDir(context: Context): File {
+        cachedPrivateImagesDir?.let { cached ->
+            if (cached.exists()) return cached
+        }
         val externalImagesDir = try {
             context.getExternalFilesDir(PRIVATE_IMAGES_DIR_NAME)
         } catch (_: Exception) {
@@ -276,6 +305,7 @@ object PrivateStorageManager {
         if (!targetDir.exists()) {
             targetDir.mkdirs()
         }
+        cachedPrivateImagesDir = targetDir
         return targetDir
     }
 
@@ -421,6 +451,9 @@ object PrivateStorageManager {
      * falling back to internal app files storage if external storage is unmounted.
      */
     fun getPrivateExternalNotesDir(context: Context): File {
+        cachedPrivateExternalNotesDir?.let { cached ->
+            if (cached.exists()) return cached
+        }
         val externalDir = try {
             context.getExternalFilesDir(PRIVATE_NOTES_DIR_NAME)
         } catch (_: Exception) {
@@ -430,14 +463,19 @@ object PrivateStorageManager {
         if (!targetDir.exists()) {
             targetDir.mkdirs()
         }
+        cachedPrivateExternalNotesDir = targetDir
         return targetDir
     }
 
     private fun getInternalFallbackNotesDir(context: Context): File {
+        cachedInternalFallbackNotesDir?.let { cached ->
+            if (cached.exists()) return cached
+        }
         val dir = File(context.filesDir, PRIVATE_NOTES_DIR_NAME)
         if (!dir.exists()) {
             dir.mkdirs()
         }
+        cachedInternalFallbackNotesDir = dir
         return dir
     }
 
@@ -507,11 +545,23 @@ object PrivateStorageManager {
         }
     }
 
+    private fun fileStartsWithEncPrefix(file: File): Boolean {
+        if (!file.exists() || !file.isFile || file.length() < ENC_PREFIX.length) return false
+        return try {
+            val header = ByteArray(ENC_PREFIX.length)
+            val read = file.inputStream().use { it.read(header) }
+            read == ENC_PREFIX.length && String(header, StandardCharsets.UTF_8) == ENC_PREFIX
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     fun syncAllNotesToPrivateStorage(
         context: Context,
         allNotes: List<Note>,
         encryptFileContent: Boolean
     ): StorageCleanupReport {
+        val dir = getPrivateExternalNotesDir(context)
         val activeNonDeleted = allNotes.filter { !it.isDeleted }
         val referencedImagePaths = mutableSetOf<String>()
         activeNonDeleted.forEach { rawNote ->
@@ -521,7 +571,14 @@ object PrivateStorageManager {
                     referencedImagePaths.add(File(img.uri).name)
                 }
             }
-            writeNoteToPrivateStorage(context, plainNote, encryptFileContent)
+            val existingFile = File(dir, fileNameForNoteId(plainNote.id))
+            val alreadyUpToDate = existingFile.exists() &&
+                existingFile.length() > 0L &&
+                existingFile.lastModified() >= plainNote.updatedAt &&
+                (!encryptFileContent || fileStartsWithEncPrefix(existingFile))
+            if (!alreadyUpToDate) {
+                writeNoteToPrivateStorage(context, plainNote, encryptFileContent)
+            }
         }
         val validIds = activeNonDeleted.map { sanitizeNoteId(it.id) }.toSet()
         return cleanupOrphanedFiles(context, validIds, referencedImagePaths)

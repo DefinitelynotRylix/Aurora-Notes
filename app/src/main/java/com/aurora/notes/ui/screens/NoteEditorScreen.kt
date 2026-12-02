@@ -33,12 +33,14 @@ import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloseFullscreen
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.FormatBold
 import androidx.compose.material.icons.filled.FormatItalic
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.OpenInFull
+import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Tag
 import androidx.compose.material.icons.filled.Unarchive
@@ -85,6 +87,7 @@ import com.aurora.notes.model.ChecklistItem
 import com.aurora.notes.model.Note
 import com.aurora.notes.model.NoteImage
 import com.aurora.notes.ui.components.ShareNoteDialog
+import com.aurora.notes.ui.components.rememberAuroraAdaptiveLayout
 import com.aurora.notes.ui.theme.AuroraDangerRed
 import com.aurora.notes.ui.theme.AuroraRoyalViolet
 import com.aurora.notes.util.LinkHelper
@@ -839,11 +842,16 @@ fun NoteEditorScreen(
     onDiscardAndClose: () -> Unit = {},
     onUnarchiveNote: ((String) -> Unit)? = null,
     onDeleteNote: ((String) -> Unit)? = null,
+    onRestoreFromTrash: ((String) -> Unit)? = null,
+    onDeletePermanently: ((String) -> Unit)? = null,
     onDeleteTagGlobal: ((String) -> Unit)? = null,
     onPredictiveBackProgress: (progress: Float, swipeEdge: Int) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
-    val isReadOnly = note.isArchived
+    val isTrashedReadOnly = note.isDeleted
+    val isArchivedReadOnly = note.isArchived && !note.isDeleted
+    val isReadOnly = isTrashedReadOnly || isArchivedReadOnly
+    var showPermanentDeleteConfirm by remember(note.id) { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
     var title by remember(note.id) { mutableStateOf(note.title) }
@@ -1432,6 +1440,8 @@ fun NoteEditorScreen(
         )
     }
 
+    val adaptive = rememberAuroraAdaptiveLayout()
+
     Scaffold(
         topBar = {
             Surface(
@@ -1441,10 +1451,15 @@ fun NoteEditorScreen(
                 color = MaterialTheme.colorScheme.surface,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
             ) {
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.Center
+                ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                        .widthIn(max = adaptive.editorMaxWidth)
+                        .padding(horizontal = if (adaptive.isTablet) 20.dp else 10.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -1467,10 +1482,11 @@ fun NoteEditorScreen(
                         }
 
                         if (isReadOnly) {
+                            val badgeAccent = if (isTrashedReadOnly) AuroraDangerRed else AuroraRoyalViolet
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
-                                color = AuroraRoyalViolet.copy(alpha = 0.12f),
-                                border = BorderStroke(1.dp, AuroraRoyalViolet.copy(alpha = 0.35f))
+                                color = badgeAccent.copy(alpha = 0.12f),
+                                border = BorderStroke(1.dp, badgeAccent.copy(alpha = 0.35f))
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -1479,17 +1495,17 @@ fun NoteEditorScreen(
                                     Icon(
                                         Icons.Default.Lock,
                                         contentDescription = null,
-                                        tint = AuroraRoyalViolet,
+                                        tint = badgeAccent,
                                         modifier = Modifier.size(12.dp)
                                     )
                                     Spacer(modifier = Modifier.width(4.dp))
                                     Text(
-                                        text = "Archived",
+                                        text = if (isTrashedReadOnly) "Trashed" else "Archived",
                                         maxLines = 1,
                                         style = MaterialTheme.typography.labelSmall.copy(
                                             fontWeight = FontWeight.Bold,
                                             fontSize = 10.5.sp,
-                                            color = AuroraRoyalViolet
+                                            color = badgeAccent
                                         )
                                     )
                                 }
@@ -1548,70 +1564,139 @@ fun NoteEditorScreen(
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         if (isReadOnly) {
-                            if (onUnarchiveNote != null) {
-                                Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = AuroraRoyalViolet,
-                                    modifier = Modifier
-                                        .height(30.dp)
-                                        .clickable {
-                                            onUnarchiveNote(note.id)
-                                            onDiscardAndClose()
-                                        }
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 9.dp),
-                                        verticalAlignment = Alignment.CenterVertically
+                            if (isTrashedReadOnly) {
+                                if (onRestoreFromTrash != null) {
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = AuroraRoyalViolet,
+                                        modifier = Modifier
+                                            .height(30.dp)
+                                            .clickable {
+                                                onRestoreFromTrash(note.id)
+                                                onDiscardAndClose()
+                                            }
                                     ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Unarchive,
-                                            contentDescription = "Restore Note",
-                                            tint = Color.White,
-                                            modifier = Modifier.size(13.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text(
-                                            text = "Restore",
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = Color.White,
-                                            maxLines = 1,
-                                            softWrap = false
-                                        )
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 9.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Restore,
+                                                contentDescription = "Restore Note",
+                                                tint = Color.White,
+                                                modifier = Modifier.size(13.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text(
+                                                text = "Restore",
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color.White,
+                                                maxLines = 1,
+                                                softWrap = false
+                                            )
+                                        }
                                     }
                                 }
-                            }
 
-                            if (onDeleteNote != null) {
-                                Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = AuroraDangerRed,
-                                    modifier = Modifier
-                                        .height(30.dp)
-                                        .clickable {
-                                            onDeleteNote(note.id)
-                                            onDiscardAndClose()
-                                        }
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 9.dp),
-                                        verticalAlignment = Alignment.CenterVertically
+                                if (onDeletePermanently != null) {
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = AuroraDangerRed,
+                                        modifier = Modifier
+                                            .height(30.dp)
+                                            .clickable {
+                                                showPermanentDeleteConfirm = true
+                                            }
                                     ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Delete,
-                                            contentDescription = "Delete Note",
-                                            tint = Color.White,
-                                            modifier = Modifier.size(13.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text(
-                                            text = "Delete",
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = Color.White,
-                                            maxLines = 1,
-                                            softWrap = false
-                                        )
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 9.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.DeleteForever,
+                                                contentDescription = "Delete Forever",
+                                                tint = Color.White,
+                                                modifier = Modifier.size(13.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text(
+                                                text = "Delete",
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color.White,
+                                                maxLines = 1,
+                                                softWrap = false
+                                            )
+                                        }
+                                    }
+                                }
+                            } else {
+                                if (onUnarchiveNote != null) {
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = AuroraRoyalViolet,
+                                        modifier = Modifier
+                                            .height(30.dp)
+                                            .clickable {
+                                                onUnarchiveNote(note.id)
+                                                onDiscardAndClose()
+                                            }
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 9.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Unarchive,
+                                                contentDescription = "Restore Note",
+                                                tint = Color.White,
+                                                modifier = Modifier.size(13.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text(
+                                                text = "Restore",
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color.White,
+                                                maxLines = 1,
+                                                softWrap = false
+                                            )
+                                        }
+                                    }
+                                }
+
+                                if (onDeleteNote != null) {
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = AuroraDangerRed,
+                                        modifier = Modifier
+                                            .height(30.dp)
+                                            .clickable {
+                                                onDeleteNote(note.id)
+                                                onDiscardAndClose()
+                                            }
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 9.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Delete,
+                                                contentDescription = "Delete Note",
+                                                tint = Color.White,
+                                                modifier = Modifier.size(13.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text(
+                                                text = "Delete",
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color.White,
+                                                maxLines = 1,
+                                                softWrap = false
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -1747,6 +1832,7 @@ fun NoteEditorScreen(
                         }
                     }
                 }
+                }
             }
         },
         bottomBar = {
@@ -1760,12 +1846,17 @@ fun NoteEditorScreen(
                     tonalElevation = 8.dp,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
                 ) {
+                    Box(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentAlignment = Alignment.Center
+                    ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .widthIn(max = adaptive.editorMaxWidth)
                             .horizontalScroll(rememberScrollState())
-                            .padding(horizontal = 6.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            .padding(horizontal = if (adaptive.isTablet) 20.dp else 6.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(if (adaptive.isTablet) 8.dp else 5.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         // Narrower Bold Toggle Button
@@ -2115,6 +2206,7 @@ fun NoteEditorScreen(
                             }
                         }
                     }
+                    }
                 }
             }
         }
@@ -2123,19 +2215,23 @@ fun NoteEditorScreen(
             modifier = modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .onSizeChanged { viewportHeightPx = it.height }
+                .onSizeChanged { viewportHeightPx = it.height },
+            contentAlignment = Alignment.TopCenter
         ) {
             Column(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .fillMaxHeight()
+                    .fillMaxWidth()
+                    .widthIn(max = adaptive.editorMaxWidth)
                     .verticalScroll(editorScrollState)
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                    .padding(horizontal = if (adaptive.isTablet) 28.dp else 16.dp, vertical = if (adaptive.isTablet) 16.dp else 12.dp)
             ) {
                 if (isReadOnly) {
+                    val bannerAccent = if (isTrashedReadOnly) AuroraDangerRed else AuroraRoyalViolet
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = AuroraRoyalViolet.copy(alpha = 0.10f),
-                        border = BorderStroke(1.dp, AuroraRoyalViolet.copy(alpha = 0.35f)),
+                        color = bannerAccent.copy(alpha = 0.10f),
+                        border = BorderStroke(1.dp, bannerAccent.copy(alpha = 0.35f)),
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(bottom = 10.dp)
@@ -2147,12 +2243,16 @@ fun NoteEditorScreen(
                             Icon(
                                 imageVector = Icons.Default.Lock,
                                 contentDescription = null,
-                                tint = AuroraRoyalViolet,
+                                tint = bannerAccent,
                                 modifier = Modifier.size(15.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "This note is archived and read-only. Tap Restore above to edit it, or Delete to move it to Trash.",
+                                text = if (isTrashedReadOnly) {
+                                    "This note is in Trash and read-only. Tap Restore above to move it back to Notes and edit it, or Delete to permanently remove it."
+                                } else {
+                                    "This note is archived and read-only. Tap Restore above to edit it, or Delete to move it to Trash."
+                                },
                                 style = MaterialTheme.typography.bodySmall.copy(
                                     fontSize = 11.sp,
                                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f)
@@ -2992,6 +3092,43 @@ fun NoteEditorScreen(
                 Spacer(modifier = Modifier.height(160.dp))
             }
         }
+    }
+
+    if (showPermanentDeleteConfirm && isTrashedReadOnly) {
+        AlertDialog(
+            onDismissRequest = { showPermanentDeleteConfirm = false },
+            icon = {
+                Icon(
+                    imageVector = Icons.Default.DeleteForever,
+                    contentDescription = null,
+                    tint = AuroraDangerRed
+                )
+            },
+            title = { Text("Delete Forever?") },
+            text = {
+                Text(
+                    "This note will be permanently deleted from your device storage and cannot be recovered.",
+                    fontSize = 13.sp
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showPermanentDeleteConfirm = false
+                        onDeletePermanently?.invoke(note.id)
+                        onDiscardAndClose()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = AuroraDangerRed)
+                ) {
+                    Text("Delete Forever")
+                }
+            },
+            dismissButton = {
+                OutlinedButton(onClick = { showPermanentDeleteConfirm = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
 }
 

@@ -35,6 +35,7 @@ import com.aurora.notes.ui.components.MorphingNotesGrid
 import com.aurora.notes.ui.components.NoteCard
 import com.aurora.notes.ui.components.SelectionActionBarState
 import com.aurora.notes.ui.components.ShareNoteDialog
+import com.aurora.notes.ui.components.rememberAuroraAdaptiveLayout
 import com.aurora.notes.ui.theme.AuroraDangerRed
 import com.aurora.notes.ui.theme.AuroraRoyalViolet
 import kotlinx.coroutines.flow.StateFlow
@@ -620,83 +621,171 @@ fun NotesScreen(
         )
     }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(horizontal = 14.dp)
+    val adaptive = rememberAuroraAdaptiveLayout()
+
+    Box(
+        modifier = modifier.fillMaxSize(),
+        contentAlignment = Alignment.TopCenter
     ) {
-        Spacer(modifier = Modifier.height(8.dp))
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .widthIn(max = adaptive.gridMaxWidth)
+            .padding(horizontal = adaptive.horizontalPadding)
+    ) {
+        Spacer(modifier = Modifier.height(if (adaptive.isTablet) 14.dp else 8.dp))
 
-        // Header Title
-        Text(
-            text = if (isArchiveTab) "Archive" else "Aurora Notes",
-            color = MaterialTheme.colorScheme.onBackground,
-            style = MaterialTheme.typography.titleLarge.copy(
-                color = MaterialTheme.colorScheme.onBackground,
-                fontWeight = FontWeight.Bold,
-                fontSize = 22.sp
-            )
-        )
-        Text(
-            text = if (isArchiveTab) {
-                "Archived notes are read-only. Restore a note anytime to edit it again."
-            } else {
-                "Local Only Privacy Focused Note Taking App."
-            },
-            style = MaterialTheme.typography.bodySmall.copy(
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
-                fontSize = 11.sp
-            )
-        )
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        // Search Bar & Grid/List Toggle
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            OutlinedTextField(
-                value = searchQuery,
-                onValueChange = onSearchChange,
-                placeholder = { Text(if (isArchiveTab) "Search archived notes..." else "Search notes...", fontSize = 13.sp) },
-                leadingIcon = {
-                    Icon(
-                        Icons.Default.Search,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
+        if (adaptive.isTablet) {
+            // Spacious single-row Tablet Header: Title on left, Search + View Toggle on right
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f).padding(end = 16.dp)) {
+                    Text(
+                        text = if (isArchiveTab) "Archive" else "Aurora Notes",
+                        color = MaterialTheme.colorScheme.onBackground,
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            color = MaterialTheme.colorScheme.onBackground,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 24.sp
+                        )
                     )
-                },
-                trailingIcon = {
-                    if (searchQuery.isNotEmpty()) {
-                        IconButton(onClick = { onSearchChange("") }) {
-                            Icon(Icons.Default.Close, contentDescription = "Clear", modifier = Modifier.size(16.dp))
+                    Text(
+                        text = if (isArchiveTab) {
+                            "Archived notes are read-only. Restore a note anytime to edit it again."
+                        } else {
+                            "Local Only Privacy Focused Note Taking App."
+                        },
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
+                            fontSize = 12.sp
+                        )
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.widthIn(min = 260.dp, max = 420.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = onSearchChange,
+                        placeholder = { Text(if (isArchiveTab) "Search archived notes..." else "Search notes...", fontSize = 13.sp) },
+                        leadingIcon = {
+                            Icon(
+                                Icons.Default.Search,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        },
+                        trailingIcon = {
+                            if (searchQuery.isNotEmpty()) {
+                                IconButton(onClick = { onSearchChange("") }) {
+                                    Icon(Icons.Default.Close, contentDescription = "Clear", modifier = Modifier.size(16.dp))
+                                }
+                            }
+                        },
+                        shape = RoundedCornerShape(16.dp),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+
+                    Spacer(modifier = Modifier.width(8.dp))
+
+                    IconButton(
+                        onClick = onToggleGridView,
+                        modifier = Modifier.size(44.dp)
+                    ) {
+                        AnimatedContent(
+                            targetState = isGridView,
+                            transitionSpec = {
+                                (scaleIn(initialScale = 0.75f, animationSpec = tween(220)) + fadeIn(tween(220)))
+                                    .togetherWith(scaleOut(targetScale = 0.75f, animationSpec = tween(160)) + fadeOut(tween(160)))
+                            },
+                            label = "masonry_column_icon_anim_tablet"
+                        ) { gridMode ->
+                            Icon(
+                                imageVector = if (gridMode) Icons.AutoMirrored.Filled.ViewList else Icons.Default.GridView,
+                                contentDescription = "Toggle View Layout"
+                            )
                         }
                     }
+                }
+            }
+        } else {
+            // Compact Phone Header
+            Text(
+                text = if (isArchiveTab) "Archive" else "Aurora Notes",
+                color = MaterialTheme.colorScheme.onBackground,
+                style = MaterialTheme.typography.titleLarge.copy(
+                    color = MaterialTheme.colorScheme.onBackground,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 22.sp
+                )
+            )
+            Text(
+                text = if (isArchiveTab) {
+                    "Archived notes are read-only. Restore a note anytime to edit it again."
+                } else {
+                    "Local Only Privacy Focused Note Taking App."
                 },
-                shape = RoundedCornerShape(16.dp),
-                singleLine = true,
-                modifier = Modifier.weight(1f)
+                style = MaterialTheme.typography.bodySmall.copy(
+                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
+                    fontSize = 11.sp
+                )
             )
 
-            Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
-            IconButton(
-                onClick = onToggleGridView,
-                modifier = Modifier.size(44.dp)
+            // Search Bar & Grid/List Toggle
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                AnimatedContent(
-                    targetState = isGridView,
-                    transitionSpec = {
-                        (scaleIn(initialScale = 0.75f, animationSpec = tween(220)) + fadeIn(tween(220)))
-                            .togetherWith(scaleOut(targetScale = 0.75f, animationSpec = tween(160)) + fadeOut(tween(160)))
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = onSearchChange,
+                    placeholder = { Text(if (isArchiveTab) "Search archived notes..." else "Search notes...", fontSize = 13.sp) },
+                    leadingIcon = {
+                        Icon(
+                            Icons.Default.Search,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
                     },
-                    label = "masonry_column_icon_anim"
-                ) { gridMode ->
-                    Icon(
-                        imageVector = if (gridMode) Icons.AutoMirrored.Filled.ViewList else Icons.Default.GridView,
-                        contentDescription = "Toggle View Layout"
-                    )
+                    trailingIcon = {
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(onClick = { onSearchChange("") }) {
+                                Icon(Icons.Default.Close, contentDescription = "Clear", modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    },
+                    shape = RoundedCornerShape(16.dp),
+                    singleLine = true,
+                    modifier = Modifier.weight(1f)
+                )
+
+                Spacer(modifier = Modifier.width(8.dp))
+
+                IconButton(
+                    onClick = onToggleGridView,
+                    modifier = Modifier.size(44.dp)
+                ) {
+                    AnimatedContent(
+                        targetState = isGridView,
+                        transitionSpec = {
+                            (scaleIn(initialScale = 0.75f, animationSpec = tween(220)) + fadeIn(tween(220)))
+                                .togetherWith(scaleOut(targetScale = 0.75f, animationSpec = tween(160)) + fadeOut(tween(160)))
+                        },
+                        label = "masonry_column_icon_anim"
+                    ) { gridMode ->
+                        Icon(
+                            imageVector = if (gridMode) Icons.AutoMirrored.Filled.ViewList else Icons.Default.GridView,
+                            contentDescription = "Toggle View Layout"
+                        )
+                    }
                 }
             }
         }
@@ -835,8 +924,8 @@ fun NotesScreen(
             val pinnedNoteIds = remember(displayNotes) { displayNotes.filter { it.isPinned }.map { it.id }.toSet() }
             MorphingNotesGrid(
                 isGridView = isGridView,
-                horizontalSpacing = 10.dp,
-                verticalSpacing = 10.dp,
+                horizontalSpacing = adaptive.gridSpacing,
+                verticalSpacing = adaptive.gridSpacing,
                 contentPadding = PaddingValues(bottom = 96.dp),
                 itemIds = noteIds,
                 lockedItemIds = if (isArchiveTab) emptySet() else pinnedNoteIds,
@@ -901,5 +990,6 @@ fun NotesScreen(
                 }
             }
         }
+    }
     }
 }

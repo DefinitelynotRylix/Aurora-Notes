@@ -1,8 +1,8 @@
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import java.util.Base64
 
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
 }
@@ -19,14 +19,18 @@ val computedVersionCode = if (ghRunNumber != null) 100 + ghRunNumber else 100
 val computedVersionName = if (ghRunNumber != null) "1.3.$ghRunNumber" else "1.3.0"
 val ghRepository = System.getenv("GITHUB_REPOSITORY") ?: "DefinitelynotRylix/Aurora-Notes"
 
+base {
+    archivesName.set("Aurora Notes")
+}
+
 android {
     namespace = "com.aurora.notes"
-    compileSdk = 35
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.aurora.notes"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 37
         versionCode = computedVersionCode
         versionName = computedVersionName
 
@@ -64,10 +68,6 @@ android {
         targetCompatibility = JavaVersion.VERSION_21
     }
 
-    kotlinOptions {
-        jvmTarget = "21"
-    }
-
     buildFeatures {
         compose = true
         buildConfig = true
@@ -78,12 +78,11 @@ android {
             keepDebugSymbols += "**/libandroidx.graphics.path.so"
         }
     }
+}
 
-    applicationVariants.all {
-        outputs.all {
-            (this as? com.android.build.gradle.internal.api.BaseVariantOutputImpl)?.outputFileName =
-                "Aurora Notes.apk"
-        }
+kotlin {
+    compilerOptions {
+        jvmTarget.set(JvmTarget.JVM_21)
     }
 }
 

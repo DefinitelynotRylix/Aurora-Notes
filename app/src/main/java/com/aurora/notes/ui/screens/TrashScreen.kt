@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.sp
 import com.aurora.notes.model.Note
 import com.aurora.notes.ui.components.MorphingNotesGrid
 import com.aurora.notes.ui.components.buildBoundedNoteCardPreview
+import com.aurora.notes.ui.components.rememberAuroraAdaptiveLayout
 import com.aurora.notes.ui.theme.AuroraDangerRed
 import com.aurora.notes.ui.theme.AuroraRoyalViolet
 import kotlinx.coroutines.flow.StateFlow
@@ -45,6 +46,7 @@ fun TrashScreen(
     onSearchChange: (String) -> Unit,
     isGridView: Boolean,
     onToggleGridView: () -> Unit,
+    onSelectNote: (Note) -> Unit = {},
     onRestoreNote: (String) -> Unit,
     onDeletePermanently: (String) -> Unit,
     onEmptyTrash: () -> Unit,
@@ -83,12 +85,19 @@ fun TrashScreen(
         )
     }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(horizontal = 14.dp)
+    val adaptive = rememberAuroraAdaptiveLayout()
+
+    Box(
+        modifier = modifier.fillMaxSize(),
+        contentAlignment = Alignment.TopCenter
     ) {
-        Spacer(modifier = Modifier.height(10.dp))
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .widthIn(max = adaptive.gridMaxWidth)
+            .padding(horizontal = adaptive.horizontalPadding)
+    ) {
+        Spacer(modifier = Modifier.height(if (adaptive.isTablet) 14.dp else 10.dp))
 
         Surface(
             shape = RoundedCornerShape(20.dp),
@@ -203,8 +212,8 @@ fun TrashScreen(
         } else {
             MorphingNotesGrid(
                 isGridView = isGridView,
-                horizontalSpacing = 10.dp,
-                verticalSpacing = 10.dp,
+                horizontalSpacing = adaptive.gridSpacing,
+                verticalSpacing = adaptive.gridSpacing,
                 contentPadding = PaddingValues(bottom = 88.dp),
                 selectedTabFlow = selectedTabFlow,
                 tabIndex = 2,
@@ -216,6 +225,7 @@ fun TrashScreen(
                     key(note.id) {
                         TrashedNoteCard(
                             note = note,
+                            onClick = { onSelectNote(note) },
                             onRestore = { onRestoreNote(note.id) },
                             onDeletePermanent = { onDeletePermanently(note.id) },
                             modifier = Modifier.fillMaxWidth()
@@ -225,11 +235,13 @@ fun TrashScreen(
             }
         }
     }
+    }
 }
 
 @Composable
 private fun TrashedNoteCard(
     note: Note,
+    onClick: () -> Unit,
     onRestore: () -> Unit,
     onDeletePermanent: () -> Unit,
     modifier: Modifier = Modifier
@@ -243,6 +255,7 @@ private fun TrashedNoteCard(
     }
 
     Card(
+        onClick = onClick,
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface,

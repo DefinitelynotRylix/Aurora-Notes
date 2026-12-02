@@ -19,6 +19,7 @@ interface TrashViewProps {
   searchQuery?: string;
   onSearchChange?: (query: string) => void;
   isGridView?: boolean;
+  onSelectNote?: (note: Note) => void;
   onRestoreNote: (id: string) => void;
   onPermanentDelete: (id: string) => void;
   onEmptyTrash: () => void;
@@ -32,6 +33,7 @@ export const TrashView: React.FC<TrashViewProps> = ({
   searchQuery: externalSearchQuery,
   onSearchChange: externalOnSearchChange,
   isGridView = true,
+  onSelectNote,
   onRestoreNote,
   onPermanentDelete,
   onEmptyTrash,
@@ -290,7 +292,7 @@ export const TrashView: React.FC<TrashViewProps> = ({
           className={`w-full grid gap-2.5 sm:gap-4 items-start ${
             isGridView
               ? 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4'
-              : 'grid-cols-1'
+              : 'grid-cols-1 max-w-3xl mx-auto'
           }`}
         >
           {filteredNotes.map((note, index) => {
@@ -305,6 +307,16 @@ export const TrashView: React.FC<TrashViewProps> = ({
             return (
               <motion.div
                 key={note.id}
+                data-testid={`trash-note-card-${note.id}`}
+                role="button"
+                tabIndex={0}
+                onClick={() => onSelectNote?.(note)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    onSelectNote?.(note);
+                  }
+                }}
                 layout
                 initial={{ opacity: 0.92, scaleX: !isGridView && isFirstNote ? 0.88 : 0.96, scaleY: 0.97 }}
                 animate={{ opacity: 1, scaleX: 1, scaleY: 1 }}
@@ -315,7 +327,7 @@ export const TrashView: React.FC<TrashViewProps> = ({
                   scaleY: { duration: 0.24 },
                   opacity: { duration: 0.22 },
                 }}
-                className={`w-full glass-card rounded-2xl sm:rounded-3xl p-4 sm:p-5 flex flex-col justify-between border border-[#EADBFC]/80 dark:border-[#322742]/80 bg-white/70 dark:bg-[#1A1423]/70 hover:shadow-md transition-shadow relative group ${
+                className={`w-full glass-card rounded-2xl sm:rounded-3xl p-4 sm:p-5 flex flex-col justify-between border border-[#EADBFC]/80 dark:border-[#322742]/80 bg-white/70 dark:bg-[#1A1423]/70 hover:border-[#D6BBFB] dark:hover:border-[#5925DC]/60 hover:shadow-md transition-all cursor-pointer relative group ${
                   !isGridView ? 'col-span-full' : ''
                 }`}
               >
@@ -386,7 +398,11 @@ export const TrashView: React.FC<TrashViewProps> = ({
                   <div className="flex items-center gap-1.5">
                     {/* Restore Button */}
                     <button
-                      onClick={() => onRestoreNote(note.id)}
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onRestoreNote(note.id);
+                      }}
                       className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#F4EBFF] hover:bg-[#EADBFC] dark:bg-[#2B1E3E] dark:hover:bg-[#3B2956] text-[#5925DC] dark:text-[#C296FD] font-semibold text-[11px] border border-[#EADBFC] dark:border-[#4B3766] transition cursor-pointer active:scale-95"
                       title="Restore note to vault"
                     >
@@ -396,7 +412,11 @@ export const TrashView: React.FC<TrashViewProps> = ({
 
                     {/* Permanent Delete Button */}
                     <button
-                      onClick={() => setItemToDeleteConfirm(note.id)}
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setItemToDeleteConfirm(note.id);
+                      }}
                       className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-900/50 text-rose-600 dark:text-rose-400 font-semibold text-[11px] border border-rose-200 dark:border-rose-800 transition cursor-pointer active:scale-95"
                       title="Delete permanently"
                     >

@@ -405,8 +405,31 @@ export default function App() {
 
 
 
+  const isInitialNotesMountRef = useRef(true);
+  const lastSyncedPrivateMapRef = useRef<Map<string, number>>(new Map());
+  const [secondaryTabsReady, setSecondaryTabsReady] = useState(false);
+
+  // Warm up hidden tabs right after first paint so Frame 0 renders instantaneously
+  // while keeping all 4 tabs permanently mounted afterwards for instant transitions.
+  useEffect(() => {
+    let timerId: number | null = null;
+    const rafId = window.requestAnimationFrame(() => {
+      timerId = window.setTimeout(() => {
+        setSecondaryTabsReady(true);
+      }, 60);
+    });
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      if (timerId !== null) window.clearTimeout(timerId);
+    };
+  }, []);
+
   // Sync individual note files to private external storage & automatically clean up orphaned/temp files
-  const syncNotesToPrivateExternalStorage = (currentNotes: Note[], encryptFiles: boolean) => {
+  const syncNotesToPrivateExternalStorage = (
+    currentNotes: Note[],
+    encryptFiles: boolean,
+    forceRewriteAll: boolean = false
+  ) => {
     try {
       const nonDeleted = currentNotes.filter((n) => !n.isDeleted);
       const validIds = nonDeleted.map((n) => n.id);
@@ -414,9 +437,15 @@ export default function App() {
       nonDeleted.forEach((n) => {
         const safeId = n.id.replace(/[^a-zA-Z0-9_-]/g, '_');
         const key = `${PRIVATE_EXTERNAL_FILE_PREFIX}${safeId}.json`;
+        const prevUpdatedAt = lastSyncedPrivateMapRef.current.get(n.id);
+        const existingVal = !forceRewriteAll && prevUpdatedAt === n.updatedAt ? localStorage.getItem(key) : null;
+        if (existingVal && (!encryptFiles || existingVal.startsWith('ENCv1:'))) {
+          return;
+        }
         const rawJson = JSON.stringify(n);
         const diskPayload = encryptFiles ? encryptStoragePayload(rawJson) : rawJson;
         localStorage.setItem(key, diskPayload);
+        lastSyncedPrivateMapRef.current.set(n.id, n.updatedAt);
       });
 
       const snapshot: Record<string, string> = {};
@@ -453,29 +482,35 @@ export default function App() {
   };
 
   const handleCleanUpOrphanedFiles = () => {
-    syncNotesToPrivateExternalStorage(notes, true);
+    syncNotesToPrivateExternalStorage(notes, true, true);
   };
 
   // Run automatic encrypted storage sync & orphan/temp cleanup deferred off the animation frame
   useEffect(() => {
+    const isFirstMount = isInitialNotesMountRef.current;
+    isInitialNotesMountRef.current = false;
+
+    const delayMs = isFirstMount ? 1200 : 0;
     const persistTimer = window.setTimeout(() => {
-      try {
-        const serialized = JSON.stringify(notes);
-        localStorage.setItem(STORAGE_NOTES_KEY, encryptStoragePayload(serialized));
-      } catch (e) {
-        console.error('Failed to save notes locally', e);
+      if (!isFirstMount) {
+        try {
+          const serialized = JSON.stringify(notes);
+          localStorage.setItem(STORAGE_NOTES_KEY, encryptStoragePayload(serialized));
+        } catch (e) {
+          console.error('Failed to save notes locally', e);
+        }
       }
-      syncNotesToPrivateExternalStorage(notes, true);
-    }, 0);
+      syncNotesToPrivateExternalStorage(notes, true, false);
+    }, delayMs);
 
     const onVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
-        syncNotesToPrivateExternalStorage(notes, true);
+        syncNotesToPrivateExternalStorage(notes, true, false);
       }
     };
     document.addEventListener('visibilitychange', onVisibilityChange);
     const intervalId = window.setInterval(() => {
-      syncNotesToPrivateExternalStorage(notes, true);
+      syncNotesToPrivateExternalStorage(notes, true, false);
     }, 3 * 60 * 1000);
 
     return () => {
@@ -487,6 +522,14 @@ export default function App() {
 
   const storageStats = useMemo(() => {
     const nonDeleted = notes.filter((n) => !n.isDeleted);
+    if (activeTab !== 'settings' && !secondaryTabsReady) {
+      return {
+        directoryPath: DEVICE_PRIVATE_EXTERNAL_DIR,
+        syncedFileCount: nonDeleted.length,
+        orphanedFileCount: 0,
+        totalBytes: 0,
+      };
+    }
     let totalBytes = 0;
     try {
       nonDeleted.forEach((n) => {
@@ -504,7 +547,7 @@ export default function App() {
       orphanedFileCount: 0,
       totalBytes,
     };
-  }, [notes, isDbEncryptionEnabled]);
+  }, [notes, isDbEncryptionEnabled, activeTab, secondaryTabsReady]);
 
   // User Tags Management
   const handleAddCategory = (newCat: string) => {
@@ -601,7 +644,7 @@ export default function App() {
   };
 
   const handleSaveActiveNote = (savedNote: Note) => {
-    if (savedNote.isArchived) return;
+    if (savedNote.isArchived || savedNote.isDeleted) return;
     const existing = notes.find((n) => n.id === savedNote.id);
     if (
       existing &&
@@ -1146,128 +1189,140 @@ export default function App() {
           )}
         </section>
 
-        {/* Tab 1: Archive (permanently mounted) */}
+        {/* Tab 1: Archive (warmed after first frame, then permanently mounted) */}
         <section
           data-tab-panel="archive"
           data-active={activeTab === 'archive'}
           aria-hidden={activeTab !== 'archive'}
           className={getTabPanelClassName('archive')}
         >
-          <div className="mb-2.5">
-            <CategoryFilterBar
-              currentCategory={selectedCategory}
-              onSelectCategory={setSelectedCategory}
-              customCategories={customCategories}
-              onAddCategory={handleAddCategory}
-              onRemoveCategory={handleRemoveCategory}
-              counts={categoryCounts}
-            />
-          </div>
-
-          {archivedFilteredNotes.length === 0 ? (
-            <div className="py-16 text-center flex flex-col items-center justify-center">
-              <div className="w-14 h-14 rounded-2xl bg-[#F4EBFF] dark:bg-[#2B1E3E] border border-[#EADBFC] dark:border-[#322742] flex items-center justify-center text-[#5925DC] dark:text-[#C296FD] mb-3 shadow-sm">
-                <Archive className="w-7 h-7 stroke-[1.5]" />
+          {(secondaryTabsReady || activeTab === 'archive') && (
+            <>
+              <div className="mb-2.5">
+                <CategoryFilterBar
+                  currentCategory={selectedCategory}
+                  onSelectCategory={setSelectedCategory}
+                  customCategories={customCategories}
+                  onAddCategory={handleAddCategory}
+                  onRemoveCategory={handleRemoveCategory}
+                  counts={categoryCounts}
+                />
               </div>
-              <h3 className="font-bold text-base text-[#1E1A24] dark:text-[#F7EEFC] mb-1">
-                {searchQuery ? 'No matching notes found' : 'No archived notes'}
-              </h3>
-              <p className="text-xs text-[#797487] dark:text-[#A39BAC] max-w-xs mb-5">
-                {searchQuery
-                  ? 'Try a different keyword or reset the filter.'
-                  : 'Hold any note in the Notes menu to archive one or multiple notes as read-only.'}
-              </p>
-            </div>
-          ) : (
-            <MorphingNotesGrid
-              isGridView={isGridView}
-              isActiveTab={activeTab === 'archive'}
-              itemIds={archivedFilteredNotes.map((n) => n.id)}
-              lockedItemIds={[]}
-              onHoldNote={handleHoldNoteStart}
-              onReleaseHoldWithoutDrag={handleHoldNoteReleaseWithoutDrag}
-              onReorderNotes={handleReorderNotes}
-            >
-              {archivedFilteredNotes.map((note) => (
-                <div key={note.id} className="w-full">
-                  <NoteCard
-                    note={note}
-                    isGridView={isGridView}
-                    animateMovement={false}
-                    isSelectionMode={activeTab === 'archive' && selectedNoteIds.length > 0}
-                    isSelected={activeTab === 'archive' && selectedNoteIds.includes(note.id)}
-                    onToggleSelection={handleToggleNoteSelection}
-                    disableInternalLongPress={true}
-                    onSelect={(selected) => {
-                      captureFabOrigin();
-                      setActiveNote(selected);
-                    }}
-                    onTogglePin={handleTogglePin}
-                    onArchive={handleArchiveNote}
-                    onUnarchive={handleUnarchiveNote}
-                    onDelete={handleDeleteNote}
-                    onShare={(noteToShare) => setNotesToShare([noteToShare])}
-                    onEditDetails={openEditNoteDetailsModal}
-                    onToggleCheckItem={handleToggleCheckItem}
-                    onDeleteTag={handleRemoveCategory}
-                  />
+
+              {archivedFilteredNotes.length === 0 ? (
+                <div className="py-16 text-center flex flex-col items-center justify-center">
+                  <div className="w-14 h-14 rounded-2xl bg-[#F4EBFF] dark:bg-[#2B1E3E] border border-[#EADBFC] dark:border-[#322742] flex items-center justify-center text-[#5925DC] dark:text-[#C296FD] mb-3 shadow-sm">
+                    <Archive className="w-7 h-7 stroke-[1.5]" />
+                  </div>
+                  <h3 className="font-bold text-base text-[#1E1A24] dark:text-[#F7EEFC] mb-1">
+                    {searchQuery ? 'No matching notes found' : 'No archived notes'}
+                  </h3>
+                  <p className="text-xs text-[#797487] dark:text-[#A39BAC] max-w-xs mb-5">
+                    {searchQuery
+                      ? 'Try a different keyword or reset the filter.'
+                      : 'Hold any note in the Notes menu to archive one or multiple notes as read-only.'}
+                  </p>
                 </div>
-              ))}
-            </MorphingNotesGrid>
+              ) : (
+                <MorphingNotesGrid
+                  isGridView={isGridView}
+                  isActiveTab={activeTab === 'archive'}
+                  itemIds={archivedFilteredNotes.map((n) => n.id)}
+                  lockedItemIds={[]}
+                  onHoldNote={handleHoldNoteStart}
+                  onReleaseHoldWithoutDrag={handleHoldNoteReleaseWithoutDrag}
+                  onReorderNotes={handleReorderNotes}
+                >
+                  {archivedFilteredNotes.map((note) => (
+                    <div key={note.id} className="w-full">
+                      <NoteCard
+                        note={note}
+                        isGridView={isGridView}
+                        animateMovement={false}
+                        isSelectionMode={activeTab === 'archive' && selectedNoteIds.length > 0}
+                        isSelected={activeTab === 'archive' && selectedNoteIds.includes(note.id)}
+                        onToggleSelection={handleToggleNoteSelection}
+                        disableInternalLongPress={true}
+                        onSelect={(selected) => {
+                          captureFabOrigin();
+                          setActiveNote(selected);
+                        }}
+                        onTogglePin={handleTogglePin}
+                        onArchive={handleArchiveNote}
+                        onUnarchive={handleUnarchiveNote}
+                        onDelete={handleDeleteNote}
+                        onShare={(noteToShare) => setNotesToShare([noteToShare])}
+                        onEditDetails={openEditNoteDetailsModal}
+                        onToggleCheckItem={handleToggleCheckItem}
+                        onDeleteTag={handleRemoveCategory}
+                      />
+                    </div>
+                  ))}
+                </MorphingNotesGrid>
+              )}
+            </>
           )}
         </section>
 
-        {/* Tab 2: Trash (permanently mounted) */}
+        {/* Tab 2: Trash (warmed after first frame, then permanently mounted) */}
         <section
           data-tab-panel="trash"
           data-active={activeTab === 'trash'}
           aria-hidden={activeTab !== 'trash'}
           className={getTabPanelClassName('trash')}
         >
-          <TrashView
-            trashedNotes={trashedNotes}
-            searchQuery={searchQuery}
-            onSearchChange={setSearchQuery}
-            isGridView={isGridView}
-            onRestoreNote={handleRestoreNote}
-            onPermanentDelete={handlePermanentDelete}
-            onEmptyTrash={handleEmptyTrash}
-          />
+          {(secondaryTabsReady || activeTab === 'trash') && (
+            <TrashView
+              trashedNotes={trashedNotes}
+              searchQuery={searchQuery}
+              onSearchChange={setSearchQuery}
+              isGridView={isGridView}
+              onSelectNote={(selected) => {
+                captureFabOrigin();
+                setActiveNote(selected);
+              }}
+              onRestoreNote={handleRestoreNote}
+              onPermanentDelete={handlePermanentDelete}
+              onEmptyTrash={handleEmptyTrash}
+            />
+          )}
         </section>
 
-        {/* Tab 3: Settings (permanently mounted) */}
+        {/* Tab 3: Settings (warmed after first frame, then permanently mounted) */}
         <section
           data-tab-panel="settings"
           data-active={activeTab === 'settings'}
           aria-hidden={activeTab !== 'settings'}
           className={getTabPanelClassName('settings')}
         >
-          <SettingsPage
-            currentTheme={theme}
-            onSelectTheme={handleSelectTheme}
-            isHapticsEnabled={isHapticsEnabled}
-            onToggleHaptics={handleToggleHaptics}
-            isDbEncryptionEnabled={true}
-            storageStats={storageStats}
-            lastCleanupSummary={lastCleanupSummary}
-            onCleanUpOrphanedFiles={handleCleanUpOrphanedFiles}
-            customCategories={customCategories}
-            onAddCategory={handleAddCategory}
-            onRemoveCategory={handleRemoveCategory}
-            notes={notes}
-            onOpenWelcomeTour={() => setIsWelcomeOpen(true)}
-            onOpenWhatsNew={() => setIsWhatsNewOpen(true)}
-            onWipeData={() => {
-              localStorage.removeItem(STORAGE_NOTES_KEY);
-              localStorage.removeItem('aurora_user_tags_v2');
-              syncNotesToPrivateExternalStorage([], isDbEncryptionEnabled);
-              setNotes([]);
-              setCustomCategories([]);
-              setSelectedCategory('All');
-              setSelectedNoteIds([]);
-              setLastCleanupSummary('Wiped all notes and cleaned private external storage');
-            }}
-          />
+          {(secondaryTabsReady || activeTab === 'settings') && (
+            <SettingsPage
+              currentTheme={theme}
+              onSelectTheme={handleSelectTheme}
+              isHapticsEnabled={isHapticsEnabled}
+              onToggleHaptics={handleToggleHaptics}
+              isDbEncryptionEnabled={true}
+              storageStats={storageStats}
+              lastCleanupSummary={lastCleanupSummary}
+              onCleanUpOrphanedFiles={handleCleanUpOrphanedFiles}
+              customCategories={customCategories}
+              onAddCategory={handleAddCategory}
+              onRemoveCategory={handleRemoveCategory}
+              notes={notes}
+              onOpenWelcomeTour={() => setIsWelcomeOpen(true)}
+              onOpenWhatsNew={() => setIsWhatsNewOpen(true)}
+              onWipeData={() => {
+                localStorage.removeItem(STORAGE_NOTES_KEY);
+                localStorage.removeItem('aurora_user_tags_v2');
+                syncNotesToPrivateExternalStorage([], isDbEncryptionEnabled, true);
+                setNotes([]);
+                setCustomCategories([]);
+                setSelectedCategory('All');
+                setSelectedNoteIds([]);
+                setLastCleanupSummary('Wiped all notes and cleaned private external storage');
+              }}
+            />
+          )}
         </section>
       </main>
 
@@ -1680,6 +1735,8 @@ export default function App() {
             onSave={handleSaveActiveNote}
             onUnarchive={handleUnarchiveNote}
             onDelete={(id) => handleDeleteNote(id, null)}
+            onRestoreFromTrash={handleRestoreNote}
+            onPermanentDelete={handlePermanentDelete}
             onClose={() => setActiveNote(null)}
           />
         )}

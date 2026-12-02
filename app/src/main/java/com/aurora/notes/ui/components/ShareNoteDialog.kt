@@ -113,6 +113,8 @@ fun ShareNoteDialog(
         }
     }
 
+    val adaptive = rememberAuroraAdaptiveLayout()
+
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -125,7 +127,7 @@ fun ShareNoteDialog(
             shadowElevation = 20.dp,
             modifier = Modifier
                 .fillMaxWidth(0.94f)
-                .widthIn(max = 440.dp)
+                .widthIn(max = adaptive.dialogMaxWidth)
         ) {
             Column(
                 modifier = Modifier

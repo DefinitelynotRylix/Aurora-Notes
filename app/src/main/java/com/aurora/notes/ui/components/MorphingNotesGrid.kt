@@ -694,8 +694,13 @@ fun MorphingNotesGrid(
             val hGap = horizontalSpacing.roundToPx()
             val vGap = verticalSpacing.roundToPx()
 
-            val gridItemWidth = ((totalWidth - hGap) / 2).coerceAtLeast(1)
-            val targetItemWidth = if (isGridView) gridItemWidth else totalWidth
+            val totalWidthDp = totalWidth / density.density
+            val colCount = computeAdaptiveGridColumnsDp(totalWidthDp, isGridView)
+            val singleColMaxPx = with(density) { 760.dp.roundToPx() }
+            val gridItemWidth = ((totalWidth - hGap * (colCount - 1)) / colCount).coerceAtLeast(1)
+            val singleColumnWidth = min(totalWidth, singleColMaxPx).coerceAtLeast(1)
+            val singleColumnOffsetX = ((totalWidth - singleColumnWidth) / 2).coerceAtLeast(0)
+            val targetItemWidth = if (isGridView) gridItemWidth else singleColumnWidth
 
             val itemConstraints = Constraints.fixedWidth(targetItemWidth)
             val placeables = measurables.map { measurable ->
@@ -719,19 +724,24 @@ fun MorphingNotesGrid(
                 ids
             }
 
-            // Compute target coordinates for the active layout mode (2-column Masonry or Single Column)
+            // Compute target coordinates for the active layout mode (adaptive 2/3/4-column Masonry or centered Single Column)
             val slotTargetX = IntArray(effectiveOrderIds.size)
             val slotTargetY = IntArray(effectiveOrderIds.size)
             slotBoundsMap.clear()
 
             val targetTotalHeight: Int = if (isGridView) {
-                val colHeights = IntArray(2) { 0 }
+                val colHeights = IntArray(colCount) { 0 }
                 for (slotIdx in effectiveOrderIds.indices) {
                     val origIdx = idToOrigIndex[effectiveOrderIds[slotIdx]] ?: slotIdx
                     val itemH = placeables[origIdx].height
-                    val lane = if (colHeights[0] <= colHeights[1]) 0 else 1
-                    val x = if (lane == 0) 0 else (totalWidth - gridItemWidth)
-                    val y = if (slotIdx == 0 || slotIdx == 1) 0 else colHeights[lane]
+                    var lane = 0
+                    for (c in 1 until colCount) {
+                        if (colHeights[c] < colHeights[lane]) {
+                            lane = c
+                        }
+                    }
+                    val x = lane * (gridItemWidth + hGap)
+                    val y = if (slotIdx < colCount) 0 else colHeights[lane]
                     slotTargetX[slotIdx] = x
                     slotTargetY[slotIdx] = y
                     slotBoundsMap[slotIdx] = Rect(
@@ -742,18 +752,19 @@ fun MorphingNotesGrid(
                     )
                     colHeights[lane] = y + itemH + vGap
                 }
-                max(0, max(colHeights[0], colHeights[1]) - vGap)
+                val maxColHeight = colHeights.maxOrNull() ?: 0
+                max(0, maxColHeight - vGap)
             } else {
                 var runningY = 0
                 for (slotIdx in effectiveOrderIds.indices) {
                     val origIdx = idToOrigIndex[effectiveOrderIds[slotIdx]] ?: slotIdx
                     val itemH = placeables[origIdx].height
-                    slotTargetX[slotIdx] = 0
+                    slotTargetX[slotIdx] = singleColumnOffsetX
                     slotTargetY[slotIdx] = runningY
                     slotBoundsMap[slotIdx] = Rect(
-                        left = 0f,
+                        left = singleColumnOffsetX.toFloat(),
                         top = runningY.toFloat(),
-                        right = targetItemWidth.toFloat(),
+                        right = (singleColumnOffsetX + targetItemWidth).toFloat(),
                         bottom = (runningY + itemH).toFloat()
                     )
                     runningY += itemH + vGap

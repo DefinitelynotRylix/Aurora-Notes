@@ -1411,5 +1411,78 @@ export function parseAppLaunchAction(search: string): AppLaunchShortcutAction {
   return null;
 }
 
+/**
+ * Computes responsive Masonry grid column count across phones, portrait tablets,
+ * and landscape tablets / desktops:
+ * - Single Column mode: always 1
+ * - Phone (< 640px): 2 columns
+ * - Portrait / Medium Tablet (640px..959px): 3 columns
+ * - Landscape Tablet / Desktop (>= 960px): 4 columns
+ */
+export function computeAdaptiveGridColumns(
+  containerWidthPx: number,
+  isGridView: boolean
+): number {
+  if (!isGridView) return 1;
+  if (containerWidthPx >= 960) return 4;
+  if (containerWidthPx >= 640) return 3;
+  return 2;
+}
+
+/**
+ * Computes centered single-column card width and horizontal inset so single-column notes
+ * remain easy to scan on wide tablets without stretching edge-to-edge across 1000px+.
+ */
+export function computeSingleColumnLayout(
+  containerWidthPx: number,
+  maxReadingWidthPx: number = 760
+): { itemWidth: number; offsetX: number } {
+  const safeWidth = Math.max(1, containerWidthPx);
+  const itemWidth = Math.min(safeWidth, maxReadingWidthPx);
+  const offsetX = Math.max(0, (safeWidth - itemWidth) * 0.5);
+  return { itemWidth, offsetX };
+}
+
+export type NoteReadOnlyMode = 'editable' | 'archived' | 'trashed';
+
+/**
+ * Determines whether a note should open in read-only mode and why.
+ * Trashed notes are always strictly read-only (taking precedence over archived).
+ */
+export function getNoteReadOnlyState(note: {
+  isArchived?: boolean;
+  isDeleted?: boolean;
+}): { isReadOnly: boolean; mode: NoteReadOnlyMode } {
+  if (note.isDeleted) {
+    return { isReadOnly: true, mode: 'trashed' };
+  }
+  if (note.isArchived) {
+    return { isReadOnly: true, mode: 'archived' };
+  }
+  return { isReadOnly: false, mode: 'editable' };
+}
+
+/**
+ * Decides whether startup private-storage sync can safely skip re-encrypting and
+ * rewriting an already up-to-date note file on disk.
+ */
+export function shouldSkipStartupNoteFileWrite(params: {
+  fileExists: boolean;
+  fileSizeBytes: number;
+  fileLastModifiedMs: number;
+  noteUpdatedAtMs: number;
+  requireEncrypted: boolean;
+  fileStartsWithEncPrefix: boolean;
+}): boolean {
+  if (!params.fileExists || params.fileSizeBytes <= 0) {
+    return false;
+  }
+  if (params.requireEncrypted && !params.fileStartsWithEncPrefix) {
+    return false;
+  }
+  return params.fileLastModifiedMs >= params.noteUpdatedAtMs;
+}
+
+
 
 

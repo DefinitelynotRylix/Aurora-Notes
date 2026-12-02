@@ -56,6 +56,13 @@ jobs:
           fi
           keytool -list -v -keystore debug.keystore -storepass android | head -n 20 || true
 
+      - name: Accept Android SDK Licenses (for SDK 37 auto-install)
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          if [ -x "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" ]; then
+            yes | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
+          fi
+
       - name: Grant Execute Permission for Gradlew
         run: chmod +x gradlew || true
 
@@ -66,11 +73,19 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          APK_PATH="app/build/outputs/apk/debug/Aurora Notes.apk"
+          APK_DIR="app/build/outputs/apk/debug"
+          APK_PATH="$APK_DIR/Aurora Notes.apk"
+          if [ ! -f "$APK_PATH" ]; then
+            FOUND_APK="$(find "$APK_DIR" -maxdepth 1 -type f -name '*.apk' | head -n 1)"
+            if [ -n "$FOUND_APK" ] && [ -f "$FOUND_APK" ]; then
+              cp "$FOUND_APK" "$APK_PATH"
+            fi
+          fi
           VERSION_TAG="v1.3.${{ github.run_number }}"
 
           if [ ! -f "$APK_PATH" ]; then
-            echo "Error: APK not found at $APK_PATH"
+            echo "Error: APK not found in $APK_DIR"
+            ls -la "$APK_DIR" || true
             exit 1
           fi
 

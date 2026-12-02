@@ -445,6 +445,8 @@ fun FloatingPillNavigationBar(
         )
     }
 
+    val adaptive = rememberAuroraAdaptiveLayout()
+
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -463,7 +465,7 @@ fun FloatingPillNavigationBar(
                 brush = borderBrush
             ),
             modifier = Modifier
-                .widthIn(max = 380.dp)
+                .widthIn(max = if (adaptive.isTablet) 420.dp else 380.dp)
                 .fillMaxWidth()
                 .height(62.dp)
                 .clip(RoundedCornerShape(100.dp))

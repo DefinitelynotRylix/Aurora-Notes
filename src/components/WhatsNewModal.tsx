@@ -1,14 +1,15 @@
 import React from 'react';
 import {
   Sparkles,
-  Sliders,
-  ShieldCheck,
-  Undo2,
+  Trash2,
+  Zap,
+  Tablet,
+  FileText,
   Check,
   X
 } from 'lucide-react';
 
-export const CURRENT_WHATS_NEW_VERSION = '1.3.40';
+export const CURRENT_WHATS_NEW_VERSION = '1.4.0';
 
 interface WhatsNewModalProps {
   isOpen: boolean;
@@ -23,32 +24,39 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({
 
   const highlights = [
     {
-      icon: <Sparkles className="w-5 h-5 text-[#8B3DFF] dark:text-[#C296FD]" />,
-      title: 'Silky-Smooth Preloaded Menu Transitions',
+      icon: <Trash2 className="w-5 h-5 text-rose-600 dark:text-rose-400" />,
+      title: 'Read-Only Trashed Note Viewer',
+      badge: 'TRASH',
+      description:
+        'Tap any note in Trash to open and read its full content safely in read-only mode—complete with one-tap Restore and confirmed permanent Delete actions, just like Archived notes.',
+    },
+    {
+      icon: <Zap className="w-5 h-5 text-[#8B3DFF] dark:text-[#C296FD]" />,
+      title: 'Instant, Lag-Free Startup',
       badge: 'PERFORMANCE',
       description:
-        'All four menus stay permanently loaded in memory and glide smoothly with GPU-accelerated directional motion and depth scaling, eliminating switching lag and stutter.',
+        'Eliminated multi-second cold-start lag by caching the encryption key in memory, skipping redundant startup storage rewrites, and warming up secondary menus right after the first frame draws.',
     },
     {
-      icon: <Sliders className="w-5 h-5 text-[#5925DC] dark:text-[#C296FD]" />,
-      title: 'Fluid View Morph & Outline Release Glow',
+      icon: <Tablet className="w-5 h-5 text-[#5925DC] dark:text-[#C296FD]" />,
+      title: 'Adaptive Tablet Layout & Android SDK 37',
+      badge: 'TABLET & SDK',
+      description:
+        'Scales cleanly across phones, portrait tablets (3 columns), and landscape tablets (4 columns) with comfortable centered reading widths, upgraded to Android SDK 37 and Gradle 9.9.3.',
+    },
+    {
+      icon: <Sparkles className="w-5 h-5 text-[#8B3DFF] dark:text-[#C296FD]" />,
+      title: 'Zero-Lag View Morphing for 30K+ Notes',
       badge: 'MOTION',
       description:
-        'Switching between Masonry Grid and Column view morphs every note smoothly in place, while dropping a held note lights up its outline and ripples gently to nearby notes.',
+        'Toggling rapidly between Grid and Column views stays silky smooth even with 30,000+ character notes thanks to bounded previews and GPU-accelerated card morphing.',
     },
     {
-      icon: <Undo2 className="w-5 h-5 text-[#5925DC] dark:text-[#C296FD]" />,
-      title: 'Word & Paste Undo/Redo + Single-Row Enter',
-      badge: 'EDITOR',
+      icon: <FileText className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />,
+      title: 'Open .md Files & Quick Create Shortcut',
+      badge: 'SHORTCUTS',
       description:
-        'Undo and Redo now group full words, isolate pasted text, and step cleanly through spaces and punctuation, while pressing Enter always starts a single crisp row.',
-    },
-    {
-      icon: <ShieldCheck className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />,
-      title: 'Streamlined Settings & Reliable Actions',
-      badge: 'RELIABILITY',
-      description:
-        'Removed unused overhead for a leaner Settings screen, made hold-to-select 100% consistent, kept pins intact when restoring archived notes, and locked Share to your first selected note.',
+        'Open saved Markdown (.md) files directly from your file manager with Aurora Notes, or long-press the app icon on your home screen to launch straight into a new note.',
     },
   ];
 
