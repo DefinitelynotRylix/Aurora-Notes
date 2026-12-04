@@ -24,6 +24,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
@@ -65,6 +66,7 @@ private data class PendingStrokeOverlay(
  * swept circular-area erasing with 3 selectable circle sizes, render-time Catmull-Rom smoothing,
  * and palm rejection when a physical stylus is hovering/in-range.
  */
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun HandwritingCanvas(
     strokes: List<InkStroke>,
