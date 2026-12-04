@@ -174,10 +174,12 @@ fun ShareNoteDialog(
             modifier = Modifier
                 .fillMaxWidth(0.94f)
                 .widthIn(max = adaptive.dialogMaxWidth)
+                .heightIn(max = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp * 0.90f))
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(20.dp)
             ) {
                 // Header

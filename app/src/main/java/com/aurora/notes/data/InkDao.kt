@@ -1,10 +1,9 @@
 package com.aurora.notes.data
 
 import androidx.room.Dao
-import androidx.room.Insert
-import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
+import androidx.room.Upsert
 import com.aurora.notes.model.InkPage
 import com.aurora.notes.model.InkStroke
 import com.aurora.notes.model.PageBackground
@@ -51,10 +50,10 @@ interface InkDao {
     @Query("SELECT noteId, previewPng, background FROM inkPages WHERE pageIndex = 0")
     fun observeFirstPagePreviews(): Flow<List<InkNotePreviewTuple>>
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun upsertPage(page: InkPage)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun upsertStrokes(strokes: List<InkStroke>)
 
     @Query("UPDATE inkStrokes SET isErased = :isErased WHERE id IN (:strokeIds)")

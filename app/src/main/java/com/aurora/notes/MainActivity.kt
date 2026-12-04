@@ -68,6 +68,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import com.aurora.notes.model.Note
+import com.aurora.notes.model.NoteType
 import com.aurora.notes.ui.components.AnimatedBottomPillBar
 import com.aurora.notes.ui.components.SelectionActionBarState
 import com.aurora.notes.ui.components.rememberAuroraAdaptiveLayout
@@ -357,6 +358,7 @@ fun AuroraApp(
     } else {
         val coroutineScope = rememberCoroutineScope()
         val inkPreviews by viewModel.inkPreviews.collectAsState()
+        val isActiveNoteTypeLocked by viewModel.isActiveNoteTypeLocked.collectAsState()
         var displayedEditorNote by remember { mutableStateOf<Note?>(activeEditingNote) }
         val editorRevealProgress = remember { Animatable(if (activeEditingNote != null) 1f else 0f) }
         val editorCloseProgress = remember { Animatable(0f) }
@@ -466,7 +468,8 @@ fun AuroraApp(
                     AuroraFabHost(
                         selectedTabFlow = viewModel.selectedTab,
                         isSelectionVisible = selectionBarState.isVisible,
-                        onCreateNote = { viewModel.openNewNote() },
+                        onCreateTextNote = { viewModel.openNewNote(NoteType.TEXT, lockMethodImmediately = true) },
+                        onCreateHandwritingNote = { viewModel.openNewNote(NoteType.HANDWRITING, lockMethodImmediately = true) },
                         onFabPositioned = { cx, cy, r ->
                             fabCenterX = cx
                             fabCenterY = cy
@@ -671,6 +674,7 @@ fun AuroraApp(
                     NoteEditorScreen(
                         note = currentEditorNote,
                         userTags = userTags,
+                        isMethodLockedInitially = isActiveNoteTypeLocked,
                         onSaveAndClose = { updatedNote ->
                             animateCloseEditor {
                                 viewModel.saveNote(updatedNote)
@@ -806,10 +810,12 @@ private fun WelcomeTourDialog(
             modifier = Modifier
                 .fillMaxWidth(0.92f)
                 .widthIn(max = adaptive.dialogMaxWidth)
+                .heightIn(max = (LocalConfiguration.current.screenHeightDp.dp * 0.90f))
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(22.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
@@ -1178,29 +1184,131 @@ private fun WhatsNewDialog(
 private fun AuroraFabHost(
     selectedTabFlow: StateFlow<Int>,
     isSelectionVisible: Boolean,
-    onCreateNote: () -> Unit,
+    onCreateTextNote: () -> Unit,
+    onCreateHandwritingNote: () -> Unit,
     onFabPositioned: (Float, Float, Float) -> Unit
 ) {
     val selectedTab by selectedTabFlow.collectAsState()
     val adaptive = rememberAuroraAdaptiveLayout()
+    var isExpanded by remember { mutableStateOf(false) }
+
     if (selectedTab == 0 && !isSelectionVisible) {
-        FloatingActionButton(
-            onClick = onCreateNote,
-            containerColor = AuroraRoyalViolet,
-            contentColor = Color.White,
-            shape = CircleShape,
-            modifier = Modifier
-                .padding(end = if (adaptive.isTablet) 12.dp else 0.dp, bottom = if (adaptive.isTablet) 6.dp else 0.dp)
-                .onGloballyPositioned { coords ->
-                val pos = coords.positionInRoot()
-                onFabPositioned(
-                    pos.x + coords.size.width / 2f,
-                    pos.y + coords.size.height / 2f,
-                    coords.size.width / 2f
+        Column(
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.padding(end = if (adaptive.isTablet) 12.dp else 0.dp, bottom = if (adaptive.isTablet) 6.dp else 0.dp)
+        ) {
+            AnimatedVisibility(
+                visible = isExpanded,
+                enter = fadeIn() + expandVertically(expandFrom = Alignment.Bottom),
+                exit = fadeOut() + shrinkVertically(shrinkTowards = Alignment.Bottom)
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    // Handwritten Note Option
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, AuroraRoyalViolet.copy(alpha = 0.5f)),
+                        shadowElevation = 6.dp,
+                        modifier = Modifier.clickable {
+                            isExpanded = false
+                            onCreateHandwritingNote()
+                        }
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                        ) {
+                            Text(
+                                "Handwritten Note",
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Surface(
+                                shape = CircleShape,
+                                color = AuroraRoyalViolet,
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        Icons.Default.Brush,
+                                        contentDescription = "Handwritten Note",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(17.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Text Note Option
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, AuroraRoyalViolet.copy(alpha = 0.5f)),
+                        shadowElevation = 6.dp,
+                        modifier = Modifier.clickable {
+                            isExpanded = false
+                            onCreateTextNote()
+                        }
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                        ) {
+                            Text(
+                                "Text Note",
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Surface(
+                                shape = CircleShape,
+                                color = AuroraRoyalViolet,
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        Icons.Default.Edit,
+                                        contentDescription = "Text Note",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(17.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            FloatingActionButton(
+                onClick = { isExpanded = !isExpanded },
+                containerColor = AuroraRoyalViolet,
+                contentColor = Color.White,
+                shape = CircleShape,
+                modifier = Modifier
+                    .onGloballyPositioned { coords ->
+                        val pos = coords.positionInRoot()
+                        onFabPositioned(
+                            pos.x + coords.size.width / 2f,
+                            pos.y + coords.size.height / 2f,
+                            coords.size.width / 2f
+                        )
+                    }
+            ) {
+                Icon(
+                    imageVector = if (isExpanded) Icons.Default.Close else Icons.Default.Add,
+                    contentDescription = if (isExpanded) "Close Menu" else "New Note"
                 )
             }
-        ) {
-            Icon(Icons.Default.Add, contentDescription = "New Note")
         }
     }
 }

@@ -12,6 +12,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 class AuroraRepository(
     private val context: Context,
@@ -21,6 +23,7 @@ class AuroraRepository(
 ) {
 
     val isDatabaseEncryptionEnabled: Boolean = true
+    private val writeMutex = Mutex()
 
     val activeNotes: Flow<List<Note>> = noteDao.getActiveNotes().map { list ->
         list.map { PrivateStorageManager.decryptNoteFromRoom(it) }
@@ -60,8 +63,8 @@ class AuroraRepository(
         strokesToUpsert: List<InkStroke>,
         erasedStrokeIds: List<String> = emptyList(),
         restoredStrokeIds: List<String> = emptyList()
-    ) {
-        if (note.isArchived || note.isDeleted) return
+    ) = writeMutex.withLock {
+        if (note.isArchived || note.isDeleted) return@withLock
         val plainUpdated = PrivateStorageManager.decryptNoteFromRoom(note).copy(
             updatedAt = System.currentTimeMillis()
         )
@@ -84,8 +87,8 @@ class AuroraRepository(
         )
     }
 
-    suspend fun saveNote(note: Note) {
-        if (note.isArchived || note.isDeleted) return
+    suspend fun saveNote(note: Note) = writeMutex.withLock {
+        if (note.isArchived || note.isDeleted) return@withLock
         val plainUpdated = PrivateStorageManager.decryptNoteFromRoom(note).copy(
             updatedAt = System.currentTimeMillis()
         )
@@ -101,8 +104,8 @@ class AuroraRepository(
         )
     }
 
-    suspend fun saveNotesBatch(notes: List<Note>) {
-        if (notes.isEmpty()) return
+    suspend fun saveNotesBatch(notes: List<Note>) = writeMutex.withLock {
+        if (notes.isEmpty()) return@withLock
         val now = System.currentTimeMillis()
         val plainNotes = notes.map {
             PrivateStorageManager.decryptNoteFromRoom(it).copy(updatedAt = now)
@@ -123,8 +126,8 @@ class AuroraRepository(
         }
     }
 
-    suspend fun togglePin(note: Note) {
-        if (note.isArchived || note.isDeleted) return
+    suspend fun togglePin(note: Note) = writeMutex.withLock {
+        if (note.isArchived || note.isDeleted) return@withLock
         val nextPinned = !note.isPinned
         val plainUpdated = PrivateStorageManager.decryptNoteFromRoom(note).copy(
             isPinned = nextPinned,
@@ -143,8 +146,8 @@ class AuroraRepository(
         )
     }
 
-    suspend fun reorderNotes(orderedNotes: List<Note>) {
-        if (orderedNotes.isEmpty()) return
+    suspend fun reorderNotes(orderedNotes: List<Note>) = writeMutex.withLock {
+        if (orderedNotes.isEmpty()) return@withLock
         // Update only the integer sortOrder column in a single SQLite transaction so dropping
         // a reordered note never triggers full-table AES-256 re-encryption or disk file rewrites.
         val ids = orderedNotes.map { it.id }
@@ -152,10 +155,10 @@ class AuroraRepository(
         noteDao.updateSortOrders(ids, orders)
     }
 
-    suspend fun toggleChecklistItem(noteId: String, itemId: String) {
-        val rawNote = noteDao.getNoteById(noteId) ?: return
+    suspend fun toggleChecklistItem(noteId: String, itemId: String) = writeMutex.withLock {
+        val rawNote = noteDao.getNoteById(noteId) ?: return@withLock
         val plainNote = PrivateStorageManager.decryptNoteFromRoom(rawNote)
-        if (plainNote.isArchived || plainNote.isDeleted) return
+        if (plainNote.isArchived || plainNote.isDeleted) return@withLock
         val updatedList = plainNote.checklist.map { item ->
             if (item.id == itemId) item.copy(completed = !item.completed) else item
         }

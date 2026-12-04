@@ -5,6 +5,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
@@ -379,6 +380,36 @@ fun NoteCard(
                                     color = Color.White
                                 )
                             }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                } else if (note.noteType == NoteType.HANDWRITING) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(68.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color(0xFFFBF9F5))
+                            .border(BorderStroke(1.dp, Color(0xFFE5E0D8)), RoundedCornerShape(10.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Brush,
+                                contentDescription = null,
+                                tint = AuroraRoyalViolet,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "Handwritten Note",
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color(0xFF55504A)
+                                )
+                            )
                         }
                     }
                     Spacer(modifier = Modifier.height(8.dp))

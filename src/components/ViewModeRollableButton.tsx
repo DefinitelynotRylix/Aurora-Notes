@@ -145,39 +145,7 @@ export const ViewModeRollableButton: React.FC<ViewModeRollableButtonProps> = ({
 
             <div className="mx-3.5 my-1 h-px bg-[#EDE4FA] dark:bg-[#342A45]" />
 
-            {/* Option 1: Column view */}
-            <button
-              type="button"
-              role="menuitemradio"
-              aria-checked={!highlightedIsGrid}
-              disabled={isCommitting}
-              data-testid="view-mode-option-column"
-              onClick={() => handleChooseMode(false)}
-              className={`w-full px-4 py-2.5 flex items-center justify-between text-left transition-colors cursor-pointer ${
-                !highlightedIsGrid
-                  ? 'text-[#5925DC] dark:text-[#C296FD] font-semibold bg-[#F8F3FF]/60 dark:bg-[#2B1E3E]/45'
-                  : 'text-[#1E1A24] dark:text-[#F7EEFC] font-medium hover:bg-[#FAF6FF] dark:hover:bg-[#2A2237]'
-              }`}
-            >
-              <span className="text-[14px]">Column view</span>
-              <AnimatePresence>
-                {!highlightedIsGrid && (
-                  <motion.span
-                    key="check-column"
-                    data-testid="view-mode-checkmark-column"
-                    initial={{ scale: 0.45, opacity: 0 }}
-                    animate={{ scale: 1, opacity: 1 }}
-                    exit={{ scale: 0.45, opacity: 0 }}
-                    transition={{ duration: 0.14 }}
-                    className="text-[#5925DC] dark:text-[#C296FD] flex items-center"
-                  >
-                    <Check className="w-4 h-4 stroke-[2.6]" />
-                  </motion.span>
-                )}
-              </AnimatePresence>
-            </button>
-
-            {/* Option 2: Grid view */}
+            {/* Option 1: Grid view */}
             <button
               type="button"
               role="menuitemradio"
@@ -197,6 +165,38 @@ export const ViewModeRollableButton: React.FC<ViewModeRollableButtonProps> = ({
                   <motion.span
                     key="check-grid"
                     data-testid="view-mode-checkmark-grid"
+                    initial={{ scale: 0.45, opacity: 0 }}
+                    animate={{ scale: 1, opacity: 1 }}
+                    exit={{ scale: 0.45, opacity: 0 }}
+                    transition={{ duration: 0.14 }}
+                    className="text-[#5925DC] dark:text-[#C296FD] flex items-center"
+                  >
+                    <Check className="w-4 h-4 stroke-[2.6]" />
+                  </motion.span>
+                )}
+              </AnimatePresence>
+            </button>
+
+            {/* Option 2: Column view */}
+            <button
+              type="button"
+              role="menuitemradio"
+              aria-checked={!highlightedIsGrid}
+              disabled={isCommitting}
+              data-testid="view-mode-option-column"
+              onClick={() => handleChooseMode(false)}
+              className={`w-full px-4 py-2.5 flex items-center justify-between text-left transition-colors cursor-pointer ${
+                !highlightedIsGrid
+                  ? 'text-[#5925DC] dark:text-[#C296FD] font-semibold bg-[#F8F3FF]/60 dark:bg-[#2B1E3E]/45'
+                  : 'text-[#1E1A24] dark:text-[#F7EEFC] font-medium hover:bg-[#FAF6FF] dark:hover:bg-[#2A2237]'
+              }`}
+            >
+              <span className="text-[14px]">Column view</span>
+              <AnimatePresence>
+                {!highlightedIsGrid && (
+                  <motion.span
+                    key="check-column"
+                    data-testid="view-mode-checkmark-column"
                     initial={{ scale: 0.45, opacity: 0 }}
                     animate={{ scale: 1, opacity: 1 }}
                     exit={{ scale: 0.45, opacity: 0 }}

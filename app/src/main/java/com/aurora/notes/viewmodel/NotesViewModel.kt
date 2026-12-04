@@ -19,6 +19,7 @@ import com.aurora.notes.util.StorageCleanupReport
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -70,6 +71,9 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _activeEditingNote = MutableStateFlow<Note?>(null)
     val activeEditingNote = _activeEditingNote.asStateFlow()
+
+    private val _isActiveNoteTypeLocked = MutableStateFlow(true)
+    val isActiveNoteTypeLocked = _isActiveNoteTypeLocked.asStateFlow()
 
     private val _isGridView = MutableStateFlow(true)
     val isGridView = _isGridView.asStateFlow()
@@ -296,11 +300,13 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun openNewNote() {
+    fun openNewNote(noteType: NoteType = NoteType.TEXT, lockMethodImmediately: Boolean = true) {
         val activeTag = _selectedCategory.value
         val initialTags = if (activeTag != "All" && activeTag.isNotBlank()) listOf(activeTag) else emptyList()
+        _isActiveNoteTypeLocked.value = lockMethodImmediately
         _activeEditingNote.value = Note(
             title = "",
+            noteType = noteType,
             content = "",
             tags = initialTags,
             category = if (activeTag != "All") activeTag else ""
@@ -323,8 +329,10 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         _isWelcomeOpen.value = false
         _isWhatsNewOpen.value = false
         setSelectedTab(0)
+        _isActiveNoteTypeLocked.value = false
         _activeEditingNote.value = Note(
             title = "",
+            noteType = NoteType.TEXT,
             content = "",
             tags = emptyList(),
             category = ""
@@ -375,12 +383,14 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
             _isWelcomeOpen.value = false
             _isWhatsNewOpen.value = false
             setSelectedTab(0)
+            _isActiveNoteTypeLocked.value = true
             _activeEditingNote.value = importedNote
             onResult(true, "Opened \"${importedNote.title}\" in Aurora Notes")
         }
     }
 
     fun openEditNote(note: Note) {
+        _isActiveNoteTypeLocked.value = true
         _activeEditingNote.value = note
     }
 
@@ -411,10 +421,10 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         val cleanTitle = note.title.trim()
         val normalizedNote = note.copy(
             title = cleanTitle.ifBlank { "Untitled Note" },
-            noteType = if (note.noteType == NoteType.TEXT) NoteType.HANDWRITING else note.noteType
+            noteType = NoteType.HANDWRITING
         )
         registerTagsFromNote(normalizedNote)
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch(Dispatchers.IO + NonCancellable) {
             repository.saveInkPageAndStrokesBatch(
                 note = normalizedNote,
                 page = page,
@@ -484,7 +494,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
 
         registerTagsFromNote(finalNote)
 
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch(Dispatchers.IO + NonCancellable) {
             repository.saveNote(finalNote)
             _storageStats.value = repository.getStorageStats()
         }

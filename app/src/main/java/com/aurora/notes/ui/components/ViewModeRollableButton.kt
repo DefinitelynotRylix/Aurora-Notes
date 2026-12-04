@@ -228,17 +228,7 @@ fun ViewModeRollableButton(
                             color = dividerColor
                         )
 
-                        // Option 1: Column view
-                        RollableViewOptionRow(
-                            label = "Column view",
-                            isSelected = !highlightedIsGrid,
-                            accentColor = purpleAccent,
-                            defaultTextColor = primaryText,
-                            enabled = !isCommittingSelection,
-                            onClick = { selectViewMode(targetIsGrid = false) }
-                        )
-
-                        // Option 2: Grid view
+                        // Option 1: Grid view
                         RollableViewOptionRow(
                             label = "Grid view",
                             isSelected = highlightedIsGrid,
@@ -246,6 +236,16 @@ fun ViewModeRollableButton(
                             defaultTextColor = primaryText,
                             enabled = !isCommittingSelection,
                             onClick = { selectViewMode(targetIsGrid = true) }
+                        )
+
+                        // Option 2: Column view
+                        RollableViewOptionRow(
+                            label = "Column view",
+                            isSelected = !highlightedIsGrid,
+                            accentColor = purpleAccent,
+                            defaultTextColor = primaryText,
+                            enabled = !isCommittingSelection,
+                            onClick = { selectViewMode(targetIsGrid = false) }
                         )
                     }
                 }

@@ -851,6 +851,7 @@ private data class RichNoteVisualTransformation(
 fun NoteEditorScreen(
     note: Note,
     userTags: List<String> = emptyList(),
+    isMethodLockedInitially: Boolean = true,
     onSaveAndClose: (Note) -> Unit,
     onSaveInPlace: (Note) -> Unit = {},
     onDiscardAndClose: () -> Unit = {},
@@ -870,9 +871,38 @@ fun NoteEditorScreen(
     val isArchivedReadOnly = note.isArchived && !note.isDeleted
     val isReadOnly = isTrashedReadOnly || isArchivedReadOnly
     var showPermanentDeleteConfirm by remember(note.id) { mutableStateOf(false) }
+    var showRenameTitleDialog by remember(note.id) { mutableStateOf(false) }
+    var renameTitleInput by remember(note.id) { mutableStateOf(note.title) }
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
-    var isHandwritingMode by remember(note.id) { mutableStateOf(note.noteType == NoteType.HANDWRITING) }
+
+    val initialNoteType = remember(note.id) {
+        if (note.noteType == NoteType.HANDWRITING) {
+            NoteType.HANDWRITING
+        } else if (note.noteType == NoteType.MIXED && note.content.isBlank() && note.checklist.isEmpty() && note.images.isEmpty()) {
+            NoteType.HANDWRITING
+        } else {
+            NoteType.TEXT
+        }
+    }
+    var currentNoteType by remember(note.id) { mutableStateOf(initialNoteType) }
+    val isExistingSavedNote = remember(note.id) {
+        note.title.isNotBlank() ||
+            note.content.isNotBlank() ||
+            note.checklist.isNotEmpty() ||
+            note.images.isNotEmpty() ||
+            note.noteType != NoteType.TEXT
+    }
+    var isMethodLocked by remember(note.id) {
+        mutableStateOf(
+            isMethodLockedInitially ||
+                isExistingSavedNote ||
+                initialNoteType == NoteType.HANDWRITING ||
+                isReadOnly
+        )
+    }
+    val isHandwritingMode = currentNoteType == NoteType.HANDWRITING
+    var isFullscreenFocus by remember(note.id) { mutableStateOf(false) }
     var title by remember(note.id) { mutableStateOf(note.title) }
     var isPinned by remember(note.id) { mutableStateOf(note.isPinned) }
     val tags = remember(note.id) { mutableStateListOf(*note.tags.toTypedArray()) }
@@ -900,13 +930,7 @@ fun NoteEditorScreen(
     var inkImmediateFlushPending by remember(note.id) { mutableStateOf(false) }
     var inkModifiedSinceOpen by remember(note.id) { mutableStateOf(false) }
 
-    val isExistingSavedNote = remember(note.id) {
-        note.title.isNotBlank() ||
-            note.content.isNotBlank() ||
-            note.checklist.isNotEmpty() ||
-            note.images.isNotEmpty() ||
-            note.noteType != NoteType.TEXT
-    }
+
     var displayedUpdatedAt by remember(note.id) { mutableLongStateOf(note.updatedAt) }
 
     // Save indicator & anti-spam clean state for the top-bar Checkmark button
@@ -1148,16 +1172,7 @@ fun NoteEditorScreen(
     }
 
     fun computeEffectiveNoteType(): NoteType {
-        val cleanBody = bodyValue.text.replace(CLEAN_BODY_IMG_REGEX, "").trim()
-        val hasText = cleanBody.isNotEmpty() ||
-            checklistItems.any { it.text.trim().isNotEmpty() } ||
-            noteImages.isNotEmpty()
-        val hasInk = inkStrokes.any { !it.isErased }
-        return when {
-            hasInk && hasText -> NoteType.MIXED
-            hasInk || isHandwritingMode -> NoteType.HANDWRITING
-            else -> NoteType.TEXT
-        }
+        return currentNoteType
     }
 
     fun buildCurrentNoteSnapshot(timestamp: Long): Note {
@@ -1175,7 +1190,10 @@ fun NoteEditorScreen(
         )
     }
 
-    fun flushPendingInkBatch(timestamp: Long = System.currentTimeMillis()) {
+    fun flushPendingInkBatch(
+        timestamp: Long = System.currentTimeMillis(),
+        forceAllStrokes: Boolean = false
+    ) {
         if (isReadOnly || onSaveInkBatch == null) return
         val hasInkContent = inkStrokes.isNotEmpty() ||
             dirtyUpsertStrokeIds.isNotEmpty() ||
@@ -1183,14 +1201,16 @@ fun NoteEditorScreen(
             dirtyRestoreStrokeIds.isNotEmpty()
         if (!hasInkContent) return
 
-        val upsertList = if (dirtyUpsertStrokeIds.isEmpty()) {
+        val upsertList = if (forceAllStrokes) {
+            inkStrokes.toList()
+        } else if (dirtyUpsertStrokeIds.isEmpty()) {
             emptyList()
         } else {
             val upsertSet = dirtyUpsertStrokeIds.toSet()
             inkStrokes.filter { it.id in upsertSet }
         }
-        val eraseIds = dirtyEraseStrokeIds.distinct()
-        val restoreIds = dirtyRestoreStrokeIds.distinct()
+        val eraseIds = if (forceAllStrokes) emptyList() else dirtyEraseStrokeIds.distinct()
+        val restoreIds = if (forceAllStrokes) emptyList() else dirtyRestoreStrokeIds.distinct()
         dirtyUpsertStrokeIds.clear()
         dirtyEraseStrokeIds.clear()
         dirtyRestoreStrokeIds.clear()
@@ -1510,10 +1530,12 @@ fun NoteEditorScreen(
         val now = System.currentTimeMillis()
         displayedUpdatedAt = now
         val updatedNote = buildCurrentNoteSnapshot(now)
-        if (inkStrokes.isNotEmpty() || dirtyUpsertStrokeIds.isNotEmpty() || dirtyEraseStrokeIds.isNotEmpty() || dirtyRestoreStrokeIds.isNotEmpty()) {
-            flushPendingInkBatch(now)
+        if (currentNoteType == NoteType.HANDWRITING) {
+            flushPendingInkBatch(now, forceAllStrokes = true)
+            onSaveAndClose(updatedNote)
+        } else {
+            onSaveAndClose(updatedNote)
         }
-        onSaveAndClose(updatedNote)
     }
 
     fun handleSaveStayInEditor() {
@@ -1532,15 +1554,16 @@ fun NoteEditorScreen(
         val hasActiveInk = inkStrokes.any { !it.isErased }
 
         if (hasActualContentChanges() &&
-            (cleanTitle.isNotEmpty() || cleanBody.isNotEmpty() || validChecklists.isNotEmpty() || noteImages.isNotEmpty() || hasActiveInk)
+            (cleanTitle.isNotEmpty() || cleanBody.isNotEmpty() || validChecklists.isNotEmpty() || noteImages.isNotEmpty() || hasActiveInk || currentNoteType == NoteType.HANDWRITING)
         ) {
             val now = System.currentTimeMillis()
             displayedUpdatedAt = now
             val updatedNote = buildCurrentNoteSnapshot(now)
-            if (inkStrokes.isNotEmpty() || dirtyUpsertStrokeIds.isNotEmpty() || dirtyEraseStrokeIds.isNotEmpty() || dirtyRestoreStrokeIds.isNotEmpty()) {
-                flushPendingInkBatch(now)
+            if (currentNoteType == NoteType.HANDWRITING) {
+                flushPendingInkBatch(now, forceAllStrokes = true)
+            } else {
+                onSaveInPlace(updatedNote)
             }
-            onSaveInPlace(updatedNote)
 
             baselineTitle = cleanTitle
             baselineContent = bodyValue.text
@@ -1650,6 +1673,42 @@ fun NoteEditorScreen(
         )
     }
 
+    if (showRenameTitleDialog && !isReadOnly) {
+        AlertDialog(
+            onDismissRequest = { showRenameTitleDialog = false },
+            title = { Text("Note Title", fontWeight = FontWeight.Bold, fontSize = 16.sp) },
+            text = {
+                OutlinedTextField(
+                    value = renameTitleInput,
+                    onValueChange = { renameTitleInput = it },
+                    placeholder = { Text("Untitled Note") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val clean = renameTitleInput.trim()
+                        if (clean != title) {
+                            title = clean
+                            markNoteDirty()
+                        }
+                        showRenameTitleDialog = false
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = AuroraRoyalViolet)
+                ) {
+                    Text("Save", color = Color.White)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRenameTitleDialog = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
     var showShareDialog by remember { mutableStateOf(false) }
 
     if (showShareDialog) {
@@ -1675,120 +1734,150 @@ fun NoteEditorScreen(
             isHandwritingMode && !isReadOnly && !isSubDialogOpen && !showShareDialog
         },
         topBar = {
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding(),
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
-            ) {
-                Box(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentAlignment = Alignment.Center
-                ) {
-                Row(
+            if (!isFullscreenFocus) {
+                Surface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .widthIn(max = adaptive.editorMaxWidth)
-                        .padding(horizontal = if (adaptive.isTablet) 20.dp else 10.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                        .statusBarsPadding(),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .weight(1f, fill = false)
-                            .padding(end = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    Box(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentAlignment = Alignment.Center
                     ) {
-                        IconButton(
-                            onClick = { handleExitEditor() },
-                            modifier = Modifier.size(32.dp)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = if (adaptive.isTablet) 20.dp else 10.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(
-                                Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = "Back",
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-
-                        if (isReadOnly) {
-                            val badgeAccent = if (isTrashedReadOnly) AuroraDangerRed else AuroraRoyalViolet
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = badgeAccent.copy(alpha = 0.12f),
-                                border = BorderStroke(1.dp, badgeAccent.copy(alpha = 0.35f))
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f, fill = false)
+                                    .padding(end = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically
+                                IconButton(
+                                    onClick = { handleExitEditor() },
+                                    modifier = Modifier.size(32.dp)
                                 ) {
                                     Icon(
-                                        Icons.Default.Lock,
-                                        contentDescription = null,
-                                        tint = badgeAccent,
-                                        modifier = Modifier.size(12.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text(
-                                        text = if (isTrashedReadOnly) "Trashed" else "Archived",
-                                        maxLines = 1,
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 10.5.sp,
-                                            color = badgeAccent
-                                        )
+                                        Icons.AutoMirrored.Filled.ArrowBack,
+                                        contentDescription = "Back",
+                                        modifier = Modifier.size(18.dp)
                                     )
                                 }
-                            }
-                        } else {
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = MaterialTheme.colorScheme.background,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        Icons.Default.Tag,
-                                        contentDescription = null,
-                                        tint = AuroraRoyalViolet,
-                                        modifier = Modifier.size(12.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(3.dp))
-                                    Text(
-                                        text = if (tags.isNotEmpty()) "#${tags.first().take(10)}" else "Tag",
-                                        maxLines = 1,
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 10.5.sp
-                                        )
-                                    )
-                                }
-                            }
-                        }
 
-                        // Compact Live Word & Letter Counter Pill on Top of Note Editor
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = AuroraRoyalViolet.copy(alpha = 0.10f),
-                            border = BorderStroke(1.dp, AuroraRoyalViolet.copy(alpha = 0.28f))
-                        ) {
-                            Text(
-                                text = "${wordLetterStats.words}w • ${wordLetterStats.letters}l",
-                                maxLines = 1,
-                                softWrap = false,
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 10.5.sp,
-                                    color = AuroraRoyalViolet
-                                ),
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
-                            )
-                        }
-                    }
+                                if (isHandwritingMode) {
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = MaterialTheme.colorScheme.background,
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
+                                        modifier = Modifier.clickable { showRenameTitleDialog = true }
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(
+                                                Icons.Default.Edit,
+                                                contentDescription = "Rename Title",
+                                                tint = AuroraRoyalViolet,
+                                                modifier = Modifier.size(12.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text(
+                                                text = title.ifBlank { "Handwritten Note" },
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = 11.sp
+                                                ),
+                                                modifier = Modifier.widthIn(max = 140.dp)
+                                            )
+                                        }
+                                    }
+                                } else if (isReadOnly) {
+                                    val badgeAccent = if (isTrashedReadOnly) AuroraDangerRed else AuroraRoyalViolet
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = badgeAccent.copy(alpha = 0.12f),
+                                        border = BorderStroke(1.dp, badgeAccent.copy(alpha = 0.35f))
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(
+                                                Icons.Default.Lock,
+                                                contentDescription = null,
+                                                tint = badgeAccent,
+                                                modifier = Modifier.size(12.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text(
+                                                text = if (isTrashedReadOnly) "Trashed" else "Archived",
+                                                maxLines = 1,
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = 10.5.sp,
+                                                    color = badgeAccent
+                                                )
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = MaterialTheme.colorScheme.background,
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(
+                                                Icons.Default.Tag,
+                                                contentDescription = null,
+                                                tint = AuroraRoyalViolet,
+                                                modifier = Modifier.size(12.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(3.dp))
+                                            Text(
+                                                text = if (tags.isNotEmpty()) "#${tags.first().take(10)}" else "Tag",
+                                                maxLines = 1,
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = 10.5.sp
+                                                )
+                                            )
+                                        }
+                                    }
+
+                                    // Compact Live Word & Letter Counter Pill on Top of Note Editor
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = AuroraRoyalViolet.copy(alpha = 0.10f),
+                                        border = BorderStroke(1.dp, AuroraRoyalViolet.copy(alpha = 0.28f))
+                                    ) {
+                                        Text(
+                                            text = "${wordLetterStats.words}w • ${wordLetterStats.letters}l",
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontWeight = FontWeight.SemiBold,
+                                                fontSize = 10.5.sp,
+                                                color = AuroraRoyalViolet
+                                            ),
+                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                }
+                            }
 
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -1963,6 +2052,26 @@ fun NoteEditorScreen(
                                 }
                             }
 
+                            if (isHandwritingMode) {
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = MaterialTheme.colorScheme.background,
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)),
+                                    modifier = Modifier
+                                        .size(28.dp)
+                                        .clickable { isFullscreenFocus = !isFullscreenFocus }
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Default.OpenInFull,
+                                            contentDescription = "Fullscreen Focus",
+                                            tint = AuroraRoyalViolet,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                    }
+                                }
+                            }
+
                             IconButton(
                                 onClick = { showShareDialog = true },
                                 modifier = Modifier.size(28.dp)
@@ -2071,7 +2180,7 @@ fun NoteEditorScreen(
             }
         },
         bottomBar = {
-            if (!isReadOnly) {
+            if (!isReadOnly && !isHandwritingMode && !isFullscreenFocus) {
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -2094,7 +2203,6 @@ fun NoteEditorScreen(
                         horizontalArrangement = Arrangement.spacedBy(if (adaptive.isTablet) 8.dp else 5.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        if (!isHandwritingMode) {
                         // Narrower Bold Toggle Button
                         Surface(
                             shape = RoundedCornerShape(8.dp),
@@ -2441,68 +2549,41 @@ fun NoteEditorScreen(
                                 )
                             }
                         }
-                        } else {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Brush,
-                                    contentDescription = null,
-                                    tint = AuroraRoyalViolet,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                                Text(
-                                    text = "Handwriting Mode • Keyboard disabled",
-                                    fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f)
-                                )
-                            }
-                        }
 
-                        // Handwriting Paintbrush Toggle (Available on both Phones and Tablets, Finger or Stylus)
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = if (isHandwritingMode) AuroraRoyalViolet else AuroraRoyalViolet.copy(alpha = 0.14f),
-                            border = BorderStroke(
-                                1.dp,
-                                if (isHandwritingMode) AuroraRoyalViolet else AuroraRoyalViolet.copy(alpha = 0.75f)
-                            ),
-                            modifier = Modifier
-                                .height(34.dp)
-                                .clickable {
-                                    val nextMode = !isHandwritingMode
-                                    isHandwritingMode = nextMode
-                                    if (nextMode) {
+                        // One-way Handwriting Paintbrush Toggle: only shown on blank unlocked notes
+                        if (!isMethodLocked && title.isEmpty() && bodyValue.text.isEmpty() && checklistItems.isEmpty() && noteImages.isEmpty()) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = AuroraRoyalViolet.copy(alpha = 0.14f),
+                                border = BorderStroke(1.dp, AuroraRoyalViolet.copy(alpha = 0.75f)),
+                                modifier = Modifier
+                                    .height(34.dp)
+                                    .clickable {
+                                        currentNoteType = NoteType.HANDWRITING
+                                        isMethodLocked = true
                                         focusManager.clearFocus(force = true)
                                         keyboardController?.hide()
+                                        markNoteDirty()
                                     }
-                                    markNoteDirty()
-                                }
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                modifier = Modifier.padding(horizontal = 10.dp)
                             ) {
-                                Icon(
-                                    imageVector = if (isHandwritingMode) Icons.Default.Keyboard else Icons.Default.Brush,
-                                    contentDescription = if (isHandwritingMode) {
-                                        "Switch back to Text Editor"
-                                    } else {
-                                        "Switch to Handwriting Mode"
-                                    },
-                                    tint = if (isHandwritingMode) Color.White else AuroraRoyalViolet,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Text(
-                                    text = if (isHandwritingMode) "Text" else "Ink",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = if (isHandwritingMode) Color.White else AuroraRoyalViolet
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                    modifier = Modifier.padding(horizontal = 10.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Brush,
+                                        contentDescription = "Switch to Handwriting Mode",
+                                        tint = AuroraRoyalViolet,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = "Ink",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = AuroraRoyalViolet
+                                    )
+                                }
                             }
                         }
                     }
@@ -2514,55 +2595,12 @@ fun NoteEditorScreen(
         Box(
             modifier = modifier
                 .fillMaxSize()
-                .padding(innerPadding)
+                .padding(if (isFullscreenFocus) PaddingValues(0.dp) else innerPadding)
                 .onSizeChanged { viewportHeightPx = it.height },
             contentAlignment = Alignment.TopCenter
         ) {
-            if (isHandwritingMode && !isReadOnly) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .widthIn(max = adaptive.editorMaxWidth)
-                        .padding(horizontal = if (adaptive.isTablet) 24.dp else 14.dp, vertical = 14.dp)
-                ) {
-                    // Static non-editable title label: zero TextField/IME widgets mounted in Handwriting Mode
-                    val editorDateFormat = remember { SimpleDateFormat("MMM d, h:mm a", Locale.US) }
-                    val formattedLastEdited = remember(displayedUpdatedAt) {
-                        editorDateFormat.format(Date(displayedUpdatedAt))
-                    }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 10.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = title.ifBlank { "Handwritten Note" },
-                            style = MaterialTheme.typography.titleLarge.copy(
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onBackground
-                            ),
-                            maxLines = 1
-                        )
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Default.Schedule,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f),
-                                modifier = Modifier.size(12.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = "Edited $formattedLastEdited",
-                                style = MaterialTheme.typography.bodySmall.copy(
-                                    fontSize = 11.sp,
-                                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
-                                )
-                            )
-                        }
-                    }
-
+            if (isHandwritingMode) {
+                Box(modifier = Modifier.fillMaxSize()) {
                     HandwritingCanvas(
                         strokes = inkStrokes.toList(),
                         pageBackground = inkPageBackground,
@@ -2570,7 +2608,9 @@ fun NoteEditorScreen(
                         selectedColorArgb = inkColorArgb,
                         selectedWidthPx = inkWidthPx,
                         selectedEraserRadiusDp = inkEraserRadiusDp,
-                        isReadOnly = false,
+                        isReadOnly = isReadOnly,
+                        isFullscreenFocus = isFullscreenFocus,
+                        onToggleFullscreenFocus = { isFullscreenFocus = !isFullscreenFocus },
                         onSelectTool = { inkTool = it },
                         onSelectColor = { inkColorArgb = it },
                         onSelectWidth = { inkWidthPx = it },
@@ -2614,6 +2654,7 @@ fun NoteEditorScreen(
                             if (strokeId !in dirtyUpsertStrokeIds) {
                                 dirtyUpsertStrokeIds.add(strokeId)
                             }
+                            isMethodLocked = true
                             inkModifiedSinceOpen = true
                             inkImmediateFlushPending = true
                             inkBatchRevision++
@@ -2741,10 +2782,79 @@ fun NoteEditorScreen(
                                 inkBatchRevision++
                             }
                         },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f)
+                        modifier = Modifier.fillMaxSize()
                     )
+
+                    // Floating Controls when Fullscreen Focus is active
+                    if (isFullscreenFocus) {
+                        Surface(
+                            shape = RoundedCornerShape(20.dp),
+                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+                            border = BorderStroke(1.dp, AuroraRoyalViolet.copy(alpha = 0.5f)),
+                            shadowElevation = 8.dp,
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .statusBarsPadding()
+                                .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
+                                .padding(10.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
+                            ) {
+                                val canUndo = inkUndoStack.isNotEmpty()
+                                IconButton(
+                                    onClick = { performInkUndo() },
+                                    enabled = canUndo,
+                                    modifier = Modifier.size(28.dp)
+                                ) {
+                                    Icon(
+                                        Icons.AutoMirrored.Filled.Undo,
+                                        contentDescription = "Undo",
+                                        tint = if (canUndo) AuroraRoyalViolet else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f),
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                                val canRedo = inkRedoStack.isNotEmpty()
+                                IconButton(
+                                    onClick = { performInkRedo() },
+                                    enabled = canRedo,
+                                    modifier = Modifier.size(28.dp)
+                                ) {
+                                    Icon(
+                                        Icons.AutoMirrored.Filled.Redo,
+                                        contentDescription = "Redo",
+                                        tint = if (canRedo) AuroraRoyalViolet else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f),
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { handleSaveStayInEditor() },
+                                    enabled = !isSavedClean,
+                                    modifier = Modifier.size(28.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Default.Check,
+                                        contentDescription = "Save",
+                                        tint = if (!isSavedClean) AuroraRoyalViolet else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f),
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { isFullscreenFocus = false },
+                                    modifier = Modifier.size(28.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Default.CloseFullscreen,
+                                        contentDescription = "Exit Fullscreen",
+                                        tint = AuroraRoyalViolet,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             } else {
             Column(
