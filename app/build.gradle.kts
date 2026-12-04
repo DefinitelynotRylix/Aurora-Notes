@@ -1,38 +1,9 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
-import java.util.Base64
 
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
-}
-
-val persistentKeystoreFile = rootProject.layout.projectDirectory.file("debug.keystore").asFile
-val encodedKeystoreFile = layout.projectDirectory.file("signing/debug.keystore.b64")
-if ((!persistentKeystoreFile.exists() || persistentKeystoreFile.length() == 0L) && encodedKeystoreFile.asFile.exists()) {
-    val cleanBase64 = providers.fileContents(encodedKeystoreFile).asText.orNull
-        ?.replace("\\s".toRegex(), "")
-    if (!cleanBase64.isNullOrEmpty()) {
-        persistentKeystoreFile.writeBytes(Base64.getDecoder().decode(cleanBase64))
-    }
-}
-
-val releaseKeystoreFile = rootProject.layout.projectDirectory.file("release.keystore").asFile
-if (!releaseKeystoreFile.exists() || releaseKeystoreFile.length() == 0L) {
-    try {
-        val process = ProcessBuilder(
-            "keytool", "-genkey", "-v",
-            "-keystore", releaseKeystoreFile.absolutePath,
-            "-storepass", "AuroraNotes2026!",
-            "-alias", "auroranoteskey",
-            "-keypass", "AuroraNotes2026!",
-            "-keyalg", "RSA",
-            "-keysize", "2048",
-            "-validity", "10000",
-            "-dname", "CN=Aurora Notes, O=Aurora, C=US"
-        ).start()
-        process.waitFor()
-    } catch (_: Exception) {}
 }
 
 val ghRunNumber = providers.environmentVariable("GITHUB_RUN_NUMBER").orNull?.toIntOrNull()
@@ -60,24 +31,8 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
-    signingConfigs {
-        create("debugConfig") {
-            storeFile = persistentKeystoreFile
-            storePassword = "android"
-            keyAlias = "androiddebugkey"
-            keyPassword = "android"
-        }
-        create("releaseConfig") {
-            storeFile = if (releaseKeystoreFile.exists() && releaseKeystoreFile.length() > 0L) releaseKeystoreFile else persistentKeystoreFile
-            storePassword = "AuroraNotes2026!"
-            keyAlias = "auroranoteskey"
-            keyPassword = "AuroraNotes2026!"
-        }
-    }
-
     buildTypes {
         debug {
-            signingConfig = signingConfigs.getByName("debugConfig")
             isDebuggable = true
         }
         release {
@@ -86,7 +41,6 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            signingConfig = signingConfigs.getByName("releaseConfig")
         }
     }
 
