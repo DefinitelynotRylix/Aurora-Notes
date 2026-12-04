@@ -118,16 +118,18 @@ jobs:
             gh release upload "$VERSION_TAG" "$APK_PATH#Aurora Notes.apk" --clobber
             gh release edit "$VERSION_TAG" --latest || true
           else
+            printf '%s\n' \
+              "Automated build (#${{ github.run_number }}) of **Aurora Notes.apk** (v1.3.${{ github.run_number }})." \
+              '' \
+              '### What'\''s New' \
+              '- **Handwriting Mode (Phone & Tablet)**: Tap the **Paintbrush** button in the note editor to write naturally with your **finger** or **stylus** on Blank, Ruled, or Grid paper (ink-only, no text conversion, `.png`-only export).' \
+              '- **Instant Save on Touch Down**: Drawn lines render and save to encrypted storage as soon as you touch the canvas—no disappearing strokes.' \
+              '- **3-Size Circular Area Eraser**: Choose **Small**, **Medium**, or **Large** circle eraser sizes to cleanly erase only the touched portions of strokes with Undo/Redo support.' \
+              '' \
+              'Download and install directly over your existing app to update without losing notes.' > /tmp/release_notes.md
             gh release create "$VERSION_TAG" "$APK_PATH#Aurora Notes.apk" \
               --title "Aurora Notes $VERSION_TAG" \
-              --notes "Automated build (#${{ github.run_number }}) of **Aurora Notes.apk** (v1.3.${{ github.run_number }}).
-
-### ✨ What's New
-- **Handwriting Mode (Phone & Tablet)**: Tap the **Paintbrush** button in the note editor to write naturally with your **finger** or **stylus** on Blank, Ruled, or Grid paper (ink-only, no text conversion, `.png`-only export).
-- **Instant Save on Touch Down**: Drawn lines render and save to encrypted storage as soon as you touch the canvas—no disappearing strokes.
-- **3-Size Circular Area Eraser**: Choose **Small**, **Medium**, or **Large** circle eraser sizes to cleanly erase only the touched portions of strokes with Undo/Redo support.
-
-Download and install directly over your existing app to update without losing notes." \
+              --notes-file /tmp/release_notes.md \
               --latest
           fi
 
