@@ -168,7 +168,7 @@ fun SettingsScreen(
                 is UpdateScanResult.UpdateAvailable -> {
                     Toast.makeText(
                         context,
-                        "New update v${res.latestVersion} found! Pulling release & self-updating...",
+                        "New update v${res.latestVersion} found! Downloading update in app...",
                         Toast.LENGTH_SHORT
                     ).show()
                     triggerPullAndSelfUpdate(res)
@@ -635,14 +635,28 @@ fun SettingsScreen(
                                 border = BorderStroke(1.dp, AuroraRoyalViolet.copy(alpha = 0.4f)),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Column(modifier = Modifier.padding(8.dp)) {
+                                Column(modifier = Modifier.padding(10.dp)) {
                                     Text(
                                         text = "Update available: v${res.latestVersion}",
-                                        fontSize = 11.5.sp,
+                                        fontSize = 12.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = AuroraRoyalViolet
                                     )
-                                    if (downloadedApkFile != null && awaitingInstallPermission) {
+                                    if (isDownloadingUpdate) {
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        LinearProgressIndicator(
+                                            progress = { downloadProgress / 100f },
+                                            modifier = Modifier.fillMaxWidth().height(6.dp),
+                                            color = AuroraRoyalViolet,
+                                            trackColor = AuroraRoyalViolet.copy(alpha = 0.2f)
+                                        )
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        Text(
+                                            text = "Downloading update... $downloadProgress%",
+                                            fontSize = 11.sp,
+                                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                                        )
+                                    } else if (downloadedApkFile != null) {
                                         Spacer(modifier = Modifier.height(6.dp))
                                         Button(
                                             onClick = {
@@ -652,7 +666,17 @@ fun SettingsScreen(
                                             colors = ButtonDefaults.buttonColors(containerColor = AuroraRoyalViolet),
                                             modifier = Modifier.fillMaxWidth()
                                         ) {
-                                            Text("Install & Update Now", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                            Text("Install & Update Now", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                        }
+                                    } else {
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        Button(
+                                            onClick = { triggerPullAndSelfUpdate(res) },
+                                            shape = RoundedCornerShape(8.dp),
+                                            colors = ButtonDefaults.buttonColors(containerColor = AuroraRoyalViolet),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Text("Download Update", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
                                         }
                                     }
                                 }

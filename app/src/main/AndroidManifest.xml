@@ -3,7 +3,7 @@
 
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <uses-permission android:name="android.permission.VIBRATE" />
-    <!-- Minimal internet permission strictly used when the user manually scans for & downloads app updates from GitHub Releases -->
+    <!-- Minimal internet permission strictly used when the user checks for app updates from GitHub Releases -->
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Required for self-updating the app APK when a new GitHub Release is downloaded -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
@@ -105,6 +105,8 @@
                 android:name="android.app.shortcuts"
                 android:resource="@xml/shortcuts" />
         </activity>
+
+
 
         <receiver
             android:name="com.aurora.notes.util.UpdateRestartReceiver"

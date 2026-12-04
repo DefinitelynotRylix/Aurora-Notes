@@ -17,6 +17,24 @@ if ((!persistentKeystoreFile.exists() || persistentKeystoreFile.length() == 0L) 
     }
 }
 
+val releaseKeystoreFile = rootProject.layout.projectDirectory.file("release.keystore").asFile
+if (!releaseKeystoreFile.exists() || releaseKeystoreFile.length() == 0L) {
+    try {
+        val process = ProcessBuilder(
+            "keytool", "-genkey", "-v",
+            "-keystore", releaseKeystoreFile.absolutePath,
+            "-storepass", "AuroraNotes2026!",
+            "-alias", "auroranoteskey",
+            "-keypass", "AuroraNotes2026!",
+            "-keyalg", "RSA",
+            "-keysize", "2048",
+            "-validity", "10000",
+            "-dname", "CN=Aurora Notes, O=Aurora, C=US"
+        ).start()
+        process.waitFor()
+    } catch (_: Exception) {}
+}
+
 val ghRunNumber = providers.environmentVariable("GITHUB_RUN_NUMBER").orNull?.toIntOrNull()
 val computedVersionCode = if (ghRunNumber != null) 100 + ghRunNumber else 100
 val computedVersionName = if (ghRunNumber != null) "1.3.$ghRunNumber" else "1.3.0"
@@ -49,6 +67,12 @@ android {
             keyAlias = "androiddebugkey"
             keyPassword = "android"
         }
+        create("releaseConfig") {
+            storeFile = if (releaseKeystoreFile.exists() && releaseKeystoreFile.length() > 0L) releaseKeystoreFile else persistentKeystoreFile
+            storePassword = "AuroraNotes2026!"
+            keyAlias = "auroranoteskey"
+            keyPassword = "AuroraNotes2026!"
+        }
     }
 
     buildTypes {
@@ -62,7 +86,7 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            signingConfig = signingConfigs.getByName("debugConfig")
+            signingConfig = signingConfigs.getByName("releaseConfig")
         }
     }
 

@@ -72,8 +72,7 @@ object AppUpdateManager {
     }
 
     /**
-     * Compares two semantic/numeric version strings (e.g. "v1.3.30" vs "1.3.29", or "v1.2.29" vs "1.3.28"
-     * where the 3rd segment is the monotonic GitHub Actions run_number).
+     * Compares two semantic/numeric version strings (e.g. "v1.3.30" vs "1.3.29").
      * Returns > 0 if [remoteVersion] > [localVersion], 0 if equal, < 0 if [remoteVersion] < [localVersion].
      */
     fun compareVersions(
@@ -82,7 +81,6 @@ object AppUpdateManager {
         remoteRunNumber: Int? = null,
         localVersionCode: Int? = null
     ): Int {
-        // 1. If both CI run_number and localVersionCode (100 + run_number) are known, compare build code first
         if (remoteRunNumber != null && remoteRunNumber > 0 && localVersionCode != null && localVersionCode > 100) {
             val remoteCode = 100 + remoteRunNumber
             if (remoteCode != localVersionCode) {
@@ -100,9 +98,6 @@ object AppUpdateManager {
             return cleanRemote.compareTo(cleanLocal, ignoreCase = true)
         }
 
-        // 2. In Aurora Notes CI builds, the 3rd segment (X.Y.<run_number>) is the monotonic GitHub Actions run_number.
-        // If both versions have a positive CI run_number in index 2 and share the same major version,
-        // compare the monotonic CI run_number directly so tag prefix changes (e.g. 1.2.29 vs 1.3.28) still detect updates.
         if (remoteParts.size >= 3 && localParts.size >= 3 &&
             remoteParts[0] == localParts[0] &&
             remoteParts[2] > 0 && localParts[2] > 0 &&
@@ -175,7 +170,6 @@ object AppUpdateManager {
                     localVersionCode = currentVersionCode
                 )
 
-                // Find APK asset in release assets
                 val assetsArray: JsonArray? = releaseObj.getAsJsonArray("assets")
                 var apkUrl = ""
                 var apkName = "Aurora Notes.apk"
@@ -252,8 +246,6 @@ object AppUpdateManager {
             candidates.add(obj)
         }
 
-        // 1. Always check /releases/latest first: GitHub's /releases list index can lag behind
-        // newly published releases, whereas /releases/latest reflects the new APK immediately.
         val latestUrl = URL("https://api.github.com/repos/$repoSlug/releases/latest")
         val latestConn = (latestUrl.openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
@@ -278,12 +270,10 @@ object AppUpdateManager {
                 lastErrorStatus = code
             }
         } catch (_: Exception) {
-            // Fall through to recent releases list
         } finally {
             latestConn.disconnect()
         }
 
-        // 2. Also fetch recent releases list to catch newer APK releases not flagged as --latest
         val listUrl = URL("https://api.github.com/repos/$repoSlug/releases?per_page=10")
         val listConn = (listUrl.openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
@@ -312,7 +302,6 @@ object AppUpdateManager {
                 lastErrorStatus = code
             }
         } catch (_: Exception) {
-            // Keep any candidate already obtained from /releases/latest
         } finally {
             listConn.disconnect()
         }
@@ -324,7 +313,6 @@ object AppUpdateManager {
             return null
         }
 
-        // Prefer releases that have an attached .apk asset, sorted by highest version / CI run number
         val withApk = candidates.filter { hasApkAsset(it) }
         val pool = if (withApk.isNotEmpty()) withApk else candidates
 
@@ -452,11 +440,6 @@ object AppUpdateManager {
         }
     }
 
-    /**
-     * Installs the downloaded APK using Android's PackageInstaller session API (with UpdateRestartReceiver
-     * listening for MY_PACKAGE_REPLACED & STATUS_SUCCESS to force-restart the app), and falls back to
-     * ACTION_VIEW FileProvider installer if needed.
-     */
     fun installApkAndRestart(context: Context, apkFile: File): Boolean {
         if (!apkFile.exists() || apkFile.length() == 0L) return false
 
@@ -514,10 +497,6 @@ object AppUpdateManager {
         }
     }
 
-    /**
-     * Forces a clean restart of Aurora Notes by launching MainActivity with a cleared task stack
-     * and terminating the old process.
-     */
     fun forceRestartApp(context: Context) {
         val restartIntent = Intent(context, MainActivity::class.java).apply {
             addFlags(
