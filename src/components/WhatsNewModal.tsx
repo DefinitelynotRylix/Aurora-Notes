@@ -6,10 +6,11 @@ import {
   Tablet,
   FileText,
   Check,
-  X
+  X,
+  Paintbrush
 } from 'lucide-react';
 
-export const CURRENT_WHATS_NEW_VERSION = '1.4.0';
+export const CURRENT_WHATS_NEW_VERSION = '1.5.0';
 
 interface WhatsNewModalProps {
   isOpen: boolean;
@@ -23,6 +24,13 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({
   if (!isOpen) return null;
 
   const highlights = [
+    {
+      icon: <Paintbrush className="w-5 h-5 text-[#5925DC] dark:text-[#C296FD]" />,
+      title: 'Handwriting Mode (Phone & Tablet)',
+      badge: 'INK & ERASER',
+      description:
+        'Tap the paintbrush button on any phone or tablet to write naturally with your finger or stylus on blank, ruled, or grid paper—with instant canvas saving, a 3-size circular area eraser, and PNG-only sharing.',
+    },
     {
       icon: <Trash2 className="w-5 h-5 text-rose-600 dark:text-rose-400" />,
       title: 'Read-Only Trashed Note Viewer',

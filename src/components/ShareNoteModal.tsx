@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { Note } from '../types';
+import { Note, PageBackground, SerializedInkStroke } from '../types';
 import {
   Share2,
   FolderOpen,
@@ -11,6 +11,8 @@ import {
   Download
 } from 'lucide-react';
 import { decryptStoragePayload, ENC_STORAGE_PREFIX } from '../utils/editorRules';
+import { getAllowedShareFormats } from '../utils/handwriting';
+import { renderInkPageToCanvasContext } from './HandwritingCanvas';
 
 export type ShareFormat = 'md' | 'png';
 
@@ -327,6 +329,13 @@ export async function renderNotesToFullLengthPngDataUrl(rawNotes: Note[]): Promi
           drawW: number;
           drawH: number;
         }
+      | {
+          kind: 'ink';
+          background: PageBackground;
+          strokes: SerializedInkStroke[];
+          drawW: number;
+          drawH: number;
+        }
     >;
     cardHeight: number;
   }
@@ -392,6 +401,38 @@ export async function renderNotesToFullLengthPngDataUrl(rawNotes: Note[]): Promi
           hasBullet: false,
         });
         cardH += wrapped.length * 32 + 10;
+      }
+    }
+
+    const inkStrokes = note.inkStrokes || [];
+    const activeInkStrokes = inkStrokes.filter((s) => !s.isErased);
+    if ((note.inkPages && note.inkPages.length > 0) || activeInkStrokes.length > 0) {
+      const pages =
+        note.inkPages && note.inkPages.length > 0
+          ? [...note.inkPages].sort((a, b) => a.pageIndex - b.pageIndex)
+          : [
+              {
+                id: `${note.id}-page-0`,
+                noteId: note.id,
+                pageIndex: 0,
+                background: 'BLANK' as PageBackground,
+                createdAt: note.createdAt,
+              },
+            ];
+      for (const page of pages) {
+        const pageStrokes = activeInkStrokes.filter((s) => s.pageId === page.id);
+        if (pageStrokes.length > 0 || note.noteType === 'HANDWRITING') {
+          const drawW = contentWidth;
+          const drawH = Math.round(contentWidth * 0.85);
+          items.push({
+            kind: 'ink',
+            background: page.background,
+            strokes: pageStrokes,
+            drawW,
+            drawH,
+          });
+          cardH += drawH + 20;
+        }
       }
     }
 
@@ -538,6 +579,32 @@ export async function renderNotesToFullLengthPngDataUrl(rawNotes: Note[]): Promi
         ctx.roundRect(leftX, y + 4, item.drawW, item.drawH, 16);
         ctx.stroke();
         y += item.drawH + 20;
+      } else if (item.kind === 'ink') {
+        const inkCanvas = document.createElement('canvas');
+        inkCanvas.width = item.drawW;
+        inkCanvas.height = item.drawH;
+        const inkCtx = inkCanvas.getContext('2d');
+        if (inkCtx) {
+          renderInkPageToCanvasContext({
+            ctx: inkCtx,
+            widthPx: item.drawW,
+            heightPx: item.drawH,
+            background: item.background,
+            strokes: item.strokes,
+          });
+          ctx.save();
+          ctx.beginPath();
+          ctx.roundRect(leftX, y + 4, item.drawW, item.drawH, 16);
+          ctx.clip();
+          ctx.drawImage(inkCanvas, leftX, y + 4, item.drawW, item.drawH);
+          ctx.restore();
+          ctx.strokeStyle = '#4C2E85';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.roundRect(leftX, y + 4, item.drawW, item.drawH, 16);
+          ctx.stroke();
+        }
+        y += item.drawH + 20;
       }
     }
 
@@ -553,13 +620,27 @@ export async function renderNotesToFullLengthPngDataUrl(rawNotes: Note[]): Promi
 }
 
 export const ShareNoteModal: React.FC<ShareNoteModalProps> = ({ notes, onClose }) => {
-  const [format, setFormat] = useState<ShareFormat>('md');
-  const [statusMessage, setStatusMessage] = useState<string | null>(null);
-  const [fullLengthImageDataUrl, setFullLengthImageDataUrl] = useState<string>('');
-
   // Hard single-note guard: even if multiple notes are ever passed under a rapid tap race,
   // strictly export ONLY the firstly selected note.
   const singleNoteList = useMemo(() => notes.slice(0, 1), [notes]);
+  const allowedFormats = useMemo(
+    () => getAllowedShareFormats(singleNoteList[0]?.noteType),
+    [singleNoteList]
+  );
+  const isPngOnlyNote = allowedFormats.length === 1 && allowedFormats[0] === 'png';
+
+  const [format, setFormat] = useState<ShareFormat>(() =>
+    getAllowedShareFormats(notes[0]?.noteType).includes('md') ? 'md' : 'png'
+  );
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [fullLengthImageDataUrl, setFullLengthImageDataUrl] = useState<string>('');
+
+  useEffect(() => {
+    if (!allowedFormats.includes(format)) {
+      setFormat(allowedFormats[0] || 'png');
+    }
+  }, [allowedFormats, format]);
+
   const individualMdFileNames = useMemo(
     () => getUniqueNoteFileNames(singleNoteList, 'md'),
     [singleNoteList]
@@ -691,13 +772,17 @@ export const ShareNoteModal: React.FC<ShareNoteModalProps> = ({ notes, onClose }
                 Share & Export Note
               </h3>
               <p className="text-[11px] text-[#797487] dark:text-[#A39BAC]">
-                Text-only Markdown (.md) or full-length Gallery image
+                {isPngOnlyNote
+                  ? 'Handwritten ink notes export as .png images only'
+                  : 'Text-only Markdown (.md) or full-length Gallery image'}
               </p>
             </div>
           </div>
 
           <button
             type="button"
+            data-testid="share-modal-close-btn"
+            aria-label="Close share modal"
             onClick={onClose}
             className="w-8 h-8 rounded-xl bg-[#FAF8FB] dark:bg-[#120E17] text-[#797487] dark:text-[#A39BAC] hover:text-[#1E1A24] dark:hover:text-white flex items-center justify-center cursor-pointer"
           >
@@ -708,27 +793,31 @@ export const ShareNoteModal: React.FC<ShareNoteModalProps> = ({ notes, onClose }
         {/* Format Selection: Markdown (.md) vs Note Image (.png) */}
         <div className="space-y-1.5">
           <span className="text-[10px] font-bold uppercase tracking-wider text-[#5925DC] dark:text-[#C296FD]">
-            Choose Export Format
+            {isPngOnlyNote ? 'Export Format (PNG Only)' : 'Choose Export Format'}
           </span>
-          <div className="grid grid-cols-2 gap-2.5">
-            <button
-              type="button"
-              onClick={() => setFormat('md')}
-              className={`p-3 rounded-2xl border text-left transition-all cursor-pointer flex items-center justify-between ${
-                format === 'md'
-                  ? 'bg-[#F4EBFF] dark:bg-[#2B1E3E] border-[#5925DC] dark:border-[#9D5AF5] text-[#5925DC] dark:text-[#C296FD]'
-                  : 'bg-[#FAF8FB] dark:bg-[#120E17] border-[#EADBFC] dark:border-[#322742] text-[#484455] dark:text-[#A39BAC]'
-              }`}
-            >
-              <div>
-                <div className="text-xs font-bold">Markdown (.md)</div>
-                <div className="text-[10px] opacity-75">Note text only (no images)</div>
-              </div>
-              {format === 'md' && <Check className="w-4 h-4 shrink-0" />}
-            </button>
+          <div className={`grid gap-2.5 ${isPngOnlyNote ? 'grid-cols-1' : 'grid-cols-2'}`}>
+            {allowedFormats.includes('md') && (
+              <button
+                type="button"
+                data-testid="share-format-md"
+                onClick={() => setFormat('md')}
+                className={`p-3 rounded-2xl border text-left transition-all cursor-pointer flex items-center justify-between ${
+                  format === 'md'
+                    ? 'bg-[#F4EBFF] dark:bg-[#2B1E3E] border-[#5925DC] dark:border-[#9D5AF5] text-[#5925DC] dark:text-[#C296FD]'
+                    : 'bg-[#FAF8FB] dark:bg-[#120E17] border-[#EADBFC] dark:border-[#322742] text-[#484455] dark:text-[#A39BAC]'
+                }`}
+              >
+                <div>
+                  <div className="text-xs font-bold">Markdown (.md)</div>
+                  <div className="text-[10px] opacity-75">Note text only (no images)</div>
+                </div>
+                {format === 'md' && <Check className="w-4 h-4 shrink-0" />}
+              </button>
+            )}
 
             <button
               type="button"
+              data-testid="share-format-png"
               onClick={() => setFormat('png')}
               className={`p-3 rounded-2xl border text-left transition-all cursor-pointer flex items-center justify-between ${
                 format === 'png'

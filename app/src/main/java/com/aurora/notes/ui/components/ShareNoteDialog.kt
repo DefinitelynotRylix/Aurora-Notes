@@ -34,55 +34,101 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.aurora.notes.model.InkPage
+import com.aurora.notes.model.InkStroke
 import com.aurora.notes.model.Note
+import com.aurora.notes.model.NoteType
+import com.aurora.notes.model.PageBackground
 import com.aurora.notes.ui.theme.AuroraRoyalViolet
 import com.aurora.notes.util.NoteShareHelper
 import com.aurora.notes.util.PrivateStorageManager
 import com.aurora.notes.util.ShareNoteFormat
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
 fun ShareNoteDialog(
     notes: List<Note>,
+    initialInkByNoteId: Map<String, Pair<PageBackground, List<InkStroke>>> = emptyMap(),
+    onLoadInkForNote: (suspend (String) -> Pair<InkPage?, List<InkStroke>>)? = null,
     onDismiss: () -> Unit
 ) {
     if (notes.isEmpty()) return
 
     val context = LocalContext.current
-    var selectedFormat by remember { mutableStateOf(ShareNoteFormat.MARKDOWN) }
 
     // Hard single-note guard: strictly export ONLY the firstly selected note even under fast tap races.
     val plainNotes = remember(notes) {
         notes.take(1).map { PrivateStorageManager.decryptNoteFromRoom(it) }
     }
+    val primaryNote = plainNotes.first()
+    val isPngOnlyHandwriting = primaryNote.noteType == NoteType.HANDWRITING
 
-    val formattedPreview = remember(plainNotes, selectedFormat) {
-        NoteShareHelper.formatNotes(plainNotes, selectedFormat, embedBase64Images = false)
+    var selectedFormat by remember(primaryNote.id, isPngOnlyHandwriting) {
+        mutableStateOf(
+            if (isPngOnlyHandwriting) ShareNoteFormat.NOTE_IMAGE else ShareNoteFormat.MARKDOWN
+        )
     }
 
-    val fullLengthNoteBitmap = remember(plainNotes, selectedFormat) {
-        if (selectedFormat == ShareNoteFormat.NOTE_IMAGE) {
+    var resolvedInkByNoteId by remember(primaryNote.id, initialInkByNoteId) {
+        mutableStateOf(initialInkByNoteId)
+    }
+
+    LaunchedEffect(primaryNote.id, primaryNote.noteType, initialInkByNoteId) {
+        if (primaryNote.noteType != NoteType.TEXT &&
+            !resolvedInkByNoteId.containsKey(primaryNote.id) &&
+            onLoadInkForNote != null
+        ) {
+            val (page, strokes) = withContext(Dispatchers.IO) {
+                onLoadInkForNote(primaryNote.id)
+            }
+            if (page != null && strokes.isNotEmpty()) {
+                resolvedInkByNoteId = resolvedInkByNoteId + (primaryNote.id to (page.background to strokes))
+            }
+        }
+    }
+
+    val effectiveFormat = if (isPngOnlyHandwriting) ShareNoteFormat.NOTE_IMAGE else selectedFormat
+    val availableFormats = remember(isPngOnlyHandwriting) {
+        if (isPngOnlyHandwriting) listOf(ShareNoteFormat.NOTE_IMAGE) else ShareNoteFormat.entries.toList()
+    }
+
+    val formattedPreview = remember(plainNotes, effectiveFormat) {
+        if (effectiveFormat == ShareNoteFormat.MARKDOWN) {
+            NoteShareHelper.formatNotes(plainNotes, effectiveFormat, embedBase64Images = false)
+        } else {
+            ""
+        }
+    }
+
+    val fullLengthNoteBitmap = remember(plainNotes, effectiveFormat, resolvedInkByNoteId) {
+        if (effectiveFormat == ShareNoteFormat.NOTE_IMAGE) {
             runCatching {
-                NoteShareHelper.renderNotesToFullLengthBitmap(plainNotes).asImageBitmap()
+                NoteShareHelper.renderNotesToFullLengthBitmap(
+                    notes = plainNotes,
+                    inkByNoteId = resolvedInkByNoteId
+                ).asImageBitmap()
             }.getOrNull()
         } else {
             null
         }
     }
 
-    val suggestedFileName = remember(plainNotes, selectedFormat) {
-        NoteShareHelper.buildSuggestedFileName(plainNotes, selectedFormat)
+    val suggestedFileName = remember(plainNotes, effectiveFormat) {
+        NoteShareHelper.buildSuggestedFileName(plainNotes, effectiveFormat)
     }
 
     // Single-file picker for 1 note (or combined PNG)
     val createDocLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument(selectedFormat.mimeType)
+        contract = ActivityResultContracts.CreateDocument(effectiveFormat.mimeType)
     ) { targetUri ->
         if (targetUri != null) {
             val ok = NoteShareHelper.writeNoteToChosenUri(
                 context = context,
                 uri = targetUri,
                 notes = plainNotes,
-                format = selectedFormat
+                format = effectiveFormat,
+                inkByNoteId = resolvedInkByNoteId
             )
             if (ok) {
                 Toast.makeText(
@@ -157,7 +203,11 @@ fun ShareNoteDialog(
                                 )
                             )
                             Text(
-                                text = "Text-only Markdown (.md) or full-length Gallery image",
+                                text = if (isPngOnlyHandwriting) {
+                                    "Handwritten ink notes export as .png images only"
+                                } else {
+                                    "Text-only Markdown (.md) or full-length Gallery image"
+                                },
                                 style = MaterialTheme.typography.bodySmall.copy(
                                     fontSize = 11.sp,
                                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
@@ -180,9 +230,9 @@ fun ShareNoteDialog(
 
                 Spacer(modifier = Modifier.height(14.dp))
 
-                // Format Selector: Markdown (.md) vs Note Image (.png)
+                // Format Selector: Markdown (.md) vs Note Image (.png) — PNG only for HANDWRITING notes
                 Text(
-                    text = "CHOOSE EXPORT FORMAT",
+                    text = if (isPngOnlyHandwriting) "EXPORT FORMAT (.PNG ONLY)" else "CHOOSE EXPORT FORMAT",
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
                     color = AuroraRoyalViolet
@@ -194,8 +244,8 @@ fun ShareNoteDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    ShareNoteFormat.entries.forEach { format ->
-                        val isSelected = selectedFormat == format
+                    availableFormats.forEach { format ->
+                        val isSelected = effectiveFormat == format
                         Surface(
                             shape = RoundedCornerShape(14.dp),
                             color = if (isSelected) AuroraRoyalViolet.copy(alpha = 0.14f) else MaterialTheme.colorScheme.background,
@@ -222,6 +272,8 @@ fun ShareNoteDialog(
                                     Text(
                                         text = if (format == ShareNoteFormat.MARKDOWN) {
                                             "Note text only (no images)"
+                                        } else if (isPngOnlyHandwriting) {
+                                            "High-res paper & strokes (.png)"
                                         } else {
                                             "Full-length Gallery image"
                                         },
@@ -254,7 +306,7 @@ fun ShareNoteDialog(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
-                            imageVector = if (selectedFormat == ShareNoteFormat.NOTE_IMAGE) {
+                            imageVector = if (effectiveFormat == ShareNoteFormat.NOTE_IMAGE) {
                                 Icons.Default.Image
                             } else {
                                 Icons.Default.Description
@@ -274,7 +326,7 @@ fun ShareNoteDialog(
                         )
                     }
                     Text(
-                        text = if (selectedFormat == ShareNoteFormat.NOTE_IMAGE) {
+                        text = if (effectiveFormat == ShareNoteFormat.NOTE_IMAGE) {
                             "Full-length PNG"
                         } else {
                             "${formattedPreview.length} chars"
@@ -297,7 +349,7 @@ fun ShareNoteDialog(
                         .padding(10.dp)
                         .verticalScroll(rememberScrollState())
                 ) {
-                    if (selectedFormat == ShareNoteFormat.NOTE_IMAGE && fullLengthNoteBitmap != null) {
+                    if (effectiveFormat == ShareNoteFormat.NOTE_IMAGE && fullLengthNoteBitmap != null) {
                         Image(
                             bitmap = fullLengthNoteBitmap,
                             contentDescription = "Full-length note image preview",
@@ -320,11 +372,11 @@ fun ShareNoteDialog(
                 Spacer(modifier = Modifier.height(16.dp))
 
                 // Action Buttons
-                if (selectedFormat == ShareNoteFormat.NOTE_IMAGE) {
+                if (effectiveFormat == ShareNoteFormat.NOTE_IMAGE) {
                     // Primary action for Note Image: Save directly into Android Gallery
                     Button(
                         onClick = {
-                            if (NoteShareHelper.saveNoteImageToGallery(context, plainNotes)) {
+                            if (NoteShareHelper.saveNoteImageToGallery(context, plainNotes, resolvedInkByNoteId)) {
                                 onDismiss()
                             }
                         },
@@ -355,7 +407,8 @@ fun ShareNoteDialog(
                                 context = context,
                                 notes = plainNotes,
                                 format = ShareNoteFormat.NOTE_IMAGE,
-                                asFileAttachment = true
+                                asFileAttachment = true,
+                                inkByNoteId = resolvedInkByNoteId
                             )
                             onDismiss()
                         },
@@ -384,8 +437,9 @@ fun ShareNoteDialog(
                             NoteShareHelper.shareToAppsAndContacts(
                                 context = context,
                                 notes = plainNotes,
-                                format = selectedFormat,
-                                asFileAttachment = true
+                                format = effectiveFormat,
+                                asFileAttachment = true,
+                                inkByNoteId = resolvedInkByNoteId
                             )
                             onDismiss()
                         },

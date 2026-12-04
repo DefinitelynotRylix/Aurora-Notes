@@ -1,0 +1,352 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  HANDWRITING_ERASER_PRESETS,
+  INK_BLOB_FLAG_HAS_TILT_ORIENTATION,
+  INK_BLOB_VERSION,
+  applyStrokeReplacement,
+  argbToCssHex,
+  buildCatmullRomRenderSamples,
+  clipPolylineOutsideCircle,
+  computeDynamicStrokeWidthPx,
+  decodeBase64ToUint8Array,
+  decodeInkPointsBlob,
+  encodeInkPointsBlob,
+  encodeUint8ArrayToBase64,
+  eraseStrokesInCircle,
+  findStrokesHitByEraser,
+  getAllowedShareFormats,
+  getPaintbrushToggleState,
+  resolveCanvasPointerAction,
+  resolveNoteTypeOnSave,
+  setStrokesErasedState,
+  type InkPoint,
+  type StrokeTool,
+} from './handwriting';
+
+test('getPaintbrushToggleState is visible and enabled on both phones and tablets unless read-only', () => {
+  assert.deepEqual(
+    getPaintbrushToggleState({
+      windowWidthDpOrPx: 390,
+      isStylusAvailable: false,
+      isReadOnly: false,
+    }),
+    { visible: true, enabled: true, showHintState: false }
+  );
+
+  assert.deepEqual(
+    getPaintbrushToggleState({
+      windowWidthDpOrPx: 600,
+      isStylusAvailable: false,
+      isReadOnly: false,
+    }),
+    { visible: true, enabled: true, showHintState: false }
+  );
+
+  assert.deepEqual(
+    getPaintbrushToggleState({
+      windowWidthDpOrPx: 1024,
+      isStylusAvailable: true,
+      isReadOnly: false,
+    }),
+    { visible: true, enabled: true, showHintState: false }
+  );
+
+  assert.deepEqual(
+    getPaintbrushToggleState({
+      windowWidthDpOrPx: 1024,
+      isStylusAvailable: true,
+      isReadOnly: true,
+    }),
+    { visible: false, enabled: false, showHintState: false }
+  );
+});
+
+test('resolveCanvasPointerAction accepts human fingers, stylus, mouse, and rejects touch only when physical stylus is active', () => {
+  // Human finger touch accepted when no stylus is actively hovering/in-range
+  assert.deepEqual(
+    resolveCanvasPointerAction({
+      pointerType: 'touch',
+      isStylusInRange: false,
+      selectedTool: 'PEN',
+    }),
+    { accepted: true, effectiveTool: 'PEN', palmRejected: false }
+  );
+
+  // Human finger touch also works in ERASER mode
+  assert.deepEqual(
+    resolveCanvasPointerAction({
+      pointerType: 'touch',
+      isStylusInRange: false,
+      selectedTool: 'ERASER',
+    }),
+    { accepted: true, effectiveTool: 'ERASER', palmRejected: false }
+  );
+
+  // Touch rejected as palm rest ONLY while physical stylus is in range
+  assert.deepEqual(
+    resolveCanvasPointerAction({
+      pointerType: 'touch',
+      isStylusInRange: true,
+      selectedTool: 'PEN',
+    }),
+    { accepted: false, effectiveTool: null, palmRejected: true }
+  );
+
+  // Hardware eraser overrides PEN tool selection
+  assert.deepEqual(
+    resolveCanvasPointerAction({
+      pointerType: 'eraser',
+      isStylusInRange: true,
+      selectedTool: 'PEN',
+    }),
+    { accepted: true, effectiveTool: 'ERASER', palmRejected: false }
+  );
+
+  // Stylus pen honors active tool (PEN or manual ERASER)
+  assert.deepEqual(
+    resolveCanvasPointerAction({
+      pointerType: 'pen',
+      isStylusInRange: true,
+      selectedTool: 'ERASER',
+    }),
+    { accepted: true, effectiveTool: 'ERASER', palmRejected: false }
+  );
+});
+
+test('circular area eraser provides 3 ascending size presets and splits partial strokes cleanly with undo/redo', () => {
+  assert.equal(HANDWRITING_ERASER_PRESETS.length, 3);
+  assert.deepEqual(
+    HANDWRITING_ERASER_PRESETS.map((p) => p.label),
+    ['Small', 'Medium', 'Large']
+  );
+  assert.ok(
+    HANDWRITING_ERASER_PRESETS[0].radiusPx < HANDWRITING_ERASER_PRESETS[1].radiusPx &&
+      HANDWRITING_ERASER_PRESETS[1].radiusPx < HANDWRITING_ERASER_PRESETS[2].radiusPx
+  );
+
+  // 2-point horizontal stroke split cleanly right through its center by a circle
+  const linePts: InkPoint[] = [
+    { x: 0.1, y: 0.5, t: 0, pressure: 0.6 },
+    { x: 0.9, y: 0.5, t: 50, pressure: 0.6 },
+  ];
+  const smallClip = clipPolylineOutsideCircle(linePts, 0.5, 0.5, 0.05);
+  assert.equal(smallClip.length, 2);
+  assert.ok(Math.abs(smallClip[0][0].x - 0.1) < 1e-5);
+  assert.ok(Math.abs(smallClip[0][1].x - 0.45) < 1e-5);
+  assert.ok(Math.abs(smallClip[1][0].x - 0.55) < 1e-5);
+  assert.ok(Math.abs(smallClip[1][1].x - 0.9) < 1e-5);
+
+  const largeClip = clipPolylineOutsideCircle(linePts, 0.5, 0.5, 0.2);
+  assert.equal(largeClip.length, 2);
+  // Larger circle leaves smaller outside remnants
+  assert.ok(largeClip[0][1].x < smallClip[0][1].x);
+  assert.ok(largeClip[1][0].x > smallClip[1][0].x);
+
+  // Full swept erase across one stroke leaves untouched second stroke intact and supports Undo/Redo
+  let seq = 0;
+  const stroke1 = {
+    id: 'orig-1',
+    pageId: 'p1',
+    zOrder: 3,
+    tool: 'PEN' as StrokeTool,
+    colorArgb: 0xff5925dc | 0,
+    baseWidthPx: 4,
+    isErased: false,
+    points: linePts,
+  };
+  const stroke2 = {
+    id: 'orig-2',
+    pageId: 'p1',
+    zOrder: 4,
+    tool: 'PEN' as StrokeTool,
+    colorArgb: 0xff1e1a24 | 0,
+    baseWidthPx: 4,
+    isErased: false,
+    points: [
+      { x: 0.1, y: 0.15, t: 0, pressure: 0.5 },
+      { x: 0.4, y: 0.15, t: 20, pressure: 0.5 },
+    ],
+  };
+
+  const result = eraseStrokesInCircle({
+    strokes: [stroke1, stroke2],
+    fromXNorm: 0.5,
+    fromYNorm: 0.48,
+    toXNorm: 0.5,
+    toYNorm: 0.52,
+    eraserRadiusNorm: 0.05,
+    canvasWidthPx: 800,
+    createStrokeId: () => `split-${++seq}`,
+  });
+
+  assert.deepEqual(result.removedIds, ['orig-1']);
+  assert.equal(result.addedStrokes.length, 2);
+  assert.equal(result.addedStrokes[0].zOrder, 3);
+  assert.equal(result.addedStrokes[0].colorArgb, stroke1.colorArgb);
+
+  const afterSplit = applyStrokeReplacement(
+    [stroke1, stroke2],
+    result.removedIds,
+    result.addedStrokes
+  );
+  assert.equal(afterSplit.find((s) => s.id === 'orig-1')?.isErased, true);
+  assert.equal(afterSplit.find((s) => s.id === 'orig-2')?.isErased, false);
+  assert.equal(afterSplit.filter((s) => !s.isErased).length, 3);
+
+  // Undo restores orig-1 and hides split halves
+  const afterUndo = applyStrokeReplacement(
+    afterSplit,
+    [],
+    [stroke1],
+    result.addedStrokes.map((s) => s.id)
+  );
+  assert.equal(afterUndo.find((s) => s.id === 'orig-1')?.isErased, false);
+  assert.equal(afterUndo.filter((s) => !s.isErased).length, 2);
+
+  // Redo re-hides orig-1 and restores split halves
+  const afterRedo = applyStrokeReplacement(
+    afterUndo,
+    result.removedIds,
+    result.addedStrokes
+  );
+  assert.equal(afterRedo.find((s) => s.id === 'orig-1')?.isErased, true);
+  assert.equal(afterRedo.filter((s) => !s.isErased).length, 3);
+});
+
+test('encodeInkPointsBlob and decodeInkPointsBlob pack and unpack binary buffers cleanly', () => {
+  const basicPoints: InkPoint[] = [
+    { x: 0.125, y: 0.25, t: 0, pressure: 0.4 },
+    { x: 0.5, y: 0.75, t: 18.5, pressure: 0.85 },
+  ];
+  const basicBlob = encodeInkPointsBlob(basicPoints);
+  assert.equal(basicBlob[0], INK_BLOB_VERSION);
+  assert.equal(basicBlob[1], 0);
+  // 6 header bytes + 2 * 16 bytes
+  assert.equal(basicBlob.byteLength, 38);
+
+  const decodedBasic = decodeInkPointsBlob(basicBlob);
+  assert.equal(decodedBasic.length, 2);
+  assert.ok(Math.abs(decodedBasic[0].x - 0.125) < 1e-5);
+  assert.ok(Math.abs(decodedBasic[1].t - 18.5) < 1e-4);
+  assert.equal(decodedBasic[0].tilt, undefined);
+
+  const fullPoints: InkPoint[] = [
+    { x: 0.2, y: 0.3, t: 4, pressure: 0.6, tilt: 0.35, orientation: -1.1 },
+    { x: 0.4, y: 0.6, t: 16, pressure: 0.9, tilt: 0.42, orientation: -0.9 },
+  ];
+  const fullBlob = encodeInkPointsBlob(fullPoints);
+  assert.equal(fullBlob[1], INK_BLOB_FLAG_HAS_TILT_ORIENTATION);
+  // 6 header bytes + 2 * 24 bytes
+  assert.equal(fullBlob.byteLength, 54);
+
+  const b64 = encodeUint8ArrayToBase64(fullBlob);
+  const roundTripped = decodeInkPointsBlob(decodeBase64ToUint8Array(b64));
+  assert.equal(roundTripped.length, 2);
+  assert.ok(Math.abs((roundTripped[1].tilt ?? 0) - 0.42) < 1e-5);
+  assert.ok(Math.abs((roundTripped[1].orientation ?? 0) - -0.9) < 1e-5);
+
+  // Corrupt / truncated blobs return empty array safely
+  assert.deepEqual(decodeInkPointsBlob(new Uint8Array([99, 0, 0, 0, 0, 1])), []);
+  assert.deepEqual(decodeInkPointsBlob(fullBlob.subarray(0, 12)), []);
+});
+
+test('render-time smoothing and pressure/velocity width preserve raw points untouched', () => {
+  const raw: InkPoint[] = [
+    { x: 0.1, y: 0.1, t: 0, pressure: 0.2 },
+    { x: 0.3, y: 0.15, t: 20, pressure: 0.6 },
+    { x: 0.55, y: 0.35, t: 45, pressure: 0.9 },
+    { x: 0.8, y: 0.4, t: 70, pressure: 0.4 },
+  ];
+  const rawSnapshot = structuredClone(raw);
+
+  const samples = buildCatmullRomRenderSamples(raw, 800, 4.2, 4);
+  assert.deepEqual(raw, rawSnapshot);
+  // 3 segments -> 1 + 3 * 4 = 13 interpolated samples
+  assert.equal(samples.length, 13);
+
+  const slowHeavyWidth = computeDynamicStrokeWidthPx(5, 1.0, 0.05);
+  const fastLightWidth = computeDynamicStrokeWidthPx(5, 0.15, 2.5);
+  assert.ok(slowHeavyWidth > fastLightWidth);
+});
+
+test('stroke-level non-destructive erasing hits intersected strokes and supports undo without mutating zOrder', () => {
+  const s1Blob = encodeInkPointsBlob([
+    { x: 0.1, y: 0.1, t: 0, pressure: 0.5 },
+    { x: 0.4, y: 0.1, t: 20, pressure: 0.5 },
+  ]);
+  const s2Blob = encodeInkPointsBlob([
+    { x: 0.7, y: 0.7, t: 0, pressure: 0.5 },
+    { x: 0.9, y: 0.9, t: 20, pressure: 0.5 },
+  ]);
+
+  const strokes = [
+    { id: 's1', pageId: 'p1', zOrder: 1, tool: 'PEN' as const, colorArgb: 0xff000000, baseWidthPx: 4, isErased: false, points: s1Blob },
+    { id: 's2', pageId: 'p1', zOrder: 2, tool: 'PEN' as const, colorArgb: 0xff000000, baseWidthPx: 4, isErased: false, points: s2Blob },
+  ];
+
+  const hits = findStrokesHitByEraser({
+    strokes,
+    xNorm: 0.25,
+    yNorm: 0.105,
+    eraserRadiusNorm: 0.02,
+    canvasWidthPx: 800,
+  });
+  assert.deepEqual(hits, ['s1']);
+
+  const afterErase = setStrokesErasedState(strokes, hits, true);
+  assert.equal(afterErase.length, 2);
+  assert.equal(afterErase[0].isErased, true);
+  assert.equal(afterErase[0].zOrder, 1);
+  assert.equal(afterErase[1].isErased, false);
+
+  // Already-erased strokes aren't re-hit
+  assert.deepEqual(
+    findStrokesHitByEraser({
+      strokes: afterErase,
+      xNorm: 0.25,
+      yNorm: 0.1,
+      eraserRadiusNorm: 0.02,
+      canvasWidthPx: 800,
+    }),
+    []
+  );
+
+  // Undo restores exact stroke and zOrder
+  const afterUndo = setStrokesErasedState(afterErase, hits, false);
+  assert.equal(afterUndo[0].isErased, false);
+  assert.equal(afterUndo[0].zOrder, 1);
+});
+
+test('share formats restrict HANDWRITING notes strictly to PNG and resolve NoteType accurately', () => {
+  assert.deepEqual(getAllowedShareFormats('HANDWRITING'), ['png']);
+  assert.deepEqual(getAllowedShareFormats('MIXED'), ['md', 'png']);
+  assert.deepEqual(getAllowedShareFormats('TEXT'), ['md', 'png']);
+  assert.deepEqual(getAllowedShareFormats(undefined), ['md', 'png']);
+
+  assert.equal(
+    resolveNoteTypeOnSave({
+      hasTextContent: false,
+      hasActiveOrAnyInk: true,
+      isCurrentlyHandwritingMode: true,
+    }),
+    'HANDWRITING'
+  );
+  assert.equal(
+    resolveNoteTypeOnSave({
+      hasTextContent: true,
+      hasActiveOrAnyInk: true,
+      isCurrentlyHandwritingMode: false,
+    }),
+    'MIXED'
+  );
+  assert.equal(
+    resolveNoteTypeOnSave({
+      hasTextContent: true,
+      hasActiveOrAnyInk: false,
+      isCurrentlyHandwritingMode: false,
+    }),
+    'TEXT'
+  );
+  assert.equal(argbToCssHex(0xff5925dc | 0), '#5925dc');
+});

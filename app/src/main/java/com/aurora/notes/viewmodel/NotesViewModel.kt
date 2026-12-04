@@ -7,7 +7,11 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.aurora.notes.data.AuroraDatabase
 import com.aurora.notes.data.AuroraRepository
+import com.aurora.notes.data.InkNotePreviewTuple
+import com.aurora.notes.model.InkPage
+import com.aurora.notes.model.InkStroke
 import com.aurora.notes.model.Note
+import com.aurora.notes.model.NoteType
 import com.aurora.notes.util.MarkdownNoteParser
 import com.aurora.notes.util.PrivateStorageManager
 import com.aurora.notes.util.PrivateStorageStats
@@ -47,6 +51,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
     val allActiveNotes: StateFlow<List<Note>>
     val allArchivedNotes: StateFlow<List<Note>>
     val allTrashedNotes: StateFlow<List<Note>>
+    val inkPreviews: StateFlow<Map<String, InkNotePreviewTuple>>
 
     private val _searchQuery = MutableStateFlow("")
     val searchQuery = _searchQuery.asStateFlow()
@@ -119,10 +124,13 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         prefs.edit().putBoolean(KEY_DB_ENCRYPTION_ENABLED, true).apply()
-        val noteDao = AuroraDatabase.getDatabase(application).noteDao()
+        val database = AuroraDatabase.getDatabase(application)
+        val noteDao = database.noteDao()
+        val inkDao = database.inkDao()
         repository = AuroraRepository(
             context = application.applicationContext,
             noteDao = noteDao,
+            inkDao = inkDao,
             initialEncryptionEnabled = true
         )
 
@@ -142,6 +150,12 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
             viewModelScope,
             SharingStarted.WhileSubscribed(5000),
             emptyList()
+        )
+
+        inkPreviews = repository.firstPageInkPreviews.stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5000),
+            emptyMap()
         )
 
         viewModelScope.launch(Dispatchers.IO) {
@@ -374,40 +388,45 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         _activeEditingNote.value = null
     }
 
-    fun saveNote(note: Note) {
+    suspend fun loadInkForNote(noteId: String): Pair<InkPage?, List<InkStroke>> {
+        return withContext(Dispatchers.IO) {
+            repository.getInkForNote(noteId)
+        }
+    }
+
+    suspend fun loadAllInkForNote(noteId: String): Pair<List<InkPage>, List<InkStroke>> {
+        return withContext(Dispatchers.IO) {
+            repository.getAllInkForNote(noteId)
+        }
+    }
+
+    fun saveInkBatch(
+        note: Note,
+        page: InkPage,
+        strokesToUpsert: List<InkStroke>,
+        erasedStrokeIds: List<String> = emptyList(),
+        restoredStrokeIds: List<String> = emptyList()
+    ) {
         if (note.isArchived || note.isDeleted) return
         val cleanTitle = note.title.trim()
-        val cleanContent = note.content
-            .replace(HTML_TAG_REGEX, "")
-            .replace("[ ]", "")
-            .replace("[x]", "")
-            .trim()
-        val hasChecklistContent = note.checklist.any { it.text.trim().isNotBlank() }
-
-        if (cleanTitle.isBlank() && cleanContent.isBlank() && !hasChecklistContent && note.images.isEmpty()) {
-            return
-        }
-
-        val finalNote = note.copy(
-            title = cleanTitle.ifBlank { "Untitled Note" }
+        val normalizedNote = note.copy(
+            title = cleanTitle.ifBlank { "Untitled Note" },
+            noteType = if (note.noteType == NoteType.TEXT) NoteType.HANDWRITING else note.noteType
         )
-
-        // Do not overwrite updatedAt or re-save to Room if an existing note was not modified at all
-        val existingNote = allActiveNotes.value.firstOrNull { it.id == finalNote.id }
-        if (existingNote != null &&
-            existingNote.title == finalNote.title &&
-            existingNote.content == finalNote.content &&
-            existingNote.styleSpansJson == finalNote.styleSpansJson &&
-            existingNote.checklist == finalNote.checklist &&
-            existingNote.images == finalNote.images &&
-            existingNote.tags == finalNote.tags &&
-            existingNote.category == finalNote.category &&
-            existingNote.isPinned == finalNote.isPinned
-        ) {
-            return
+        registerTagsFromNote(normalizedNote)
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.saveInkPageAndStrokesBatch(
+                note = normalizedNote,
+                page = page,
+                strokesToUpsert = strokesToUpsert,
+                erasedStrokeIds = erasedStrokeIds,
+                restoredStrokeIds = restoredStrokeIds
+            )
+            _storageStats.value = repository.getStorageStats()
         }
+    }
 
-        // Ensure any tags attached to the note are also registered in userTags
+    private fun registerTagsFromNote(finalNote: Note) {
         if (finalNote.tags.isNotEmpty()) {
             val current = _userTags.value.toMutableList()
             var changed = false
@@ -422,6 +441,48 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
                 persistUserTags(current)
             }
         }
+    }
+
+    fun saveNote(note: Note) {
+        if (note.isArchived || note.isDeleted) return
+        val cleanTitle = note.title.trim()
+        val cleanContent = note.content
+            .replace(HTML_TAG_REGEX, "")
+            .replace("[ ]", "")
+            .replace("[x]", "")
+            .trim()
+        val hasChecklistContent = note.checklist.any { it.text.trim().isNotBlank() }
+
+        if (cleanTitle.isBlank() &&
+            cleanContent.isBlank() &&
+            !hasChecklistContent &&
+            note.images.isEmpty() &&
+            note.noteType == NoteType.TEXT
+        ) {
+            return
+        }
+
+        val finalNote = note.copy(
+            title = cleanTitle.ifBlank { "Untitled Note" }
+        )
+
+        // Do not overwrite updatedAt or re-save to Room if an existing note was not modified at all
+        val existingNote = allActiveNotes.value.firstOrNull { it.id == finalNote.id }
+        if (existingNote != null &&
+            existingNote.title == finalNote.title &&
+            existingNote.noteType == finalNote.noteType &&
+            existingNote.content == finalNote.content &&
+            existingNote.styleSpansJson == finalNote.styleSpansJson &&
+            existingNote.checklist == finalNote.checklist &&
+            existingNote.images == finalNote.images &&
+            existingNote.tags == finalNote.tags &&
+            existingNote.category == finalNote.category &&
+            existingNote.isPinned == finalNote.isPinned
+        ) {
+            return
+        }
+
+        registerTagsFromNote(finalNote)
 
         viewModelScope.launch(Dispatchers.IO) {
             repository.saveNote(finalNote)

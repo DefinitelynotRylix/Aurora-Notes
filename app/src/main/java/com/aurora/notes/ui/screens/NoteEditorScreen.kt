@@ -28,6 +28,7 @@ import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
 import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.Close
@@ -37,6 +38,7 @@ import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.FormatBold
 import androidx.compose.material.icons.filled.FormatItalic
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.OpenInFull
@@ -56,6 +58,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -84,18 +87,29 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aurora.notes.model.ChecklistItem
+import com.aurora.notes.model.InkPage
+import com.aurora.notes.model.InkPointBlobCodec
+import com.aurora.notes.model.InkStroke
+import com.aurora.notes.model.InkUndoAction
 import com.aurora.notes.model.Note
 import com.aurora.notes.model.NoteImage
+import com.aurora.notes.model.NoteType
+import com.aurora.notes.model.PageBackground
+import com.aurora.notes.model.StrokeTool
+import com.aurora.notes.ui.components.HandwritingCanvas
 import com.aurora.notes.ui.components.ShareNoteDialog
 import com.aurora.notes.ui.components.rememberAuroraAdaptiveLayout
 import com.aurora.notes.ui.theme.AuroraDangerRed
 import com.aurora.notes.ui.theme.AuroraRoyalViolet
+import com.aurora.notes.util.InkStrokeRenderer
 import com.aurora.notes.util.LinkHelper
 import com.aurora.notes.util.PrivateStorageManager
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.text.SimpleDateFormat
@@ -845,15 +859,20 @@ fun NoteEditorScreen(
     onRestoreFromTrash: ((String) -> Unit)? = null,
     onDeletePermanently: ((String) -> Unit)? = null,
     onDeleteTagGlobal: ((String) -> Unit)? = null,
+    onLoadInkForNote: (suspend (String) -> Pair<InkPage?, List<InkStroke>>)? = null,
+    onSaveInkBatch: ((Note, InkPage, List<InkStroke>, List<String>, List<String>) -> Unit)? = null,
     onPredictiveBackProgress: (progress: Float, swipeEdge: Int) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
+    val adaptive = rememberAuroraAdaptiveLayout()
+    val coroutineScope = rememberCoroutineScope()
     val isTrashedReadOnly = note.isDeleted
     val isArchivedReadOnly = note.isArchived && !note.isDeleted
     val isReadOnly = isTrashedReadOnly || isArchivedReadOnly
     var showPermanentDeleteConfirm by remember(note.id) { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
+    var isHandwritingMode by remember(note.id) { mutableStateOf(note.noteType == NoteType.HANDWRITING) }
     var title by remember(note.id) { mutableStateOf(note.title) }
     var isPinned by remember(note.id) { mutableStateOf(note.isPinned) }
     val tags = remember(note.id) { mutableStateListOf(*note.tags.toTypedArray()) }
@@ -861,11 +880,32 @@ fun NoteEditorScreen(
     val noteImages = remember(note.id) { mutableStateListOf(*note.images.toTypedArray()) }
     var activeImageMenuId by remember(note.id) { mutableStateOf<String?>(null) }
 
+    // Ink handwriting vector state (loaded from Room InkPage + InkStroke binary blobs)
+    var inkPageId by remember(note.id) { mutableStateOf(UUID.randomUUID().toString()) }
+    var inkPageCreatedAt by remember(note.id) { mutableLongStateOf(System.currentTimeMillis()) }
+    var inkPageBackground by remember(note.id) { mutableStateOf(PageBackground.RULED) }
+    val inkStrokes = remember(note.id) { mutableStateListOf<InkStroke>() }
+    var inkTool by remember(note.id) { mutableStateOf(StrokeTool.PEN) }
+    var inkColorArgb by remember(note.id) { mutableIntStateOf(InkStrokeRenderer.COLOR_PRESETS.first().argb) }
+    var inkWidthPx by remember(note.id) { mutableFloatStateOf(InkStrokeRenderer.WIDTH_PRESETS[1].widthPx) }
+    var inkEraserRadiusDp by remember(note.id) { mutableFloatStateOf(InkStrokeRenderer.ERASER_SIZE_PRESETS[1].radiusDp) }
+    val inkUndoStack = remember(note.id) { mutableStateListOf<InkUndoAction>() }
+    val inkRedoStack = remember(note.id) { mutableStateListOf<InkUndoAction>() }
+    val dirtyUpsertStrokeIds = remember(note.id) { mutableStateListOf<String>() }
+    val dirtyEraseStrokeIds = remember(note.id) { mutableStateListOf<String>() }
+    val dirtyRestoreStrokeIds = remember(note.id) { mutableStateListOf<String>() }
+    val activeEraseRemovedOriginals = remember(note.id) { mutableStateListOf<String>() }
+    val activeEraseCreatedIds = remember(note.id) { mutableStateListOf<String>() }
+    var inkBatchRevision by remember(note.id) { mutableIntStateOf(0) }
+    var inkImmediateFlushPending by remember(note.id) { mutableStateOf(false) }
+    var inkModifiedSinceOpen by remember(note.id) { mutableStateOf(false) }
+
     val isExistingSavedNote = remember(note.id) {
         note.title.isNotBlank() ||
             note.content.isNotBlank() ||
             note.checklist.isNotEmpty() ||
-            note.images.isNotEmpty()
+            note.images.isNotEmpty() ||
+            note.noteType != NoteType.TEXT
     }
     var displayedUpdatedAt by remember(note.id) { mutableLongStateOf(note.updatedAt) }
 
@@ -926,7 +966,8 @@ fun NoteEditorScreen(
     var baselinePinned by remember(note.id) { mutableStateOf(note.isPinned) }
 
     fun hasActualContentChanges(): Boolean {
-        if (!hasUnsavedModifications) return false
+        if (!hasUnsavedModifications && !inkModifiedSinceOpen) return false
+        if (inkModifiedSinceOpen) return true
         val cleanTitle = title.trim()
         val validChecklists = checklistItems.filter { it.text.trim().isNotEmpty() }
         return cleanTitle != baselineTitle ||
@@ -1106,7 +1147,194 @@ fun NoteEditorScreen(
         applyHistorySnapshot(next)
     }
 
-    // Initialize active/inactive button states when opening the note
+    fun computeEffectiveNoteType(): NoteType {
+        val cleanBody = bodyValue.text.replace(CLEAN_BODY_IMG_REGEX, "").trim()
+        val hasText = cleanBody.isNotEmpty() ||
+            checklistItems.any { it.text.trim().isNotEmpty() } ||
+            noteImages.isNotEmpty()
+        val hasInk = inkStrokes.any { !it.isErased }
+        return when {
+            hasInk && hasText -> NoteType.MIXED
+            hasInk || isHandwritingMode -> NoteType.HANDWRITING
+            else -> NoteType.TEXT
+        }
+    }
+
+    fun buildCurrentNoteSnapshot(timestamp: Long): Note {
+        return note.copy(
+            title = title.trim(),
+            noteType = computeEffectiveNoteType(),
+            content = bodyValue.text,
+            styleSpansJson = if (charSpans.isEmpty()) "" else spanGson.toJson(charSpans),
+            checklist = checklistItems.filter { it.text.trim().isNotEmpty() },
+            images = noteImages.toList(),
+            tags = tags.toList(),
+            category = tags.firstOrNull() ?: "",
+            isPinned = isPinned,
+            updatedAt = timestamp
+        )
+    }
+
+    fun flushPendingInkBatch(timestamp: Long = System.currentTimeMillis()) {
+        if (isReadOnly || onSaveInkBatch == null) return
+        val hasInkContent = inkStrokes.isNotEmpty() ||
+            dirtyUpsertStrokeIds.isNotEmpty() ||
+            dirtyEraseStrokeIds.isNotEmpty() ||
+            dirtyRestoreStrokeIds.isNotEmpty()
+        if (!hasInkContent) return
+
+        val upsertList = if (dirtyUpsertStrokeIds.isEmpty()) {
+            emptyList()
+        } else {
+            val upsertSet = dirtyUpsertStrokeIds.toSet()
+            inkStrokes.filter { it.id in upsertSet }
+        }
+        val eraseIds = dirtyEraseStrokeIds.distinct()
+        val restoreIds = dirtyRestoreStrokeIds.distinct()
+        dirtyUpsertStrokeIds.clear()
+        dirtyEraseStrokeIds.clear()
+        dirtyRestoreStrokeIds.clear()
+
+        val previewBytes = InkStrokeRenderer.generatePreviewPngBytes(
+            background = inkPageBackground,
+            strokes = inkStrokes.toList()
+        )
+        val page = InkPage(
+            id = inkPageId,
+            noteId = note.id,
+            pageIndex = 0,
+            background = inkPageBackground,
+            createdAt = inkPageCreatedAt,
+            previewPng = previewBytes
+        )
+        val snapshot = buildCurrentNoteSnapshot(timestamp)
+        onSaveInkBatch(snapshot, page, upsertList, eraseIds, restoreIds)
+    }
+
+    fun performInkUndo() {
+        if (isReadOnly || inkUndoStack.isEmpty()) return
+        val action = inkUndoStack.removeAt(inkUndoStack.lastIndex)
+        inkRedoStack.add(action)
+        when (action) {
+            is InkUndoAction.AddStroke -> {
+                val idx = inkStrokes.indexOfFirst { it.id == action.strokeId }
+                if (idx >= 0) {
+                    inkStrokes[idx] = inkStrokes[idx].copy(isErased = true)
+                    dirtyRestoreStrokeIds.remove(action.strokeId)
+                    dirtyEraseStrokeIds.add(action.strokeId)
+                }
+            }
+            is InkUndoAction.EraseStrokes -> {
+                val idSet = action.strokeIds.toSet()
+                for (i in inkStrokes.indices) {
+                    if (inkStrokes[i].id in idSet) {
+                        inkStrokes[i] = inkStrokes[i].copy(isErased = false)
+                        dirtyEraseStrokeIds.remove(inkStrokes[i].id)
+                        dirtyRestoreStrokeIds.add(inkStrokes[i].id)
+                    }
+                }
+            }
+            is InkUndoAction.EraseSplit -> {
+                val restoreSet = action.removedStrokeIds.toSet()
+                val hideSet = action.addedStrokes.map { it.id }.toSet()
+                for (i in inkStrokes.indices) {
+                    val s = inkStrokes[i]
+                    if (s.id in restoreSet) {
+                        inkStrokes[i] = s.copy(isErased = false)
+                        dirtyEraseStrokeIds.remove(s.id)
+                        dirtyRestoreStrokeIds.add(s.id)
+                    } else if (s.id in hideSet) {
+                        inkStrokes[i] = s.copy(isErased = true)
+                        dirtyRestoreStrokeIds.remove(s.id)
+                        dirtyEraseStrokeIds.add(s.id)
+                    }
+                }
+            }
+            is InkUndoAction.ChangeBackground -> {
+                inkPageBackground = action.prevBackground
+            }
+        }
+        inkModifiedSinceOpen = true
+        inkImmediateFlushPending = true
+        inkBatchRevision++
+        markNoteDirty()
+    }
+
+    fun performInkRedo() {
+        if (isReadOnly || inkRedoStack.isEmpty()) return
+        val action = inkRedoStack.removeAt(inkRedoStack.lastIndex)
+        inkUndoStack.add(action)
+        when (action) {
+            is InkUndoAction.AddStroke -> {
+                val idx = inkStrokes.indexOfFirst { it.id == action.strokeId }
+                if (idx >= 0) {
+                    inkStrokes[idx] = inkStrokes[idx].copy(isErased = false)
+                    dirtyEraseStrokeIds.remove(action.strokeId)
+                    dirtyRestoreStrokeIds.add(action.strokeId)
+                }
+            }
+            is InkUndoAction.EraseStrokes -> {
+                val idSet = action.strokeIds.toSet()
+                for (i in inkStrokes.indices) {
+                    if (inkStrokes[i].id in idSet) {
+                        inkStrokes[i] = inkStrokes[i].copy(isErased = true)
+                        dirtyRestoreStrokeIds.remove(inkStrokes[i].id)
+                        dirtyEraseStrokeIds.add(inkStrokes[i].id)
+                    }
+                }
+            }
+            is InkUndoAction.EraseSplit -> {
+                val hideSet = action.removedStrokeIds.toSet()
+                val restoreById = action.addedStrokes.associateBy { it.id }.toMutableMap()
+                for (i in inkStrokes.indices) {
+                    val s = inkStrokes[i]
+                    if (s.id in hideSet) {
+                        inkStrokes[i] = s.copy(isErased = true)
+                        dirtyRestoreStrokeIds.remove(s.id)
+                        dirtyEraseStrokeIds.add(s.id)
+                    } else if (restoreById.containsKey(s.id)) {
+                        inkStrokes[i] = s.copy(isErased = false)
+                        dirtyEraseStrokeIds.remove(s.id)
+                        dirtyRestoreStrokeIds.add(s.id)
+                        restoreById.remove(s.id)
+                    }
+                }
+                for (missingAdded in restoreById.values) {
+                    val activeCopy = missingAdded.copy(isErased = false)
+                    inkStrokes.add(activeCopy)
+                    dirtyUpsertStrokeIds.add(activeCopy.id)
+                }
+            }
+            is InkUndoAction.ChangeBackground -> {
+                inkPageBackground = action.nextBackground
+            }
+        }
+        inkModifiedSinceOpen = true
+        inkImmediateFlushPending = true
+        inkBatchRevision++
+        markNoteDirty()
+    }
+
+    // Immediate transactional flush on stroke down/finish/erase; lightweight 220ms batching mid-drag
+    LaunchedEffect(inkBatchRevision) {
+        if (inkBatchRevision > 0 && !isReadOnly) {
+            if (!inkImmediateFlushPending) {
+                delay(220L)
+            }
+            inkImmediateFlushPending = false
+            flushPendingInkBatch()
+        }
+    }
+
+    // Strict keyboard/focus blocking while Handwriting Mode is active
+    LaunchedEffect(isHandwritingMode) {
+        if (isHandwritingMode) {
+            focusManager.clearFocus(force = true)
+            keyboardController?.hide()
+        }
+    }
+
+    // Initialize active/inactive button states and reload vector ink strokes from Room
     LaunchedEffect(note.id) {
         val safeCursor = bodyValue.selection.start.coerceIn(0, bodyValue.text.length)
         val lineStart = findLineStart(bodyValue.text, safeCursor)
@@ -1114,6 +1342,19 @@ fun NoteEditorScreen(
         val parsed = getParsedLineAt(bodyValue.text, lineStart)
         isCheckboxModeActive = parsed.hasCheckbox
         isBulletModeActive = parsed.hasBullet
+
+        if (onLoadInkForNote != null) {
+            val (loadedPage, loadedStrokes) = withContext(Dispatchers.IO) {
+                onLoadInkForNote(note.id)
+            }
+            if (loadedPage != null) {
+                inkPageId = loadedPage.id
+                inkPageCreatedAt = loadedPage.createdAt
+                inkPageBackground = loadedPage.background
+                inkStrokes.clear()
+                inkStrokes.addAll(loadedStrokes)
+            }
+        }
     }
 
     val editorScrollState = rememberScrollState()
@@ -1251,9 +1492,10 @@ fun NoteEditorScreen(
             .replace(CLEAN_BODY_IMG_REGEX, "")
             .trim()
         val validChecklists = checklistItems.filter { it.text.trim().isNotEmpty() }
+        val hasActiveInk = inkStrokes.any { !it.isErased }
 
-        // If user created a note and typed nothing in title, body, checklist, or images, do not save it
-        if (cleanTitle.isEmpty() && cleanBody.isEmpty() && validChecklists.isEmpty() && noteImages.isEmpty()) {
+        // If user created a note and added nothing (neither text, checklist, images, nor ink), discard it
+        if (cleanTitle.isEmpty() && cleanBody.isEmpty() && validChecklists.isEmpty() && noteImages.isEmpty() && !hasActiveInk) {
             onDiscardAndClose()
             return
         }
@@ -1267,17 +1509,10 @@ fun NoteEditorScreen(
 
         val now = System.currentTimeMillis()
         displayedUpdatedAt = now
-        val updatedNote = note.copy(
-            title = cleanTitle,
-            content = bodyValue.text,
-            styleSpansJson = if (charSpans.isEmpty()) "" else spanGson.toJson(charSpans),
-            checklist = validChecklists,
-            images = noteImages.toList(),
-            tags = tags.toList(),
-            category = tags.firstOrNull() ?: "",
-            isPinned = isPinned,
-            updatedAt = now
-        )
+        val updatedNote = buildCurrentNoteSnapshot(now)
+        if (inkStrokes.isNotEmpty() || dirtyUpsertStrokeIds.isNotEmpty() || dirtyEraseStrokeIds.isNotEmpty() || dirtyRestoreStrokeIds.isNotEmpty()) {
+            flushPendingInkBatch(now)
+        }
         onSaveAndClose(updatedNote)
     }
 
@@ -1294,23 +1529,17 @@ fun NoteEditorScreen(
             .replace(CLEAN_BODY_IMG_REGEX, "")
             .trim()
         val validChecklists = checklistItems.filter { it.text.trim().isNotEmpty() }
+        val hasActiveInk = inkStrokes.any { !it.isErased }
 
         if (hasActualContentChanges() &&
-            (cleanTitle.isNotEmpty() || cleanBody.isNotEmpty() || validChecklists.isNotEmpty() || noteImages.isNotEmpty())
+            (cleanTitle.isNotEmpty() || cleanBody.isNotEmpty() || validChecklists.isNotEmpty() || noteImages.isNotEmpty() || hasActiveInk)
         ) {
             val now = System.currentTimeMillis()
             displayedUpdatedAt = now
-            val updatedNote = note.copy(
-                title = cleanTitle,
-                content = bodyValue.text,
-                styleSpansJson = if (charSpans.isEmpty()) "" else spanGson.toJson(charSpans),
-                checklist = validChecklists,
-                images = noteImages.toList(),
-                tags = tags.toList(),
-                category = tags.firstOrNull() ?: "",
-                isPinned = isPinned,
-                updatedAt = now
-            )
+            val updatedNote = buildCurrentNoteSnapshot(now)
+            if (inkStrokes.isNotEmpty() || dirtyUpsertStrokeIds.isNotEmpty() || dirtyEraseStrokeIds.isNotEmpty() || dirtyRestoreStrokeIds.isNotEmpty()) {
+                flushPendingInkBatch(now)
+            }
             onSaveInPlace(updatedNote)
 
             baselineTitle = cleanTitle
@@ -1320,6 +1549,7 @@ fun NoteEditorScreen(
             baselineImages = noteImages.toList()
             baselineTags = tags.toList()
             baselinePinned = isPinned
+            inkModifiedSinceOpen = false
         }
 
         activeEditGroup = null
@@ -1423,26 +1653,27 @@ fun NoteEditorScreen(
     var showShareDialog by remember { mutableStateOf(false) }
 
     if (showShareDialog) {
-        val currentSnapshot = note.copy(
-            title = title.trim().ifBlank { "Untitled Note" },
-            content = bodyValue.text,
-            styleSpansJson = if (charSpans.isEmpty()) "" else spanGson.toJson(charSpans),
-            checklist = checklistItems.filter { it.text.trim().isNotEmpty() },
-            images = noteImages.toList(),
-            tags = tags.toList(),
-            category = tags.firstOrNull() ?: "",
-            isPinned = isPinned,
-            updatedAt = displayedUpdatedAt
-        )
+        val currentSnapshot = buildCurrentNoteSnapshot(displayedUpdatedAt).let { snap ->
+            if (snap.title.isBlank()) snap.copy(title = "Untitled Note") else snap
+        }
+        val liveInkMap = if (inkStrokes.isNotEmpty()) {
+            mapOf(note.id to (inkPageBackground to inkStrokes.toList()))
+        } else {
+            emptyMap()
+        }
         ShareNoteDialog(
             notes = listOf(currentSnapshot),
+            initialInkByNoteId = liveInkMap,
+            onLoadInkForNote = onLoadInkForNote,
             onDismiss = { showShareDialog = false }
         )
     }
 
-    val adaptive = rememberAuroraAdaptiveLayout()
-
     Scaffold(
+        modifier = Modifier.onPreviewKeyEvent {
+            // Strictly block all hardware/software key input while Handwriting Canvas Mode is active
+            isHandwritingMode && !isReadOnly && !isSubDialogOpen && !showShareDialog
+        },
         topBar = {
             Surface(
                 modifier = Modifier
@@ -1745,7 +1976,7 @@ fun NoteEditorScreen(
                             }
 
                             // Undo Button (right before Redo & Save)
-                            val canUndo = undoStack.isNotEmpty()
+                            val canUndo = if (isHandwritingMode) inkUndoStack.isNotEmpty() else undoStack.isNotEmpty()
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
                                 color = MaterialTheme.colorScheme.background,
@@ -1755,7 +1986,9 @@ fun NoteEditorScreen(
                                 ),
                                 modifier = Modifier
                                     .size(28.dp)
-                                    .clickable(enabled = canUndo) { performUndo() }
+                                    .clickable(enabled = canUndo) {
+                                        if (isHandwritingMode) performInkUndo() else performUndo()
+                                    }
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
@@ -1772,7 +2005,7 @@ fun NoteEditorScreen(
                             }
 
                             // Redo Button (right before Save)
-                            val canRedo = redoStack.isNotEmpty()
+                            val canRedo = if (isHandwritingMode) inkRedoStack.isNotEmpty() else redoStack.isNotEmpty()
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
                                 color = MaterialTheme.colorScheme.background,
@@ -1782,7 +2015,9 @@ fun NoteEditorScreen(
                                 ),
                                 modifier = Modifier
                                     .size(28.dp)
-                                    .clickable(enabled = canRedo) { performRedo() }
+                                    .clickable(enabled = canRedo) {
+                                        if (isHandwritingMode) performInkRedo() else performRedo()
+                                    }
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
@@ -1859,6 +2094,7 @@ fun NoteEditorScreen(
                         horizontalArrangement = Arrangement.spacedBy(if (adaptive.isTablet) 8.dp else 5.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        if (!isHandwritingMode) {
                         // Narrower Bold Toggle Button
                         Surface(
                             shape = RoundedCornerShape(8.dp),
@@ -2205,6 +2441,70 @@ fun NoteEditorScreen(
                                 )
                             }
                         }
+                        } else {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Brush,
+                                    contentDescription = null,
+                                    tint = AuroraRoyalViolet,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Text(
+                                    text = "Handwriting Mode • Keyboard disabled",
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f)
+                                )
+                            }
+                        }
+
+                        // Handwriting Paintbrush Toggle (Available on both Phones and Tablets, Finger or Stylus)
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (isHandwritingMode) AuroraRoyalViolet else AuroraRoyalViolet.copy(alpha = 0.14f),
+                            border = BorderStroke(
+                                1.dp,
+                                if (isHandwritingMode) AuroraRoyalViolet else AuroraRoyalViolet.copy(alpha = 0.75f)
+                            ),
+                            modifier = Modifier
+                                .height(34.dp)
+                                .clickable {
+                                    val nextMode = !isHandwritingMode
+                                    isHandwritingMode = nextMode
+                                    if (nextMode) {
+                                        focusManager.clearFocus(force = true)
+                                        keyboardController?.hide()
+                                    }
+                                    markNoteDirty()
+                                }
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                modifier = Modifier.padding(horizontal = 10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (isHandwritingMode) Icons.Default.Keyboard else Icons.Default.Brush,
+                                    contentDescription = if (isHandwritingMode) {
+                                        "Switch back to Text Editor"
+                                    } else {
+                                        "Switch to Handwriting Mode"
+                                    },
+                                    tint = if (isHandwritingMode) Color.White else AuroraRoyalViolet,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = if (isHandwritingMode) "Text" else "Ink",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (isHandwritingMode) Color.White else AuroraRoyalViolet
+                                )
+                            }
+                        }
                     }
                     }
                 }
@@ -2218,6 +2518,235 @@ fun NoteEditorScreen(
                 .onSizeChanged { viewportHeightPx = it.height },
             contentAlignment = Alignment.TopCenter
         ) {
+            if (isHandwritingMode && !isReadOnly) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .widthIn(max = adaptive.editorMaxWidth)
+                        .padding(horizontal = if (adaptive.isTablet) 24.dp else 14.dp, vertical = 14.dp)
+                ) {
+                    // Static non-editable title label: zero TextField/IME widgets mounted in Handwriting Mode
+                    val editorDateFormat = remember { SimpleDateFormat("MMM d, h:mm a", Locale.US) }
+                    val formattedLastEdited = remember(displayedUpdatedAt) {
+                        editorDateFormat.format(Date(displayedUpdatedAt))
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = title.ifBlank { "Handwritten Note" },
+                            style = MaterialTheme.typography.titleLarge.copy(
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onBackground
+                            ),
+                            maxLines = 1
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Default.Schedule,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f),
+                                modifier = Modifier.size(12.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "Edited $formattedLastEdited",
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
+                                )
+                            )
+                        }
+                    }
+
+                    HandwritingCanvas(
+                        strokes = inkStrokes.toList(),
+                        pageBackground = inkPageBackground,
+                        selectedTool = inkTool,
+                        selectedColorArgb = inkColorArgb,
+                        selectedWidthPx = inkWidthPx,
+                        selectedEraserRadiusDp = inkEraserRadiusDp,
+                        isReadOnly = false,
+                        onSelectTool = { inkTool = it },
+                        onSelectColor = { inkColorArgb = it },
+                        onSelectWidth = { inkWidthPx = it },
+                        onSelectEraserRadius = { inkEraserRadiusDp = it },
+                        onSelectBackground = { nextBg ->
+                            if (nextBg != inkPageBackground) {
+                                inkUndoStack.add(
+                                    InkUndoAction.ChangeBackground(
+                                        prevBackground = inkPageBackground,
+                                        nextBackground = nextBg
+                                    )
+                                )
+                                inkRedoStack.clear()
+                                inkPageBackground = nextBg
+                                inkModifiedSinceOpen = true
+                                inkImmediateFlushPending = true
+                                inkBatchRevision++
+                                markNoteDirty()
+                            }
+                        },
+                        onStrokeStarted = { strokeId, points, colorArgb, baseWidthPx ->
+                            val nextZ = (inkStrokes.maxOfOrNull { it.zOrder } ?: 0) + 1
+                            val startedStroke = InkStroke(
+                                id = strokeId,
+                                pageId = inkPageId,
+                                zOrder = nextZ,
+                                tool = StrokeTool.PEN,
+                                colorArgb = colorArgb,
+                                baseWidthPx = baseWidthPx,
+                                isErased = false,
+                                points = InkPointBlobCodec.encode(points)
+                            )
+                            val existingIdx = inkStrokes.indexOfFirst { it.id == strokeId }
+                            if (existingIdx >= 0) {
+                                inkStrokes[existingIdx] = startedStroke
+                            } else {
+                                inkStrokes.add(startedStroke)
+                            }
+                            dirtyEraseStrokeIds.remove(strokeId)
+                            dirtyRestoreStrokeIds.remove(strokeId)
+                            if (strokeId !in dirtyUpsertStrokeIds) {
+                                dirtyUpsertStrokeIds.add(strokeId)
+                            }
+                            inkModifiedSinceOpen = true
+                            inkImmediateFlushPending = true
+                            inkBatchRevision++
+                            markNoteDirty()
+                        },
+                        onStrokeUpdated = { strokeId, points, colorArgb, baseWidthPx ->
+                            val encoded = InkPointBlobCodec.encode(points)
+                            val idx = inkStrokes.indexOfFirst { it.id == strokeId }
+                            if (idx >= 0) {
+                                inkStrokes[idx] = inkStrokes[idx].copy(
+                                    colorArgb = colorArgb,
+                                    baseWidthPx = baseWidthPx,
+                                    points = encoded
+                                )
+                            } else {
+                                val nextZ = (inkStrokes.maxOfOrNull { it.zOrder } ?: 0) + 1
+                                inkStrokes.add(
+                                    InkStroke(
+                                        id = strokeId,
+                                        pageId = inkPageId,
+                                        zOrder = nextZ,
+                                        tool = StrokeTool.PEN,
+                                        colorArgb = colorArgb,
+                                        baseWidthPx = baseWidthPx,
+                                        isErased = false,
+                                        points = encoded
+                                    )
+                                )
+                            }
+                            if (strokeId !in dirtyUpsertStrokeIds) {
+                                dirtyUpsertStrokeIds.add(strokeId)
+                            }
+                            inkModifiedSinceOpen = true
+                            inkBatchRevision++
+                            markNoteDirty()
+                        },
+                        onStrokeFinished = { strokeId, points, colorArgb, baseWidthPx ->
+                            val encoded = InkPointBlobCodec.encode(points)
+                            val idx = inkStrokes.indexOfFirst { it.id == strokeId }
+                            if (idx >= 0) {
+                                inkStrokes[idx] = inkStrokes[idx].copy(
+                                    colorArgb = colorArgb,
+                                    baseWidthPx = baseWidthPx,
+                                    isErased = false,
+                                    points = encoded
+                                )
+                            } else {
+                                val nextZ = (inkStrokes.maxOfOrNull { it.zOrder } ?: 0) + 1
+                                inkStrokes.add(
+                                    InkStroke(
+                                        id = strokeId,
+                                        pageId = inkPageId,
+                                        zOrder = nextZ,
+                                        tool = StrokeTool.PEN,
+                                        colorArgb = colorArgb,
+                                        baseWidthPx = baseWidthPx,
+                                        isErased = false,
+                                        points = encoded
+                                    )
+                                )
+                            }
+                            inkUndoStack.add(InkUndoAction.AddStroke(strokeId))
+                            inkRedoStack.clear()
+                            dirtyEraseStrokeIds.remove(strokeId)
+                            dirtyRestoreStrokeIds.remove(strokeId)
+                            if (strokeId !in dirtyUpsertStrokeIds) {
+                                dirtyUpsertStrokeIds.add(strokeId)
+                            }
+                            inkModifiedSinceOpen = true
+                            inkImmediateFlushPending = true
+                            inkBatchRevision++
+                            markNoteDirty()
+                        },
+                        onEraseSplitApplied = { removedIds, addedStrokes ->
+                            if (removedIds.isNotEmpty() || addedStrokes.isNotEmpty()) {
+                                val removedSet = removedIds.toSet()
+                                val removeIndices = mutableListOf<Int>()
+                                for (i in inkStrokes.indices) {
+                                    val s = inkStrokes[i]
+                                    if (s.id in removedSet && !s.isErased) {
+                                        if (s.id in activeEraseCreatedIds) {
+                                            activeEraseCreatedIds.remove(s.id)
+                                            dirtyUpsertStrokeIds.remove(s.id)
+                                            removeIndices.add(i)
+                                        } else {
+                                            inkStrokes[i] = s.copy(isErased = true)
+                                            if (s.id !in activeEraseRemovedOriginals) {
+                                                activeEraseRemovedOriginals.add(s.id)
+                                            }
+                                            dirtyRestoreStrokeIds.remove(s.id)
+                                            if (s.id !in dirtyEraseStrokeIds) {
+                                                dirtyEraseStrokeIds.add(s.id)
+                                            }
+                                        }
+                                    }
+                                }
+                                for (rIdx in removeIndices.asReversed()) {
+                                    inkStrokes.removeAt(rIdx)
+                                }
+                                for (added in addedStrokes) {
+                                    inkStrokes.add(added)
+                                    activeEraseCreatedIds.add(added.id)
+                                    if (added.id !in dirtyUpsertStrokeIds) {
+                                        dirtyUpsertStrokeIds.add(added.id)
+                                    }
+                                }
+                                inkModifiedSinceOpen = true
+                                markNoteDirty()
+                            }
+                        },
+                        onEraseGestureComplete = {
+                            if (activeEraseRemovedOriginals.isNotEmpty() || activeEraseCreatedIds.isNotEmpty()) {
+                                val createdSet = activeEraseCreatedIds.toSet()
+                                val survivingAdded = inkStrokes.filter { it.id in createdSet && !it.isErased }
+                                inkUndoStack.add(
+                                    InkUndoAction.EraseSplit(
+                                        removedStrokeIds = activeEraseRemovedOriginals.distinct(),
+                                        addedStrokes = survivingAdded
+                                    )
+                                )
+                                inkRedoStack.clear()
+                                activeEraseRemovedOriginals.clear()
+                                activeEraseCreatedIds.clear()
+                                inkImmediateFlushPending = true
+                                inkBatchRevision++
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                    )
+                }
+            } else {
             Column(
                 modifier = Modifier
                     .fillMaxHeight()
@@ -3087,9 +3616,37 @@ fun NoteEditorScreen(
                     }
                 }
 
+                // Read-only handwritten ink preview for archived/trashed handwritten or mixed notes
+                if (inkStrokes.any { !it.isErased }) {
+                    Spacer(modifier = Modifier.height(16.dp))
+                    HandwritingCanvas(
+                        strokes = inkStrokes.toList(),
+                        pageBackground = inkPageBackground,
+                        selectedTool = StrokeTool.PEN,
+                        selectedColorArgb = inkColorArgb,
+                        selectedWidthPx = inkWidthPx,
+                        selectedEraserRadiusDp = inkEraserRadiusDp,
+                        isReadOnly = true,
+                        onSelectTool = {},
+                        onSelectColor = {},
+                        onSelectWidth = {},
+                        onSelectEraserRadius = {},
+                        onSelectBackground = {},
+                        onStrokeStarted = { _, _, _, _ -> },
+                        onStrokeUpdated = { _, _, _, _ -> },
+                        onStrokeFinished = { _, _, _, _ -> },
+                        onEraseSplitApplied = { _, _ -> },
+                        onEraseGestureComplete = {},
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(420.dp)
+                    )
+                }
+
                 // Extra bottom space so the scroll container can always push the cursor and
                 // surrounding lines up well above the bottom formatting bar and keyboard
                 Spacer(modifier = Modifier.height(160.dp))
+            }
             }
         }
     }

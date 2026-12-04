@@ -3,6 +3,13 @@ package com.aurora.notes.ui.screens
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
@@ -17,7 +24,9 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Warning
@@ -26,6 +35,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -78,6 +88,7 @@ fun SettingsScreen(
     val view = LocalView.current
     val coroutineScope = rememberCoroutineScope()
 
+    var isDangerZoneExpanded by remember { mutableStateOf(false) }
     var showWipeConfirmDialog by remember { mutableStateOf(false) }
 
     // App Version & Self-Update states
@@ -198,6 +209,7 @@ fun SettingsScreen(
                         showWipeConfirmDialog = false
                         onTriggerBiometricAuth(
                             {
+                                isDangerZoneExpanded = false
                                 onWipeAllData()
                                 Toast.makeText(
                                     context,
@@ -248,7 +260,7 @@ fun SettingsScreen(
             start = adaptive.horizontalPadding,
             end = adaptive.horizontalPadding,
             top = if (adaptive.isTablet) 14.dp else 8.dp,
-            bottom = 96.dp
+            bottom = 112.dp
         ),
         verticalArrangement = Arrangement.spacedBy(if (adaptive.isTablet) 12.dp else 10.dp)
     ) {
@@ -759,61 +771,138 @@ fun SettingsScreen(
             }
         }
 
-        // 5. Danger Zone (Compact single row)
+        // 5. Danger Zone Roll-Down Box (+1 Security Step)
         item(key = "settings_danger_zone") {
+            val chevronRotation by animateFloatAsState(
+                targetValue = if (isDangerZoneExpanded) 180f else 0f,
+                animationSpec = tween(durationMillis = 220),
+                label = "dangerZoneChevronRotation"
+            )
+
             Card(
                 shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(
                     containerColor = AuroraDangerRed.copy(alpha = 0.08f)
                 ),
                 border = BorderStroke(1.dp, AuroraDangerRed.copy(alpha = 0.4f)),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
                     Row(
-                        modifier = Modifier.weight(1f).padding(end = 8.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                isDangerZoneExpanded = !isDangerZoneExpanded
+                                HapticHelper.triggerHaptic(
+                                    view = view,
+                                    context = context,
+                                    enabled = isHapticsEnabled,
+                                    durationMs = 20L
+                                )
+                            }
+                            .padding(horizontal = 12.dp, vertical = 11.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Warning,
-                            contentDescription = null,
-                            tint = AuroraDangerRed,
-                            modifier = Modifier.size(17.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Column {
-                            Text(
-                                text = "Wipe All Data",
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = AuroraDangerRed
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Lock,
+                                contentDescription = null,
+                                tint = AuroraDangerRed,
+                                modifier = Modifier.size(17.dp)
                             )
-                            Text(
-                                text = "Requires biometric or PIN verification",
-                                fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
-                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Column {
+                                Text(
+                                    text = "Danger Zone",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = AuroraDangerRed
+                                )
+                                Text(
+                                    text = "Data Deletion",
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                                )
+                            }
                         }
+
+                        Icon(
+                            imageVector = Icons.Default.KeyboardArrowDown,
+                            contentDescription = if (isDangerZoneExpanded) "Collapse Danger Zone" else "Expand Danger Zone",
+                            tint = AuroraDangerRed,
+                            modifier = Modifier
+                                .size(20.dp)
+                                .rotate(chevronRotation)
+                        )
                     }
 
-                    Button(
-                        onClick = { showWipeConfirmDialog = true },
-                        shape = RoundedCornerShape(10.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = AuroraDangerRed)
+                    AnimatedVisibility(
+                        visible = isDangerZoneExpanded,
+                        enter = expandVertically(animationSpec = tween(240)) + fadeIn(animationSpec = tween(200)),
+                        exit = shrinkVertically(animationSpec = tween(200)) + fadeOut(animationSpec = tween(150))
                     ) {
-                        Text(
-                            text = "Wipe",
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White
-                        )
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            HorizontalDivider(
+                                color = AuroraDangerRed.copy(alpha = 0.22f)
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 11.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(end = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Warning,
+                                        contentDescription = null,
+                                        tint = AuroraDangerRed,
+                                        modifier = Modifier.size(17.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Column {
+                                        Text(
+                                            text = "Wipe All Data",
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = AuroraDangerRed
+                                        )
+                                        Text(
+                                            text = "Requires biometric or PIN verification",
+                                            fontSize = 11.sp,
+                                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                                        )
+                                    }
+                                }
+
+                                Button(
+                                    onClick = { showWipeConfirmDialog = true },
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = AuroraDangerRed)
+                                ) {
+                                    Text(
+                                        text = "Wipe",
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.White
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }

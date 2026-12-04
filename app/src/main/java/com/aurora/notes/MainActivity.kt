@@ -27,6 +27,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
@@ -355,6 +356,7 @@ fun AuroraApp(
         }
     } else {
         val coroutineScope = rememberCoroutineScope()
+        val inkPreviews by viewModel.inkPreviews.collectAsState()
         var displayedEditorNote by remember { mutableStateOf<Note?>(activeEditingNote) }
         val editorRevealProgress = remember { Animatable(if (activeEditingNote != null) 1f else 0f) }
         val editorCloseProgress = remember { Animatable(0f) }
@@ -519,6 +521,8 @@ fun AuroraApp(
                             isArchiveTab = false,
                             selectedTabFlow = viewModel.selectedTab,
                             tabIndex = 0,
+                            inkPreviews = inkPreviews,
+                            onLoadInkForNote = { noteId -> viewModel.loadInkForNote(noteId) },
                             onSelectionBarStateChange = { state ->
                                 if (viewModel.selectedTab.value == 0) selectionBarState = state
                             }
@@ -550,6 +554,8 @@ fun AuroraApp(
                             isArchiveTab = true,
                             selectedTabFlow = viewModel.selectedTab,
                             tabIndex = 1,
+                            inkPreviews = inkPreviews,
+                            onLoadInkForNote = { noteId -> viewModel.loadInkForNote(noteId) },
                             onSelectionBarStateChange = { state ->
                                 if (viewModel.selectedTab.value == 1) selectionBarState = state
                             }
@@ -566,6 +572,7 @@ fun AuroraApp(
                             onRestoreNote = { viewModel.restoreFromTrash(it) },
                             onDeletePermanently = { viewModel.deletePermanently(it) },
                             onEmptyTrash = { viewModel.emptyTrash() },
+                            inkPreviews = inkPreviews,
                             selectedTabFlow = viewModel.selectedTab
                         )
                     },
@@ -690,6 +697,12 @@ fun AuroraApp(
                         onDeleteTagGlobal = { tag ->
                             viewModel.deleteTagAndDetachFromNotes(tag)
                         },
+                        onLoadInkForNote = { noteId ->
+                            viewModel.loadInkForNote(noteId)
+                        },
+                        onSaveInkBatch = { updatedNote, page, upsertStrokes, erasedIds, restoredIds ->
+                            viewModel.saveInkBatch(updatedNote, page, upsertStrokes, erasedIds, restoredIds)
+                        },
                         onPredictiveBackProgress = { progress, swipeEdge ->
                             editorBackProgress = progress
                             editorBackSwipeEdge = swipeEdge
@@ -751,26 +764,30 @@ private fun WelcomeTourDialog(
 
     val titles = listOf(
         "Welcome to Aurora Notes",
-        "Private & Encrypted Offline",
-        "Fast Editor with Undo & Redo",
-        "Native Biometric Lock"
+        "Handwriting Mode (Phone & Tablet)",
+        "Fast Rich Editor & Reordering",
+        "Offline Encryption & Safe Viewers",
+        "Biometric Lock & Data Deletion"
     )
     val subtitles = listOf(
-        "Tactile Minimalism & Fluid Navigation",
-        "Automatic AES-256 Protection • Zero Cloud Bloat",
-        "Undo/Redo, Rich Formatting, Checklists & Drag-to-Reorder",
-        "Protected by Android Device Security"
+        "Swipe Menus, Stretch Pill & Rollable Layout Views",
+        "Finger & Stylus Ink • Instant Save • 3-Size Circular Eraser",
+        "Word-Aware Undo/Redo, .md Files, Checklists & Tagging",
+        "Read-Only Archive & Trash • .png / .md / .txt Exports",
+        "Native Device Unlock + Danger Zone Roll-Down Guard"
     )
     val descriptions = listOf(
-        "Aurora Notes is crafted for distraction-free writing with permanently preloaded menus, silky-smooth floating pill transitions, tactile haptics, and fluid Masonry-to-Column view morphing.",
-        "Every note, checklist, and tag stays 100% offline on your device and is automatically protected with hardware-backed AES-256-GCM encryption—no setup or cloud account needed.",
-        "Write with confidence using word-aware Undo & Redo buttons, live word and letter counters, native text selection handles, inline checklists, and drag-to-reorder note organization.",
-        "Enable Biometric / System PIN Lock in Settings to require your phone's native fingerprint, face unlock, or PIN whenever Aurora Notes opens."
+        "Aurora Notes scales cleanly across phones and tablets with preloaded pages, interactive finger-swipe navigation, a hold-to-thicken floating pill, and rollable Grid-to-Column morphing.",
+        "Tap the Paintbrush button on any phone or tablet to draw with your finger or stylus on Blank, Ruled, or Grid paper. Lines save instantly on touch down with a 3-size circular area eraser, zero text conversion, and .png-only export.",
+        "Write faster with word-aware Undo & Redo, 3 text sizes, clickable purple links, line-isolated checklists, opening .md files directly, home-screen New Note shortcuts, and hold-to-drag note reordering.",
+        "Every note, checklist, and vector ink stroke stays 100% offline under AES-256-GCM cryptography. Archived and trashed notes open safely in read-only mode with one-tap Restore and Delete.",
+        "Enable Biometric / System PIN Lock in Settings to protect app launch with your fingerprint, face unlock, or PIN—plus a collapsible Danger Zone Data Deletion box guarding Wipe All Data."
     )
     val icons = listOf(
         Icons.Default.AutoAwesome,
-        Icons.Default.CheckCircle,
+        Icons.Default.Brush,
         Icons.Default.Edit,
+        Icons.Default.CheckCircle,
         Icons.Default.Lock
     )
 
@@ -939,6 +956,12 @@ private fun WhatsNewDialog(
 ) {
     val features = remember {
         listOf(
+            WhatsNewFeatureItem(
+                title = "Handwriting Mode (Phone & Tablet)",
+                badge = "INK & ERASER",
+                description = "Tap the Paintbrush button on any phone or tablet to write naturally with your finger or stylus on blank, ruled, or grid paper—with instant canvas saving, a 3-size circular area eraser, and .png-only export.",
+                icon = Icons.Default.Edit
+            ),
             WhatsNewFeatureItem(
                 title = "Read-Only Trashed Note Viewer",
                 badge = "TRASH",

@@ -1,18 +1,22 @@
 package com.aurora.notes.data
 
 import android.content.Context
+import com.aurora.notes.model.InkPage
+import com.aurora.notes.model.InkStroke
 import com.aurora.notes.model.Note
 import com.aurora.notes.util.PrivateStorageManager
 import com.aurora.notes.util.PrivateStorageStats
 import com.aurora.notes.util.StorageCleanupReport
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 
 class AuroraRepository(
     private val context: Context,
     private val noteDao: NoteDao,
+    private val inkDao: InkDao? = null,
     initialEncryptionEnabled: Boolean = true
 ) {
 
@@ -29,6 +33,56 @@ class AuroraRepository(
     val trashedNotes: Flow<List<Note>> = noteDao.getTrashedNotes().map { list ->
         list.map { PrivateStorageManager.decryptNoteFromRoom(it) }
     }.flowOn(Dispatchers.IO)
+
+    val firstPageInkPreviews: Flow<Map<String, InkNotePreviewTuple>> =
+        (inkDao?.observeFirstPagePreviews() ?: flowOf(emptyList()))
+            .map { tuples -> tuples.associateBy { it.noteId } }
+            .flowOn(Dispatchers.IO)
+
+    suspend fun getInkForNote(noteId: String): Pair<InkPage?, List<InkStroke>> {
+        val dao = inkDao ?: return null to emptyList()
+        val pages = dao.getPagesForNote(noteId)
+        val firstPage = pages.firstOrNull() ?: return null to emptyList()
+        val strokes = dao.getStrokesForPage(firstPage.id)
+        return firstPage to strokes
+    }
+
+    suspend fun getAllInkForNote(noteId: String): Pair<List<InkPage>, List<InkStroke>> {
+        val dao = inkDao ?: return emptyList<InkPage>() to emptyList()
+        val pages = dao.getPagesForNote(noteId)
+        val strokes = dao.getStrokesForNote(noteId)
+        return pages to strokes
+    }
+
+    suspend fun saveInkPageAndStrokesBatch(
+        note: Note,
+        page: InkPage,
+        strokesToUpsert: List<InkStroke>,
+        erasedStrokeIds: List<String> = emptyList(),
+        restoredStrokeIds: List<String> = emptyList()
+    ) {
+        if (note.isArchived || note.isDeleted) return
+        val plainUpdated = PrivateStorageManager.decryptNoteFromRoom(note).copy(
+            updatedAt = System.currentTimeMillis()
+        )
+        val roomEntity = PrivateStorageManager.encryptNoteForRoom(
+            note = plainUpdated,
+            encryptionEnabled = isDatabaseEncryptionEnabled
+        )
+        // Always ensure parent Note row exists before writing child InkPage/InkStroke rows (FK constraint).
+        noteDao.insertOrUpdate(roomEntity)
+        inkDao?.savePageAndStrokesBatch(
+            page = page,
+            strokesToUpsert = strokesToUpsert,
+            erasedStrokeIds = erasedStrokeIds,
+            restoredStrokeIds = restoredStrokeIds
+        )
+        PrivateStorageManager.writeNoteToPrivateStorage(
+            context = context,
+            note = plainUpdated,
+            encryptFileContent = isDatabaseEncryptionEnabled
+        )
+    }
 
     suspend fun saveNote(note: Note) {
         if (note.isArchived || note.isDeleted) return

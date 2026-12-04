@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Sparkles,
   ShieldCheck,
@@ -6,6 +6,8 @@ import {
   CheckSquare,
   Smartphone,
   Trash2,
+  Paintbrush,
+  Eraser,
   ArrowRight,
   ArrowLeft,
   X
@@ -22,31 +24,37 @@ export const WelcomeTourModal: React.FC<WelcomeTourModalProps> = ({
 }) => {
   const [currentPage, setCurrentPage] = useState(0);
 
+  useEffect(() => {
+    if (isOpen) {
+      setCurrentPage(0);
+    }
+  }, [isOpen]);
+
   if (!isOpen) return null;
 
   const pages = [
     {
       id: 'welcome',
       title: 'Welcome to Aurora Notes',
-      subtitle: 'Tactile Minimalism & Fluid Navigation',
+      subtitle: 'Adaptive Design, Swipe Menus & Smooth Morphing',
       icon: <Sparkles className="w-6 h-6 text-[#5925DC] dark:text-[#C296FD]" />,
       badge: 'Design & Motion',
       content: (
         <div className="space-y-4">
           <p className="text-sm text-[#484455] dark:text-[#C5BECD] leading-relaxed">
-            Aurora Notes is an atmospheric, privacy-first digital note-taking experience built for deep, uninterrupted thought with zero cloud bloat.
+            Aurora Notes is an atmospheric, privacy-first note-taking app built for phones and tablets with zero cloud bloat.
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
             <div className="p-3.5 rounded-2xl bg-white dark:bg-[#1B1524] border border-[#EADBFC] dark:border-[#322742] shadow-xs">
-              <span className="font-bold text-[#1E1A24] dark:text-[#F7EEFC] block mb-1">Automatic AES-256 Protection</span>
+              <span className="font-bold text-[#1E1A24] dark:text-[#F7EEFC] block mb-1">Interactive Swipe &amp; Stretch Pill</span>
               <p className="text-[#797487] dark:text-[#A39BAC] leading-normal">
-                Hardware-backed AES-256-GCM encryption runs silently in the background to keep every note private on your device.
+                Swipe directly across Notes, Archive, Trash, and Settings with live page peeking and a hold-to-thicken floating navigation pill.
               </p>
             </div>
             <div className="p-3.5 rounded-2xl bg-white dark:bg-[#1B1524] border border-[#EADBFC] dark:border-[#322742] shadow-xs">
-              <span className="font-bold text-[#1E1A24] dark:text-[#F7EEFC] block mb-1">Fluid Pill Navigation</span>
+              <span className="font-bold text-[#1E1A24] dark:text-[#F7EEFC] block mb-1">Rollable Grid &amp; Column View</span>
               <p className="text-[#797487] dark:text-[#A39BAC] leading-normal">
-                GPU-accelerated floating pill navigation with preloaded smooth menu transitions, tactile haptics, and Masonry-to-Column morphing.
+                Switch cleanly between Masonry Grid and Column views from the rollable header selector with smooth layout morphing.
               </p>
             </div>
           </div>
@@ -62,55 +70,33 @@ export const WelcomeTourModal: React.FC<WelcomeTourModalProps> = ({
       ),
     },
     {
-      id: 'local-privacy',
-      title: 'Private & Encrypted Offline',
-      subtitle: 'Zero Cloud Tracking • Internet Only For Updates',
-      icon: <ShieldCheck className="w-6 h-6 text-emerald-600 dark:text-emerald-400" />,
-      badge: 'Privacy First',
+      id: 'handwriting',
+      title: 'Handwriting Mode (Phone & Tablet)',
+      subtitle: 'Finger & Stylus Ink • 3-Size Circular Eraser',
+      icon: <Paintbrush className="w-6 h-6 text-[#5925DC] dark:text-[#C296FD]" />,
+      badge: 'Ink & Eraser',
       content: (
         <div className="space-y-4">
           <p className="text-sm text-[#484455] dark:text-[#C5BECD] leading-relaxed">
-            All of your notes, checklists, images, and tags remain 100% offline on your device. Internet access is kept minimal and used only when you check for app updates:
-          </p>
-          <div className="space-y-2.5">
-            <div className="p-3 rounded-xl bg-emerald-50/80 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 flex items-center gap-2.5 text-xs text-emerald-900 dark:text-emerald-200 font-medium">
-              <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-              <span>Always-On Background Encryption: Notes stay protected at rest automatically with zero configuration.</span>
-            </div>
-            <div className="p-3 rounded-xl bg-emerald-50/80 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 flex items-center gap-2.5 text-xs text-emerald-900 dark:text-emerald-200 font-medium">
-              <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-              <span>Clean Local Exports: Export clean Markdown (.md) notes or high-resolution visual PNG cards anytime.</span>
-            </div>
-            <div className="p-3 rounded-xl bg-emerald-50/80 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 flex items-center gap-2.5 text-xs text-emerald-900 dark:text-emerald-200 font-medium">
-              <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-              <span>Minimal Internet Permission: Only used when you tap &ldquo;Check Updates&rdquo; in Settings.</span>
-            </div>
-          </div>
-        </div>
-      ),
-    },
-    {
-      id: 'native-security',
-      title: 'Android Native Lock Screen',
-      subtitle: 'System Fingerprint, Face or PIN Access',
-      icon: <Smartphone className="w-6 h-6 text-[#5925DC] dark:text-[#C296FD]" />,
-      badge: 'Biometric Security',
-      content: (
-        <div className="space-y-4">
-          <p className="text-sm text-[#484455] dark:text-[#C5BECD] leading-relaxed">
-            Secure access to Aurora Notes directly through your Android device&apos;s native lock screen:
+            Tap the Paintbrush button in the note editor on any phone or tablet to turn your note into a paper-like ink canvas:
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-            <div className="p-3.5 rounded-2xl bg-white dark:bg-[#1B1524] border border-[#EADBFC] dark:border-[#322742]">
-              <span className="font-bold text-[#1E1A24] dark:text-[#F7EEFC] block mb-1">Native Hardware Authentication</span>
-              <p className="text-[#797487] dark:text-[#A39BAC]">
-                Uses your device&apos;s native biometric prompt (Fingerprint, Face unlock, or lock screen PIN).
+            <div className="p-3.5 rounded-2xl bg-white dark:bg-[#1B1524] border border-[#EADBFC] dark:border-[#322742] shadow-xs">
+              <span className="font-bold text-[#1E1A24] dark:text-[#F7EEFC] block mb-1 flex items-center gap-1.5">
+                <Paintbrush className="w-3.5 h-3.5 text-[#5925DC] dark:text-[#C296FD]" />
+                Finger, Stylus &amp; Instant Save
+              </span>
+              <p className="text-[#797487] dark:text-[#A39BAC] leading-normal">
+                Write naturally with human fingers or a stylus on Blank, Ruled, or Grid paper. Strokes save immediately on touch down with zero text conversion.
               </p>
             </div>
-            <div className="p-3.5 rounded-2xl bg-white dark:bg-[#1B1524] border border-[#EADBFC] dark:border-[#322742]">
-              <span className="font-bold text-[#1E1A24] dark:text-[#F7EEFC] block mb-1">No Custom Passwords</span>
-              <p className="text-[#797487] dark:text-[#A39BAC]">
-                No need to memorize another password—your phone&apos;s native security gatekeeper handles verification.
+            <div className="p-3.5 rounded-2xl bg-white dark:bg-[#1B1524] border border-[#EADBFC] dark:border-[#322742] shadow-xs">
+              <span className="font-bold text-[#1E1A24] dark:text-[#F7EEFC] block mb-1 flex items-center gap-1.5">
+                <Eraser className="w-3.5 h-3.5 text-[#5925DC] dark:text-[#C296FD]" />
+                3-Size Circular Area Eraser
+              </span>
+              <p className="text-[#797487] dark:text-[#A39BAC] leading-normal">
+                Pick Small, Medium, or Large circular eraser sizes to erase exact parts of handwritten strokes cleanly, with full Undo/Redo and .png export.
               </p>
             </div>
           </div>
@@ -119,32 +105,88 @@ export const WelcomeTourModal: React.FC<WelcomeTourModalProps> = ({
     },
     {
       id: 'productivity',
-      title: 'Fast Editor, Undo/Redo & Drag Reorder',
-      subtitle: 'Effortless Writing, Checklists & Organization',
+      title: 'Fast Editor, Checklists & Reorder',
+      subtitle: 'Word-Aware Undo/Redo, .md Import & Drag Reordering',
       icon: <CheckSquare className="w-6 h-6 text-[#9B51E0] dark:text-[#C296FD]" />,
       badge: 'Editor & Productivity',
       content: (
         <div className="space-y-4">
           <p className="text-sm text-[#484455] dark:text-[#C5BECD] leading-relaxed">
-            Write with confidence using instant Undo &amp; Redo, rich formatting, inline checklists, and hold-to-drag note reordering:
+            Write and organize fast with smart editing tools and instant organization:
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs text-center">
             <div className="p-3.5 rounded-2xl bg-white dark:bg-[#1B1524] border border-[#EADBFC] dark:border-[#322742]">
               <div className="w-8 h-8 rounded-full bg-[#F4EBFF] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD] flex items-center justify-center mx-auto mb-2">
                 <CheckSquare className="w-4 h-4" />
               </div>
-              <span className="font-bold text-[#1E1A24] dark:text-[#F7EEFC] block mb-0.5">Undo, Redo &amp; Checklists</span>
+              <span className="font-bold text-[#1E1A24] dark:text-[#F7EEFC] block mb-0.5">Rich Editor &amp; Undo/Redo</span>
               <p className="text-[11px] text-[#797487] dark:text-[#A39BAC]">
-                Step backward or forward through edits right from the top bar alongside live word counts.
+                3 text sizes, Bold/Italic, line-isolated checklists, clickable links, live word counts, and word-grouped Undo/Redo.
               </p>
             </div>
             <div className="p-3.5 rounded-2xl bg-white dark:bg-[#1B1524] border border-[#EADBFC] dark:border-[#322742]">
               <div className="w-8 h-8 rounded-full bg-[#F4EBFF] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD] flex items-center justify-center mx-auto mb-2">
                 <Trash2 className="w-4 h-4" />
               </div>
-              <span className="font-bold text-[#1E1A24] dark:text-[#F7EEFC] block mb-0.5">Hold to Reorder &amp; Tag</span>
+              <span className="font-bold text-[#1E1A24] dark:text-[#F7EEFC] block mb-0.5">Hold to Reorder &amp; Batch Actions</span>
               <p className="text-[11px] text-[#797487] dark:text-[#A39BAC]">
-                Long-press notes to drag them into place, batch-tag, archive, or safely move them to Trash.
+                Long-press notes to drag them into place, pin, tag, archive, share, or move cleanly into Trash.
+              </p>
+            </div>
+          </div>
+        </div>
+      ),
+    },
+    {
+      id: 'local-privacy',
+      title: 'Offline Encryption & Safe Viewers',
+      subtitle: 'Read-Only Archive & Trash • .png / .md / .txt Exports',
+      icon: <ShieldCheck className="w-6 h-6 text-emerald-600 dark:text-emerald-400" />,
+      badge: 'Privacy First',
+      content: (
+        <div className="space-y-4">
+          <p className="text-sm text-[#484455] dark:text-[#C5BECD] leading-relaxed">
+            Every text note and vector ink drawing stays 100% offline with hardware-backed protection:
+          </p>
+          <div className="space-y-2.5">
+            <div className="p-3 rounded-xl bg-emerald-50/80 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 flex items-center gap-2.5 text-xs text-emerald-900 dark:text-emerald-200 font-medium">
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+              <span>Always-On AES-256-GCM Encryption: Notes, ink strokes, and tags stay encrypted at rest automatically.</span>
+            </div>
+            <div className="p-3 rounded-xl bg-emerald-50/80 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 flex items-center gap-2.5 text-xs text-emerald-900 dark:text-emerald-200 font-medium">
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+              <span>Read-Only Archive &amp; Trash: Safely view archived or trashed notes anytime with one-tap Restore or Delete.</span>
+            </div>
+            <div className="p-3 rounded-xl bg-emerald-50/80 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 flex items-center gap-2.5 text-xs text-emerald-900 dark:text-emerald-200 font-medium">
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+              <span>Flexible Local Exports: Export typed notes as .md/.txt or handwritten notes strictly as crisp .png images.</span>
+            </div>
+          </div>
+        </div>
+      ),
+    },
+    {
+      id: 'native-security',
+      title: 'Biometric Lock & Data Deletion Guard',
+      subtitle: 'Device Unlock + Collapsible Danger Zone Protection',
+      icon: <Smartphone className="w-6 h-6 text-[#5925DC] dark:text-[#C296FD]" />,
+      badge: 'Device Security',
+      content: (
+        <div className="space-y-4">
+          <p className="text-sm text-[#484455] dark:text-[#C5BECD] leading-relaxed">
+            Keep your notes locked behind your device&apos;s hardware security and safeguard destructive actions:
+          </p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            <div className="p-3.5 rounded-2xl bg-white dark:bg-[#1B1524] border border-[#EADBFC] dark:border-[#322742]">
+              <span className="font-bold text-[#1E1A24] dark:text-[#F7EEFC] block mb-1">Biometric / System PIN Lock</span>
+              <p className="text-[#797487] dark:text-[#A39BAC]">
+                Require Fingerprint, Face unlock, or your lock screen PIN on launch—with zero extra passwords to remember.
+              </p>
+            </div>
+            <div className="p-3.5 rounded-2xl bg-white dark:bg-[#1B1524] border border-[#EADBFC] dark:border-[#322742]">
+              <span className="font-bold text-[#1E1A24] dark:text-[#F7EEFC] block mb-1">Danger Zone Roll-Down Box</span>
+              <p className="text-[#797487] dark:text-[#A39BAC]">
+                Wipe All Data stays tucked inside the Data Deletion roll-down box in Settings and still requires biometric/PIN confirmation.
               </p>
             </div>
           </div>

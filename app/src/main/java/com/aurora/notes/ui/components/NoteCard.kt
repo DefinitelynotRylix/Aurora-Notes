@@ -10,6 +10,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Lock
@@ -39,7 +40,9 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.aurora.notes.data.InkNotePreviewTuple
 import com.aurora.notes.model.Note
+import com.aurora.notes.model.NoteType
 import com.aurora.notes.ui.theme.AuroraDangerRed
 import com.aurora.notes.ui.theme.AuroraRoyalViolet
 import com.aurora.notes.util.LinkHelper
@@ -121,6 +124,7 @@ fun NoteCard(
     isSelectionMode: Boolean = false,
     isSelected: Boolean = false,
     onLongClick: (() -> Unit)? = null,
+    inkPreview: InkNotePreviewTuple? = null,
     modifier: Modifier = Modifier
 ) {
     val currentOnClick by rememberUpdatedState(onClick)
@@ -321,6 +325,64 @@ fun NoteCard(
                     overflow = TextOverflow.Ellipsis
                 )
                 Spacer(modifier = Modifier.height(8.dp))
+            }
+
+            // Handwritten Ink Preview Window (rasterized 256px vector thumbnail from InkPage)
+            if (note.noteType != NoteType.TEXT) {
+                val inkBitmap = remember(inkPreview?.previewPng) {
+                    val bytes = inkPreview?.previewPng
+                    if (bytes != null && bytes.isNotEmpty()) {
+                        runCatching {
+                            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+                        }.getOrNull()
+                    } else {
+                        null
+                    }
+                }
+                if (inkBitmap != null) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(104.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color(0xFFFBF9F5)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Image(
+                            bitmap = inkBitmap,
+                            contentDescription = "Handwriting note preview",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = AuroraRoyalViolet.copy(alpha = 0.88f),
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(6.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Brush,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(10.dp)
+                                )
+                                Spacer(modifier = Modifier.width(3.dp))
+                                Text(
+                                    text = "Ink",
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White
+                                )
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
             }
 
             // Note Image Preview Window (Clicking the image preview opens the Note Editor)

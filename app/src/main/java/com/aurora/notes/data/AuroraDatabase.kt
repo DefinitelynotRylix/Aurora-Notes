@@ -7,12 +7,15 @@ import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.aurora.notes.model.InkPage
+import com.aurora.notes.model.InkStroke
 import com.aurora.notes.model.Note
 
-@Database(entities = [Note::class], version = 5, exportSchema = false)
+@Database(entities = [Note::class, InkPage::class, InkStroke::class], version = 6, exportSchema = false)
 @TypeConverters(Converters::class)
 abstract class AuroraDatabase : RoomDatabase() {
     abstract fun noteDao(): NoteDao
+    abstract fun inkDao(): InkDao
 
     companion object {
         @Volatile
@@ -102,6 +105,63 @@ abstract class AuroraDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                val cursor = db.query("PRAGMA table_info(`notes`)")
+                var hasNoteTypeColumn = false
+                try {
+                    val nameIndex = cursor.getColumnIndex("name")
+                    while (cursor.moveToNext()) {
+                        if (nameIndex >= 0 && cursor.getString(nameIndex) == "noteType") {
+                            hasNoteTypeColumn = true
+                            break
+                        }
+                    }
+                } finally {
+                    cursor.close()
+                }
+                if (!hasNoteTypeColumn) {
+                    db.execSQL("ALTER TABLE `notes` ADD COLUMN `noteType` TEXT NOT NULL DEFAULT 'TEXT'")
+                }
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_notes_noteType` ON `notes` (`noteType`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_notes_updatedAt` ON `notes` (`updatedAt`)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `inkPages` (
+                        `id` TEXT NOT NULL,
+                        `noteId` TEXT NOT NULL,
+                        `pageIndex` INTEGER NOT NULL,
+                        `background` TEXT NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        `previewPng` BLOB,
+                        PRIMARY KEY(`id`),
+                        FOREIGN KEY(`noteId`) REFERENCES `notes`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_inkPages_noteId` ON `inkPages` (`noteId`)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `inkStrokes` (
+                        `id` TEXT NOT NULL,
+                        `pageId` TEXT NOT NULL,
+                        `zOrder` INTEGER NOT NULL,
+                        `tool` TEXT NOT NULL,
+                        `colorArgb` INTEGER NOT NULL,
+                        `baseWidthPx` REAL NOT NULL,
+                        `isErased` INTEGER NOT NULL,
+                        `points` BLOB NOT NULL,
+                        PRIMARY KEY(`id`),
+                        FOREIGN KEY(`pageId`) REFERENCES `inkPages`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_inkStrokes_pageId` ON `inkStrokes` (`pageId`)")
+            }
+        }
+
         fun getDatabase(context: Context): AuroraDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -109,7 +169,7 @@ abstract class AuroraDatabase : RoomDatabase() {
                     AuroraDatabase::class.java,
                     "aurora_notes.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                     .fallbackToDestructiveMigrationOnDowngrade(dropAllTables = true)
                     .build()
                 INSTANCE = instance

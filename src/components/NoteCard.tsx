@@ -12,7 +12,8 @@ import {
   ArchiveRestore,
   Lock,
   Clock,
-  Edit3
+  Edit3,
+  Paintbrush
 } from 'lucide-react';
 import { parseTextWithLinks, openUrlInDefaultBrowser } from '../utils/linkUtils';
 import { extractBoundedCardPreview } from '../utils/editorRules';
@@ -171,6 +172,10 @@ const NoteCardInner: React.FC<NoteCardProps> = ({
     };
   }, [note.content, note.images]);
 
+  const inkPreviewPng = note.inkPages?.[0]?.previewPng || null;
+  const isHandwritingNote =
+    note.noteType === 'HANDWRITING' || note.noteType === 'MIXED' || Boolean(inkPreviewPng);
+
   const previewLinkSegments = React.useMemo(
     () => (plainTextPreview ? parseTextWithLinks(plainTextPreview) : []),
     [plainTextPreview]
@@ -211,10 +216,23 @@ const NoteCardInner: React.FC<NoteCardProps> = ({
         }`}
       >
         <div>
-          {isArchived && (
-            <div className="mb-1.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#F4EBFF] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD] text-[9px] font-bold tracking-wide border border-[#EADBFC] dark:border-[#322742]">
-              <Lock className="w-2.5 h-2.5" />
-              <span>Read-Only • Archived</span>
+          {(isArchived || isHandwritingNote) && (
+            <div className="flex flex-wrap items-center gap-1 mb-1.5">
+              {isArchived && (
+                <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#F4EBFF] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD] text-[9px] font-bold tracking-wide border border-[#EADBFC] dark:border-[#322742]">
+                  <Lock className="w-2.5 h-2.5" />
+                  <span>Read-Only • Archived</span>
+                </div>
+              )}
+              {isHandwritingNote && (
+                <div
+                  data-testid="note-card-ink-badge"
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#F4EBFF] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD] text-[9px] font-bold tracking-wide border border-[#EADBFC] dark:border-[#322742]"
+                >
+                  <Paintbrush className="w-2.5 h-2.5" />
+                  <span>Ink</span>
+                </div>
+              )}
             </div>
           )}
 
@@ -434,6 +452,25 @@ const NoteCardInner: React.FC<NoteCardProps> = ({
                 )
               )}
             </p>
+          )}
+
+          {/* Handwritten Ink Preview Window */}
+          {inkPreviewPng && (
+            <div
+              data-testid="note-card-ink-preview"
+              onClick={(e) => {
+                e.stopPropagation();
+                handleClick(e);
+              }}
+              className="mb-2.5 rounded-xl overflow-hidden border border-[#EADBFC] dark:border-[#322742] bg-[#FCFBF8] relative max-h-28 flex items-center justify-center cursor-pointer"
+            >
+              <img
+                src={inkPreviewPng}
+                alt="Handwritten note preview"
+                draggable={false}
+                className="w-full max-h-28 object-cover select-none cursor-pointer"
+              />
+            </div>
           )}
 
           {/* Note Image Preview Window (Clicking directly on the preview image opens the Note Editor) */}
@@ -689,6 +726,9 @@ const NoteCardInner: React.FC<NoteCardProps> = ({
 export const NoteCard = React.memo(NoteCardInner, (prev, next) => {
   return (
     prev.note === next.note &&
+    prev.note.noteType === next.note.noteType &&
+    prev.note.inkPages === next.note.inkPages &&
+    prev.note.inkStrokes === next.note.inkStrokes &&
     prev.isSelectionMode === next.isSelectionMode &&
     prev.isSelected === next.isSelected &&
     prev.animateMovement === next.animateMovement &&

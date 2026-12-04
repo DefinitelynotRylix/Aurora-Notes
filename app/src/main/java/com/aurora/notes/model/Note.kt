@@ -1,6 +1,7 @@
 package com.aurora.notes.model
 
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 import java.util.UUID
 
@@ -16,11 +17,18 @@ data class NoteImage(
     val isExpanded: Boolean = false
 )
 
-@Entity(tableName = "notes")
+@Entity(
+    tableName = "notes",
+    indices = [
+        Index(value = ["noteType"]),
+        Index(value = ["updatedAt"])
+    ]
+)
 data class Note(
     @PrimaryKey
     val id: String = UUID.randomUUID().toString(),
     val title: String = "",
+    val noteType: NoteType = NoteType.TEXT,
     val content: String = "",
     val styleSpansJson: String = "",
     val checklist: List<ChecklistItem> = emptyList(),

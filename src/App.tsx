@@ -940,9 +940,12 @@ export default function App() {
       existing.content === savedNote.content &&
       existing.category === savedNote.category &&
       existing.isPinned === savedNote.isPinned &&
+      (existing.noteType || 'TEXT') === (savedNote.noteType || 'TEXT') &&
       JSON.stringify(existing.tags || []) === JSON.stringify(savedNote.tags || []) &&
       JSON.stringify(existing.checklist || []) === JSON.stringify(savedNote.checklist || []) &&
-      JSON.stringify(existing.images || []) === JSON.stringify(savedNote.images || [])
+      JSON.stringify(existing.images || []) === JSON.stringify(savedNote.images || []) &&
+      JSON.stringify(existing.inkPages || []) === JSON.stringify(savedNote.inkPages || []) &&
+      JSON.stringify(existing.inkStrokes || []) === JSON.stringify(savedNote.inkStrokes || [])
     ) {
       return;
     }

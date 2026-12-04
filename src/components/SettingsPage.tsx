@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { motion, AnimatePresence } from 'motion/react';
 import { ThemeOption, Note } from '../types';
 import {
   Sun,
@@ -12,7 +13,9 @@ import {
   CheckCircle2,
   Sparkles,
   Send,
-  Fingerprint
+  Fingerprint,
+  ChevronDown,
+  Lock
 } from 'lucide-react';
 import {
   isNativeLockEnabled,
@@ -59,6 +62,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   onOpenWelcomeTour,
   onOpenWhatsNew,
 }) => {
+  const [isDangerZoneExpanded, setIsDangerZoneExpanded] = useState(false);
   const [showWipeConfirm, setShowWipeConfirm] = useState(false);
 
   // App Version & Self-Update State
@@ -257,7 +261,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   };
 
   return (
-    <div className="max-w-2xl mx-auto px-4 sm:px-6 pt-2 pb-24 space-y-3">
+    <div className="max-w-2xl mx-auto px-4 sm:px-6 pt-2 pb-32 space-y-3">
       {/* Compact Header */}
       <div className="pb-1">
         <h2 className="text-lg sm:text-xl font-bold text-[#1E1A24] dark:text-[#F7EEFC] tracking-tight">
@@ -499,73 +503,122 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         </div>
       </div>
 
-      {/* 5. Danger Zone (Compact) */}
-      <div className="rounded-2xl p-3.5 border border-rose-200 dark:border-rose-900/50 bg-rose-50/50 dark:bg-rose-950/20 shadow-xs space-y-2.5">
-        <div className="flex items-center justify-between gap-2">
+      {/* 5. Danger Zone Roll-Down Box (+1 Security Step) */}
+      <div className="rounded-2xl border border-rose-200 dark:border-rose-900/50 bg-rose-50/50 dark:bg-rose-950/20 shadow-xs overflow-hidden">
+        <button
+          type="button"
+          data-testid="danger-zone-roll-toggle"
+          aria-expanded={isDangerZoneExpanded}
+          onClick={() => {
+            setIsDangerZoneExpanded((prev) => {
+              const next = !prev;
+              if (!next) setShowWipeConfirm(false);
+              return next;
+            });
+          }}
+          className="w-full p-3.5 flex items-center justify-between gap-2 text-left cursor-pointer hover:bg-rose-100/40 dark:hover:bg-rose-950/35 transition-colors"
+        >
           <div className="flex items-center gap-2.5 min-w-0">
-            <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
+            <Lock className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
             <div className="min-w-0">
-              <div className="text-xs font-bold text-rose-700 dark:text-rose-400">Wipe All Data</div>
+              <div className="text-xs font-bold text-rose-700 dark:text-rose-400">Danger Zone</div>
               <div className="text-[11px] text-rose-600/80 dark:text-rose-300/80 truncate">
-                Requires biometric or PIN verification
+                Data Deletion
               </div>
             </div>
           </div>
 
-          {!showWipeConfirm && (
-            <button
-              type="button"
-              onClick={() => setShowWipeConfirm(true)}
-              className="px-3 py-1.5 rounded-xl bg-rose-600 text-white text-[11px] font-bold shadow-xs cursor-pointer active:scale-95 shrink-0"
+          <ChevronDown
+            className={`w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 transition-transform duration-200 ${
+              isDangerZoneExpanded ? 'rotate-180' : ''
+            }`}
+          />
+        </button>
+
+        <AnimatePresence initial={false}>
+          {isDangerZoneExpanded && (
+            <motion.div
+              key="danger-zone-roll-content"
+              data-testid="danger-zone-roll-content"
+              initial={{ height: 0, opacity: 0 }}
+              animate={{ height: 'auto', opacity: 1 }}
+              exit={{ height: 0, opacity: 0 }}
+              transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+              className="overflow-hidden border-t border-rose-200/70 dark:border-rose-900/50"
             >
-              Wipe
-            </button>
+              <div className="p-3.5 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-rose-700 dark:text-rose-400">Wipe All Data</div>
+                      <div className="text-[11px] text-rose-600/80 dark:text-rose-300/80 truncate">
+                        Requires biometric or PIN verification
+                      </div>
+                    </div>
+                  </div>
+
+                  {!showWipeConfirm && (
+                    <button
+                      type="button"
+                      data-testid="settings-wipe-btn"
+                      onClick={() => setShowWipeConfirm(true)}
+                      className="px-3 py-1.5 rounded-xl bg-rose-600 text-white text-[11px] font-bold shadow-xs cursor-pointer active:scale-95 shrink-0"
+                    >
+                      Wipe
+                    </button>
+                  )}
+                </div>
+
+                {showWipeConfirm && (
+                  <div className="space-y-2 pt-1">
+                    <div className="p-2 rounded-xl bg-rose-100/70 dark:bg-rose-950/60 border border-rose-300 dark:border-rose-800 text-[11px] text-rose-800 dark:text-rose-200 font-medium">
+                      Verify with biometric lock or device PIN to permanently wipe all notes.
+                    </div>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <button
+                        type="button"
+                        data-testid="settings-verify-wipe-btn"
+                        disabled={isLockChecking}
+                        onClick={async () => {
+                          setIsLockChecking(true);
+                          setLockStatusMsg(null);
+                          const authResult = isNativeLockEnabled()
+                            ? await verifyWithAndroidNativeLock()
+                            : await registerNativeDeviceLock();
+                          setIsLockChecking(false);
+
+                          if (authResult.success) {
+                            setShowWipeConfirm(false);
+                            setIsDangerZoneExpanded(false);
+                            onWipeData();
+                            setLockStatusMsg({ text: 'Biometric verified. All notes wiped.' });
+                          } else {
+                            setLockStatusMsg({
+                              text: authResult.error || 'Biometric verification required to wipe notes.',
+                              isError: true,
+                            });
+                          }
+                        }}
+                        className="px-3 py-1.5 rounded-xl bg-rose-600 text-white text-[11px] font-bold shadow-xs cursor-pointer active:scale-95 flex items-center gap-1"
+                      >
+                        <Smartphone className="w-3 h-3" />
+                        <span>Verify & Wipe</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setShowWipeConfirm(false)}
+                        className="px-3 py-1.5 rounded-xl bg-white dark:bg-[#1B1524] text-[#484455] dark:text-[#A39BAC] text-[11px] font-semibold border border-[#EADBFC] dark:border-[#322742] cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </motion.div>
           )}
-        </div>
-
-        {showWipeConfirm && (
-          <div className="space-y-2 pt-1">
-            <div className="p-2 rounded-xl bg-rose-100/70 dark:bg-rose-950/60 border border-rose-300 dark:border-rose-800 text-[11px] text-rose-800 dark:text-rose-200 font-medium">
-              Verify with biometric lock or device PIN to permanently wipe all notes.
-            </div>
-            <div className="flex items-center gap-2 flex-wrap">
-              <button
-                type="button"
-                disabled={isLockChecking}
-                onClick={async () => {
-                  setIsLockChecking(true);
-                  setLockStatusMsg(null);
-                  const authResult = isNativeLockEnabled()
-                    ? await verifyWithAndroidNativeLock()
-                    : await registerNativeDeviceLock();
-                  setIsLockChecking(false);
-
-                  if (authResult.success) {
-                    setShowWipeConfirm(false);
-                    onWipeData();
-                    setLockStatusMsg({ text: 'Biometric verified. All notes wiped.' });
-                  } else {
-                    setLockStatusMsg({
-                      text: authResult.error || 'Biometric verification required to wipe notes.',
-                      isError: true,
-                    });
-                  }
-                }}
-                className="px-3 py-1.5 rounded-xl bg-rose-600 text-white text-[11px] font-bold shadow-xs cursor-pointer active:scale-95 flex items-center gap-1"
-              >
-                <Smartphone className="w-3 h-3" />
-                <span>Verify & Wipe</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowWipeConfirm(false)}
-                className="px-3 py-1.5 rounded-xl bg-white dark:bg-[#1B1524] text-[#484455] dark:text-[#A39BAC] text-[11px] font-semibold border border-[#EADBFC] dark:border-[#322742] cursor-pointer"
-              >
-                Cancel
-              </button>
-            </div>
-          </div>
-        )}
+        </AnimatePresence>
       </div>
     </div>
   );

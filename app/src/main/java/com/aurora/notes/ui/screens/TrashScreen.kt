@@ -27,7 +27,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import com.aurora.notes.data.InkNotePreviewTuple
 import com.aurora.notes.model.Note
+import com.aurora.notes.model.NoteType
 import com.aurora.notes.ui.components.MorphingNotesGrid
 import com.aurora.notes.ui.components.ViewModeRollableButton
 import com.aurora.notes.ui.components.buildBoundedNoteCardPreview
@@ -51,6 +60,7 @@ fun TrashScreen(
     onRestoreNote: (String) -> Unit,
     onDeletePermanently: (String) -> Unit,
     onEmptyTrash: () -> Unit,
+    inkPreviews: Map<String, InkNotePreviewTuple> = emptyMap(),
     selectedTabFlow: StateFlow<Int>? = null,
     modifier: Modifier = Modifier
 ) {
@@ -215,6 +225,7 @@ fun TrashScreen(
                     key(note.id) {
                         TrashedNoteCard(
                             note = note,
+                            inkPreview = inkPreviews[note.id],
                             onClick = { onSelectNote(note) },
                             onRestore = { onRestoreNote(note.id) },
                             onDeletePermanent = { onDeletePermanently(note.id) },
@@ -231,6 +242,7 @@ fun TrashScreen(
 @Composable
 private fun TrashedNoteCard(
     note: Note,
+    inkPreview: InkNotePreviewTuple? = null,
     onClick: () -> Unit,
     onRestore: () -> Unit,
     onDeletePermanent: () -> Unit,
@@ -280,6 +292,32 @@ private fun TrashedNoteCard(
                     overflow = TextOverflow.Ellipsis
                 )
                 Spacer(modifier = Modifier.height(8.dp))
+            }
+
+            if (note.noteType != NoteType.TEXT) {
+                val inkBmp = remember(inkPreview?.previewPng) {
+                    val bytes = inkPreview?.previewPng
+                    if (bytes != null && bytes.isNotEmpty()) {
+                        runCatching {
+                            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+                        }.getOrNull()
+                    } else {
+                        null
+                    }
+                }
+                if (inkBmp != null) {
+                    Image(
+                        bitmap = inkBmp,
+                        contentDescription = "Handwriting note preview",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(88.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color(0xFFFBF9F5))
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
             }
 
             Text(

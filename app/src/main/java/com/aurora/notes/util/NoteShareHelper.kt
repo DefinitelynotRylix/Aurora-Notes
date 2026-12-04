@@ -20,8 +20,11 @@ import android.text.StaticLayout
 import android.text.TextPaint
 import android.widget.Toast
 import androidx.core.content.FileProvider
+import com.aurora.notes.model.InkStroke
 import com.aurora.notes.model.Note
 import com.aurora.notes.model.NoteImage
+import com.aurora.notes.model.NoteType
+import com.aurora.notes.model.PageBackground
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.text.SimpleDateFormat
@@ -153,6 +156,11 @@ object NoteShareHelper {
     private sealed class PreparedBlock {
         data class LinesBlock(val lines: List<PreparedLine>) : PreparedBlock()
         data class ImageBlock(val image: PreparedImage) : PreparedBlock()
+        data class InkCanvasBlock(
+            val background: PageBackground,
+            val strokes: List<InkStroke>,
+            val drawHeight: Int
+        ) : PreparedBlock()
     }
 
     private data class PreparedNoteCard(
@@ -165,9 +173,12 @@ object NoteShareHelper {
 
     /**
      * Renders a full-length viewable bitmap of the note(s), including title, tags, date,
-     * formatted text, checkboxes, bullets, and decrypted embedded images in their exact order.
+     * formatted text, checkboxes, bullets, handwritten ink pages, and decrypted embedded images.
      */
-    fun renderNotesToFullLengthBitmap(notes: List<Note>): Bitmap {
+    fun renderNotesToFullLengthBitmap(
+        notes: List<Note>,
+        inkByNoteId: Map<String, Pair<PageBackground, List<InkStroke>>> = emptyMap()
+    ): Bitmap {
         val plainNotes = notes.map { PrivateStorageManager.decryptNoteFromRoom(it) }
         val canvasWidth = 1080
         val outerPadding = 48
@@ -350,6 +361,28 @@ object NoteShareHelper {
                 }
             }
 
+            // Render handwritten ink page when note contains stylus strokes
+            val inkPair = inkByNoteId[note.id]
+            if (inkPair != null && note.noteType != NoteType.TEXT) {
+                val (inkBg, inkStrokes) = inkPair
+                val visibleInk = inkStrokes.filter { !it.isErased }
+                if (visibleInk.isNotEmpty()) {
+                    val inkHeight = InkStrokeRenderer.computeInkPageExportHeight(
+                        strokes = visibleInk,
+                        targetWidthPx = contentWidth.toFloat(),
+                        minHeightPx = 560
+                    )
+                    blocks.add(
+                        PreparedBlock.InkCanvasBlock(
+                            background = inkBg,
+                            strokes = visibleInk,
+                            drawHeight = inkHeight
+                        )
+                    )
+                    cardInnerHeight += inkHeight + 24
+                }
+            }
+
             // Include separate checklist items if present
             if (note.checklist.isNotEmpty()) {
                 val checklistLines = note.checklist.map { item ->
@@ -498,6 +531,29 @@ object NoteShareHelper {
                         canvas.drawRoundRect(destRect, 20f, 20f, cardStrokePaint)
                         y += img.drawHeight + 24f
                     }
+
+                    is PreparedBlock.InkCanvasBlock -> {
+                        val destRect = RectF(
+                            leftX,
+                            y + 6f,
+                            rightX,
+                            y + 6f + block.drawHeight
+                        )
+                        val clipPath = Path().apply {
+                            addRoundRect(destRect, 20f, 20f, Path.Direction.CW)
+                        }
+                        canvas.save()
+                        canvas.clipPath(clipPath)
+                        InkStrokeRenderer.renderInkPageOnAndroidCanvas(
+                            canvas = canvas,
+                            rect = destRect,
+                            background = block.background,
+                            strokes = block.strokes
+                        )
+                        canvas.restore()
+                        canvas.drawRoundRect(destRect, 20f, 20f, cardStrokePaint)
+                        y += block.drawHeight + 24f
+                    }
                 }
             }
 
@@ -519,10 +575,14 @@ object NoteShareHelper {
      * Saves the full-length rendered note image directly into the Android Gallery
      * (`Pictures/AuroraNotes`) via `MediaStore.Images.Media`.
      */
-    fun saveNoteImageToGallery(context: Context, notes: List<Note>): Boolean {
+    fun saveNoteImageToGallery(
+        context: Context,
+        notes: List<Note>,
+        inkByNoteId: Map<String, Pair<PageBackground, List<InkStroke>>> = emptyMap()
+    ): Boolean {
         if (notes.isEmpty()) return false
         return try {
-            val bitmap = renderNotesToFullLengthBitmap(notes)
+            val bitmap = renderNotesToFullLengthBitmap(notes, inkByNoteId)
             val fileName = buildSuggestedFileName(notes, ShareNoteFormat.NOTE_IMAGE)
             val resolver = context.contentResolver
 
@@ -645,7 +705,8 @@ object NoteShareHelper {
         context: Context,
         notes: List<Note>,
         format: ShareNoteFormat,
-        asFileAttachment: Boolean = false
+        asFileAttachment: Boolean = false,
+        inkByNoteId: Map<String, Pair<PageBackground, List<InkStroke>>> = emptyMap()
     ) {
         if (notes.isEmpty()) return
         val plainNotes = notes.map { PrivateStorageManager.decryptNoteFromRoom(it) }
@@ -658,7 +719,7 @@ object NoteShareHelper {
 
         try {
             if (format == ShareNoteFormat.NOTE_IMAGE) {
-                val bitmap = renderNotesToFullLengthBitmap(plainNotes)
+                val bitmap = renderNotesToFullLengthBitmap(plainNotes, inkByNoteId)
                 val sharedDir = File(context.cacheDir, "shared_notes").apply { mkdirs() }
                 val file = File(sharedDir, fileName)
                 file.outputStream().use { out ->
@@ -779,12 +840,13 @@ object NoteShareHelper {
         context: Context,
         uri: Uri,
         notes: List<Note>,
-        format: ShareNoteFormat
+        format: ShareNoteFormat,
+        inkByNoteId: Map<String, Pair<PageBackground, List<InkStroke>>> = emptyMap()
     ): Boolean {
         return try {
             val plainNotes = notes.map { PrivateStorageManager.decryptNoteFromRoom(it) }
             if (format == ShareNoteFormat.NOTE_IMAGE) {
-                val bitmap = renderNotesToFullLengthBitmap(plainNotes)
+                val bitmap = renderNotesToFullLengthBitmap(plainNotes, inkByNoteId)
                 val bos = ByteArrayOutputStream()
                 bitmap.compress(Bitmap.CompressFormat.PNG, 100, bos)
                 val pngBytes = bos.toByteArray()

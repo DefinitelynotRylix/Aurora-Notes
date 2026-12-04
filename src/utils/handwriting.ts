@@ -1,0 +1,860 @@
+/**
+ * Pure handwriting, stylus gating, binary point-blob packing,
+ * Catmull-Rom smoothing, pressure/velocity width math, stroke-level erasing,
+ * and PNG-only export rules for Aurora Notes.
+ */
+
+export type NoteType = 'TEXT' | 'HANDWRITING' | 'MIXED';
+export type PageBackground = 'BLANK' | 'RULED' | 'GRID';
+export type StrokeTool = 'PEN' | 'ERASER';
+
+export interface InkPoint {
+  /** Normalized X relative to reference paper width */
+  x: number;
+  /** Normalized Y relative to reference paper width (preserves 1:1 aspect ratio) */
+  y: number;
+  /** Elapsed milliseconds from stroke start */
+  t: number;
+  /** Normalized stylus pressure in [0, 1] */
+  pressure: number;
+  /** Optional stylus tilt angle in radians */
+  tilt?: number;
+  /** Optional stylus orientation angle in radians */
+  orientation?: number;
+}
+
+export interface InkStrokeRecord {
+  id: string;
+  pageId: string;
+  zOrder: number;
+  tool: StrokeTool;
+  colorArgb: number;
+  baseWidthPx: number;
+  isErased: boolean;
+  points: Uint8Array;
+}
+
+export interface InkPageRecord {
+  id: string;
+  noteId: string;
+  pageIndex: number;
+  background: PageBackground;
+  createdAt: number;
+  previewPng?: string | null;
+}
+
+export type InkUndoAction =
+  | { type: 'addStroke'; strokeId: string }
+  | { type: 'eraseStrokes'; strokeIds: string[] }
+  | { type: 'replaceStrokes'; removedIds: string[]; addedStrokes: InkStrokeRecord[] }
+  | { type: 'changeBackground'; prevBackground: PageBackground; nextBackground: PageBackground };
+
+export const INK_BLOB_VERSION = 1;
+export const INK_BLOB_FLAG_HAS_TILT_ORIENTATION = 0x01;
+export const TABLET_MIN_WIDTH_DP_OR_PX = 600;
+
+export const HANDWRITING_INK_PALETTE: ReadonlyArray<{ label: string; hex: string; argb: number }> = [
+  { label: 'Obsidian', hex: '#1E1A24', argb: 0xff1e1a24 | 0 },
+  { label: 'Royal Violet', hex: '#5925DC', argb: 0xff5925dc | 0 },
+  { label: 'Cobalt Blue', hex: '#2563EB', argb: 0xff2563eb | 0 },
+  { label: 'Emerald', hex: '#059669', argb: 0xff059669 | 0 },
+  { label: 'Crimson', hex: '#DC2626', argb: 0xffdc2626 | 0 },
+  { label: 'Amber', hex: '#D97706', argb: 0xffd97706 | 0 },
+];
+
+export const HANDWRITING_WIDTH_PRESETS: ReadonlyArray<{ label: string; widthPx: number }> = [
+  { label: 'Fine', widthPx: 2.2 },
+  { label: 'Medium', widthPx: 4.2 },
+  { label: 'Bold', widthPx: 7.4 },
+  { label: 'Marker', widthPx: 12.0 },
+];
+
+export interface HandwritingEraserPreset {
+  label: 'Small' | 'Medium' | 'Large';
+  radiusPx: number;
+}
+
+export const HANDWRITING_ERASER_PRESETS: ReadonlyArray<HandwritingEraserPreset> = [
+  { label: 'Small', radiusPx: 10 },
+  { label: 'Medium', radiusPx: 22 },
+  { label: 'Large', radiusPx: 40 },
+];
+
+/**
+ * Determines visibility and interactivity of the paintbrush handwriting toggle:
+ * - Available on BOTH phones and tablets (any screen width)
+ * - Immediately enabled for human finger, stylus, or mouse unless the note is read-only
+ */
+export function getPaintbrushToggleState(params: {
+  windowWidthDpOrPx?: number;
+  isStylusAvailable?: boolean;
+  isReadOnly: boolean;
+}): {
+  visible: boolean;
+  enabled: boolean;
+  showHintState: boolean;
+} {
+  const { isReadOnly } = params;
+  if (isReadOnly) {
+    return {
+      visible: false,
+      enabled: false,
+      showHintState: false,
+    };
+  }
+  return {
+    visible: true,
+    enabled: true,
+    showHintState: false,
+  };
+}
+
+/**
+ * Resolves canvas pointer input across human fingers (`touch`), stylus (`pen`), hardware `eraser`, and `mouse`:
+ * - While a physical stylus is actively hovering/in-range (`isStylusInRange`), touch events are rejected as palm rest.
+ * - Otherwise human fingers (`touch`), `pen`, hardware `eraser`, and `mouse` all draw/erase naturally.
+ */
+export function resolveCanvasPointerAction(params: {
+  pointerType: 'pen' | 'eraser' | 'touch' | 'mouse';
+  isStylusInRange: boolean;
+  selectedTool: StrokeTool;
+}): {
+  accepted: boolean;
+  effectiveTool: StrokeTool | null;
+  palmRejected: boolean;
+} {
+  const { pointerType, isStylusInRange, selectedTool } = params;
+
+  if (pointerType === 'eraser') {
+    return {
+      accepted: true,
+      effectiveTool: 'ERASER',
+      palmRejected: false,
+    };
+  }
+
+  if (pointerType === 'pen') {
+    return {
+      accepted: true,
+      effectiveTool: selectedTool,
+      palmRejected: false,
+    };
+  }
+
+  if (pointerType === 'touch') {
+    if (isStylusInRange) {
+      return {
+        accepted: false,
+        effectiveTool: null,
+        palmRejected: true,
+      };
+    }
+    return {
+      accepted: true,
+      effectiveTool: selectedTool,
+      palmRejected: false,
+    };
+  }
+
+  if (pointerType === 'mouse' && !isStylusInRange) {
+    return {
+      accepted: true,
+      effectiveTool: selectedTool,
+      palmRejected: false,
+    };
+  }
+
+  return {
+    accepted: false,
+    effectiveTool: null,
+    palmRejected: false,
+  };
+}
+
+/**
+ * Resolves NoteType transitions when toggling handwriting mode or saving.
+ */
+export function resolveNoteTypeOnSave(params: {
+  hasTextContent: boolean;
+  hasActiveOrAnyInk: boolean;
+  isCurrentlyHandwritingMode: boolean;
+}): NoteType {
+  const { hasTextContent, hasActiveOrAnyInk, isCurrentlyHandwritingMode } = params;
+  if (hasActiveOrAnyInk && hasTextContent) return 'MIXED';
+  if (hasActiveOrAnyInk || isCurrentlyHandwritingMode) return 'HANDWRITING';
+  return 'TEXT';
+}
+
+/**
+ * Handwritten notes export/share STRICTLY as `.png` images (never Markdown `.md` or text).
+ */
+export function getAllowedShareFormats(noteType: NoteType | undefined): ReadonlyArray<'md' | 'png'> {
+  if (noteType === 'HANDWRITING') {
+    return ['png'];
+  }
+  return ['md', 'png'];
+}
+
+/**
+ * Packs raw InkPoint array into a compact big-endian binary buffer (matching Kotlin ByteBuffer layout):
+ * [version: uint8 (1B)] [flags: uint8 (1B)] [count: int32 (4B)]
+ * followed by `count` points of float32 fields: (x, y, t, pressure[, tilt, orientation]).
+ */
+export function encodeInkPointsBlob(points: ReadonlyArray<InkPoint>): Uint8Array {
+  const count = points.length;
+  const hasTiltOrOrientation = points.some(
+    (p) => typeof p.tilt === 'number' || typeof p.orientation === 'number'
+  );
+  const flags = hasTiltOrOrientation ? INK_BLOB_FLAG_HAS_TILT_ORIENTATION : 0;
+  const pointStride = hasTiltOrOrientation ? 24 : 16;
+  const headerBytes = 6;
+  const buffer = new ArrayBuffer(headerBytes + count * pointStride);
+  const view = new DataView(buffer);
+
+  view.setUint8(0, INK_BLOB_VERSION);
+  view.setUint8(1, flags);
+  view.setInt32(2, count, false);
+
+  let offset = headerBytes;
+  for (let i = 0; i < count; i++) {
+    const p = points[i];
+    view.setFloat32(offset, p.x, false);
+    view.setFloat32(offset + 4, p.y, false);
+    view.setFloat32(offset + 8, p.t, false);
+    view.setFloat32(offset + 12, p.pressure, false);
+    offset += 16;
+    if (hasTiltOrOrientation) {
+      view.setFloat32(offset, p.tilt ?? 0, false);
+      view.setFloat32(offset + 4, p.orientation ?? 0, false);
+      offset += 8;
+    }
+  }
+
+  return new Uint8Array(buffer);
+}
+
+/**
+ * Unpacks a binary InkPoint blob created by `encodeInkPointsBlob` or Android `InkPointBlobCodec`.
+ */
+export function decodeInkPointsBlob(bytes: Uint8Array | ArrayLike<number> | null | undefined): InkPoint[] {
+  if (!bytes || bytes.length < 6) return [];
+  const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  const view = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+
+  const version = view.getUint8(0);
+  if (version !== INK_BLOB_VERSION) return [];
+
+  const flags = view.getUint8(1);
+  const count = view.getInt32(2, false);
+  if (count <= 0) return [];
+
+  const hasTiltOrOrientation = (flags & INK_BLOB_FLAG_HAS_TILT_ORIENTATION) !== 0;
+  const pointStride = hasTiltOrOrientation ? 24 : 16;
+  const headerBytes = 6;
+  if (headerBytes + count * pointStride > u8.byteLength) {
+    return [];
+  }
+
+  const result: InkPoint[] = [];
+  let offset = headerBytes;
+  for (let i = 0; i < count; i++) {
+    const x = view.getFloat32(offset, false);
+    const y = view.getFloat32(offset + 4, false);
+    const t = view.getFloat32(offset + 8, false);
+    const pressure = view.getFloat32(offset + 12, false);
+    offset += 16;
+    if (hasTiltOrOrientation) {
+      const tilt = view.getFloat32(offset, false);
+      const orientation = view.getFloat32(offset + 4, false);
+      offset += 8;
+      result.push({ x, y, t, pressure, tilt, orientation });
+    } else {
+      result.push({ x, y, t, pressure });
+    }
+  }
+  return result;
+}
+
+export function encodeUint8ArrayToBase64(bytes: Uint8Array): string {
+  let binary = '';
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    const slice = bytes.subarray(i, Math.min(i + chunk, bytes.length));
+    binary += String.fromCharCode(...slice);
+  }
+  if (typeof btoa === 'function') {
+    return btoa(binary);
+  }
+  return Buffer.from(bytes).toString('base64');
+}
+
+export function decodeBase64ToUint8Array(b64: string): Uint8Array {
+  if (!b64) return new Uint8Array(0);
+  if (typeof atob === 'function') {
+    const binary = atob(b64);
+    const len = binary.length;
+    const out = new Uint8Array(len);
+    for (let i = 0; i < len; i++) {
+      out[i] = binary.charCodeAt(i);
+    }
+    return out;
+  }
+  return new Uint8Array(Buffer.from(b64, 'base64'));
+}
+
+/**
+ * Computes stroke width at render time from raw stylus pressure + instantaneous velocity.
+ * Heavier pressure widens the nib; fast flicks taper naturally.
+ */
+export function computeDynamicStrokeWidthPx(
+  baseWidthPx: number,
+  pressure: number,
+  velocityNormPerSec: number
+): number {
+  const safePressure = Math.max(0.05, Math.min(1.0, Number.isFinite(pressure) ? pressure : 0.5));
+  const pressureScale = 0.55 + safePressure * 0.85; // ~0.59x .. 1.40x
+  const safeVel = Math.max(0, Number.isFinite(velocityNormPerSec) ? velocityNormPerSec : 0);
+  // Subtle velocity taper: fast strokes thin up to ~28%
+  const velocityFactor = 1.0 - Math.min(0.28, safeVel * 0.14);
+  return Math.max(0.8, baseWidthPx * pressureScale * velocityFactor);
+}
+
+export interface SmoothedInkSample {
+  xPx: number;
+  yPx: number;
+  widthPx: number;
+}
+
+/**
+ * Expands raw captured normalized InkPoints into smooth Catmull-Rom interpolated samples
+ * in pixel coordinates purely at render time (never mutating stored raw points).
+ */
+export function buildCatmullRomRenderSamples(
+  rawPoints: ReadonlyArray<InkPoint>,
+  canvasWidthPx: number,
+  baseWidthPx: number,
+  subdivisionsPerSegment: number = 4
+): SmoothedInkSample[] {
+  if (rawPoints.length === 0 || canvasWidthPx <= 0) return [];
+
+  if (rawPoints.length === 1) {
+    const p = rawPoints[0];
+    return [
+      {
+        xPx: p.x * canvasWidthPx,
+        yPx: p.y * canvasWidthPx,
+        widthPx: computeDynamicStrokeWidthPx(baseWidthPx, p.pressure, 0),
+      },
+    ];
+  }
+
+  // First compute per-point smoothed widths using pressure + segment velocity
+  const rawWidths: number[] = [];
+  for (let i = 0; i < rawPoints.length; i++) {
+    const curr = rawPoints[i];
+    let vel = 0;
+    if (i > 0) {
+      const prev = rawPoints[i - 1];
+      const dtSec = Math.max(0.001, (curr.t - prev.t) / 1000);
+      const dist = Math.hypot(curr.x - prev.x, curr.y - prev.y);
+      vel = dist / dtSec;
+    }
+    const targetW = computeDynamicStrokeWidthPx(baseWidthPx, curr.pressure, vel);
+    const smoothedW =
+      i === 0 ? targetW : rawWidths[i - 1] * 0.45 + targetW * 0.55;
+    rawWidths.push(smoothedW);
+  }
+
+  if (rawPoints.length === 2) {
+    return [
+      {
+        xPx: rawPoints[0].x * canvasWidthPx,
+        yPx: rawPoints[0].y * canvasWidthPx,
+        widthPx: rawWidths[0],
+      },
+      {
+        xPx: rawPoints[1].x * canvasWidthPx,
+        yPx: rawPoints[1].y * canvasWidthPx,
+        widthPx: rawWidths[1],
+      },
+    ];
+  }
+
+  const samples: SmoothedInkSample[] = [];
+  const steps = Math.max(1, subdivisionsPerSegment);
+
+  for (let i = 0; i < rawPoints.length - 1; i++) {
+    const p0 = rawPoints[Math.max(0, i - 1)];
+    const p1 = rawPoints[i];
+    const p2 = rawPoints[i + 1];
+    const p3 = rawPoints[Math.min(rawPoints.length - 1, i + 2)];
+    const w1 = rawWidths[i];
+    const w2 = rawWidths[i + 1];
+
+    const stepStart = i === 0 ? 0 : 1;
+    for (let s = stepStart; s <= steps; s++) {
+      const u = s / steps;
+      const u2 = u * u;
+      const u3 = u2 * u;
+
+      // Centripetal-style Catmull-Rom polynomial evaluation (0.5 tension)
+      const xNorm =
+        0.5 *
+        (2 * p1.x +
+          (-p0.x + p2.x) * u +
+          (2 * p0.x - 5 * p1.x + 4 * p2.x - p3.x) * u2 +
+          (-p0.x + 3 * p1.x - 3 * p2.x + p3.x) * u3);
+      const yNorm =
+        0.5 *
+        (2 * p1.y +
+          (-p0.y + p2.y) * u +
+          (2 * p0.y - 5 * p1.y + 4 * p2.y - p3.y) * u2 +
+          (-p0.y + 3 * p1.y - 3 * p2.y + p3.y) * u3);
+
+      samples.push({
+        xPx: xNorm * canvasWidthPx,
+        yPx: yNorm * canvasWidthPx,
+        widthPx: w1 + (w2 - w1) * u,
+      });
+    }
+  }
+
+  return samples;
+}
+
+/**
+ * Distance from point P to segment AB in normalized coordinate space.
+ */
+function distancePointToSegmentSquared(
+  px: number,
+  py: number,
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number
+): number {
+  const abx = bx - ax;
+  const aby = by - ay;
+  const lenSq = abx * abx + aby * aby;
+  if (lenSq <= 1e-12) {
+    const dx = px - ax;
+    const dy = py - ay;
+    return dx * dx + dy * dy;
+  }
+  const t = Math.max(0, Math.min(1, ((px - ax) * abx + (py - ay) * aby) / lenSq));
+  const projX = ax + t * abx;
+  const projY = ay + t * aby;
+  const dx = px - projX;
+  const dy = py - projY;
+  return dx * dx + dy * dy;
+}
+
+/**
+ * Stroke-level hit-test for the non-destructive eraser.
+ * Returns IDs of visible (`!isErased`) strokes intersected by the eraser point `(xNorm, yNorm)`.
+ */
+export function findStrokesHitByEraser(params: {
+  strokes: ReadonlyArray<Pick<InkStrokeRecord, 'id' | 'isErased' | 'baseWidthPx' | 'points'>>;
+  xNorm: number;
+  yNorm: number;
+  eraserRadiusNorm: number;
+  canvasWidthPx: number;
+}): string[] {
+  const { strokes, xNorm, yNorm, eraserRadiusNorm, canvasWidthPx } = params;
+  const hitIds: string[] = [];
+  const safeCanvasW = Math.max(1, canvasWidthPx);
+
+  for (const stroke of strokes) {
+    if (stroke.isErased) continue;
+    const pts = decodeInkPointsBlob(stroke.points);
+    if (pts.length === 0) continue;
+
+    const halfStrokeNorm = (stroke.baseWidthPx * 0.5) / safeCanvasW;
+    const threshold = eraserRadiusNorm + halfStrokeNorm;
+    const thresholdSq = threshold * threshold;
+
+    // Fast AABB reject
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i];
+      if (p.x < minX) minX = p.x;
+      if (p.x > maxX) maxX = p.x;
+      if (p.y < minY) minY = p.y;
+      if (p.y > maxY) maxY = p.y;
+    }
+    if (
+      xNorm < minX - threshold ||
+      xNorm > maxX + threshold ||
+      yNorm < minY - threshold ||
+      yNorm > maxY + threshold
+    ) {
+      continue;
+    }
+
+    if (pts.length === 1) {
+      const dx = xNorm - pts[0].x;
+      const dy = yNorm - pts[0].y;
+      if (dx * dx + dy * dy <= thresholdSq) {
+        hitIds.push(stroke.id);
+      }
+      continue;
+    }
+
+    let hit = false;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const dSq = distancePointToSegmentSquared(
+        xNorm,
+        yNorm,
+        pts[i].x,
+        pts[i].y,
+        pts[i + 1].x,
+        pts[i + 1].y
+      );
+      if (dSq <= thresholdSq) {
+        hit = true;
+        break;
+      }
+    }
+    if (hit) {
+      hitIds.push(stroke.id);
+    }
+  }
+
+  return hitIds;
+}
+
+/**
+ * Linearly interpolates all fields of an InkPoint at parameter `t` in [0, 1].
+ */
+function lerpInkPoint(a: InkPoint, b: InkPoint, t: number): InkPoint {
+  const clamped = Math.max(0, Math.min(1, t));
+  const pt: InkPoint = {
+    x: a.x + (b.x - a.x) * clamped,
+    y: a.y + (b.y - a.y) * clamped,
+    t: a.t + (b.t - a.t) * clamped,
+    pressure: a.pressure + (b.pressure - a.pressure) * clamped,
+  };
+  if (typeof a.tilt === 'number' || typeof b.tilt === 'number') {
+    const at = a.tilt ?? b.tilt ?? 0;
+    const bt = b.tilt ?? a.tilt ?? 0;
+    pt.tilt = at + (bt - at) * clamped;
+  }
+  if (typeof a.orientation === 'number' || typeof b.orientation === 'number') {
+    const ao = a.orientation ?? b.orientation ?? 0;
+    const bo = b.orientation ?? a.orientation ?? 0;
+    pt.orientation = ao + (bo - ao) * clamped;
+  }
+  return pt;
+}
+
+function appendDistinctPoint(target: InkPoint[], pt: InkPoint): void {
+  if (target.length === 0) {
+    target.push(pt);
+    return;
+  }
+  const last = target[target.length - 1];
+  const dx = pt.x - last.x;
+  const dy = pt.y - last.y;
+  if (dx * dx + dy * dy > 1e-10) {
+    target.push(pt);
+  }
+}
+
+/**
+ * Clips a polyline against an eraser circle `(cx, cy, radius)` and returns surviving outside sub-polylines.
+ */
+export function clipPolylineOutsideCircle(
+  points: ReadonlyArray<InkPoint>,
+  cx: number,
+  cy: number,
+  radius: number
+): InkPoint[][] {
+  if (points.length === 0) return [];
+  const rSq = radius * radius;
+
+  if (points.length === 1) {
+    const p = points[0];
+    const dx = p.x - cx;
+    const dy = p.y - cy;
+    return dx * dx + dy * dy <= rSq ? [] : [[p]];
+  }
+
+  const out: InkPoint[][] = [];
+  let current: InkPoint[] = [];
+
+  const flushCurrent = () => {
+    if (current.length >= 2) {
+      out.push(current);
+    }
+    current = [];
+  };
+
+  for (let i = 0; i < points.length - 1; i++) {
+    const a = points[i];
+    const b = points[i + 1];
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const lenSq = dx * dx + dy * dy;
+    const fx = a.x - cx;
+    const fy = a.y - cy;
+
+    if (lenSq <= 1e-12) {
+      if (fx * fx + fy * fy > rSq) {
+        appendDistinctPoint(current, a);
+      } else {
+        flushCurrent();
+      }
+      continue;
+    }
+
+    const bCoef = 2 * (fx * dx + fy * dy);
+    const cCoef = fx * fx + fy * fy - rSq;
+    const disc = bCoef * bCoef - 4 * lenSq * cCoef;
+
+    if (disc <= 0) {
+      // Segment never enters the interior of the circle
+      appendDistinctPoint(current, a);
+      appendDistinctPoint(current, b);
+      continue;
+    }
+
+    const sqrtDisc = Math.sqrt(disc);
+    const t1 = (-bCoef - sqrtDisc) / (2 * lenSq);
+    const t2 = (-bCoef + sqrtDisc) / (2 * lenSq);
+
+    if (t2 <= 0 || t1 >= 1) {
+      // Intersection occurs outside [0, 1] -> entire segment outside circle
+      appendDistinctPoint(current, a);
+      appendDistinctPoint(current, b);
+      continue;
+    }
+
+    if (t1 <= 0 && t2 >= 1) {
+      // Entire segment [a, b] lies inside circle
+      flushCurrent();
+      continue;
+    }
+
+    if (t1 > 0) {
+      // Segment starts outside and enters circle at t1
+      appendDistinctPoint(current, a);
+      appendDistinctPoint(current, lerpInkPoint(a, b, t1));
+      flushCurrent();
+    } else {
+      // Segment starts inside circle
+      flushCurrent();
+    }
+
+    if (t2 < 1) {
+      // Segment exits circle at t2 and continues to b outside
+      current = [lerpInkPoint(a, b, t2)];
+      appendDistinctPoint(current, b);
+    }
+  }
+
+  flushCurrent();
+  return out;
+}
+
+export interface CircleEraseStrokeInput {
+  id: string;
+  pageId: string;
+  zOrder: number;
+  tool: StrokeTool;
+  colorArgb: number;
+  baseWidthPx: number;
+  isErased: boolean;
+  points: ReadonlyArray<InkPoint>;
+}
+
+export interface CircleEraseStrokeResult {
+  removedIds: string[];
+  addedStrokes: Array<Omit<CircleEraseStrokeInput, 'points'> & { points: InkPoint[] }>;
+}
+
+/**
+ * Erases ONLY the parts of strokes falling inside a swept circular area `(from -> to)` of radius `eraserRadiusNorm`.
+ * Splits touched strokes into intact outside sub-strokes so handwritten letters can be partially erased like a real eraser.
+ */
+export function eraseStrokesInCircle(params: {
+  strokes: ReadonlyArray<CircleEraseStrokeInput>;
+  fromXNorm: number;
+  fromYNorm: number;
+  toXNorm: number;
+  toYNorm: number;
+  eraserRadiusNorm: number;
+  canvasWidthPx: number;
+  createStrokeId: () => string;
+}): CircleEraseStrokeResult {
+  const {
+    strokes,
+    fromXNorm,
+    fromYNorm,
+    toXNorm,
+    toYNorm,
+    eraserRadiusNorm,
+    canvasWidthPx,
+    createStrokeId,
+  } = params;
+
+  const safeW = Math.max(1, canvasWidthPx);
+  const safeRadius = Math.max(1e-4, eraserRadiusNorm);
+  const sweepDist = Math.hypot(toXNorm - fromXNorm, toYNorm - fromYNorm);
+  const stepSize = Math.max(0.002, safeRadius * 0.35);
+  const steps = Math.max(1, Math.ceil(sweepDist / stepSize));
+
+  const sweepCenters: Array<{ x: number; y: number }> = [];
+  for (let s = 0; s <= steps; s++) {
+    const u = steps === 0 ? 0 : s / steps;
+    sweepCenters.push({
+      x: fromXNorm + (toXNorm - fromXNorm) * u,
+      y: fromYNorm + (toYNorm - fromYNorm) * u,
+    });
+  }
+
+  const sweepMinX = Math.min(fromXNorm, toXNorm) - safeRadius;
+  const sweepMaxX = Math.max(fromXNorm, toXNorm) + safeRadius;
+  const sweepMinY = Math.min(fromYNorm, toYNorm) - safeRadius;
+  const sweepMaxY = Math.max(fromYNorm, toYNorm) + safeRadius;
+
+  const removedIds: string[] = [];
+  const addedStrokes: Array<Omit<CircleEraseStrokeInput, 'points'> & { points: InkPoint[] }> = [];
+
+  for (const stroke of strokes) {
+    if (stroke.isErased || stroke.points.length === 0) continue;
+
+    const halfStrokeNorm = (stroke.baseWidthPx * 0.25) / safeW;
+    const effectiveRadius = safeRadius + halfStrokeNorm;
+
+    // Fast AABB reject against swept eraser bounding box
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (let i = 0; i < stroke.points.length; i++) {
+      const p = stroke.points[i];
+      if (p.x < minX) minX = p.x;
+      if (p.x > maxX) maxX = p.x;
+      if (p.y < minY) minY = p.y;
+      if (p.y > maxY) maxY = p.y;
+    }
+    if (
+      maxX < sweepMinX - halfStrokeNorm ||
+      minX > sweepMaxX + halfStrokeNorm ||
+      maxY < sweepMinY - halfStrokeNorm ||
+      minY > sweepMaxY + halfStrokeNorm
+    ) {
+      continue;
+    }
+
+    let pieces: InkPoint[][] = [stroke.points as InkPoint[]];
+    let touched = false;
+
+    for (const c of sweepCenters) {
+      const nextPieces: InkPoint[][] = [];
+      for (const piece of pieces) {
+        const clipped = clipPolylineOutsideCircle(piece, c.x, c.y, effectiveRadius);
+        if (
+          clipped.length !== 1 ||
+          clipped[0].length !== piece.length ||
+          clipped[0] !== piece
+        ) {
+          // Verify actual point coordinate change when length matches
+          if (
+            clipped.length === 1 &&
+            clipped[0].length === piece.length &&
+            clipped[0].every((pt, idx) => pt === piece[idx])
+          ) {
+            nextPieces.push(piece);
+          } else {
+            touched = true;
+            nextPieces.push(...clipped);
+          }
+        } else {
+          nextPieces.push(piece);
+        }
+      }
+      pieces = nextPieces;
+      if (pieces.length === 0) break;
+    }
+
+    if (!touched) continue;
+
+    removedIds.push(stroke.id);
+    for (const piece of pieces) {
+      if (piece.length === 0) continue;
+      addedStrokes.push({
+        id: createStrokeId(),
+        pageId: stroke.pageId,
+        zOrder: stroke.zOrder,
+        tool: stroke.tool,
+        colorArgb: stroke.colorArgb,
+        baseWidthPx: stroke.baseWidthPx,
+        isErased: false,
+        points: piece,
+      });
+    }
+  }
+
+  return { removedIds, addedStrokes };
+}
+
+/**
+ * Applies a non-destructive stroke-level erase or un-erase across an immutable stroke array
+ * without deleting rows or changing zOrder.
+ */
+export function setStrokesErasedState<T extends { id: string; isErased: boolean }>(
+  strokes: ReadonlyArray<T>,
+  targetIds: ReadonlyArray<string>,
+  erased: boolean
+): T[] {
+  if (targetIds.length === 0) return [...strokes];
+  const idSet = new Set(targetIds);
+  return strokes.map((s) => (idSet.has(s.id) ? { ...s, isErased: erased } : s));
+}
+
+/**
+ * Applies a split-erase or split-restore transition atomically without deleting history.
+ */
+export function applyStrokeReplacement<T extends { id: string; isErased: boolean }>(
+  strokes: ReadonlyArray<T>,
+  markErasedIds: ReadonlyArray<string>,
+  ensureActiveStrokes: ReadonlyArray<T>,
+  hideIds: ReadonlyArray<string> = []
+): T[] {
+  const eraseSet = new Set(markErasedIds);
+  const hideSet = new Set(hideIds);
+  const activeById = new Map(ensureActiveStrokes.map((s) => [s.id, { ...s, isErased: false }]));
+
+  const updated = strokes.map((s) => {
+    if (eraseSet.has(s.id) || hideSet.has(s.id)) {
+      return { ...s, isErased: true };
+    }
+    const reactivated = activeById.get(s.id);
+    if (reactivated) {
+      activeById.delete(s.id);
+      return reactivated;
+    }
+    return s;
+  });
+
+  for (const remainingNew of activeById.values()) {
+    updated.push(remainingNew);
+  }
+  return updated;
+}
+
+export function argbToCssHex(argb: number): string {
+  const r = (argb >>> 16) & 0xff;
+  const g = (argb >>> 8) & 0xff;
+  const b = argb & 0xff;
+  return (
+    '#' +
+    r.toString(16).padStart(2, '0') +
+    g.toString(16).padStart(2, '0') +
+    b.toString(16).padStart(2, '0')
+  );
+}

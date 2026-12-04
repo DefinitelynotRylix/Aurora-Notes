@@ -37,6 +37,9 @@ import com.aurora.notes.ui.components.SelectionActionBarState
 import com.aurora.notes.ui.components.ShareNoteDialog
 import com.aurora.notes.ui.components.ViewModeRollableButton
 import com.aurora.notes.ui.components.rememberAuroraAdaptiveLayout
+import com.aurora.notes.data.InkNotePreviewTuple
+import com.aurora.notes.model.InkPage
+import com.aurora.notes.model.InkStroke
 import com.aurora.notes.ui.theme.AuroraDangerRed
 import com.aurora.notes.ui.theme.AuroraRoyalViolet
 import kotlinx.coroutines.flow.StateFlow
@@ -69,6 +72,8 @@ fun NotesScreen(
     isActiveTab: Boolean = true,
     selectedTabFlow: StateFlow<Int>? = null,
     tabIndex: Int = if (isArchiveTab) 1 else 0,
+    inkPreviews: Map<String, InkNotePreviewTuple> = emptyMap(),
+    onLoadInkForNote: (suspend (String) -> Pair<InkPage?, List<InkStroke>>)? = null,
     onSelectionBarStateChange: (SelectionActionBarState) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -218,6 +223,7 @@ fun NotesScreen(
     if (notesToShare.isNotEmpty()) {
         ShareNoteDialog(
             notes = notesToShare,
+            onLoadInkForNote = onLoadInkForNote,
             onDismiss = { notesToShare = emptyList() }
         )
     }
@@ -958,6 +964,7 @@ fun NotesScreen(
                             onShare = { notesToShare = listOf(note) },
                             onToggleCheckItem = { itemId -> onToggleCheckItem(note.id, itemId) },
                             onDeleteTag = onDeleteTag,
+                            inkPreview = inkPreviews[note.id],
                             modifier = Modifier.fillMaxWidth()
                         )
                     }

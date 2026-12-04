@@ -1,3 +1,7 @@
+import type { InkPoint, NoteType, PageBackground, StrokeTool } from './utils/handwriting';
+
+export type { InkPoint, NoteType, PageBackground, StrokeTool };
+
 export interface ChecklistItem {
   id: string;
   text: string;
@@ -10,12 +14,35 @@ export interface NoteImage {
   isExpanded?: boolean;
 }
 
+export interface SerializedInkPage {
+  id: string;
+  noteId: string;
+  pageIndex: number;
+  background: PageBackground;
+  createdAt: number;
+  previewPng?: string | null;
+}
+
+export interface SerializedInkStroke {
+  id: string;
+  pageId: string;
+  zOrder: number;
+  tool: StrokeTool;
+  colorArgb: number;
+  baseWidthPx: number;
+  isErased: boolean;
+  pointsBase64: string;
+}
+
 export interface Note {
   id: string;
   title: string;
   content: string;
   checklist: ChecklistItem[];
   images?: NoteImage[];
+  noteType?: NoteType;
+  inkPages?: SerializedInkPage[];
+  inkStrokes?: SerializedInkStroke[];
   tags: string[];
   category: string;
   isPinned: boolean;

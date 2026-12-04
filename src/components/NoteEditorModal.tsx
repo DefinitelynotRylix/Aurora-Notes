@@ -1,6 +1,14 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { motion } from 'motion/react';
-import { Note, ChecklistItem, NoteImage } from '../types';
+import {
+  Note,
+  ChecklistItem,
+  NoteImage,
+  PageBackground,
+  StrokeTool,
+  SerializedInkPage,
+  SerializedInkStroke,
+} from '../types';
 import {
   Check,
   CheckSquare,
@@ -19,7 +27,9 @@ import {
   Maximize2,
   Minimize2,
   Undo2,
-  Redo2
+  Redo2,
+  Paintbrush,
+  Keyboard
 } from 'lucide-react';
 import {
   convertPlainTextToLinkedHtml,
@@ -39,7 +49,23 @@ import {
   getNoteReadOnlyState,
   EditorHistoryState,
 } from '../utils/editorRules';
+import {
+  HANDWRITING_ERASER_PRESETS,
+  HANDWRITING_INK_PALETTE,
+  HANDWRITING_WIDTH_PRESETS,
+  applyStrokeReplacement,
+  getPaintbrushToggleState,
+  resolveNoteTypeOnSave,
+  setStrokesErasedState,
+} from '../utils/handwriting';
+import { HandwritingCanvas, generateInkPreviewDataUrl } from './HandwritingCanvas';
 import { ShareNoteModal } from './ShareNoteModal';
+
+type SerializedInkUndoAction =
+  | { type: 'addStroke'; strokeId: string }
+  | { type: 'eraseStrokes'; strokeIds: string[] }
+  | { type: 'replaceStrokes'; removedIds: string[]; addedStrokes: SerializedInkStroke[] }
+  | { type: 'changeBackground'; prevBackground: PageBackground; nextBackground: PageBackground };
 
 interface EditorCaretBookmark {
   field: 'title' | 'body';
@@ -157,11 +183,17 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
   const [isCurrentLineChecklist, setIsCurrentLineChecklist] = useState(false);
   const [isBulletModeActive, setIsBulletModeActive] = useState(false);
 
+  const hasInitialInk = Boolean(
+    note.noteType === 'HANDWRITING' ||
+      note.noteType === 'MIXED' ||
+      (note.inkStrokes && note.inkStrokes.some((s) => !s.isErased))
+  );
   const isExistingSavedNote = Boolean(
     note.title?.trim() ||
       note.content?.trim() ||
       (note.checklist && note.checklist.length > 0) ||
-      (note.images && note.images.length > 0)
+      (note.images && note.images.length > 0) ||
+      hasInitialInk
   );
   const [displayedUpdatedAt, setDisplayedUpdatedAt] = useState<number>(note.updatedAt || Date.now());
 
@@ -175,6 +207,42 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
     setIsSavedClean(false);
     setShowSavedIndicator(false);
   }, []);
+
+  // Handwriting Mode toggle state (available on both phones and tablets, finger & stylus)
+  const paintbrushState = getPaintbrushToggleState({
+    isReadOnly,
+  });
+
+  const [isHandwritingMode, setIsHandwritingMode] = useState<boolean>(
+    note.noteType === 'HANDWRITING'
+  );
+  const [inkPageId] = useState<string>(() => note.inkPages?.[0]?.id || `${note.id}-page-0`);
+  const [inkPageBackground, setInkPageBackground] = useState<PageBackground>(
+    () => note.inkPages?.[0]?.background || 'BLANK'
+  );
+  const [inkStrokes, setInkStrokes] = useState<SerializedInkStroke[]>(
+    () => note.inkStrokes || []
+  );
+  const [inkSelectedColorArgb, setInkSelectedColorArgb] = useState<number>(
+    HANDWRITING_INK_PALETTE[0].argb
+  );
+  const [inkSelectedWidthPx, setInkSelectedWidthPx] = useState<number>(
+    HANDWRITING_WIDTH_PRESETS[1].widthPx
+  );
+  const [inkSelectedEraserRadiusPx, setInkSelectedEraserRadiusPx] = useState<number>(
+    HANDWRITING_ERASER_PRESETS[1].radiusPx
+  );
+  const [inkSelectedTool, setInkSelectedTool] = useState<StrokeTool>('PEN');
+  const [inkUndoStack, setInkUndoStack] = useState<SerializedInkUndoAction[]>([]);
+  const [inkRedoStack, setInkRedoStack] = useState<SerializedInkUndoAction[]>([]);
+
+  const latestBodyHtmlRef = useRef<string>(note.content || '');
+  const isHandwritingModeRef = useRef<boolean>(isHandwritingMode);
+  const inkPageBackgroundRef = useRef<PageBackground>(inkPageBackground);
+  const inkStrokesRef = useRef<SerializedInkStroke[]>(inkStrokes);
+  isHandwritingModeRef.current = isHandwritingMode;
+  inkPageBackgroundRef.current = inkPageBackground;
+  inkStrokesRef.current = inkStrokes;
 
   // Word-aware, delimiter-boundary & paste-isolated Undo & Redo history engine:
   // Typing a whole word continuously groups into one step; spaces, dots, question marks,
@@ -571,26 +639,296 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
     applyHistorySnapshot(historyRef.current.present);
   }, [isReadOnly, syncHistoryFlags, applyHistorySnapshot]);
 
+  const persistLiveInkSnapshot = useCallback(
+    (nextStrokes: SerializedInkStroke[], nextBg: PageBackground = inkPageBackgroundRef.current) => {
+      if (isReadOnly) return;
+      inkStrokesRef.current = nextStrokes;
+      inkPageBackgroundRef.current = nextBg;
+
+      const rawHtml = editorRef.current
+        ? editorRef.current.innerHTML
+        : latestBodyHtmlRef.current;
+      const cleanBodyText = (rawHtml || '')
+        .replace(/<[^>]*>/g, '')
+        .replace(/&nbsp;/g, ' ')
+        .replace(/\u200B/g, '')
+        .replace(/•/g, '')
+        .trim();
+      const hasImages = Boolean(
+        (editorRef.current && editorRef.current.querySelectorAll('.aurora-image-block, img').length > 0) ||
+          (note.images && note.images.length > 0)
+      );
+      const hasCheckboxes = Boolean(
+        (editorRef.current && editorRef.current.querySelectorAll('input[type="checkbox"]').length > 0) ||
+          (note.checklist && note.checklist.length > 0)
+      );
+      const hasTextContent = cleanBodyText.length > 0 || hasImages || hasCheckboxes;
+      const activeInkCount = nextStrokes.filter((s) => !s.isErased).length;
+      const computedNoteType = resolveNoteTypeOnSave({
+        hasTextContent,
+        hasActiveOrAnyInk: activeInkCount > 0 || (note.noteType === 'HANDWRITING' && nextBg !== 'BLANK'),
+        isCurrentlyHandwritingMode:
+          isHandwritingModeRef.current &&
+          (activeInkCount > 0 || nextBg !== 'BLANK' || note.noteType === 'HANDWRITING'),
+      });
+      const hasInkData = nextStrokes.length > 0 || computedNoteType !== 'TEXT';
+      const now = Date.now();
+      const updated: Note = {
+        ...note,
+        title: title.trim() || (computedNoteType === 'HANDWRITING' ? 'Handwritten Note' : 'Untitled Note'),
+        content: rawHtml,
+        category,
+        noteType: computedNoteType,
+        inkPages: hasInkData
+          ? [
+              {
+                id: inkPageId,
+                noteId: note.id,
+                pageIndex: 0,
+                background: nextBg,
+                createdAt: note.inkPages?.[0]?.createdAt || note.createdAt || now,
+                previewPng: generateInkPreviewDataUrl(nextBg, nextStrokes),
+              },
+            ]
+          : undefined,
+        inkStrokes: hasInkData ? nextStrokes : undefined,
+        checklist: note.checklist || [],
+        images: note.images || [],
+        updatedAt: now,
+      };
+      setDisplayedUpdatedAt(now);
+      onSave(updated);
+    },
+    [category, inkPageId, isReadOnly, note, onSave, title]
+  );
+
+  const handleInkUndo = useCallback(() => {
+    if (isReadOnly || inkUndoStack.length === 0) return;
+    const action = inkUndoStack[inkUndoStack.length - 1];
+    setInkUndoStack((prev) => prev.slice(0, -1));
+    setInkRedoStack((prev) => [...prev, action]);
+    if (action.type === 'addStroke') {
+      const nextStrokes = setStrokesErasedState(inkStrokesRef.current, [action.strokeId], true);
+      setInkStrokes(nextStrokes);
+      persistLiveInkSnapshot(nextStrokes);
+    } else if (action.type === 'eraseStrokes') {
+      const nextStrokes = setStrokesErasedState(inkStrokesRef.current, action.strokeIds, false);
+      setInkStrokes(nextStrokes);
+      persistLiveInkSnapshot(nextStrokes);
+    } else if (action.type === 'replaceStrokes') {
+      const restoredOriginals = inkStrokesRef.current.filter((s) => action.removedIds.includes(s.id));
+      const nextStrokes = applyStrokeReplacement(
+        inkStrokesRef.current,
+        [],
+        restoredOriginals,
+        action.addedStrokes.map((s) => s.id)
+      );
+      setInkStrokes(nextStrokes);
+      persistLiveInkSnapshot(nextStrokes);
+    } else if (action.type === 'changeBackground') {
+      setInkPageBackground(action.prevBackground);
+      persistLiveInkSnapshot(inkStrokesRef.current, action.prevBackground);
+    }
+    markNoteDirty();
+  }, [isReadOnly, inkUndoStack, markNoteDirty, persistLiveInkSnapshot]);
+
+  const handleInkRedo = useCallback(() => {
+    if (isReadOnly || inkRedoStack.length === 0) return;
+    const action = inkRedoStack[inkRedoStack.length - 1];
+    setInkRedoStack((prev) => prev.slice(0, -1));
+    setInkUndoStack((prev) => [...prev, action]);
+    if (action.type === 'addStroke') {
+      const nextStrokes = setStrokesErasedState(inkStrokesRef.current, [action.strokeId], false);
+      setInkStrokes(nextStrokes);
+      persistLiveInkSnapshot(nextStrokes);
+    } else if (action.type === 'eraseStrokes') {
+      const nextStrokes = setStrokesErasedState(inkStrokesRef.current, action.strokeIds, true);
+      setInkStrokes(nextStrokes);
+      persistLiveInkSnapshot(nextStrokes);
+    } else if (action.type === 'replaceStrokes') {
+      const nextStrokes = applyStrokeReplacement(
+        inkStrokesRef.current,
+        action.removedIds,
+        action.addedStrokes
+      );
+      setInkStrokes(nextStrokes);
+      persistLiveInkSnapshot(nextStrokes);
+    } else if (action.type === 'changeBackground') {
+      setInkPageBackground(action.nextBackground);
+      persistLiveInkSnapshot(inkStrokesRef.current, action.nextBackground);
+    }
+    markNoteDirty();
+  }, [isReadOnly, inkRedoStack, markNoteDirty, persistLiveInkSnapshot]);
+
+  const upsertInkStrokeImmediate = useCallback(
+    (stroke: SerializedInkStroke) => {
+      const prev = inkStrokesRef.current;
+      const idx = prev.findIndex((s) => s.id === stroke.id);
+      const nextStrokes =
+        idx >= 0 ? prev.map((s, i) => (i === idx ? stroke : s)) : [...prev, stroke];
+      setInkStrokes(nextStrokes);
+      persistLiveInkSnapshot(nextStrokes);
+      markNoteDirty();
+    },
+    [markNoteDirty, persistLiveInkSnapshot]
+  );
+
+  const handleInkStrokeStarted = useCallback(
+    (stroke: SerializedInkStroke) => {
+      upsertInkStrokeImmediate(stroke);
+    },
+    [upsertInkStrokeImmediate]
+  );
+
+  const handleInkStrokeUpdated = useCallback(
+    (stroke: SerializedInkStroke) => {
+      upsertInkStrokeImmediate(stroke);
+    },
+    [upsertInkStrokeImmediate]
+  );
+
+  const handleInkCommitStroke = useCallback(
+    (stroke: SerializedInkStroke) => {
+      upsertInkStrokeImmediate(stroke);
+      setInkUndoStack((prev) => [...prev, { type: 'addStroke', strokeId: stroke.id }]);
+      setInkRedoStack([]);
+    },
+    [upsertInkStrokeImmediate]
+  );
+
+  const handleInkEraseSplitCommitted = useCallback(
+    (removedIds: string[], addedStrokes: SerializedInkStroke[]) => {
+      if (removedIds.length === 0 && addedStrokes.length === 0) return;
+      const nextStrokes = applyStrokeReplacement(
+        inkStrokesRef.current,
+        removedIds,
+        addedStrokes
+      );
+      setInkStrokes(nextStrokes);
+      setInkUndoStack((prev) => [
+        ...prev,
+        { type: 'replaceStrokes', removedIds, addedStrokes },
+      ]);
+      setInkRedoStack([]);
+      persistLiveInkSnapshot(nextStrokes);
+      markNoteDirty();
+    },
+    [markNoteDirty, persistLiveInkSnapshot]
+  );
+
+  const handleInkChangeBackground = useCallback(
+    (nextBg: PageBackground) => {
+      if (nextBg === inkPageBackground) return;
+      const prevBg = inkPageBackground;
+      setInkPageBackground(nextBg);
+      setInkUndoStack((prev) => [
+        ...prev,
+        { type: 'changeBackground', prevBackground: prevBg, nextBackground: nextBg },
+      ]);
+      setInkRedoStack([]);
+      persistLiveInkSnapshot(inkStrokesRef.current, nextBg);
+      markNoteDirty();
+    },
+    [inkPageBackground, markNoteDirty, persistLiveInkSnapshot]
+  );
+
+  const handleTogglePaintbrush = useCallback(() => {
+    if (!paintbrushState.visible || !paintbrushState.enabled) return;
+
+    if (!isHandwritingMode) {
+      if (editorRef.current) {
+        latestBodyHtmlRef.current = editorRef.current.innerHTML;
+        editorRef.current.blur();
+      }
+      titleInputRef.current?.blur();
+      if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) {
+        document.activeElement.blur();
+      }
+      window.getSelection()?.removeAllRanges();
+      setActiveImagePopover(null);
+      setIsHandwritingMode(true);
+    } else {
+      const cleanHtml = (latestBodyHtmlRef.current || '')
+        .replace(/<[^>]*>/g, '')
+        .replace(/&nbsp;/g, ' ')
+        .replace(/\u200B/g, '')
+        .trim();
+      const activeStrokeCount = inkStrokesRef.current.filter((s) => !s.isErased).length;
+      const isPureHandwrittenNote =
+        (note.noteType === 'HANDWRITING' || activeStrokeCount > 0) && !cleanHtml;
+      if (isPureHandwrittenNote) {
+        return;
+      }
+      setIsHandwritingMode(false);
+    }
+  }, [paintbrushState.visible, paintbrushState.enabled, isHandwritingMode, note.noteType]);
+
+  // Restore editable HTML body when toggling back from handwriting mode to text mode
+  useEffect(() => {
+    if (!isHandwritingMode && editorRef.current) {
+      const targetHtml = latestBodyHtmlRef.current;
+      if (editorRef.current.innerHTML !== targetHtml) {
+        editorRef.current.innerHTML = targetHtml;
+        const checkboxes = editorRef.current.querySelectorAll('input[type="checkbox"]');
+        checkboxes.forEach((cb) => {
+          bindCheckboxBehavior(cb as HTMLInputElement);
+        });
+        syncBodyTextSnapshot(editorRef.current);
+      }
+    }
+  }, [isHandwritingMode, bindCheckboxBehavior, syncBodyTextSnapshot]);
+
+  // Block all keyboard typing while handwriting mode is active (except Undo/Redo shortcuts)
   useEffect(() => {
     if (isReadOnly) return;
     const onGlobalKeyDown = (e: KeyboardEvent) => {
-      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
       const key = e.key.toLowerCase();
-      if (key === 'z' && !e.shiftKey) {
-        if (canUndoEditorHistory(historyRef.current)) {
-          e.preventDefault();
-          handleUndo();
+      if ((e.ctrlKey || e.metaKey) && !e.altKey) {
+        if (key === 'z' && !e.shiftKey) {
+          if (isHandwritingMode) {
+            if (inkUndoStack.length > 0) {
+              e.preventDefault();
+              handleInkUndo();
+            }
+          } else if (canUndoEditorHistory(historyRef.current)) {
+            e.preventDefault();
+            handleUndo();
+          }
+          return;
+        } else if ((key === 'z' && e.shiftKey) || key === 'y') {
+          if (isHandwritingMode) {
+            if (inkRedoStack.length > 0) {
+              e.preventDefault();
+              handleInkRedo();
+            }
+          } else if (canRedoEditorHistory(historyRef.current)) {
+            e.preventDefault();
+            handleRedo();
+          }
+          return;
         }
-      } else if ((key === 'z' && e.shiftKey) || key === 'y') {
-        if (canRedoEditorHistory(historyRef.current)) {
+      }
+
+      if (isHandwritingMode && !showShareModal) {
+        if (key !== 'escape' && !e.ctrlKey && !e.metaKey) {
           e.preventDefault();
-          handleRedo();
+          e.stopPropagation();
         }
       }
     };
-    window.addEventListener('keydown', onGlobalKeyDown);
-    return () => window.removeEventListener('keydown', onGlobalKeyDown);
-  }, [isReadOnly, handleUndo, handleRedo]);
+    window.addEventListener('keydown', onGlobalKeyDown, true);
+    return () => window.removeEventListener('keydown', onGlobalKeyDown, true);
+  }, [
+    isReadOnly,
+    isHandwritingMode,
+    showShareModal,
+    inkUndoStack.length,
+    inkRedoStack.length,
+    handleUndo,
+    handleRedo,
+    handleInkUndo,
+    handleInkRedo,
+  ]);
 
   /**
    * Constructs latest note object from state & editor
@@ -598,8 +936,11 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
   const getConstructedNote = (): Note => {
     if (editorRef.current) {
       linkifyDomContainer(editorRef.current);
+      latestBodyHtmlRef.current = editorRef.current.innerHTML;
     }
-    const rawHtml = editorRef.current ? editorRef.current.innerHTML : note.content;
+    const rawHtml = editorRef.current
+      ? editorRef.current.innerHTML
+      : latestBodyHtmlRef.current;
 
     // Extract inline checklist items and embedded images for note metadata
     const extractedChecklist: ChecklistItem[] = [];
@@ -636,13 +977,54 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
           });
         }
       });
+    } else if (note.checklist || note.images) {
+      if (note.checklist) extractedChecklist.push(...note.checklist);
+      if (note.images) extractedImages.push(...note.images);
     }
+
+    const cleanBodyText = (rawHtml || '')
+      .replace(/<[^>]*>/g, '')
+      .replace(/&nbsp;/g, ' ')
+      .replace(/\u200B/g, '')
+      .replace(/•/g, '')
+      .trim();
+    const hasTextContent =
+      cleanBodyText.length > 0 || extractedChecklist.length > 0 || extractedImages.length > 0;
+
+    const currentStrokes = inkStrokesRef.current;
+    const currentBg = inkPageBackgroundRef.current;
+    const activeInkCount = currentStrokes.filter((s) => !s.isErased).length;
+    const computedNoteType = resolveNoteTypeOnSave({
+      hasTextContent,
+      hasActiveOrAnyInk: activeInkCount > 0 || (note.noteType === 'HANDWRITING' && currentBg !== 'BLANK'),
+      isCurrentlyHandwritingMode: isHandwritingModeRef.current && (activeInkCount > 0 || currentBg !== 'BLANK' || note.noteType === 'HANDWRITING'),
+    });
+
+    const hasInkData = currentStrokes.length > 0 || computedNoteType !== 'TEXT';
+    const previewPng = hasInkData
+      ? generateInkPreviewDataUrl(currentBg, currentStrokes)
+      : null;
+    const nextInkPages: SerializedInkPage[] | undefined = hasInkData
+      ? [
+          {
+            id: inkPageId,
+            noteId: note.id,
+            pageIndex: 0,
+            background: currentBg,
+            createdAt: note.inkPages?.[0]?.createdAt || note.createdAt || Date.now(),
+            previewPng,
+          },
+        ]
+      : undefined;
 
     return {
       ...note,
-      title: title.trim() || 'Untitled Note',
+      title: title.trim() || (computedNoteType === 'HANDWRITING' ? 'Handwritten Note' : 'Untitled Note'),
       content: rawHtml,
       category,
+      noteType: computedNoteType,
+      inkPages: nextInkPages,
+      inkStrokes: hasInkData ? currentStrokes : undefined,
       checklist: extractedChecklist.length > 0 ? extractedChecklist : note.checklist || [],
       images: extractedImages,
       updatedAt: Date.now(),
@@ -661,9 +1043,12 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
       return;
     }
 
-    const rawContent = editorRef.current ? editorRef.current.innerHTML : note.content;
+    const rawContent = editorRef.current
+      ? editorRef.current.innerHTML
+      : latestBodyHtmlRef.current;
     const hasEmbeddedImages = Boolean(
-      editorRef.current && editorRef.current.querySelectorAll('.aurora-image-block, img').length > 0
+      (editorRef.current && editorRef.current.querySelectorAll('.aurora-image-block, img').length > 0) ||
+        (note.images && note.images.length > 0 && isHandwritingModeRef.current)
     );
     const cleanText = (rawContent || '')
       .replace(/<[^>]*>/g, '')
@@ -672,9 +1057,12 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
       .replace(/•/g, '')
       .trim();
     const cleanTitle = title.trim();
+    const hasActiveInk = inkStrokesRef.current.some((s) => !s.isErased);
+    const hasNonBlankHandwritingPage =
+      isHandwritingModeRef.current && inkPageBackgroundRef.current !== 'BLANK';
 
-    // Discard note if user entered nothing and added no images
-    if (!cleanTitle && !cleanText && !hasEmbeddedImages) {
+    // Discard note if user entered nothing, added no images, and drew no ink
+    if (!cleanTitle && !cleanText && !hasEmbeddedImages && !hasActiveInk && !hasNonBlankHandwritingPage) {
       onClose();
       return;
     }
@@ -707,9 +1095,12 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
     window.getSelection()?.removeAllRanges();
     setActiveImagePopover(null);
 
-    const rawContent = editorRef.current ? editorRef.current.innerHTML : note.content;
+    const rawContent = editorRef.current
+      ? editorRef.current.innerHTML
+      : latestBodyHtmlRef.current;
     const hasEmbeddedImages = Boolean(
-      editorRef.current && editorRef.current.querySelectorAll('.aurora-image-block, img').length > 0
+      (editorRef.current && editorRef.current.querySelectorAll('.aurora-image-block, img').length > 0) ||
+        (note.images && note.images.length > 0 && isHandwritingModeRef.current)
     );
     const cleanText = (rawContent || '')
       .replace(/<[^>]*>/g, '')
@@ -718,8 +1109,14 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
       .replace(/•/g, '')
       .trim();
     const cleanTitle = title.trim();
+    const hasActiveInk = inkStrokesRef.current.some((s) => !s.isErased);
+    const hasNonBlankHandwritingPage =
+      isHandwritingModeRef.current && inkPageBackgroundRef.current !== 'BLANK';
 
-    if (hasUnsavedChangesRef.current && (cleanTitle || cleanText || hasEmbeddedImages)) {
+    if (
+      hasUnsavedChangesRef.current &&
+      (cleanTitle || cleanText || hasEmbeddedImages || hasActiveInk || hasNonBlankHandwritingPage)
+    ) {
       const updated = getConstructedNote();
       setDisplayedUpdatedAt(updated.updatedAt);
       onSave(updated);
@@ -736,6 +1133,9 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
     setShowSavedIndicator(true);
   };
 
+  const handleAutoSaveAndCloseRef = useRef(handleAutoSaveAndClose);
+  handleAutoSaveAndCloseRef.current = handleAutoSaveAndClose;
+
   // Register Android native back button & gesture popstate listener
   useEffect(() => {
     try {
@@ -745,7 +1145,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
     }
 
     const handlePopState = () => {
-      handleAutoSaveAndClose();
+      handleAutoSaveAndCloseRef.current();
     };
 
     window.addEventListener('popstate', handlePopState);
@@ -753,7 +1153,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
     return () => {
       window.removeEventListener('popstate', handlePopState);
       if (!hasSavedRef.current) {
-        handleAutoSaveAndClose();
+        handleAutoSaveAndCloseRef.current();
       }
     };
   }, []);
@@ -2154,10 +2554,12 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
           <div
             data-testid="note-word-letter-counter"
             className="flex items-center gap-1 px-2 py-1 rounded-lg bg-[#FAF8FB] dark:bg-[#120E17] text-[10.5px] font-semibold text-[#5925DC] dark:text-[#C296FD] border border-[#EADBFC] dark:border-[#322742] whitespace-nowrap shrink-0"
-            title="Live word and letter counter"
+            title={isHandwritingMode ? 'Handwriting Ink Note' : 'Live word and letter counter'}
           >
             <span>
-              {wordLetterStats.words}w • {wordLetterStats.letters}l
+              {isHandwritingMode
+                ? 'Ink Only'
+                : `${wordLetterStats.words}w • ${wordLetterStats.letters}l`}
             </span>
           </div>
         </div>
@@ -2240,6 +2642,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
 
               <button
                 type="button"
+                data-testid="editor-share-btn"
                 onClick={() => setShowShareModal(true)}
                 aria-label="Share or export note"
                 className="w-7 h-7 sm:w-7.5 sm:h-7.5 rounded-lg bg-[#FAF8FB] dark:bg-[#120E17] border border-[#EADBFC] dark:border-[#322742] text-[#5925DC] dark:text-[#C296FD] hover:bg-[#F4EBFF] dark:hover:bg-[#2B1E3E] flex items-center justify-center transition-all active:scale-95 cursor-pointer shrink-0"
@@ -2250,34 +2653,34 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
 
               <button
                 type="button"
-                disabled={!canUndo}
+                disabled={isHandwritingMode ? inkUndoStack.length === 0 : !canUndo}
                 onMouseDown={(e) => e.preventDefault()}
-                onClick={handleUndo}
+                onClick={isHandwritingMode ? handleInkUndo : handleUndo}
                 aria-label="Undo"
                 data-testid="editor-undo-btn"
                 className={`w-7 h-7 sm:w-7.5 sm:h-7.5 rounded-lg border flex items-center justify-center transition-all shrink-0 ${
-                  canUndo
+                  (isHandwritingMode ? inkUndoStack.length > 0 : canUndo)
                     ? 'bg-[#FAF8FB] dark:bg-[#120E17] border-[#EADBFC] dark:border-[#322742] text-[#5925DC] dark:text-[#C296FD] hover:bg-[#F4EBFF] dark:hover:bg-[#2B1E3E] active:scale-95 cursor-pointer'
                     : 'bg-[#FAF8FB]/60 dark:bg-[#120E17]/60 border-[#EADBFC]/50 dark:border-[#322742]/50 text-[#797487]/40 dark:text-[#A39BAC]/35 cursor-not-allowed'
                 }`}
-                title={canUndo ? 'Undo (Ctrl+Z)' : 'Nothing to undo'}
+                title={(isHandwritingMode ? inkUndoStack.length > 0 : canUndo) ? 'Undo (Ctrl+Z)' : 'Nothing to undo'}
               >
                 <Undo2 className="w-3.5 h-3.5" />
               </button>
 
               <button
                 type="button"
-                disabled={!canRedo}
+                disabled={isHandwritingMode ? inkRedoStack.length === 0 : !canRedo}
                 onMouseDown={(e) => e.preventDefault()}
-                onClick={handleRedo}
+                onClick={isHandwritingMode ? handleInkRedo : handleRedo}
                 aria-label="Redo"
                 data-testid="editor-redo-btn"
                 className={`w-7 h-7 sm:w-7.5 sm:h-7.5 rounded-lg border flex items-center justify-center transition-all shrink-0 ${
-                  canRedo
+                  (isHandwritingMode ? inkRedoStack.length > 0 : canRedo)
                     ? 'bg-[#FAF8FB] dark:bg-[#120E17] border-[#EADBFC] dark:border-[#322742] text-[#5925DC] dark:text-[#C296FD] hover:bg-[#F4EBFF] dark:hover:bg-[#2B1E3E] active:scale-95 cursor-pointer'
                     : 'bg-[#FAF8FB]/60 dark:bg-[#120E17]/60 border-[#EADBFC]/50 dark:border-[#322742]/50 text-[#797487]/40 dark:text-[#A39BAC]/35 cursor-not-allowed'
                 }`}
-                title={canRedo ? 'Redo (Ctrl+Y)' : 'Nothing to redo'}
+                title={(isHandwritingMode ? inkRedoStack.length > 0 : canRedo) ? 'Redo (Ctrl+Y)' : 'Nothing to redo'}
               >
                 <Redo2 className="w-3.5 h-3.5" />
               </button>
@@ -2381,147 +2784,214 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
           </div>
         )}
 
-        {/* Note Title Input */}
-        <input
-          ref={titleInputRef}
-          type="text"
-          readOnly={isReadOnly}
-          aria-label="Note title"
-          placeholder="Title"
-          value={title}
-          onPaste={() => {
-            if (!isReadOnly) {
-              isTitlePasteRef.current = true;
-            }
-          }}
-          onChange={(e) => {
-            if (!isReadOnly) {
-              const nextTitle = e.target.value;
-              const inputType = (e.nativeEvent as InputEvent | undefined)?.inputType || '';
-              const isPaste =
-                isTitlePasteRef.current ||
-                inputType === 'insertFromPaste' ||
-                inputType === 'insertFromDrop' ||
-                inputType === 'deleteByCut';
-              isTitlePasteRef.current = false;
-              setTitle(nextTitle);
-              markNoteDirty();
-              commitHistorySnapshot(
-                nextTitle,
-                editorRef.current ? editorRef.current.innerHTML : note.content || '',
-                false,
-                'title',
-                { isPaste }
-              );
-            }
-          }}
-          className="w-full text-2xl sm:text-3xl font-bold text-[#1E1A24] dark:text-[#F7EEFC] placeholder-[#797487]/50 dark:placeholder-[#A39BAC]/50 border-none focus:outline-none focus:ring-0 bg-transparent tracking-tight py-1"
-        />
+        {isHandwritingMode ? (
+          <>
+            {/* Non-editable static title heading (no keyboard / text fields in handwriting mode) */}
+            <div className="flex items-center justify-between gap-2">
+              <h1
+                data-testid="handwriting-static-title"
+                className="text-2xl sm:text-3xl font-bold text-[#1E1A24] dark:text-[#F7EEFC] tracking-tight py-1 select-none"
+              >
+                {title.trim() || 'Handwritten Note'}
+              </h1>
+              <span className="px-2.5 py-1 rounded-full bg-[#F4EBFF] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD] text-[10px] font-bold border border-[#EADBFC] dark:border-[#322742] shrink-0">
+                Keyboard Disabled
+              </span>
+            </div>
 
-        {/* Last Edited Timestamp with Day, Month, Hour, and Minute */}
-        <div className="flex items-center gap-1.5 text-[11px] text-[#797487] dark:text-[#A39BAC] font-medium -mt-1 select-none">
-          <Clock className="w-3.5 h-3.5 opacity-60 shrink-0" />
-          <span>Edited {formattedLastEdited}</span>
-        </div>
+            <div className="flex items-center gap-1.5 text-[11px] text-[#797487] dark:text-[#A39BAC] font-medium -mt-1 select-none">
+              <Clock className="w-3.5 h-3.5 opacity-60 shrink-0" />
+              <span>Edited {formattedLastEdited}</span>
+            </div>
 
-        {/* 
-          WYSIWYG RICH CONTENT-EDITABLE CANVAS
-        */}
-        <div
-          ref={editorRef}
-          contentEditable={!isReadOnly}
-          onPaste={handleEditorPaste}
-          onBlur={() => {
-            if (editorRef.current) {
-              linkifyDomContainer(editorRef.current);
-            }
-          }}
-          onKeyDown={isReadOnly ? undefined : handleKeyDown}
-          onKeyUp={
-            isReadOnly
-              ? undefined
-              : (e) => {
-                  if ((e.key === ' ' || e.key === 'Enter') && editorRef.current) {
-                    const beforeLinkify = editorRef.current.innerHTML;
-                    linkifyDomContainer(editorRef.current);
-                    const afterLinkify = editorRef.current.innerHTML;
-                    if (
-                      beforeLinkify !== afterLinkify &&
-                      historyRef.current.present.contentHtml === beforeLinkify
-                    ) {
-                      historyRef.current = replacePresentEditorHistory(historyRef.current, {
-                        ...historyRef.current.present,
-                        contentHtml: afterLinkify,
-                        plainText: extractEditorPlainText(editorRef.current),
-                        caret: captureCaretBookmark('body'),
-                      });
-                    }
-                  }
-                  if (editorRef.current) {
-                    syncBodyTextSnapshot(editorRef.current);
-                  }
-                  requestAnimationFrame(ensureCaretVisible);
+            <HandwritingCanvas
+              pageId={inkPageId}
+              background={inkPageBackground}
+              strokes={inkStrokes}
+              selectedColorArgb={inkSelectedColorArgb}
+              selectedWidthPx={inkSelectedWidthPx}
+              selectedEraserRadiusPx={inkSelectedEraserRadiusPx}
+              selectedTool={inkSelectedTool}
+              isReadOnly={isReadOnly}
+              onSelectColor={setInkSelectedColorArgb}
+              onSelectWidth={setInkSelectedWidthPx}
+              onSelectEraserRadius={setInkSelectedEraserRadiusPx}
+              onSelectTool={setInkSelectedTool}
+              onChangeBackground={handleInkChangeBackground}
+              onStrokeStarted={handleInkStrokeStarted}
+              onStrokeUpdated={handleInkStrokeUpdated}
+              onCommitStroke={handleInkCommitStroke}
+              onEraseSplitCommitted={handleInkEraseSplitCommitted}
+            />
+          </>
+        ) : (
+          <>
+            {/* Note Title Input */}
+            <input
+              ref={titleInputRef}
+              type="text"
+              readOnly={isReadOnly}
+              aria-label="Note title"
+              placeholder="Title"
+              value={title}
+              onPaste={() => {
+                if (!isReadOnly) {
+                  isTitlePasteRef.current = true;
                 }
-          }
-          onInput={
-            isReadOnly
-              ? undefined
-              : (e) => {
-                  markNoteDirty();
+              }}
+              onChange={(e) => {
+                if (!isReadOnly) {
+                  const nextTitle = e.target.value;
                   const inputType = (e.nativeEvent as InputEvent | undefined)?.inputType || '';
                   const isPaste =
-                    isBodyPasteRef.current ||
+                    isTitlePasteRef.current ||
                     inputType === 'insertFromPaste' ||
                     inputType === 'insertFromDrop' ||
                     inputType === 'deleteByCut';
-                  const isNewlineInput =
-                    inputType === 'insertParagraph' || inputType === 'insertLineBreak';
-                  isBodyPasteRef.current = false;
-                  if (editorRef.current) {
-                    if (isCurrentLineChecklist || isBulletModeActive) {
-                      const sel = window.getSelection();
-                      if (sel && sel.rangeCount > 0) {
-                        const r = sel.getRangeAt(0);
-                        const curLine = resolveTopLevelLine(r.startContainer, r.startOffset);
+                  isTitlePasteRef.current = false;
+                  setTitle(nextTitle);
+                  markNoteDirty();
+                  commitHistorySnapshot(
+                    nextTitle,
+                    editorRef.current ? editorRef.current.innerHTML : note.content || '',
+                    false,
+                    'title',
+                    { isPaste }
+                  );
+                }
+              }}
+              className="w-full text-2xl sm:text-3xl font-bold text-[#1E1A24] dark:text-[#F7EEFC] placeholder-[#797487]/50 dark:placeholder-[#A39BAC]/50 border-none focus:outline-none focus:ring-0 bg-transparent tracking-tight py-1"
+            />
+
+            {/* Last Edited Timestamp with Day, Month, Hour, and Minute */}
+            <div className="flex items-center gap-1.5 text-[11px] text-[#797487] dark:text-[#A39BAC] font-medium -mt-1 select-none">
+              <Clock className="w-3.5 h-3.5 opacity-60 shrink-0" />
+              <span>Edited {formattedLastEdited}</span>
+            </div>
+
+            {/*
+              WYSIWYG RICH CONTENT-EDITABLE CANVAS
+            */}
+            <div
+              ref={editorRef}
+              contentEditable={!isReadOnly}
+              onPaste={handleEditorPaste}
+              onBlur={() => {
+                if (editorRef.current) {
+                  linkifyDomContainer(editorRef.current);
+                  latestBodyHtmlRef.current = editorRef.current.innerHTML;
+                }
+              }}
+              onKeyDown={isReadOnly ? undefined : handleKeyDown}
+              onKeyUp={
+                isReadOnly
+                  ? undefined
+                  : (e) => {
+                      if ((e.key === ' ' || e.key === 'Enter') && editorRef.current) {
+                        const beforeLinkify = editorRef.current.innerHTML;
+                        linkifyDomContainer(editorRef.current);
+                        const afterLinkify = editorRef.current.innerHTML;
                         if (
-                          curLine &&
-                          !curLine.classList.contains('aurora-image-block')
+                          beforeLinkify !== afterLinkify &&
+                          historyRef.current.present.contentHtml === beforeLinkify
                         ) {
-                          const flags = getLineFormattingFlags(curLine);
-                          if (
-                            (isCurrentLineChecklist && !flags.hasCheckbox) ||
-                            (isBulletModeActive && !flags.hasBullet)
-                          ) {
-                            updateLineFormatting(
-                              curLine,
-                              isCurrentLineChecklist,
-                              isBulletModeActive,
-                              false
-                            );
-                          }
+                          historyRef.current = replacePresentEditorHistory(historyRef.current, {
+                            ...historyRef.current.present,
+                            contentHtml: afterLinkify,
+                            plainText: extractEditorPlainText(editorRef.current),
+                            caret: captureCaretBookmark('body'),
+                          });
                         }
                       }
-                    }
-                    syncBodyTextSnapshot(editorRef.current);
-                    commitHistorySnapshot(
-                      title,
-                      editorRef.current.innerHTML,
-                      isNewlineInput,
-                      'body',
-                      {
-                        isPaste,
-                        plainText: extractEditorPlainText(editorRef.current),
+                      if (editorRef.current) {
+                        latestBodyHtmlRef.current = editorRef.current.innerHTML;
+                        syncBodyTextSnapshot(editorRef.current);
                       }
-                    );
-                  }
-                  requestAnimationFrame(ensureCaretVisible);
-                }
-          }
-          onClick={handleEditorClick}
-          aria-label="Note content editor"
-          data-placeholder="Start typing your note here..."
-          className="w-full min-h-[360px] pb-36 text-sm sm:text-base leading-relaxed text-[#1E1A24] dark:text-[#F7EEFC] focus:outline-none bg-transparent font-normal select-text [&_a]:text-[#8B3DFF] dark:[&_a]:text-[#C296FD] [&_a]:underline [&_a]:font-semibold [&_a]:cursor-pointer [&_h1]:text-2xl [&_h1]:font-bold [&_h1]:my-2 [&_h2]:text-xl [&_h2]:font-semibold [&_h2]:my-1.5 [&_ul]:list-disc [&_ul]:pl-6 [&_ul]:space-y-1 [&_b]:font-bold [&_strong]:font-bold [&_i]:italic [&_em]:italic empty:before:content-[attr(data-placeholder)] empty:before:text-[#797487]/50 empty:before:dark:text-[#A39BAC]/50"
-        />
+                      requestAnimationFrame(ensureCaretVisible);
+                    }
+              }
+              onInput={
+                isReadOnly
+                  ? undefined
+                  : (e) => {
+                      markNoteDirty();
+                      const inputType = (e.nativeEvent as InputEvent | undefined)?.inputType || '';
+                      const isPaste =
+                        isBodyPasteRef.current ||
+                        inputType === 'insertFromPaste' ||
+                        inputType === 'insertFromDrop' ||
+                        inputType === 'deleteByCut';
+                      const isNewlineInput =
+                        inputType === 'insertParagraph' || inputType === 'insertLineBreak';
+                      isBodyPasteRef.current = false;
+                      if (editorRef.current) {
+                        if (isCurrentLineChecklist || isBulletModeActive) {
+                          const sel = window.getSelection();
+                          if (sel && sel.rangeCount > 0) {
+                            const r = sel.getRangeAt(0);
+                            const curLine = resolveTopLevelLine(r.startContainer, r.startOffset);
+                            if (
+                              curLine &&
+                              !curLine.classList.contains('aurora-image-block')
+                            ) {
+                              const flags = getLineFormattingFlags(curLine);
+                              if (
+                                (isCurrentLineChecklist && !flags.hasCheckbox) ||
+                                (isBulletModeActive && !flags.hasBullet)
+                              ) {
+                                updateLineFormatting(
+                                  curLine,
+                                  isCurrentLineChecklist,
+                                  isBulletModeActive,
+                                  false
+                                );
+                              }
+                            }
+                          }
+                        }
+                        latestBodyHtmlRef.current = editorRef.current.innerHTML;
+                        syncBodyTextSnapshot(editorRef.current);
+                        commitHistorySnapshot(
+                          title,
+                          editorRef.current.innerHTML,
+                          isNewlineInput,
+                          'body',
+                          {
+                            isPaste,
+                            plainText: extractEditorPlainText(editorRef.current),
+                          }
+                        );
+                      }
+                      requestAnimationFrame(ensureCaretVisible);
+                    }
+              }
+              onClick={handleEditorClick}
+              aria-label="Note content editor"
+              data-placeholder="Start typing your note here..."
+              className="w-full min-h-[360px] pb-36 text-sm sm:text-base leading-relaxed text-[#1E1A24] dark:text-[#F7EEFC] focus:outline-none bg-transparent font-normal select-text [&_a]:text-[#8B3DFF] dark:[&_a]:text-[#C296FD] [&_a]:underline [&_a]:font-semibold [&_a]:cursor-pointer [&_h1]:text-2xl [&_h1]:font-bold [&_h1]:my-2 [&_h2]:text-xl [&_h2]:font-semibold [&_h2]:my-1.5 [&_ul]:list-disc [&_ul]:pl-6 [&_ul]:space-y-1 [&_b]:font-bold [&_strong]:font-bold [&_i]:italic [&_em]:italic empty:before:content-[attr(data-placeholder)] empty:before:text-[#797487]/50 empty:before:dark:text-[#A39BAC]/50"
+            />
+
+            {isReadOnly && inkStrokes.some((s) => !s.isErased) && (
+              <HandwritingCanvas
+                pageId={inkPageId}
+                background={inkPageBackground}
+                strokes={inkStrokes}
+                selectedColorArgb={inkSelectedColorArgb}
+                selectedWidthPx={inkSelectedWidthPx}
+                selectedEraserRadiusPx={inkSelectedEraserRadiusPx}
+                selectedTool={inkSelectedTool}
+                isReadOnly={true}
+                onSelectColor={() => {}}
+                onSelectWidth={() => {}}
+                onSelectEraserRadius={() => {}}
+                onSelectTool={() => {}}
+                onChangeBackground={() => {}}
+                onCommitStroke={() => {}}
+                onEraseSplitCommitted={() => {}}
+              />
+            )}
+          </>
+        )}
       </div>
 
       {/* Small Floating Window Next to Clicked Image (Resize Downward / Smaller + Delete) */}
@@ -2572,11 +3042,52 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
         onChange={handleImageFileSelected}
       />
 
-      {/* 
+      {/*
         STICKY FLOATING FORMATTING TOOLBAR (Only shown when note is editable)
       */}
       {!isReadOnly && (
       <div className="sticky bottom-0 z-30 p-2 sm:p-3 bg-white/95 dark:bg-[#1B1524]/95 backdrop-blur-md border-t border-[#EADBFC] dark:border-[#322742] flex items-center justify-between gap-1 overflow-x-auto custom-scrollbar shadow-lg shrink-0 max-w-3xl mx-auto w-full">
+        {isHandwritingMode ? (
+          <div className="flex items-center justify-between w-full gap-2">
+            <span className="text-xs font-semibold text-[#5925DC] dark:text-[#C296FD] flex items-center gap-1.5">
+              <Paintbrush className="w-3.5 h-3.5" />
+              <span>Handwriting Canvas Active</span>
+            </span>
+
+            {paintbrushState.visible &&
+              (note.noteType !== 'HANDWRITING' &&
+              !(inkStrokes.some((s) => !s.isErased) &&
+                !(latestBodyHtmlRef.current || '')
+                  .replace(/<[^>]*>/g, '')
+                  .replace(/&nbsp;/g, ' ')
+                  .replace(/\u200B/g, '')
+                  .trim()) ? (
+                <button
+                  type="button"
+                  data-testid="handwriting-paintbrush-btn"
+                  data-stylus-state="active"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={handleTogglePaintbrush}
+                  aria-label="Switch back to regular editor"
+                  aria-pressed={true}
+                  className="h-9 px-3 rounded-xl border bg-[#F4EBFF] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD] border-[#5925DC] dark:border-[#9D5AF5] shadow-xs flex items-center gap-1.5 text-xs font-bold transition-all cursor-pointer active:scale-95 shrink-0"
+                  title="Switch back to text editor"
+                >
+                  <Keyboard className="w-3.5 h-3.5" />
+                  <span>Text Editor</span>
+                </button>
+              ) : (
+                <span
+                  data-testid="handwriting-ink-locked-pill"
+                  className="h-8 px-2.5 rounded-xl bg-[#F4EBFF] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD] border border-[#EADBFC] dark:border-[#322742] flex items-center gap-1 text-[11px] font-bold shrink-0 select-none"
+                >
+                  <Paintbrush className="w-3 h-3" />
+                  <span>Ink Only</span>
+                </span>
+              ))}
+          </div>
+        ) : (
+        <div className="flex items-center justify-between w-full gap-1.5">
         <div className="flex items-center gap-1.5">
           {/* Bold */}
           <button
@@ -2695,6 +3206,24 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
             <ImageIcon className="w-4 h-4" />
           </button>
         </div>
+
+        {/* Handwriting Paintbrush Toggle Button (Available on Phones and Tablets) */}
+        {paintbrushState.visible && (
+          <button
+            type="button"
+            data-testid="handwriting-paintbrush-btn"
+            data-stylus-state="ready"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={handleTogglePaintbrush}
+            aria-label="Switch to handwriting mode"
+            className="w-9 h-9 rounded-xl border flex items-center justify-center transition-all shrink-0 bg-[#F4EBFF] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD] border-[#5925DC]/60 dark:border-[#9D5AF5]/60 hover:bg-[#EBDDFF] cursor-pointer active:scale-95"
+            title="Handwriting Mode (Finger & Stylus)"
+          >
+            <Paintbrush className="w-4 h-4" />
+          </button>
+        )}
+        </div>
+        )}
       </div>
       )}
     </motion.div>
