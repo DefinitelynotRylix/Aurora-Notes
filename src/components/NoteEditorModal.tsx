@@ -2526,14 +2526,20 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
         CLEAN FULL-SCREEN HEADER (PERFECT ALIGNMENT WITH SAFE AREA)
       */}
       {!isFullscreenFocus && (
-      <div className="px-3 py-2 border-b border-[#EADBFC] dark:border-[#322742] flex items-center justify-between gap-2 shrink-0 bg-white/95 dark:bg-[#1B1524]/95 shadow-xs min-h-[48px]">
-        <div className="flex items-center gap-1.5 min-w-0 flex-1 overflow-hidden">
+      <div
+        className={
+          isHandwritingMode
+            ? 'pointer-events-none absolute top-0 inset-x-0 z-30 px-3 py-2 flex items-center justify-between gap-2 bg-transparent min-h-[48px]'
+            : 'px-3 py-2 border-b border-[#EADBFC] dark:border-[#322742] flex items-center justify-between gap-2 shrink-0 bg-white/95 dark:bg-[#1B1524]/95 shadow-xs min-h-[48px]'
+        }
+      >
+        <div className="pointer-events-none flex items-center gap-1.5 min-w-0 flex-1 overflow-hidden">
           {/* Back Button */}
           <button
             type="button"
             onClick={handleAutoSaveAndClose}
             aria-label={isTrashedReadOnly ? 'Return to Trash' : isReadOnly ? 'Return to Archive' : 'Save and return'}
-            className="w-8 h-8 rounded-lg bg-white dark:bg-[#120E17] border border-[#EADBFC] dark:border-[#322742] text-[#1E1A24] dark:text-[#F7EEFC] hover:text-[#5925DC] dark:hover:text-[#C296FD] flex items-center justify-center transition-all cursor-pointer active:scale-95 shrink-0"
+            className="pointer-events-auto w-8 h-8 rounded-lg bg-white/92 dark:bg-[#1B1524]/92 backdrop-blur-sm border border-[#EADBFC] dark:border-[#322742] text-[#1E1A24] dark:text-[#F7EEFC] hover:text-[#5925DC] dark:hover:text-[#C296FD] shadow-xs flex items-center justify-center transition-all cursor-pointer active:scale-95 shrink-0"
             title={isReadOnly ? 'Close' : 'Auto-Save & Close'}
           >
             <ArrowLeft className="w-4 h-4" />
@@ -2543,38 +2549,46 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
           {isReadOnly ? (
             <div
               data-testid="readonly-status-badge"
-              className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border shrink-0 ${
+              className={`pointer-events-auto flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border backdrop-blur-sm shadow-xs shrink-0 ${
                 isTrashedReadOnly
-                  ? 'bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 border-rose-200 dark:border-rose-800'
-                  : 'bg-[#F4EBFF] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD] border-[#EADBFC]/80 dark:border-[#322742]'
+                  ? 'bg-rose-50/95 dark:bg-rose-950/90 text-rose-600 dark:text-rose-400 border-rose-200 dark:border-rose-800'
+                  : 'bg-[#F4EBFF]/95 dark:bg-[#2B1E3E]/95 text-[#5925DC] dark:text-[#C296FD] border-[#EADBFC]/80 dark:border-[#322742]'
               }`}
             >
               <Lock className="w-3 h-3" />
               <span>{isTrashedReadOnly ? 'Trashed' : 'Archived'}</span>
             </div>
           ) : (
-            <div className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#F4EBFF] dark:bg-[#2B1E3E] text-[11px] font-semibold text-[#5925DC] dark:text-[#C296FD] border border-[#EADBFC]/80 dark:border-[#322742] shrink-0">
+            <div className="pointer-events-auto flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#F4EBFF]/95 dark:bg-[#2B1E3E]/95 backdrop-blur-sm text-[11px] font-semibold text-[#5925DC] dark:text-[#C296FD] border border-[#EADBFC]/80 dark:border-[#322742] shadow-xs shrink-0">
               <Folder className="w-3 h-3" />
               <span className="truncate max-w-[72px] sm:max-w-[120px]">{category}</span>
             </div>
           )}
 
-          {/* Compact Live Word & Letter Counter on Top of Note Editor */}
-          <div
-            data-testid="note-word-letter-counter"
-            className="flex items-center gap-1 px-2 py-1 rounded-lg bg-[#FAF8FB] dark:bg-[#120E17] text-[10.5px] font-semibold text-[#5925DC] dark:text-[#C296FD] border border-[#EADBFC] dark:border-[#322742] whitespace-nowrap shrink-0"
-            title={isHandwritingMode ? 'Handwriting Ink Note' : 'Live word and letter counter'}
-          >
-            <span>
-              {isHandwritingMode
-                ? 'Ink Only'
-                : `${wordLetterStats.words}w • ${wordLetterStats.letters}l`}
+          {/* Compact Title Badge (Handwriting) or Live Word & Letter Counter Pill (Text) */}
+          {isHandwritingMode ? (
+            <span
+              data-testid="handwriting-static-title"
+              className="pointer-events-auto px-2 py-1 rounded-lg bg-white/92 dark:bg-[#1B1524]/92 backdrop-blur-sm text-[11px] font-bold text-[#1E1A24] dark:text-[#F7EEFC] border border-[#EADBFC] dark:border-[#322742] shadow-xs truncate max-w-[130px] sm:max-w-[200px] select-none"
+              title={`Edited ${formattedLastEdited}`}
+            >
+              {title.trim() || 'Handwritten Note'}
             </span>
-          </div>
+          ) : (
+            <div
+              data-testid="note-word-letter-counter"
+              className="pointer-events-auto flex items-center gap-1 px-2 py-1 rounded-lg bg-[#FAF8FB] dark:bg-[#120E17] text-[10.5px] font-semibold text-[#5925DC] dark:text-[#C296FD] border border-[#EADBFC] dark:border-[#322742] whitespace-nowrap shrink-0"
+              title="Live word and letter counter"
+            >
+              <span>
+                {`${wordLetterStats.words}w • ${wordLetterStats.letters}l`}
+              </span>
+            </div>
+          )}
         </div>
 
         {/* Right side: Restore + Delete when archived/trashed, or Share + Undo + Redo + Save Checkmark when active */}
-        <div className="flex items-center gap-1 shrink-0">
+        <div className="pointer-events-auto flex items-center gap-1 shrink-0">
           {isReadOnly ? (
             isTrashedReadOnly ? (
               <>
@@ -2642,7 +2656,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
               {showSavedIndicator && (
                 <span
                   data-testid="editor-saved-indicator"
-                  className="inline-flex items-center gap-1 px-1.5 py-1 rounded-lg bg-[#FAF8FB] dark:bg-[#120E17] border border-[#EADBFC] dark:border-[#322742] text-[10px] font-semibold text-[#797487] dark:text-[#A39BAC] select-none shrink-0"
+                  className="inline-flex items-center gap-1 px-1.5 py-1 rounded-lg bg-white/92 dark:bg-[#1B1524]/92 backdrop-blur-sm border border-[#EADBFC] dark:border-[#322742] shadow-xs text-[10px] font-semibold text-[#797487] dark:text-[#A39BAC] select-none shrink-0"
                 >
                   <Check className="w-3 h-3 text-emerald-500 stroke-[2.5]" />
                   <span>Saved</span>
@@ -2654,7 +2668,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
                 data-testid="editor-share-btn"
                 onClick={() => setShowShareModal(true)}
                 aria-label="Share or export note"
-                className="w-7 h-7 sm:w-7.5 sm:h-7.5 rounded-lg bg-[#FAF8FB] dark:bg-[#120E17] border border-[#EADBFC] dark:border-[#322742] text-[#5925DC] dark:text-[#C296FD] hover:bg-[#F4EBFF] dark:hover:bg-[#2B1E3E] flex items-center justify-center transition-all active:scale-95 cursor-pointer shrink-0"
+                className="w-7 h-7 sm:w-7.5 sm:h-7.5 rounded-lg bg-white/92 dark:bg-[#1B1524]/92 backdrop-blur-sm border border-[#EADBFC] dark:border-[#322742] shadow-xs text-[#5925DC] dark:text-[#C296FD] hover:bg-[#F4EBFF] dark:hover:bg-[#2B1E3E] flex items-center justify-center transition-all active:scale-95 cursor-pointer shrink-0"
                 title="Share note"
               >
                 <Share2 className="w-3.5 h-3.5" />
@@ -2666,7 +2680,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
                   data-testid="editor-fullscreen-btn"
                   onClick={() => setIsFullscreenFocus(true)}
                   aria-label="Fullscreen canvas"
-                  className="w-7 h-7 sm:w-7.5 sm:h-7.5 rounded-lg bg-[#FAF8FB] dark:bg-[#120E17] border border-[#EADBFC] dark:border-[#322742] text-[#5925DC] dark:text-[#C296FD] hover:bg-[#F4EBFF] dark:hover:bg-[#2B1E3E] flex items-center justify-center transition-all active:scale-95 cursor-pointer shrink-0"
+                  className="w-7 h-7 sm:w-7.5 sm:h-7.5 rounded-lg bg-white/92 dark:bg-[#1B1524]/92 backdrop-blur-sm border border-[#EADBFC] dark:border-[#322742] shadow-xs text-[#5925DC] dark:text-[#C296FD] hover:bg-[#F4EBFF] dark:hover:bg-[#2B1E3E] flex items-center justify-center transition-all active:scale-95 cursor-pointer shrink-0"
                   title="Fullscreen canvas"
                 >
                   <Maximize2 className="w-3.5 h-3.5" />
@@ -2680,10 +2694,10 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
                 onClick={isHandwritingMode ? handleInkUndo : handleUndo}
                 aria-label="Undo"
                 data-testid="editor-undo-btn"
-                className={`w-7 h-7 sm:w-7.5 sm:h-7.5 rounded-lg border flex items-center justify-center transition-all shrink-0 ${
+                className={`w-7 h-7 sm:w-7.5 sm:h-7.5 rounded-lg border backdrop-blur-sm shadow-xs flex items-center justify-center transition-all shrink-0 ${
                   (isHandwritingMode ? inkUndoStack.length > 0 : canUndo)
-                    ? 'bg-[#FAF8FB] dark:bg-[#120E17] border-[#EADBFC] dark:border-[#322742] text-[#5925DC] dark:text-[#C296FD] hover:bg-[#F4EBFF] dark:hover:bg-[#2B1E3E] active:scale-95 cursor-pointer'
-                    : 'bg-[#FAF8FB]/60 dark:bg-[#120E17]/60 border-[#EADBFC]/50 dark:border-[#322742]/50 text-[#797487]/40 dark:text-[#A39BAC]/35 cursor-not-allowed'
+                    ? 'bg-white/92 dark:bg-[#1B1524]/92 border-[#EADBFC] dark:border-[#322742] text-[#5925DC] dark:text-[#C296FD] hover:bg-[#F4EBFF] dark:hover:bg-[#2B1E3E] active:scale-95 cursor-pointer'
+                    : 'bg-white/85 dark:bg-[#1B1524]/85 border-[#EADBFC]/60 dark:border-[#322742]/60 text-[#797487]/40 dark:text-[#A39BAC]/35 cursor-not-allowed'
                 }`}
                 title={(isHandwritingMode ? inkUndoStack.length > 0 : canUndo) ? 'Undo (Ctrl+Z)' : 'Nothing to undo'}
               >
@@ -2697,10 +2711,10 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
                 onClick={isHandwritingMode ? handleInkRedo : handleRedo}
                 aria-label="Redo"
                 data-testid="editor-redo-btn"
-                className={`w-7 h-7 sm:w-7.5 sm:h-7.5 rounded-lg border flex items-center justify-center transition-all shrink-0 ${
+                className={`w-7 h-7 sm:w-7.5 sm:h-7.5 rounded-lg border backdrop-blur-sm shadow-xs flex items-center justify-center transition-all shrink-0 ${
                   (isHandwritingMode ? inkRedoStack.length > 0 : canRedo)
-                    ? 'bg-[#FAF8FB] dark:bg-[#120E17] border-[#EADBFC] dark:border-[#322742] text-[#5925DC] dark:text-[#C296FD] hover:bg-[#F4EBFF] dark:hover:bg-[#2B1E3E] active:scale-95 cursor-pointer'
-                    : 'bg-[#FAF8FB]/60 dark:bg-[#120E17]/60 border-[#EADBFC]/50 dark:border-[#322742]/50 text-[#797487]/40 dark:text-[#A39BAC]/35 cursor-not-allowed'
+                    ? 'bg-white/92 dark:bg-[#1B1524]/92 border-[#EADBFC] dark:border-[#322742] text-[#5925DC] dark:text-[#C296FD] hover:bg-[#F4EBFF] dark:hover:bg-[#2B1E3E] active:scale-95 cursor-pointer'
+                    : 'bg-white/85 dark:bg-[#1B1524]/85 border-[#EADBFC]/60 dark:border-[#322742]/60 text-[#797487]/40 dark:text-[#A39BAC]/35 cursor-not-allowed'
                 }`}
                 title={(isHandwritingMode ? inkRedoStack.length > 0 : canRedo) ? 'Redo (Ctrl+Y)' : 'Nothing to redo'}
               >
@@ -2715,7 +2729,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
                 data-testid="editor-save-checkmark-btn"
                 className={`w-7.5 h-7.5 rounded-lg flex items-center justify-center transition-all shrink-0 ${
                   isSavedClean
-                    ? 'bg-gray-200 dark:bg-[#2A2433] text-gray-400 dark:text-gray-500 border border-gray-300 dark:border-[#3A3146] cursor-not-allowed opacity-75'
+                    ? 'bg-gray-200/95 dark:bg-[#2A2433]/95 text-gray-400 dark:text-gray-500 border border-gray-300 dark:border-[#3A3146] shadow-xs cursor-not-allowed'
                     : 'bg-gradient-to-r from-[#5925DC] to-[#9B51E0] dark:from-[#9D5AF5] dark:to-[#C296FD] text-white shadow-xs active:scale-95 cursor-pointer'
                 }`}
                 title={isSavedClean ? 'Note saved (make a change to save again)' : 'Save note'}
@@ -2785,12 +2799,14 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
           if (activeImagePopover) setActiveImagePopover(null);
         }}
         className={
-          isFullscreenFocus
+          isHandwritingMode
+            ? 'flex-1 w-full h-full relative overflow-hidden flex flex-col'
+            : isFullscreenFocus
             ? 'p-2 sm:p-4 overflow-y-auto space-y-2 flex-1 w-full scroll-smooth relative'
             : 'p-4 sm:p-8 pb-40 overflow-y-auto space-y-4 flex-1 max-w-3xl mx-auto w-full scroll-smooth'
         }
       >
-        {isReadOnly && (
+        {isReadOnly && !isHandwritingMode && (
           <div
             data-testid="readonly-banner"
             className={`p-3 rounded-xl border text-xs font-medium ${
@@ -2845,28 +2861,6 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
               </div>
             )}
 
-            {/* Non-editable static title heading (no keyboard / text fields in handwriting mode) */}
-            {!isFullscreenFocus && (
-              <>
-                <div className="flex items-center justify-between gap-2">
-                  <h1
-                    data-testid="handwriting-static-title"
-                    className="text-2xl sm:text-3xl font-bold text-[#1E1A24] dark:text-[#F7EEFC] tracking-tight py-1 select-none"
-                  >
-                    {title.trim() || 'Handwritten Note'}
-                  </h1>
-                  <span className="px-2.5 py-1 rounded-full bg-[#F4EBFF] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD] text-[10px] font-bold border border-[#EADBFC] dark:border-[#322742] shrink-0">
-                    Keyboard Disabled
-                  </span>
-                </div>
-
-                <div className="flex items-center gap-1.5 text-[11px] text-[#797487] dark:text-[#A39BAC] font-medium -mt-1 select-none">
-                  <Clock className="w-3.5 h-3.5 opacity-60 shrink-0" />
-                  <span>Edited {formattedLastEdited}</span>
-                </div>
-              </>
-            )}
-
             <HandwritingCanvas
               pageId={inkPageId}
               background={inkPageBackground}
@@ -2878,6 +2872,8 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
               isReadOnly={isReadOnly}
               isFullscreenFocus={isFullscreenFocus}
               isOpeningTransitionActive={isOpeningReveal}
+              isMaximizedEdgeToEdge={true}
+              topOverlayPaddingPx={isFullscreenFocus ? 0 : 48}
               onSelectColor={setInkSelectedColorArgb}
               onSelectWidth={setInkSelectedWidthPx}
               onSelectEraserRadius={setInkSelectedEraserRadiusPx}
@@ -3111,14 +3107,15 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
         STICKY FLOATING FORMATTING TOOLBAR (Only shown when note is editable)
       */}
       {!isReadOnly && !isFullscreenFocus && (
-      <div className="sticky bottom-0 z-30 p-2 sm:p-3 bg-white/95 dark:bg-[#1B1524]/95 backdrop-blur-md border-t border-[#EADBFC] dark:border-[#322742] flex items-center justify-between gap-1 overflow-x-auto custom-scrollbar shadow-lg shrink-0 max-w-3xl mx-auto w-full">
+      <div
+        className={
+          isHandwritingMode
+            ? 'pointer-events-none absolute bottom-2.5 right-3 z-30 flex items-center justify-end'
+            : 'sticky bottom-0 z-30 p-2 sm:p-3 bg-white/95 dark:bg-[#1B1524]/95 backdrop-blur-md border-t border-[#EADBFC] dark:border-[#322742] flex items-center justify-between gap-1 overflow-x-auto custom-scrollbar shadow-lg shrink-0 max-w-3xl mx-auto w-full'
+        }
+      >
         {isHandwritingMode ? (
-          <div className="flex items-center justify-between w-full gap-2">
-            <span className="text-xs font-semibold text-[#5925DC] dark:text-[#C296FD] flex items-center gap-1.5">
-              <Paintbrush className="w-3.5 h-3.5" />
-              <span>Handwriting Canvas Active</span>
-            </span>
-
+          <div className="pointer-events-auto flex items-center gap-2">
             {paintbrushState.visible &&
               (note.noteType !== 'HANDWRITING' &&
               !(inkStrokes.some((s) => !s.isErased) &&
@@ -3135,7 +3132,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
                   onClick={handleTogglePaintbrush}
                   aria-label="Switch back to regular editor"
                   aria-pressed={true}
-                  className="h-9 px-3 rounded-xl border bg-[#F4EBFF] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD] border-[#5925DC] dark:border-[#9D5AF5] shadow-xs flex items-center gap-1.5 text-xs font-bold transition-all cursor-pointer active:scale-95 shrink-0"
+                  className="h-8 px-2.5 rounded-xl border bg-white/95 dark:bg-[#1B1524]/95 backdrop-blur-sm text-[#5925DC] dark:text-[#C296FD] border-[#5925DC]/60 dark:border-[#9D5AF5] shadow-sm flex items-center gap-1.5 text-[11px] font-bold transition-all cursor-pointer active:scale-95 shrink-0"
                   title="Switch back to text editor"
                 >
                   <Keyboard className="w-3.5 h-3.5" />
@@ -3144,7 +3141,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
               ) : (
                 <span
                   data-testid="handwriting-ink-locked-pill"
-                  className="h-8 px-2.5 rounded-xl bg-[#F4EBFF] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD] border border-[#EADBFC] dark:border-[#322742] flex items-center gap-1 text-[11px] font-bold shrink-0 select-none"
+                  className="h-7.5 px-2.5 rounded-xl bg-white/92 dark:bg-[#1B1524]/92 backdrop-blur-sm text-[#5925DC] dark:text-[#C296FD] border border-[#EADBFC] dark:border-[#322742] shadow-sm flex items-center gap-1 text-[10.5px] font-bold shrink-0 select-none"
                 >
                   <Paintbrush className="w-3 h-3" />
                   <span>Ink Only</span>

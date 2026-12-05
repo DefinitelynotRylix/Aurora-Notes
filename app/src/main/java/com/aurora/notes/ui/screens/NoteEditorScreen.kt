@@ -1,5 +1,6 @@
 package com.aurora.notes.ui.screens
 
+import android.app.Activity
 import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.activity.compose.BackHandler
@@ -70,6 +71,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
@@ -103,6 +106,7 @@ import com.aurora.notes.ui.components.ShareNoteDialog
 import com.aurora.notes.ui.components.rememberAuroraAdaptiveLayout
 import com.aurora.notes.ui.theme.AuroraDangerRed
 import com.aurora.notes.ui.theme.AuroraRoyalViolet
+import com.aurora.notes.ui.theme.LocalAuroraDarkTheme
 import com.aurora.notes.util.InkStrokeRenderer
 import com.aurora.notes.util.LinkHelper
 import com.aurora.notes.util.PrivateStorageManager
@@ -907,6 +911,20 @@ fun NoteEditorScreen(
     }
     val isHandwritingMode = currentNoteType == NoteType.HANDWRITING
     var isFullscreenFocus by remember(note.id) { mutableStateOf(false) }
+
+    val editorView = LocalView.current
+    val isAuroraDark = LocalAuroraDarkTheme.current
+    DisposableEffect(isHandwritingMode, isAuroraDark, editorView) {
+        val window = (editorView.context as? Activity)?.window
+        if (window != null && isHandwritingMode) {
+            WindowCompat.getInsetsController(window, editorView).isAppearanceLightStatusBars = true
+        }
+        onDispose {
+            if (window != null) {
+                WindowCompat.getInsetsController(window, editorView).isAppearanceLightStatusBars = !isAuroraDark
+            }
+        }
+    }
     var title by remember(note.id) { mutableStateOf(note.title) }
     var isPinned by remember(note.id) { mutableStateOf(note.isPinned) }
     val tags = remember(note.id) { mutableStateListOf(*note.tags.toTypedArray()) }
@@ -1760,12 +1778,20 @@ fun NoteEditorScreen(
         },
         topBar = {
             if (!isFullscreenFocus) {
+                val topBarChipBg = if (isHandwritingMode) {
+                    MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
+                } else {
+                    MaterialTheme.colorScheme.background
+                }
+                val topBarChipBorder = MaterialTheme.colorScheme.outline.copy(
+                    alpha = if (isHandwritingMode) 0.58f else 0.5f
+                )
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
                         .statusBarsPadding(),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
+                    color = if (isHandwritingMode) Color.Transparent else MaterialTheme.colorScheme.surface,
+                    border = if (isHandwritingMode) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
                 ) {
                     Box(
                         modifier = Modifier.fillMaxWidth(),
@@ -1785,22 +1811,44 @@ fun NoteEditorScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                IconButton(
-                                    onClick = { handleExitEditor() },
-                                    modifier = Modifier.size(32.dp)
-                                ) {
-                                    Icon(
-                                        Icons.AutoMirrored.Filled.ArrowBack,
-                                        contentDescription = "Back",
-                                        modifier = Modifier.size(18.dp)
-                                    )
+                                if (isHandwritingMode) {
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = topBarChipBg,
+                                        border = BorderStroke(1.dp, topBarChipBorder),
+                                        shadowElevation = 3.dp,
+                                        modifier = Modifier
+                                            .size(30.dp)
+                                            .clickable { handleExitEditor() }
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                Icons.AutoMirrored.Filled.ArrowBack,
+                                                contentDescription = "Back",
+                                                tint = MaterialTheme.colorScheme.onSurface,
+                                                modifier = Modifier.size(17.dp)
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    IconButton(
+                                        onClick = { handleExitEditor() },
+                                        modifier = Modifier.size(32.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.AutoMirrored.Filled.ArrowBack,
+                                            contentDescription = "Back",
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
                                 }
 
                                 if (isHandwritingMode) {
                                     Surface(
                                         shape = RoundedCornerShape(8.dp),
-                                        color = MaterialTheme.colorScheme.background,
-                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
+                                        color = topBarChipBg,
+                                        border = BorderStroke(1.dp, topBarChipBorder),
+                                        shadowElevation = 3.dp,
                                         modifier = Modifier.clickable { showRenameTitleDialog = true }
                                     ) {
                                         Row(
@@ -2049,8 +2097,9 @@ fun NoteEditorScreen(
                             if (showSavedIndicator) {
                                 Surface(
                                     shape = RoundedCornerShape(8.dp),
-                                    color = MaterialTheme.colorScheme.background,
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
+                                    color = topBarChipBg,
+                                    border = BorderStroke(1.dp, topBarChipBorder),
+                                    shadowElevation = if (isHandwritingMode) 3.dp else 0.dp
                                 ) {
                                     Row(
                                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
@@ -2077,23 +2126,45 @@ fun NoteEditorScreen(
                                 }
                             }
 
-                            IconButton(
-                                onClick = { showShareDialog = true },
-                                modifier = Modifier.size(28.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Share,
-                                    contentDescription = "Share Note",
-                                    tint = AuroraRoyalViolet,
-                                    modifier = Modifier.size(16.dp)
-                                )
+                            if (isHandwritingMode) {
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = topBarChipBg,
+                                    border = BorderStroke(1.dp, topBarChipBorder),
+                                    shadowElevation = 3.dp,
+                                    modifier = Modifier
+                                        .size(28.dp)
+                                        .clickable { showShareDialog = true }
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Default.Share,
+                                            contentDescription = "Share Note",
+                                            tint = AuroraRoyalViolet,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                    }
+                                }
+                            } else {
+                                IconButton(
+                                    onClick = { showShareDialog = true },
+                                    modifier = Modifier.size(28.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Share,
+                                        contentDescription = "Share Note",
+                                        tint = AuroraRoyalViolet,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
                             }
 
                             if (isHandwritingMode) {
                                 Surface(
                                     shape = RoundedCornerShape(8.dp),
-                                    color = MaterialTheme.colorScheme.background,
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)),
+                                    color = topBarChipBg,
+                                    border = BorderStroke(1.dp, topBarChipBorder),
+                                    shadowElevation = 3.dp,
                                     modifier = Modifier
                                         .size(28.dp)
                                         .clickable { isFullscreenFocus = !isFullscreenFocus }
@@ -2113,11 +2184,12 @@ fun NoteEditorScreen(
                             val canUndo = if (isHandwritingMode) inkUndoStack.isNotEmpty() else undoStack.isNotEmpty()
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
-                                color = MaterialTheme.colorScheme.background,
+                                color = topBarChipBg,
                                 border = BorderStroke(
                                     1.dp,
-                                    MaterialTheme.colorScheme.outline.copy(alpha = if (canUndo) 0.55f else 0.25f)
+                                    MaterialTheme.colorScheme.outline.copy(alpha = if (canUndo) 0.58f else 0.30f)
                                 ),
+                                shadowElevation = if (isHandwritingMode) 3.dp else 0.dp,
                                 modifier = Modifier
                                     .size(28.dp)
                                     .clickable(enabled = canUndo) {
@@ -2142,11 +2214,12 @@ fun NoteEditorScreen(
                             val canRedo = if (isHandwritingMode) inkRedoStack.isNotEmpty() else redoStack.isNotEmpty()
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
-                                color = MaterialTheme.colorScheme.background,
+                                color = topBarChipBg,
                                 border = BorderStroke(
                                     1.dp,
-                                    MaterialTheme.colorScheme.outline.copy(alpha = if (canRedo) 0.55f else 0.25f)
+                                    MaterialTheme.colorScheme.outline.copy(alpha = if (canRedo) 0.58f else 0.30f)
                                 ),
+                                shadowElevation = if (isHandwritingMode) 3.dp else 0.dp,
                                 modifier = Modifier
                                     .size(28.dp)
                                     .clickable(enabled = canRedo) {
@@ -2172,15 +2245,16 @@ fun NoteEditorScreen(
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
                                 color = if (isSavedClean) {
-                                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
+                                    if (isHandwritingMode) topBarChipBg else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
                                 } else {
                                     AuroraRoyalViolet
                                 },
                                 border = if (isSavedClean) {
-                                    BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
+                                    BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.50f))
                                 } else {
                                     null
                                 },
+                                shadowElevation = if (isHandwritingMode) 3.dp else 0.dp,
                                 modifier = Modifier
                                     .size(30.dp)
                                     .clickable(enabled = !isSavedClean) { handleSaveStayInEditor() }
@@ -2621,7 +2695,7 @@ fun NoteEditorScreen(
         Box(
             modifier = modifier
                 .fillMaxSize()
-                .padding(if (isFullscreenFocus) PaddingValues(0.dp) else innerPadding)
+                .padding(if (isFullscreenFocus || isHandwritingMode) PaddingValues(0.dp) else innerPadding)
                 .onSizeChanged { viewportHeightPx = it.height },
             contentAlignment = Alignment.TopCenter
         ) {
@@ -2637,6 +2711,7 @@ fun NoteEditorScreen(
                         isReadOnly = isReadOnly,
                         isFullscreenFocus = isFullscreenFocus,
                         isOpeningTransitionActive = isRevealAnimating,
+                        topBarOverlayPadding = if (isFullscreenFocus) 0.dp else innerPadding.calculateTopPadding(),
                         onSelectTool = { inkTool = it },
                         onSelectColor = { inkColorArgb = it },
                         onSelectWidth = { inkWidthPx = it },

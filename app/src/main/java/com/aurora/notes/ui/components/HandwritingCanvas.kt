@@ -1,6 +1,10 @@
 package com.aurora.notes.ui.components
 
 import android.view.MotionEvent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -18,10 +22,10 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.GridOn
 import androidx.compose.material.icons.filled.HorizontalRule
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.LayersClear
 import androidx.compose.material.icons.filled.OpenWith
 import androidx.compose.material.icons.filled.Remove
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -34,6 +38,7 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -41,8 +46,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInteropFilter
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -50,9 +57,13 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.zIndex
 import androidx.input.motionprediction.MotionEventPredictor
 import com.aurora.notes.model.InkPoint
@@ -78,6 +89,73 @@ private data class PendingStrokeOverlay(
     val minPointCount: Int
 )
 
+@Composable
+private fun AuroraAnimatedDropdownMenu(
+    expanded: Boolean,
+    onDismissRequest: () -> Unit,
+    anchorHeight: Dp = 32.dp,
+    minWidth: Dp = 148.dp,
+    alignEnd: Boolean = false,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val density = LocalDensity.current
+    var isPopupMounted by remember { mutableStateOf(expanded) }
+    val animProgress = remember { Animatable(if (expanded) 1f else 0f) }
+    val smoothEasing = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
+
+    LaunchedEffect(expanded) {
+        if (expanded) {
+            isPopupMounted = true
+            animProgress.snapTo(0f)
+            animProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 175, easing = smoothEasing)
+            )
+        } else if (isPopupMounted) {
+            animProgress.animateTo(
+                targetValue = 0f,
+                animationSpec = tween(durationMillis = 130, easing = smoothEasing)
+            )
+            isPopupMounted = false
+        }
+    }
+
+    if (isPopupMounted) {
+        val offsetY = with(density) { (anchorHeight + 6.dp).roundToPx() }
+        val slideLiftPx = with(density) { 8.dp.toPx() }
+        Popup(
+            alignment = if (alignEnd) Alignment.TopEnd else Alignment.TopStart,
+            offset = IntOffset(0, offsetY),
+            onDismissRequest = onDismissRequest,
+            properties = PopupProperties(focusable = true)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
+                shadowElevation = 10.dp,
+                modifier = Modifier
+                    .widthIn(min = minWidth)
+                    .graphicsLayer {
+                        val p = animProgress.value.coerceIn(0f, 1f)
+                        transformOrigin = TransformOrigin(if (alignEnd) 1f else 0f, 0f)
+                        scaleX = 0.92f + 0.08f * p
+                        scaleY = 0.80f + 0.20f * p
+                        translationY = -slideLiftPx * (1f - p)
+                        alpha = p
+                    }
+            ) {
+                Column(
+                    modifier = Modifier
+                        .width(IntrinsicSize.Max)
+                        .padding(vertical = 4.dp),
+                    content = content
+                )
+            }
+        }
+    }
+}
+
 /**
  * Full-paper finger & stylus handwriting canvas powered by Compose Canvas + MotionEventPredictor,
  * instant stroke creation & persistence from ACTION_DOWN, zero-flicker pending stroke buffer,
@@ -96,6 +174,7 @@ fun HandwritingCanvas(
     isReadOnly: Boolean = false,
     isFullscreenFocus: Boolean = false,
     isOpeningTransitionActive: Boolean = false,
+    topBarOverlayPadding: Dp = 0.dp,
     onSelectTool: (StrokeTool) -> Unit,
     onSelectColor: (Int) -> Unit,
     onSelectWidth: (Float) -> Unit,
@@ -245,501 +324,11 @@ fun HandwritingCanvas(
         canvasPanYNorm = clampedPan.y
     }
 
-    Column(modifier = modifier.fillMaxSize()) {
-        if (!isReadOnly && !isFullscreenFocus) {
-            val isEraserSelected = !isPanModeActive && (selectedTool == StrokeTool.ERASER || isHardwareEraserActive)
-            val isPenSelected = !isPanModeActive && selectedTool == StrokeTool.PEN && !isHardwareEraserActive
-
-            @Composable
-            fun PenButtonChip(compact: Boolean) {
-                Surface(
-                    shape = RoundedCornerShape(9.dp),
-                    color = if (isPenSelected) AuroraRoyalViolet else MaterialTheme.colorScheme.background,
-                    border = BorderStroke(
-                        1.dp,
-                        if (isPenSelected) AuroraRoyalViolet else MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
-                    ),
-                    modifier = Modifier.clickable {
-                        isPanModeActive = false
-                        onSelectTool(StrokeTool.PEN)
-                    }
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(
-                            horizontal = if (compact) 8.dp else 10.dp,
-                            vertical = if (compact) 5.dp else 6.dp
-                        )
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Edit,
-                            contentDescription = "Handwriting Pen",
-                            tint = if (isPenSelected) Color.White else MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = "Pen",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (isPenSelected) Color.White else MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-                }
-            }
-
-            @Composable
-            fun EraserButtonChip(compact: Boolean) {
-                Surface(
-                    shape = RoundedCornerShape(9.dp),
-                    color = if (isEraserSelected) AuroraRoyalViolet else MaterialTheme.colorScheme.background,
-                    border = BorderStroke(
-                        1.dp,
-                        if (isEraserSelected) AuroraRoyalViolet else MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
-                    ),
-                    modifier = Modifier.clickable {
-                        isPanModeActive = false
-                        onSelectTool(StrokeTool.ERASER)
-                    }
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(
-                            horizontal = if (compact) 8.dp else 10.dp,
-                            vertical = if (compact) 5.dp else 6.dp
-                        )
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.AutoFixNormal,
-                            contentDescription = "Circular Area Eraser",
-                            tint = if (isEraserSelected) Color.White else MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = "Eraser",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (isEraserSelected) Color.White else MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-                }
-            }
-
-            @Composable
-            fun EraserSizePresetsRow() {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    InkStrokeRenderer.ERASER_SIZE_PRESETS.forEachIndexed { idx, preset ->
-                        val isSizeSelected = kotlin.math.abs(selectedEraserRadiusDp - preset.radiusDp) < 1f
-                        val circleDiameter = when (idx) {
-                            0 -> 8.dp
-                            1 -> 12.dp
-                            else -> 17.dp
-                        }
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = if (isSizeSelected) AuroraRoyalViolet.copy(alpha = 0.16f) else MaterialTheme.colorScheme.background,
-                            border = BorderStroke(
-                                1.2.dp,
-                                if (isSizeSelected) AuroraRoyalViolet else MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
-                            ),
-                            modifier = Modifier.clickable {
-                                isPanModeActive = false
-                                onSelectEraserRadius(preset.radiusDp)
-                                if (selectedTool != StrokeTool.ERASER) {
-                                    onSelectTool(StrokeTool.ERASER)
-                                }
-                            }
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                modifier = Modifier
-                                    .height(26.dp)
-                                    .padding(horizontal = 7.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(circleDiameter)
-                                        .clip(CircleShape)
-                                        .background(
-                                            if (isSizeSelected) {
-                                                AuroraRoyalViolet.copy(alpha = 0.25f)
-                                            } else {
-                                                Color.Transparent
-                                            }
-                                        )
-                                        .border(
-                                            width = 1.5.dp,
-                                            color = if (isSizeSelected) AuroraRoyalViolet else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
-                                            shape = CircleShape
-                                        )
-                                )
-                                Text(
-                                    text = preset.label,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = if (isSizeSelected) AuroraRoyalViolet else MaterialTheme.colorScheme.onSurface
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            @Composable
-            fun ColorPickerDropdownButton() {
-                var showColorMenu by remember { mutableStateOf(false) }
-                val rainbowBrush = remember {
-                    Brush.sweepGradient(
-                        listOf(
-                            Color(0xFFEF4444),
-                            Color(0xFFF59E0B),
-                            Color(0xFF10B981),
-                            Color(0xFF3B82F6),
-                            Color(0xFF8B5CF6),
-                            Color(0xFFEC4899),
-                            Color(0xFFEF4444)
-                        )
-                    )
-                }
-
-                Box {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(28.dp)
-                            .clip(CircleShape)
-                            .background(rainbowBrush)
-                            .padding(2.5.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.surface)
-                            .padding(1.5.dp)
-                            .clip(CircleShape)
-                            .background(Color(selectedColorArgb))
-                            .clickable { showColorMenu = true }
-                    ) {}
-
-                    DropdownMenu(
-                        expanded = showColorMenu,
-                        onDismissRequest = { showColorMenu = false }
-                    ) {
-                        InkStrokeRenderer.COLOR_PRESETS.forEach { preset ->
-                            val isSelected = selectedColorArgb == preset.argb
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        text = preset.label,
-                                        fontSize = 13.sp,
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (isSelected) AuroraRoyalViolet else MaterialTheme.colorScheme.onSurface
-                                    )
-                                },
-                                leadingIcon = {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(18.dp)
-                                            .clip(CircleShape)
-                                            .background(Color(preset.argb))
-                                            .border(
-                                                width = if (isSelected) 2.dp else 1.dp,
-                                                color = if (isSelected) AuroraRoyalViolet else Color.Black.copy(alpha = 0.2f),
-                                                shape = CircleShape
-                                            )
-                                    )
-                                },
-                                trailingIcon = {
-                                    if (isSelected) {
-                                        Icon(
-                                            imageVector = Icons.Default.Check,
-                                            contentDescription = "Selected color",
-                                            tint = AuroraRoyalViolet,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    }
-                                },
-                                onClick = {
-                                    onSelectColor(preset.argb)
-                                    isPanModeActive = false
-                                    if (selectedTool != StrokeTool.PEN) {
-                                        onSelectTool(StrokeTool.PEN)
-                                    }
-                                    showColorMenu = false
-                                }
-                            )
-                        }
-                    }
-                }
-            }
-
-            @Composable
-            fun BrushSizeDropdownButton() {
-                var showWidthMenu by remember { mutableStateOf(false) }
-                val triggerDotSize = (selectedWidthPx * 1.15f).coerceIn(4f, 15f).dp
-                val isDarkTheme = LocalAuroraDarkTheme.current
-                val adaptiveBrushColor = if (isDarkTheme) Color.White else Color(0xFF1E1A24)
-
-                Box {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(28.dp)
-                            .clip(CircleShape)
-                            .background(
-                                if (isPenSelected) {
-                                    AuroraRoyalViolet.copy(alpha = 0.12f)
-                                } else {
-                                    MaterialTheme.colorScheme.background
-                                }
-                            )
-                            .border(
-                                width = 1.4.dp,
-                                color = if (isPenSelected || showWidthMenu) {
-                                    AuroraRoyalViolet
-                                } else {
-                                    MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
-                                },
-                                shape = CircleShape
-                            )
-                            .semantics { contentDescription = "Choose brush size" }
-                            .clickable { showWidthMenu = true }
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(triggerDotSize)
-                                .clip(CircleShape)
-                                .background(adaptiveBrushColor)
-                        )
-                    }
-
-                    DropdownMenu(
-                        expanded = showWidthMenu,
-                        onDismissRequest = { showWidthMenu = false }
-                    ) {
-                        InkStrokeRenderer.WIDTH_PRESETS.forEach { preset ->
-                            val isSelected = kotlin.math.abs(selectedWidthPx - preset.widthPx) < 0.2f
-                            val strokeStrokePx = preset.widthPx
-                            DropdownMenuItem(
-                                modifier = Modifier
-                                    .background(
-                                        if (isSelected) {
-                                            AuroraRoyalViolet.copy(alpha = if (isDarkTheme) 0.22f else 0.10f)
-                                        } else {
-                                            Color.Transparent
-                                        }
-                                    )
-                                    .semantics {
-                                        contentDescription = "${preset.label} brush size"
-                                    },
-                                text = {
-                                    // Little brushstroke illustration adapting to Dark/Light/System theme
-                                    Box(
-                                        contentAlignment = Alignment.Center,
-                                        modifier = Modifier
-                                            .width(68.dp)
-                                            .height(24.dp)
-                                    ) {
-                                        Canvas(modifier = Modifier.fillMaxSize()) {
-                                            val w = size.width
-                                            val h = size.height
-                                            val path = Path().apply {
-                                                moveTo(w * 0.08f, h * 0.66f)
-                                                cubicTo(
-                                                    w * 0.30f, h * 0.14f,
-                                                    w * 0.68f, h * 0.90f,
-                                                    w * 0.92f, h * 0.34f
-                                                )
-                                            }
-                                            drawPath(
-                                                path = path,
-                                                color = adaptiveBrushColor,
-                                                style = Stroke(
-                                                    width = strokeStrokePx.dp.toPx().coerceIn(2f, 15.dp.toPx()),
-                                                    cap = StrokeCap.Round,
-                                                    join = StrokeJoin.Round
-                                                )
-                                            )
-                                        }
-                                    }
-                                },
-                                trailingIcon = {
-                                    if (isSelected) {
-                                        Icon(
-                                            imageVector = Icons.Default.Check,
-                                            contentDescription = "Selected brush size",
-                                            tint = AuroraRoyalViolet,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    }
-                                },
-                                onClick = {
-                                    onSelectWidth(preset.widthPx)
-                                    isPanModeActive = false
-                                    if (selectedTool != StrokeTool.PEN) {
-                                        onSelectTool(StrokeTool.PEN)
-                                    }
-                                    showWidthMenu = false
-                                }
-                            )
-                        }
-                    }
-                }
-            }
-
-            @Composable
-            fun PaperBackgroundRow() {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    listOf(
-                        Triple(PageBackground.BLANK, "Blank", Icons.Default.LayersClear),
-                        Triple(PageBackground.RULED, "Ruled", Icons.Default.HorizontalRule),
-                        Triple(PageBackground.GRID, "Grid", Icons.Default.GridOn)
-                    ).forEach { (bg, label, icon) ->
-                        val isSelected = pageBackground == bg
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = if (isSelected) AuroraRoyalViolet.copy(alpha = 0.16f) else MaterialTheme.colorScheme.background,
-                            border = BorderStroke(
-                                1.dp,
-                                if (isSelected) AuroraRoyalViolet else MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
-                            ),
-                            modifier = Modifier.clickable { onSelectBackground(bg) }
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp)
-                            ) {
-                                Icon(
-                                    imageVector = icon,
-                                    contentDescription = "$label paper",
-                                    tint = if (isSelected) AuroraRoyalViolet else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f),
-                                    modifier = Modifier.size(12.dp)
-                                )
-                                Spacer(modifier = Modifier.width(3.dp))
-                                Text(
-                                    text = label,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = if (isSelected) AuroraRoyalViolet else MaterialTheme.colorScheme.onSurface
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            Surface(
-                shape = RoundedCornerShape(0.dp),
-                color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 2.dp,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .zIndex(1f)
-            ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    BoxWithConstraints(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
-                    ) {
-                        val isWide = maxWidth >= 560.dp
-                        if (isWide) {
-                            // Landscape / Wide: ultra-slim single row so almost 100% height goes to paper
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState())
-                                    .padding(horizontal = 10.dp, vertical = 5.dp)
-                            ) {
-                                PenButtonChip(compact = true)
-                                EraserButtonChip(compact = true)
-                                if (isEraserSelected) {
-                                    EraserSizePresetsRow()
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .width(1.dp)
-                                        .height(20.dp)
-                                        .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
-                                )
-                                ColorPickerDropdownButton()
-                                BrushSizeDropdownButton()
-                                Box(
-                                    modifier = Modifier
-                                        .width(1.dp)
-                                        .height(20.dp)
-                                        .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
-                                )
-                                PaperBackgroundRow()
-                            }
-                        } else {
-                            // Portrait / Narrow: single-row / clean wrap with compact dropdown circles + paper options
-                            Column(
-                                verticalArrangement = Arrangement.spacedBy(5.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 10.dp, vertical = 6.dp)
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .horizontalScroll(rememberScrollState())
-                                ) {
-                                    Row(
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        PenButtonChip(compact = true)
-                                        EraserButtonChip(compact = true)
-                                        ColorPickerDropdownButton()
-                                        BrushSizeDropdownButton()
-                                    }
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    PaperBackgroundRow()
-                                }
-
-                                if (isEraserSelected) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .horizontalScroll(rememberScrollState())
-                                    ) {
-                                        Text(
-                                            text = "Eraser size:",
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
-                                        )
-                                        EraserSizePresetsRow()
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    HorizontalDivider(
-                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
-                        thickness = 0.8.dp
-                    )
-                }
-            }
-        }
-
-        // Fullscreen Edge-to-Edge Paper Sheet Surface (strictly clipped to bounds so ink never bleeds over UI)
+    Box(modifier = modifier.fillMaxSize().clipToBounds()) {
+        // Fullscreen Edge-to-Edge Paper Sheet Surface (fills underneath transparent topbar & tool buttons)
         Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f)
+                .fillMaxSize()
                 .clipToBounds()
         ) {
             if (isOpeningTransitionActive) {
@@ -1306,6 +895,514 @@ fun HandwritingCanvas(
                             tint = if (canZoomIn) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f),
                             modifier = Modifier.size(15.dp)
                         )
+                    }
+                }
+            }
+        }
+
+        // Transparent Floating Handwriting Controls Overlay (buttons float intact over canvas)
+        if (!isReadOnly && !isFullscreenFocus) {
+            val isEraserSelected = !isPanModeActive && (selectedTool == StrokeTool.ERASER || isHardwareEraserActive)
+            val isPenSelected = !isPanModeActive && selectedTool == StrokeTool.PEN && !isHardwareEraserActive
+            val floatingPillBg = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
+            val floatingPillBorder = MaterialTheme.colorScheme.outline.copy(alpha = 0.58f)
+
+            @Composable
+            fun PenButtonChip(compact: Boolean) {
+                Surface(
+                    shape = RoundedCornerShape(9.dp),
+                    color = if (isPenSelected) AuroraRoyalViolet else floatingPillBg,
+                    border = BorderStroke(
+                        1.dp,
+                        if (isPenSelected) AuroraRoyalViolet else floatingPillBorder
+                    ),
+                    shadowElevation = 3.dp,
+                    modifier = Modifier.clickable {
+                        isPanModeActive = false
+                        onSelectTool(StrokeTool.PEN)
+                    }
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(
+                            horizontal = if (compact) 8.dp else 10.dp,
+                            vertical = if (compact) 5.dp else 6.dp
+                        )
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Edit,
+                            contentDescription = "Handwriting Pen",
+                            tint = if (isPenSelected) Color.White else MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "Pen",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (isPenSelected) Color.White else MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+            }
+
+            @Composable
+            fun EraserDropdownButton() {
+                var showEraserMenu by remember { mutableStateOf(false) }
+
+                Box {
+                    Surface(
+                        shape = CircleShape,
+                        color = if (isEraserSelected) AuroraRoyalViolet else floatingPillBg,
+                        border = BorderStroke(
+                            1.4.dp,
+                            if (isEraserSelected || showEraserMenu) AuroraRoyalViolet else floatingPillBorder
+                        ),
+                        shadowElevation = 3.dp,
+                        modifier = Modifier
+                            .size(28.dp)
+                            .semantics { contentDescription = "Circular Area Eraser" }
+                            .clickable {
+                                isPanModeActive = false
+                                if (selectedTool != StrokeTool.ERASER) {
+                                    onSelectTool(StrokeTool.ERASER)
+                                }
+                                showEraserMenu = !showEraserMenu
+                            }
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Default.AutoFixNormal,
+                                contentDescription = null,
+                                tint = if (isEraserSelected) Color.White else MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        }
+                    }
+
+                    AuroraAnimatedDropdownMenu(
+                        expanded = showEraserMenu,
+                        onDismissRequest = { showEraserMenu = false },
+                        anchorHeight = 28.dp,
+                        minWidth = 148.dp
+                    ) {
+                        InkStrokeRenderer.ERASER_SIZE_PRESETS.forEachIndexed { idx, preset ->
+                            val isSizeSelected = kotlin.math.abs(selectedEraserRadiusDp - preset.radiusDp) < 1f
+                            val circleDiameter = when (idx) {
+                                0 -> 8.dp
+                                1 -> 13.dp
+                                else -> 18.dp
+                            }
+                            DropdownMenuItem(
+                                modifier = Modifier.semantics {
+                                    contentDescription = "${preset.label} eraser circle"
+                                },
+                                text = {
+                                    Text(
+                                        text = preset.label,
+                                        fontSize = 13.sp,
+                                        fontWeight = if (isSizeSelected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (isSizeSelected) AuroraRoyalViolet else MaterialTheme.colorScheme.onSurface
+                                    )
+                                },
+                                leadingIcon = {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier.size(20.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(circleDiameter)
+                                                .clip(CircleShape)
+                                                .background(
+                                                    if (isSizeSelected) {
+                                                        AuroraRoyalViolet.copy(alpha = 0.22f)
+                                                    } else {
+                                                        Color.Transparent
+                                                    }
+                                                )
+                                                .border(
+                                                    width = 1.6.dp,
+                                                    color = if (isSizeSelected) {
+                                                        AuroraRoyalViolet
+                                                    } else {
+                                                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                                                    },
+                                                    shape = CircleShape
+                                                )
+                                        )
+                                    }
+                                },
+                                trailingIcon = {
+                                    if (isSizeSelected) {
+                                        Icon(
+                                            imageVector = Icons.Default.Check,
+                                            contentDescription = "Selected eraser size",
+                                            tint = AuroraRoyalViolet,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                },
+                                onClick = {
+                                    isPanModeActive = false
+                                    onSelectEraserRadius(preset.radiusDp)
+                                    if (selectedTool != StrokeTool.ERASER) {
+                                        onSelectTool(StrokeTool.ERASER)
+                                    }
+                                    showEraserMenu = false
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+
+            @Composable
+            fun ColorPickerDropdownButton() {
+                var showColorMenu by remember { mutableStateOf(false) }
+                val rainbowBrush = remember {
+                    Brush.sweepGradient(
+                        listOf(
+                            Color(0xFFEF4444),
+                            Color(0xFFF59E0B),
+                            Color(0xFF10B981),
+                            Color(0xFF3B82F6),
+                            Color(0xFF8B5CF6),
+                            Color(0xFFEC4899),
+                            Color(0xFFEF4444)
+                        )
+                    )
+                }
+
+                Box {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(28.dp)
+                            .shadow(3.dp, CircleShape)
+                            .clip(CircleShape)
+                            .background(rainbowBrush)
+                            .padding(2.5.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surface)
+                            .padding(1.5.dp)
+                            .clip(CircleShape)
+                            .background(Color(selectedColorArgb))
+                            .semantics { contentDescription = "Choose ink color" }
+                            .clickable { showColorMenu = !showColorMenu }
+                    ) {}
+
+                    AuroraAnimatedDropdownMenu(
+                        expanded = showColorMenu,
+                        onDismissRequest = { showColorMenu = false },
+                        anchorHeight = 28.dp,
+                        minWidth = 164.dp
+                    ) {
+                        InkStrokeRenderer.COLOR_PRESETS.forEach { preset ->
+                            val isSelected = selectedColorArgb == preset.argb
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = preset.label,
+                                        fontSize = 13.sp,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (isSelected) AuroraRoyalViolet else MaterialTheme.colorScheme.onSurface
+                                    )
+                                },
+                                leadingIcon = {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(18.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(preset.argb))
+                                            .border(
+                                                width = if (isSelected) 2.dp else 1.dp,
+                                                color = if (isSelected) AuroraRoyalViolet else Color.Black.copy(alpha = 0.2f),
+                                                shape = CircleShape
+                                            )
+                                    )
+                                },
+                                trailingIcon = {
+                                    if (isSelected) {
+                                        Icon(
+                                            imageVector = Icons.Default.Check,
+                                            contentDescription = "Selected color",
+                                            tint = AuroraRoyalViolet,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                },
+                                onClick = {
+                                    onSelectColor(preset.argb)
+                                    isPanModeActive = false
+                                    if (selectedTool != StrokeTool.PEN) {
+                                        onSelectTool(StrokeTool.PEN)
+                                    }
+                                    showColorMenu = false
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+
+            @Composable
+            fun BrushSizeDropdownButton() {
+                var showWidthMenu by remember { mutableStateOf(false) }
+                val triggerDotSize = (selectedWidthPx * 1.15f).coerceIn(4f, 15f).dp
+                val isDarkTheme = LocalAuroraDarkTheme.current
+                val adaptiveBrushColor = if (isDarkTheme) Color.White else Color(0xFF1E1A24)
+
+                Box {
+                    Surface(
+                        shape = CircleShape,
+                        color = floatingPillBg,
+                        border = BorderStroke(
+                            1.4.dp,
+                            if (isPenSelected || showWidthMenu) AuroraRoyalViolet else floatingPillBorder
+                        ),
+                        shadowElevation = 3.dp,
+                        modifier = Modifier
+                            .size(28.dp)
+                            .semantics { contentDescription = "Choose brush size" }
+                            .clickable { showWidthMenu = !showWidthMenu }
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Box(
+                                modifier = Modifier
+                                    .size(triggerDotSize)
+                                    .clip(CircleShape)
+                                    .background(adaptiveBrushColor)
+                            )
+                        }
+                    }
+
+                    AuroraAnimatedDropdownMenu(
+                        expanded = showWidthMenu,
+                        onDismissRequest = { showWidthMenu = false },
+                        anchorHeight = 28.dp,
+                        minWidth = 120.dp
+                    ) {
+                        InkStrokeRenderer.WIDTH_PRESETS.forEach { preset ->
+                            val isSelected = kotlin.math.abs(selectedWidthPx - preset.widthPx) < 0.2f
+                            val strokeStrokePx = preset.widthPx
+                            DropdownMenuItem(
+                                modifier = Modifier
+                                    .background(
+                                        if (isSelected) {
+                                            AuroraRoyalViolet.copy(alpha = if (isDarkTheme) 0.22f else 0.10f)
+                                        } else {
+                                            Color.Transparent
+                                        }
+                                    )
+                                    .semantics {
+                                        contentDescription = "${preset.label} brush size"
+                                    },
+                                text = {
+                                    // Little brushstroke illustration adapting to Dark/Light/System theme
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .width(68.dp)
+                                            .height(24.dp)
+                                    ) {
+                                        Canvas(modifier = Modifier.fillMaxSize()) {
+                                            val w = size.width
+                                            val h = size.height
+                                            val path = Path().apply {
+                                                moveTo(w * 0.08f, h * 0.66f)
+                                                cubicTo(
+                                                    w * 0.30f, h * 0.14f,
+                                                    w * 0.68f, h * 0.90f,
+                                                    w * 0.92f, h * 0.34f
+                                                )
+                                            }
+                                            drawPath(
+                                                path = path,
+                                                color = adaptiveBrushColor,
+                                                style = Stroke(
+                                                    width = strokeStrokePx.dp.toPx().coerceIn(2f, 15.dp.toPx()),
+                                                    cap = StrokeCap.Round,
+                                                    join = StrokeJoin.Round
+                                                )
+                                            )
+                                        }
+                                    }
+                                },
+                                trailingIcon = {
+                                    if (isSelected) {
+                                        Icon(
+                                            imageVector = Icons.Default.Check,
+                                            contentDescription = "Selected brush size",
+                                            tint = AuroraRoyalViolet,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                },
+                                onClick = {
+                                    onSelectWidth(preset.widthPx)
+                                    isPanModeActive = false
+                                    if (selectedTool != StrokeTool.PEN) {
+                                        onSelectTool(StrokeTool.PEN)
+                                    }
+                                    showWidthMenu = false
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+
+            @Composable
+            fun PaperBackgroundDropdownButton() {
+                var showPaperMenu by remember { mutableStateOf(false) }
+                val chevronRotation by animateFloatAsState(
+                    targetValue = if (showPaperMenu) 180f else 0f,
+                    animationSpec = tween(durationMillis = 175),
+                    label = "paperMenuChevron"
+                )
+                val paperOptions = remember {
+                    listOf(
+                        Triple(PageBackground.BLANK, "Blank", Icons.Default.LayersClear),
+                        Triple(PageBackground.RULED, "Ruled", Icons.Default.HorizontalRule),
+                        Triple(PageBackground.GRID, "Grid", Icons.Default.GridOn)
+                    )
+                }
+                val currentOption = paperOptions.firstOrNull { it.first == pageBackground } ?: paperOptions[1]
+
+                Box {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = floatingPillBg,
+                        border = BorderStroke(
+                            1.dp,
+                            if (showPaperMenu) AuroraRoyalViolet else floatingPillBorder
+                        ),
+                        shadowElevation = 3.dp,
+                        modifier = Modifier
+                            .semantics { contentDescription = "Choose paper style" }
+                            .clickable { showPaperMenu = !showPaperMenu }
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                        ) {
+                            Icon(
+                                imageVector = currentOption.third,
+                                contentDescription = null,
+                                tint = AuroraRoyalViolet,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = currentOption.second,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Spacer(modifier = Modifier.width(2.dp))
+                            Icon(
+                                imageVector = Icons.Default.KeyboardArrowDown,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
+                                modifier = Modifier
+                                    .size(14.dp)
+                                    .rotate(chevronRotation)
+                            )
+                        }
+                    }
+
+                    AuroraAnimatedDropdownMenu(
+                        expanded = showPaperMenu,
+                        onDismissRequest = { showPaperMenu = false },
+                        anchorHeight = 28.dp,
+                        minWidth = 138.dp,
+                        alignEnd = true
+                    ) {
+                        paperOptions.forEach { (bg, label, icon) ->
+                            val isSelected = pageBackground == bg
+                            DropdownMenuItem(
+                                modifier = Modifier.semantics {
+                                    contentDescription = "$label paper"
+                                },
+                                text = {
+                                    Text(
+                                        text = label,
+                                        fontSize = 13.sp,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (isSelected) AuroraRoyalViolet else MaterialTheme.colorScheme.onSurface
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = icon,
+                                        contentDescription = null,
+                                        tint = if (isSelected) AuroraRoyalViolet else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f),
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
+                                trailingIcon = {
+                                    if (isSelected) {
+                                        Icon(
+                                            imageVector = Icons.Default.Check,
+                                            contentDescription = "Selected paper style",
+                                            tint = AuroraRoyalViolet,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                },
+                                onClick = {
+                                    onSelectBackground(bg)
+                                    showPaperMenu = false
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+
+            BoxWithConstraints(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .zIndex(2f)
+                    .padding(top = topBarOverlayPadding)
+                    .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
+            ) {
+                val isWide = maxWidth >= 560.dp
+                if (isWide) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                    ) {
+                        PenButtonChip(compact = true)
+                        EraserDropdownButton()
+                        ColorPickerDropdownButton()
+                        BrushSizeDropdownButton()
+                        PaperBackgroundDropdownButton()
+                    }
+                } else {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            PenButtonChip(compact = true)
+                            EraserDropdownButton()
+                            ColorPickerDropdownButton()
+                            BrushSizeDropdownButton()
+                        }
+                        PaperBackgroundDropdownButton()
                     }
                 }
             }
