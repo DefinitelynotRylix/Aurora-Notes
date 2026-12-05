@@ -173,6 +173,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
   const category = note.category || 'General';
   const [showShareModal, setShowShareModal] = useState(false);
   const editorOverlayRef = useRef<HTMLDivElement | null>(null);
+  const [isOpeningReveal, setIsOpeningReveal] = useState(true);
 
   // Active Formatting Modes ('small' | 'medium' | 'large', Bold, Italic)
   const [textSizeMode, setTextSizeMode] = useState<'small' | 'medium' | 'large'>('small');
@@ -2450,7 +2451,11 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
   // so once opened there is ZERO residual clip-path during predictive back or closing.
   useEffect(() => {
     const el = editorOverlayRef.current;
-    if (!el || typeof el.animate !== 'function') return;
+    const fallbackTimer = window.setTimeout(() => setIsOpeningReveal(false), 260);
+    if (!el || typeof el.animate !== 'function') {
+      setIsOpeningReveal(false);
+      return () => window.clearTimeout(fallbackTimer);
+    }
     const anim = el.animate(
       [
         { clipPath: `circle(${originRadius}px at ${originX}px ${originY}px)` },
@@ -2462,7 +2467,9 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
         fill: 'none',
       }
     );
+    anim.onfinish = () => setIsOpeningReveal(false);
     return () => {
+      window.clearTimeout(fallbackTimer);
       anim.cancel();
     };
   }, []);
@@ -2870,6 +2877,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
               selectedTool={inkSelectedTool}
               isReadOnly={isReadOnly}
               isFullscreenFocus={isFullscreenFocus}
+              isOpeningTransitionActive={isOpeningReveal}
               onSelectColor={setInkSelectedColorArgb}
               onSelectWidth={setInkSelectedWidthPx}
               onSelectEraserRadius={setInkSelectedEraserRadiusPx}

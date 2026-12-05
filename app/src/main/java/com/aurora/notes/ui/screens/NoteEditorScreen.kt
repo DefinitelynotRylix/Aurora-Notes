@@ -854,6 +854,7 @@ fun NoteEditorScreen(
     note: Note,
     userTags: List<String> = emptyList(),
     isMethodLockedInitially: Boolean = true,
+    isRevealAnimating: Boolean = false,
     onSaveAndClose: (Note) -> Unit,
     onSaveInPlace: (Note) -> Unit = {},
     onDiscardAndClose: () -> Unit = {},
@@ -867,6 +868,7 @@ fun NoteEditorScreen(
     onPredictiveBackProgress: (progress: Float, swipeEdge: Int) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
+    val currentRevealAnimating by rememberUpdatedState(isRevealAnimating)
     val adaptive = rememberAuroraAdaptiveLayout()
     val coroutineScope = rememberCoroutineScope()
     val isTrashedReadOnly = note.isDeleted
@@ -1365,9 +1367,9 @@ fun NoteEditorScreen(
         }
     }
 
-    // Strict keyboard/focus blocking while Handwriting Mode is active
-    LaunchedEffect(isHandwritingMode) {
-        if (isHandwritingMode) {
+    // Strict keyboard/focus blocking while Handwriting Mode is active (deferred until reveal finishes so animation stays 60fps+)
+    LaunchedEffect(isHandwritingMode, isRevealAnimating) {
+        if (isHandwritingMode && !isRevealAnimating) {
             focusManager.clearFocus(force = true)
             keyboardController?.hide()
         }
@@ -1385,6 +1387,10 @@ fun NoteEditorScreen(
         if (onLoadInkForNote != null) {
             val (loadedPage, loadedStrokes) = withContext(Dispatchers.IO) {
                 onLoadInkForNote(note.id)
+            }
+            // Wait for the circular open reveal animation to settle before committing strokes to UI state
+            while (currentRevealAnimating) {
+                delay(16L)
             }
             if (loadedPage != null) {
                 inkPageId = loadedPage.id
@@ -2630,6 +2636,7 @@ fun NoteEditorScreen(
                         selectedEraserRadiusDp = inkEraserRadiusDp,
                         isReadOnly = isReadOnly,
                         isFullscreenFocus = isFullscreenFocus,
+                        isOpeningTransitionActive = isRevealAnimating,
                         onSelectTool = { inkTool = it },
                         onSelectColor = { inkColorArgb = it },
                         onSelectWidth = { inkWidthPx = it },

@@ -681,6 +681,7 @@ fun AuroraApp(
                         note = currentEditorNote,
                         userTags = userTags,
                         isMethodLockedInitially = isActiveNoteTypeLocked,
+                        isRevealAnimating = showCircleOpenReveal,
                         onSaveAndClose = { updatedNote ->
                             animateCloseEditor {
                                 viewModel.saveNote(updatedNote)

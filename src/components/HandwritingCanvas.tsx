@@ -37,6 +37,7 @@ interface HandwritingCanvasProps {
   selectedTool: StrokeTool;
   isReadOnly: boolean;
   isFullscreenFocus?: boolean;
+  isOpeningTransitionActive?: boolean;
   onSelectColor: (argb: number) => void;
   onSelectWidth: (widthPx: number) => void;
   onSelectEraserRadius: (radiusPx: number) => void;
@@ -368,6 +369,7 @@ export const HandwritingCanvas: React.FC<HandwritingCanvasProps> = ({
   selectedTool,
   isReadOnly,
   isFullscreenFocus = false,
+  isOpeningTransitionActive = false,
   onSelectColor,
   onSelectWidth,
   onSelectEraserRadius,
@@ -534,9 +536,9 @@ export const HandwritingCanvas: React.FC<HandwritingCanvasProps> = ({
       widthPx: canvasCssSize.width,
       heightPx: canvasCssSize.height,
       background,
-      strokes: pageStrokes,
+      strokes: isOpeningTransitionActive ? [] : pageStrokes,
       decodedPointsCache: decodedCacheRef.current,
-      pendingStrokesMap: pendingCommittedRef.current,
+      pendingStrokesMap: isOpeningTransitionActive ? undefined : pendingCommittedRef.current,
       skipStrokeId: activeModeRef.current === 'PEN' ? activeStrokeIdRef.current : null,
       inProgressPoints:
         activeModeRef.current === 'PEN' ? activePointsRef.current : undefined,
@@ -562,6 +564,7 @@ export const HandwritingCanvas: React.FC<HandwritingCanvasProps> = ({
     canvasPanNorm.x,
     canvasPanNorm.y,
     canvasZoomScale,
+    isOpeningTransitionActive,
     pageId,
     selectedColorArgb,
     selectedEraserRadiusPx,
@@ -1297,11 +1300,10 @@ export const HandwritingCanvas: React.FC<HandwritingCanvasProps> = ({
                 }`}
               >
                 <span
-                  className="rounded-full block"
+                  className="rounded-full block bg-[#1E1A24] dark:bg-white"
                   style={{
                     width: `${Math.min(15, Math.max(4, Math.round(selectedWidthPx * 1.15)))}px`,
                     height: `${Math.min(15, Math.max(4, Math.round(selectedWidthPx * 1.15)))}px`,
-                    backgroundColor: argbToCssHex(selectedColorArgb),
                   }}
                 />
               </button>
@@ -1315,7 +1317,6 @@ export const HandwritingCanvas: React.FC<HandwritingCanvasProps> = ({
                   {HANDWRITING_WIDTH_PRESETS.map((preset) => {
                     const isSelected = Math.abs(selectedWidthPx - preset.widthPx) < 0.2;
                     const strokePreviewPx = Math.min(9.5, Math.max(1.8, preset.widthPx * 0.78));
-                    const previewColor = isSelected ? '#5925DC' : argbToCssHex(selectedColorArgb);
                     return (
                       <button
                         key={preset.label}
@@ -1340,11 +1341,11 @@ export const HandwritingCanvas: React.FC<HandwritingCanvasProps> = ({
                           viewBox="0 0 64 20"
                           fill="none"
                           aria-hidden="true"
-                          className="shrink-0 overflow-visible"
+                          className="shrink-0 overflow-visible text-[#1E1A24] dark:text-white"
                         >
                           <path
                             d="M 5 12.5 C 19 4.5, 41 16, 59 7.5"
-                            stroke={previewColor}
+                            stroke="currentColor"
                             strokeWidth={strokePreviewPx}
                             strokeLinecap="round"
                             strokeLinejoin="round"
