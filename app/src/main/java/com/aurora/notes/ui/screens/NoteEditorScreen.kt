@@ -2054,6 +2054,18 @@ fun NoteEditorScreen(
                                 }
                             }
 
+                            IconButton(
+                                onClick = { showShareDialog = true },
+                                modifier = Modifier.size(28.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Share,
+                                    contentDescription = "Share Note",
+                                    tint = AuroraRoyalViolet,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+
                             if (isHandwritingMode) {
                                 Surface(
                                     shape = RoundedCornerShape(8.dp),
@@ -2072,18 +2084,6 @@ fun NoteEditorScreen(
                                         )
                                     }
                                 }
-                            }
-
-                            IconButton(
-                                onClick = { showShareDialog = true },
-                                modifier = Modifier.size(28.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Share,
-                                    contentDescription = "Share Note",
-                                    tint = AuroraRoyalViolet,
-                                    modifier = Modifier.size(16.dp)
-                                )
                             }
 
                             // Undo Button (right before Redo & Save)
@@ -2613,7 +2613,6 @@ fun NoteEditorScreen(
                         selectedEraserRadiusDp = inkEraserRadiusDp,
                         isReadOnly = isReadOnly,
                         isFullscreenFocus = isFullscreenFocus,
-                        onToggleFullscreenFocus = { isFullscreenFocus = !isFullscreenFocus },
                         onSelectTool = { inkTool = it },
                         onSelectColor = { inkColorArgb = it },
                         onSelectWidth = { inkWidthPx = it },

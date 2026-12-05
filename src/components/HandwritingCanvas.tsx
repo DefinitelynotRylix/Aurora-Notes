@@ -29,6 +29,7 @@ interface HandwritingCanvasProps {
   selectedEraserRadiusPx: number;
   selectedTool: StrokeTool;
   isReadOnly: boolean;
+  isFullscreenFocus?: boolean;
   onSelectColor: (argb: number) => void;
   onSelectWidth: (widthPx: number) => void;
   onSelectEraserRadius: (radiusPx: number) => void;
@@ -267,6 +268,7 @@ export const HandwritingCanvas: React.FC<HandwritingCanvasProps> = ({
   selectedEraserRadiusPx,
   selectedTool,
   isReadOnly,
+  isFullscreenFocus = false,
   onSelectColor,
   onSelectWidth,
   onSelectEraserRadius,
@@ -302,11 +304,50 @@ export const HandwritingCanvas: React.FC<HandwritingCanvasProps> = ({
   const eraserCursorNormRef = useRef<{ xNorm: number; yNorm: number } | null>(null);
 
   const rafDrawRef = useRef<number | null>(null);
+  const colorDropdownRef = useRef<HTMLDivElement | null>(null);
+  const widthDropdownRef = useRef<HTMLDivElement | null>(null);
+  const [showColorMenu, setShowColorMenu] = useState(false);
+  const [showWidthMenu, setShowWidthMenu] = useState(false);
   const [canvasCssSize, setCanvasCssSize] = useState<{ width: number; height: number }>({
     width: 720,
     height: 620,
   });
   const [palmRejectedCount, setPalmRejectedCount] = useState(0);
+
+  useEffect(() => {
+    if (!showColorMenu && !showWidthMenu) return;
+    const handleOutside = (ev: MouseEvent) => {
+      const target = ev.target as Node | null;
+      if (
+        showColorMenu &&
+        colorDropdownRef.current &&
+        target &&
+        !colorDropdownRef.current.contains(target)
+      ) {
+        setShowColorMenu(false);
+      }
+      if (
+        showWidthMenu &&
+        widthDropdownRef.current &&
+        target &&
+        !widthDropdownRef.current.contains(target)
+      ) {
+        setShowWidthMenu(false);
+      }
+    };
+    const handleEscape = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') {
+        setShowColorMenu(false);
+        setShowWidthMenu(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleEscape);
+    };
+  }, [showColorMenu, showWidthMenu]);
 
   const visibleStrokes = useMemo(
     () => strokes.filter((s) => s.pageId === pageId && !s.isErased),
@@ -834,7 +875,7 @@ export const HandwritingCanvas: React.FC<HandwritingCanvasProps> = ({
       className="flex flex-col gap-3 w-full"
     >
       {/* Pen Palette, 3-Size Circular Eraser & Paper Controls */}
-      {!isReadOnly && (
+      {!isReadOnly && !isFullscreenFocus && (
         <div
           data-testid="handwriting-palette-bar"
           className="rounded-2xl bg-white/95 dark:bg-[#1B1524]/95 border border-[#EADBFC] dark:border-[#322742] px-2.5 py-2 shadow-sm flex flex-wrap items-center justify-between gap-2"
@@ -913,69 +954,159 @@ export const HandwritingCanvas: React.FC<HandwritingCanvasProps> = ({
             )}
           </div>
 
-          {/* Ink Colors */}
-          <div className="flex items-center gap-1">
-            {HANDWRITING_INK_PALETTE.map((swatch, idx) => {
-              const isSelected = selectedColorArgb === swatch.argb;
-              return (
-                <button
-                  key={swatch.label}
-                  type="button"
-                  data-testid={`handwriting-color-${idx}`}
-                  onClick={() => {
-                    onSelectColor(swatch.argb);
-                    onSelectTool('PEN');
-                  }}
-                  aria-label={`Ink color ${swatch.label}`}
-                  title={swatch.label}
-                  className={`w-5.5 h-5.5 rounded-full flex items-center justify-center transition-transform cursor-pointer border-2 ${
-                    isSelected
-                      ? 'scale-110 border-[#5925DC] dark:border-[#C296FD] shadow-sm'
-                      : 'border-white dark:border-[#2B1E3E] opacity-85 hover:opacity-100'
-                  }`}
-                  style={{ backgroundColor: swatch.hex }}
-                >
-                  {isSelected && <Check className="w-2.5 h-2.5 text-white stroke-[3]" />}
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Nib Widths */}
-          <div className="flex items-center gap-1">
-            {HANDWRITING_WIDTH_PRESETS.map((preset) => {
-              const isSelected = Math.abs(selectedWidthPx - preset.widthPx) < 0.2;
-              return (
-                <button
-                  key={preset.label}
-                  type="button"
-                  data-testid={`handwriting-width-${preset.label}`}
-                  onClick={() => {
-                    onSelectWidth(preset.widthPx);
-                    onSelectTool('PEN');
-                  }}
-                  title={`${preset.label} nib`}
-                  aria-label={`${preset.label} nib`}
-                  className={`h-7.5 px-1.5 rounded-lg text-[10.5px] font-semibold flex items-center gap-1 border transition-all cursor-pointer ${
-                    isSelected
-                      ? 'bg-[#F4EBFF] dark:bg-[#2B1E3E] border-[#5925DC] dark:border-[#9D5AF5] text-[#5925DC] dark:text-[#C296FD]'
-                      : 'bg-[#FAF8FB] dark:bg-[#120E17] border-[#EADBFC] dark:border-[#322742] text-[#484455] dark:text-[#A39BAC]'
-                  }`}
-                >
+          {/* Compact Ink Color Circle Dropdown + Brush Size Circle Dropdown */}
+          <div className="flex items-center gap-2">
+            {/* Single Colorful Circle Dropdown Button for Colors */}
+            <div ref={colorDropdownRef} className="relative">
+              <button
+                type="button"
+                data-testid="handwriting-color-dropdown-btn"
+                aria-label="Choose ink color"
+                aria-haspopup="menu"
+                aria-expanded={showColorMenu}
+                title="Ink Color"
+                onClick={() => {
+                  setShowWidthMenu(false);
+                  setShowColorMenu((prev) => !prev);
+                }}
+                className="w-8 h-8 rounded-full p-[2.5px] flex items-center justify-center transition-transform hover:scale-105 active:scale-95 cursor-pointer shadow-xs"
+                style={{
+                  background:
+                    'conic-gradient(#ef4444, #f59e0b, #10b981, #3b82f6, #8b5cf6, #ec4899, #ef4444)',
+                }}
+              >
+                <span className="w-full h-full rounded-full bg-white dark:bg-[#1B1524] p-[1.5px] flex items-center justify-center">
                   <span
-                    className="rounded-full bg-current shrink-0"
-                    style={{
-                      width: `${Math.min(11, Math.max(3, Math.round(preset.widthPx)))}px`,
-                      height: `${Math.min(11, Math.max(3, Math.round(preset.widthPx)))}px`,
-                    }}
+                    className="w-full h-full rounded-full block"
+                    style={{ backgroundColor: argbToCssHex(selectedColorArgb) }}
                   />
-                  <span className="hidden md:inline">{preset.label}</span>
-                </button>
-              );
-            })}
+                </span>
+              </button>
+
+              {showColorMenu && (
+                <div
+                  role="menu"
+                  data-testid="handwriting-color-menu"
+                  className="absolute left-0 top-10 z-50 min-w-[164px] rounded-xl bg-white dark:bg-[#1B1524] border border-[#EADBFC] dark:border-[#322742] shadow-xl py-1"
+                >
+                  {HANDWRITING_INK_PALETTE.map((swatch, idx) => {
+                    const isSelected = selectedColorArgb === swatch.argb;
+                    return (
+                      <button
+                        key={swatch.label}
+                        type="button"
+                        role="menuitem"
+                        data-testid={`handwriting-color-${idx}`}
+                        onClick={() => {
+                          onSelectColor(swatch.argb);
+                          onSelectTool('PEN');
+                          setShowColorMenu(false);
+                        }}
+                        className={`w-full px-3 py-2 text-left text-xs flex items-center justify-between gap-2.5 transition-colors cursor-pointer hover:bg-[#F4EBFF] dark:hover:bg-[#2B1E3E] ${
+                          isSelected
+                            ? 'font-bold text-[#5925DC] dark:text-[#C296FD]'
+                            : 'font-medium text-[#1E1A24] dark:text-[#F7EEFC]'
+                        }`}
+                      >
+                        <span className="flex items-center gap-2.5">
+                          <span
+                            className={`w-4 h-4 rounded-full shrink-0 border ${
+                              isSelected
+                                ? 'border-[#5925DC] dark:border-[#C296FD] ring-1 ring-[#5925DC]/40'
+                                : 'border-black/20 dark:border-white/20'
+                            }`}
+                            style={{ backgroundColor: swatch.hex }}
+                          />
+                          <span>{swatch.label}</span>
+                        </span>
+                        {isSelected && <Check className="w-3.5 h-3.5 shrink-0" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* Single Circle Dropdown Button for Brush Sizes */}
+            <div ref={widthDropdownRef} className="relative">
+              <button
+                type="button"
+                data-testid="handwriting-width-dropdown-btn"
+                aria-label="Choose brush size"
+                aria-haspopup="menu"
+                aria-expanded={showWidthMenu}
+                title="Brush Size"
+                onClick={() => {
+                  setShowColorMenu(false);
+                  setShowWidthMenu((prev) => !prev);
+                }}
+                className={`w-8 h-8 rounded-full flex items-center justify-center border transition-all cursor-pointer active:scale-95 ${
+                  selectedTool === 'PEN' || showWidthMenu
+                    ? 'bg-[#F4EBFF] dark:bg-[#2B1E3E] border-[#5925DC] dark:border-[#9D5AF5] shadow-xs'
+                    : 'bg-[#FAF8FB] dark:bg-[#120E17] border-[#EADBFC] dark:border-[#322742]'
+                }`}
+              >
+                <span
+                  className="rounded-full block"
+                  style={{
+                    width: `${Math.min(15, Math.max(4, Math.round(selectedWidthPx * 1.15)))}px`,
+                    height: `${Math.min(15, Math.max(4, Math.round(selectedWidthPx * 1.15)))}px`,
+                    backgroundColor: argbToCssHex(selectedColorArgb),
+                  }}
+                />
+              </button>
+
+              {showWidthMenu && (
+                <div
+                  role="menu"
+                  data-testid="handwriting-width-menu"
+                  className="absolute left-0 top-10 z-50 min-w-[148px] rounded-xl bg-white dark:bg-[#1B1524] border border-[#EADBFC] dark:border-[#322742] shadow-xl py-1"
+                >
+                  {HANDWRITING_WIDTH_PRESETS.map((preset) => {
+                    const isSelected = Math.abs(selectedWidthPx - preset.widthPx) < 0.2;
+                    const dotPx = Math.min(15, Math.max(4, Math.round(preset.widthPx * 1.15)));
+                    return (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        role="menuitem"
+                        data-testid={`handwriting-width-${preset.label}`}
+                        onClick={() => {
+                          onSelectWidth(preset.widthPx);
+                          onSelectTool('PEN');
+                          setShowWidthMenu(false);
+                        }}
+                        className={`w-full px-3 py-2 text-left text-xs flex items-center justify-between gap-2.5 transition-colors cursor-pointer hover:bg-[#F4EBFF] dark:hover:bg-[#2B1E3E] ${
+                          isSelected
+                            ? 'font-bold text-[#5925DC] dark:text-[#C296FD]'
+                            : 'font-medium text-[#1E1A24] dark:text-[#F7EEFC]'
+                        }`}
+                      >
+                        <span className="flex items-center gap-2.5">
+                          <span className="w-5 h-5 flex items-center justify-center shrink-0">
+                            <span
+                              className="rounded-full block"
+                              style={{
+                                width: `${dotPx}px`,
+                                height: `${dotPx}px`,
+                                backgroundColor: isSelected
+                                  ? '#5925DC'
+                                  : argbToCssHex(selectedColorArgb),
+                              }}
+                            />
+                          </span>
+                          <span>{preset.label}</span>
+                        </span>
+                        {isSelected && <Check className="w-3.5 h-3.5 shrink-0" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           </div>
 
-          {/* Paper Style Selector */}
+          {/* Paper Style Selector (Blank, Ruled, Grid only — no duplicate fullscreen button here) */}
           <div className="flex items-center p-0.5 rounded-xl bg-[#FAF8FB] dark:bg-[#120E17] border border-[#EADBFC] dark:border-[#322742]">
             {(['BLANK', 'RULED', 'GRID'] as PageBackground[]).map((bg) => (
               <button

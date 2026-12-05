@@ -235,6 +235,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
   const [inkSelectedTool, setInkSelectedTool] = useState<StrokeTool>('PEN');
   const [inkUndoStack, setInkUndoStack] = useState<SerializedInkUndoAction[]>([]);
   const [inkRedoStack, setInkRedoStack] = useState<SerializedInkUndoAction[]>([]);
+  const [isFullscreenFocus, setIsFullscreenFocus] = useState(false);
 
   const latestBodyHtmlRef = useRef<string>(note.content || '');
   const isHandwritingModeRef = useRef<boolean>(isHandwritingMode);
@@ -2517,6 +2518,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
       {/* 
         CLEAN FULL-SCREEN HEADER (PERFECT ALIGNMENT WITH SAFE AREA)
       */}
+      {!isFullscreenFocus && (
       <div className="px-3 py-2 border-b border-[#EADBFC] dark:border-[#322742] flex items-center justify-between gap-2 shrink-0 bg-white/95 dark:bg-[#1B1524]/95 shadow-xs min-h-[48px]">
         <div className="flex items-center gap-1.5 min-w-0 flex-1 overflow-hidden">
           {/* Back Button */}
@@ -2651,6 +2653,19 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
                 <Share2 className="w-3.5 h-3.5" />
               </button>
 
+              {isHandwritingMode && (
+                <button
+                  type="button"
+                  data-testid="editor-fullscreen-btn"
+                  onClick={() => setIsFullscreenFocus(true)}
+                  aria-label="Fullscreen canvas"
+                  className="w-7 h-7 sm:w-7.5 sm:h-7.5 rounded-lg bg-[#FAF8FB] dark:bg-[#120E17] border border-[#EADBFC] dark:border-[#322742] text-[#5925DC] dark:text-[#C296FD] hover:bg-[#F4EBFF] dark:hover:bg-[#2B1E3E] flex items-center justify-center transition-all active:scale-95 cursor-pointer shrink-0"
+                  title="Fullscreen canvas"
+                >
+                  <Maximize2 className="w-3.5 h-3.5" />
+                </button>
+              )}
+
               <button
                 type="button"
                 disabled={isHandwritingMode ? inkUndoStack.length === 0 : !canUndo}
@@ -2704,6 +2719,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
           )}
         </div>
       </div>
+      )}
 
       {showShareModal && (
         <ShareNoteModal
@@ -2761,7 +2777,11 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
         onScroll={() => {
           if (activeImagePopover) setActiveImagePopover(null);
         }}
-        className="p-4 sm:p-8 pb-40 overflow-y-auto space-y-4 flex-1 max-w-3xl mx-auto w-full scroll-smooth"
+        className={
+          isFullscreenFocus
+            ? 'p-2 sm:p-4 overflow-y-auto space-y-2 flex-1 w-full scroll-smooth relative'
+            : 'p-4 sm:p-8 pb-40 overflow-y-auto space-y-4 flex-1 max-w-3xl mx-auto w-full scroll-smooth'
+        }
       >
         {isReadOnly && (
           <div
@@ -2786,23 +2806,59 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
 
         {isHandwritingMode ? (
           <>
-            {/* Non-editable static title heading (no keyboard / text fields in handwriting mode) */}
-            <div className="flex items-center justify-between gap-2">
-              <h1
-                data-testid="handwriting-static-title"
-                className="text-2xl sm:text-3xl font-bold text-[#1E1A24] dark:text-[#F7EEFC] tracking-tight py-1 select-none"
-              >
-                {title.trim() || 'Handwritten Note'}
-              </h1>
-              <span className="px-2.5 py-1 rounded-full bg-[#F4EBFF] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD] text-[10px] font-bold border border-[#EADBFC] dark:border-[#322742] shrink-0">
-                Keyboard Disabled
-              </span>
-            </div>
+            {isFullscreenFocus && (
+              <div className="fixed top-3 right-3 z-40 flex items-center gap-1 px-2 py-1 rounded-full bg-white/95 dark:bg-[#1B1524]/95 border border-[#5925DC]/45 shadow-lg backdrop-blur-md">
+                <button
+                  type="button"
+                  disabled={inkUndoStack.length === 0}
+                  onClick={handleInkUndo}
+                  aria-label="Undo"
+                  className="w-7 h-7 rounded-full flex items-center justify-center text-[#5925DC] disabled:opacity-30 cursor-pointer"
+                >
+                  <Undo2 className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  disabled={inkRedoStack.length === 0}
+                  onClick={handleInkRedo}
+                  aria-label="Redo"
+                  className="w-7 h-7 rounded-full flex items-center justify-center text-[#5925DC] disabled:opacity-30 cursor-pointer"
+                >
+                  <Redo2 className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  data-testid="editor-exit-fullscreen-btn"
+                  onClick={() => setIsFullscreenFocus(false)}
+                  aria-label="Exit Fullscreen"
+                  className="w-7 h-7 rounded-full flex items-center justify-center text-[#5925DC] hover:bg-[#F4EBFF] dark:hover:bg-[#2B1E3E] cursor-pointer"
+                >
+                  <Minimize2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
 
-            <div className="flex items-center gap-1.5 text-[11px] text-[#797487] dark:text-[#A39BAC] font-medium -mt-1 select-none">
-              <Clock className="w-3.5 h-3.5 opacity-60 shrink-0" />
-              <span>Edited {formattedLastEdited}</span>
-            </div>
+            {/* Non-editable static title heading (no keyboard / text fields in handwriting mode) */}
+            {!isFullscreenFocus && (
+              <>
+                <div className="flex items-center justify-between gap-2">
+                  <h1
+                    data-testid="handwriting-static-title"
+                    className="text-2xl sm:text-3xl font-bold text-[#1E1A24] dark:text-[#F7EEFC] tracking-tight py-1 select-none"
+                  >
+                    {title.trim() || 'Handwritten Note'}
+                  </h1>
+                  <span className="px-2.5 py-1 rounded-full bg-[#F4EBFF] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD] text-[10px] font-bold border border-[#EADBFC] dark:border-[#322742] shrink-0">
+                    Keyboard Disabled
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-1.5 text-[11px] text-[#797487] dark:text-[#A39BAC] font-medium -mt-1 select-none">
+                  <Clock className="w-3.5 h-3.5 opacity-60 shrink-0" />
+                  <span>Edited {formattedLastEdited}</span>
+                </div>
+              </>
+            )}
 
             <HandwritingCanvas
               pageId={inkPageId}
@@ -2813,6 +2869,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
               selectedEraserRadiusPx={inkSelectedEraserRadiusPx}
               selectedTool={inkSelectedTool}
               isReadOnly={isReadOnly}
+              isFullscreenFocus={isFullscreenFocus}
               onSelectColor={setInkSelectedColorArgb}
               onSelectWidth={setInkSelectedWidthPx}
               onSelectEraserRadius={setInkSelectedEraserRadiusPx}
@@ -3045,7 +3102,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
       {/*
         STICKY FLOATING FORMATTING TOOLBAR (Only shown when note is editable)
       */}
-      {!isReadOnly && (
+      {!isReadOnly && !isFullscreenFocus && (
       <div className="sticky bottom-0 z-30 p-2 sm:p-3 bg-white/95 dark:bg-[#1B1524]/95 backdrop-blur-md border-t border-[#EADBFC] dark:border-[#322742] flex items-center justify-between gap-1 overflow-x-auto custom-scrollbar shadow-lg shrink-0 max-w-3xl mx-auto w-full">
         {isHandwritingMode ? (
           <div className="flex items-center justify-between w-full gap-2">

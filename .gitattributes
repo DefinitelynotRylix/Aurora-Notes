@@ -22,6 +22,8 @@ gradle/** linguist-vendored
 *.pro linguist-vendored
 *.properties linguist-vendored
 *.b64 linguist-vendored
+*.p12 linguist-vendored
+*.keystore linguist-vendored
 *.bat linguist-vendored
 gradlew linguist-vendored
 gradlew.bat linguist-vendored

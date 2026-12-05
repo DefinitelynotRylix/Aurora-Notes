@@ -1,16 +1,16 @@
 package com.aurora.notes.util
 
 import android.app.Activity
-import android.app.PendingIntent
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
-import android.content.pm.PackageInstaller
+import android.content.pm.PackageInfo
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import com.aurora.notes.BuildConfig
-import com.aurora.notes.MainActivity
 import com.google.gson.JsonArray
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
@@ -23,7 +23,7 @@ import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
-import kotlin.system.exitProcess
+import java.security.MessageDigest
 
 sealed class UpdateScanResult {
     data class UpToDate(
@@ -47,16 +47,35 @@ sealed class UpdateScanResult {
     ) : UpdateScanResult()
 }
 
+sealed class InstallLaunchResult {
+    data object Launched : InstallLaunchResult()
+    data object NeedsInstallPermission : InstallLaunchResult()
+    data class Failed(val reason: String) : InstallLaunchResult()
+}
+
 object AppUpdateManager {
 
     private const val PREFS_NAME = "aurora_notes_preferences"
     private const val KEY_GITHUB_REPO_OVERRIDE = "key_github_repo_slug_v1"
+    private const val UPDATE_APK_FILENAME = "aurora_notes_update.apk"
+    private const val MIN_VALID_APK_BYTES = 100_000L
 
     val currentVersionName: String
         get() = BuildConfig.VERSION_NAME
 
     val currentVersionCode: Int
         get() = BuildConfig.VERSION_CODE
+
+    fun findActivity(context: Context): Activity? {
+        var current: Context? = context
+        while (current is ContextWrapper) {
+            if (current is Activity) {
+                return current
+            }
+            current = current.baseContext
+        }
+        return null
+    }
 
     fun getConfiguredRepoSlug(context: Context): String {
         val bakedRepo = BuildConfig.GITHUB_REPO.trim()
@@ -343,22 +362,26 @@ object AppUpdateManager {
             val updatesDir = File(context.cacheDir, "apk_updates").apply {
                 if (!exists()) mkdirs()
             }
-            val targetFile = File(updatesDir, "Aurora Notes.apk")
-            if (targetFile.exists()) {
-                targetFile.delete()
+            // Clear stale previous downloads before fetching new APK
+            updatesDir.listFiles()?.forEach { existing ->
+                runCatching { existing.delete() }
             }
+
+            val partFile = File(updatesDir, "$UPDATE_APK_FILENAME.part")
+            val targetFile = File(updatesDir, UPDATE_APK_FILENAME)
 
             var currentUrl = downloadUrl
             var redirectCount = 0
             var connection: HttpURLConnection? = null
 
-            while (redirectCount < 6) {
+            while (redirectCount < 8) {
                 val url = URL(currentUrl)
                 val conn = (url.openConnection() as HttpURLConnection).apply {
                     requestMethod = "GET"
                     instanceFollowRedirects = false
                     connectTimeout = 15000
                     readTimeout = 30000
+                    setRequestProperty("Accept", "application/octet-stream")
                     setRequestProperty("User-Agent", "AuroraNotes-Android-Updater/${BuildConfig.VERSION_NAME}")
                 }
                 conn.connect()
@@ -392,7 +415,7 @@ object AppUpdateManager {
 
             val totalBytes = activeConn.contentLengthLong
             BufferedInputStream(activeConn.inputStream).use { input ->
-                FileOutputStream(targetFile).use { output ->
+                FileOutputStream(partFile).use { output ->
                     val buffer = ByteArray(16 * 1024)
                     var downloadedBytes = 0L
                     var bytesRead: Int
@@ -413,11 +436,142 @@ object AppUpdateManager {
                 }
             }
             activeConn.disconnect()
+
+            if (!partFile.exists() || partFile.length() < MIN_VALID_APK_BYTES) {
+                partFile.delete()
+                return@withContext Result.failure(
+                    IllegalStateException("Downloaded update file is incomplete or corrupted.")
+                )
+            }
+
+            if (targetFile.exists()) {
+                targetFile.delete()
+            }
+            if (!partFile.renameTo(targetFile)) {
+                partFile.copyTo(targetFile, overwrite = true)
+                partFile.delete()
+            }
+
+            val validationError = validateDownloadedApk(context, targetFile)
+            if (validationError != null) {
+                targetFile.delete()
+                return@withContext Result.failure(IllegalStateException(validationError))
+            }
+
             onProgress(100)
             Result.success(targetFile)
         } catch (e: Exception) {
             Result.failure(e)
         }
+    }
+
+    private fun isZipArchiveFile(file: File): Boolean {
+        if (!file.exists() || file.length() < 4) return false
+        return runCatching {
+            FileInputStream(file).use { fis ->
+                val header = ByteArray(4)
+                val read = fis.read(header)
+                read == 4 &&
+                    header[0] == 0x50.toByte() &&
+                    header[1] == 0x4B.toByte() &&
+                    header[2] == 0x03.toByte() &&
+                    header[3] == 0x04.toByte()
+            }
+        }.getOrDefault(false)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun getArchivePackageInfo(context: Context, apkFile: File, flags: Int): PackageInfo? {
+        return runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                context.packageManager.getPackageArchiveInfo(
+                    apkFile.absolutePath,
+                    PackageManager.PackageInfoFlags.of(flags.toLong())
+                )
+            } else {
+                context.packageManager.getPackageArchiveInfo(apkFile.absolutePath, flags)
+            }
+        }.getOrNull()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun getInstalledPackageInfo(context: Context, flags: Int): PackageInfo? {
+        return runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                context.packageManager.getPackageInfo(
+                    context.packageName,
+                    PackageManager.PackageInfoFlags.of(flags.toLong())
+                )
+            } else {
+                context.packageManager.getPackageInfo(context.packageName, flags)
+            }
+        }.getOrNull()
+    }
+
+    fun validateDownloadedApk(context: Context, apkFile: File): String? {
+        if (!apkFile.exists() || apkFile.length() < MIN_VALID_APK_BYTES) {
+            return "Downloaded update APK is missing or incomplete."
+        }
+        if (!isZipArchiveFile(apkFile)) {
+            return "Downloaded file is not a valid APK package."
+        }
+        val archiveInfo = getArchivePackageInfo(context, apkFile, 0)
+            ?: return "Android could not read the downloaded APK package."
+        if (archiveInfo.packageName != context.packageName) {
+            return "Downloaded APK package (${archiveInfo.packageName}) does not match Aurora Notes."
+        }
+        return null
+    }
+
+    /**
+     * Checks whether the downloaded APK shares a signing certificate with the currently installed app.
+     * Returns false when upgrading from an older differently-signed debug build to the persistent release key.
+     */
+    @Suppress("DEPRECATION")
+    fun checkInstalledSignatureMatches(context: Context, apkFile: File): Boolean? {
+        return runCatching {
+            val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                PackageManager.GET_SIGNING_CERTIFICATES
+            } else {
+                PackageManager.GET_SIGNATURES
+            }
+            val installedInfo = getInstalledPackageInfo(context, flags) ?: return null
+            val archiveInfo = getArchivePackageInfo(context, apkFile, flags) ?: return null
+
+            val installedDigests = extractSignerSha256Digests(installedInfo)
+            val archiveDigests = extractSignerSha256Digests(archiveInfo)
+            if (installedDigests.isEmpty() || archiveDigests.isEmpty()) {
+                null
+            } else {
+                installedDigests.any { it in archiveDigests }
+            }
+        }.getOrNull()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun extractSignerSha256Digests(pkgInfo: PackageInfo): Set<String> {
+        val rawSigners = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val signingInfo = pkgInfo.signingInfo
+            if (signingInfo != null) {
+                if (signingInfo.hasMultipleSigners()) {
+                    signingInfo.apkContentsSigners
+                } else {
+                    signingInfo.signingCertificateHistory
+                }
+            } else {
+                pkgInfo.signatures
+            }
+        } else {
+            pkgInfo.signatures
+        } ?: return emptySet()
+
+        val md = MessageDigest.getInstance("SHA-256")
+        return rawSigners.mapNotNull { sig ->
+            runCatching {
+                val digest = md.digest(sig.toByteArray())
+                digest.joinToString(":") { b -> "%02X".format(b) }
+            }.getOrNull()
+        }.toSet()
     }
 
     fun canRequestPackageInstalls(context: Context): Boolean {
@@ -430,87 +584,58 @@ object AppUpdateManager {
 
     fun openUnknownSourcesSettings(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val hostActivity = findActivity(context)
             val intent = Intent(
                 Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                 Uri.parse("package:${context.packageName}")
             ).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                if (hostActivity == null) {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
             }
-            context.startActivity(intent)
+            (hostActivity ?: context).startActivity(intent)
+        }
+    }
+
+    /**
+     * Launches Android's native system Package Installer dialog directly from the foreground Activity
+     * via FileProvider ACTION_VIEW, avoiding Android 14+ Background Activity Launch blocks.
+     */
+    fun launchApkInstaller(context: Context, apkFile: File): InstallLaunchResult {
+        val validationError = validateDownloadedApk(context, apkFile)
+        if (validationError != null) {
+            return InstallLaunchResult.Failed(validationError)
+        }
+
+        if (!canRequestPackageInstalls(context)) {
+            openUnknownSourcesSettings(context)
+            return InstallLaunchResult.NeedsInstallPermission
+        }
+
+        return try {
+            val apkUri = FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                apkFile
+            )
+            val hostActivity = findActivity(context)
+            val installIntent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(apkUri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                if (hostActivity == null) {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+            }
+            (hostActivity ?: context).startActivity(installIntent)
+            InstallLaunchResult.Launched
+        } catch (e: Exception) {
+            InstallLaunchResult.Failed(
+                e.localizedMessage ?: "Unable to open the Android package installer."
+            )
         }
     }
 
     fun installApkAndRestart(context: Context, apkFile: File): Boolean {
-        if (!apkFile.exists() || apkFile.length() == 0L) return false
-
-        if (!canRequestPackageInstalls(context)) {
-            openUnknownSourcesSettings(context)
-            return false
-        }
-
-        return try {
-            val packageInstaller = context.packageManager.packageInstaller
-            val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
-                setAppPackageName(context.packageName)
-            }
-            val sessionId = packageInstaller.createSession(params)
-            val session = packageInstaller.openSession(sessionId)
-
-            session.use { activeSession ->
-                FileInputStream(apkFile).use { fileInput ->
-                    activeSession.openWrite("Aurora_Notes_Update.apk", 0, apkFile.length()).use { out ->
-                        fileInput.copyTo(out)
-                        activeSession.fsync(out)
-                    }
-                }
-
-                val callbackIntent = Intent(context, UpdateRestartReceiver::class.java).apply {
-                    action = UpdateRestartReceiver.ACTION_INSTALL_COMMIT
-                }
-                val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
-                } else {
-                    PendingIntent.FLAG_UPDATE_CURRENT
-                }
-                val pendingIntent = PendingIntent.getBroadcast(context, sessionId, callbackIntent, flags)
-                activeSession.commit(pendingIntent.intentSender)
-            }
-
-            true
-        } catch (_: Exception) {
-            try {
-                val apkUri = FileProvider.getUriForFile(
-                    context,
-                    "${context.packageName}.fileprovider",
-                    apkFile
-                )
-                val viewIntent = Intent(Intent.ACTION_VIEW).apply {
-                    setDataAndType(apkUri, "application/vnd.android.package-archive")
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-                context.startActivity(viewIntent)
-                true
-            } catch (_: Exception) {
-                false
-            }
-        }
-    }
-
-    fun forceRestartApp(context: Context) {
-        val restartIntent = Intent(context, MainActivity::class.java).apply {
-            addFlags(
-                Intent.FLAG_ACTIVITY_NEW_TASK or
-                    Intent.FLAG_ACTIVITY_CLEAR_TASK or
-                    Intent.FLAG_ACTIVITY_CLEAR_TOP
-            )
-            putExtra("extra_updated_restarted", true)
-        }
-        context.startActivity(restartIntent)
-        if (context is Activity) {
-            context.finishAffinity()
-        }
-        Runtime.getRuntime().exit(0)
-        exitProcess(0)
+        return launchApkInstaller(context, apkFile) == InstallLaunchResult.Launched
     }
 }

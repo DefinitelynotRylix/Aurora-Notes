@@ -43,11 +43,15 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
 import com.aurora.notes.ui.components.rememberAuroraAdaptiveLayout
 import com.aurora.notes.ui.theme.AuroraDangerRed
 import com.aurora.notes.ui.theme.AuroraRoyalViolet
 import com.aurora.notes.util.AppUpdateManager
 import com.aurora.notes.util.HapticHelper
+import com.aurora.notes.util.InstallLaunchResult
 import com.aurora.notes.util.PrivateStorageStats
 import com.aurora.notes.util.StorageCleanupReport
 import com.aurora.notes.util.UpdateScanResult
@@ -100,6 +104,8 @@ fun SettingsScreen(
     var scanResult by remember { mutableStateOf<UpdateScanResult?>(null) }
     var downloadedApkFile by remember { mutableStateOf<File?>(null) }
     var awaitingInstallPermission by remember { mutableStateOf(false) }
+    var signatureMismatchDetected by remember { mutableStateOf(false) }
+    var installErrorMessage by remember { mutableStateOf<String?>(null) }
 
     val themeOptions = remember {
         listOf(
@@ -109,10 +115,56 @@ fun SettingsScreen(
         )
     }
 
+    fun startApkInstall(apkFile: File) {
+        installErrorMessage = null
+        signatureMismatchDetected = AppUpdateManager.checkInstalledSignatureMatches(context, apkFile) == false
+        when (val launchResult = AppUpdateManager.launchApkInstaller(context, apkFile)) {
+            is InstallLaunchResult.Launched -> {
+                awaitingInstallPermission = false
+            }
+            is InstallLaunchResult.NeedsInstallPermission -> {
+                awaitingInstallPermission = true
+                Toast.makeText(
+                    context,
+                    "Allow 'Install unknown apps' for Aurora Notes — the update will open automatically when you return.",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+            is InstallLaunchResult.Failed -> {
+                awaitingInstallPermission = false
+                installErrorMessage = launchResult.reason
+                Toast.makeText(context, launchResult.reason, Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    val lifecycleOwner = remember(context) { AppUpdateManager.findActivity(context) as? LifecycleOwner }
+    DisposableEffect(lifecycleOwner, downloadedApkFile, awaitingInstallPermission) {
+        if (lifecycleOwner == null || !awaitingInstallPermission) {
+            onDispose { }
+        } else {
+            val observer = LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_RESUME && awaitingInstallPermission) {
+                    val apk = downloadedApkFile
+                    if (apk != null && AppUpdateManager.canRequestPackageInstalls(context)) {
+                        awaitingInstallPermission = false
+                        startApkInstall(apk)
+                    }
+                }
+            }
+            lifecycleOwner.lifecycle.addObserver(observer)
+            onDispose {
+                lifecycleOwner.lifecycle.removeObserver(observer)
+            }
+        }
+    }
+
     fun triggerPullAndSelfUpdate(update: UpdateScanResult.UpdateAvailable) {
         if (isDownloadingUpdate) return
         isDownloadingUpdate = true
         downloadProgress = 0
+        installErrorMessage = null
+        signatureMismatchDetected = false
         coroutineScope.launch {
             val result = AppUpdateManager.downloadUpdateApk(
                 context = context,
@@ -122,29 +174,11 @@ fun SettingsScreen(
             isDownloadingUpdate = false
             result.onSuccess { apkFile ->
                 downloadedApkFile = apkFile
-                if (!AppUpdateManager.canRequestPackageInstalls(context)) {
-                    awaitingInstallPermission = true
-                    Toast.makeText(
-                        context,
-                        "Please allow 'Install unknown apps' for Aurora Notes, then tap Install & Update Now.",
-                        Toast.LENGTH_LONG
-                    ).show()
-                    AppUpdateManager.openUnknownSourcesSettings(context)
-                } else {
-                    awaitingInstallPermission = false
-                    Toast.makeText(
-                        context,
-                        "Downloaded v${update.latestVersion}! Installing update & restarting...",
-                        Toast.LENGTH_LONG
-                    ).show()
-                    AppUpdateManager.installApkAndRestart(context, apkFile)
-                }
+                startApkInstall(apkFile)
             }.onFailure { err ->
-                Toast.makeText(
-                    context,
-                    "Update download failed: ${err.localizedMessage ?: "Network error"}",
-                    Toast.LENGTH_LONG
-                ).show()
+                val msg = "Update download failed: ${err.localizedMessage ?: "Network error"}"
+                installErrorMessage = msg
+                Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -569,34 +603,6 @@ fun SettingsScreen(
                         }
                     }
 
-                    if (isDownloadingUpdate) {
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = "Downloading Aurora Notes.apk...",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = AuroraRoyalViolet
-                            )
-                            Text(
-                                text = "$downloadProgress%",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = AuroraRoyalViolet
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(4.dp))
-                        LinearProgressIndicator(
-                            progress = { downloadProgress / 100f },
-                            color = AuroraRoyalViolet,
-                            trackColor = AuroraRoyalViolet.copy(alpha = 0.18f),
-                            modifier = Modifier.fillMaxWidth().height(5.dp)
-                        )
-                    }
-
                     when (val res = scanResult) {
                         is UpdateScanResult.UpToDate -> {
                             Spacer(modifier = Modifier.height(8.dp))
@@ -642,41 +648,69 @@ fun SettingsScreen(
                                         fontWeight = FontWeight.Bold,
                                         color = AuroraRoyalViolet
                                     )
+                                    if (signatureMismatchDetected) {
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        Text(
+                                            text = "This signed release uses a new release key. If Android blocks upgrading over an older debug build, uninstall the old app once before installing.",
+                                            fontSize = 11.sp,
+                                            color = AuroraDangerRed
+                                        )
+                                    }
+                                    installErrorMessage?.let { errText ->
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        Text(
+                                            text = errText,
+                                            fontSize = 11.sp,
+                                            color = AuroraDangerRed
+                                        )
+                                    }
                                     if (isDownloadingUpdate) {
                                         Spacer(modifier = Modifier.height(6.dp))
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Text(
+                                                text = "Downloading update...",
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = AuroraRoyalViolet
+                                            )
+                                            Text(
+                                                text = "$downloadProgress%",
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = AuroraRoyalViolet
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.height(4.dp))
                                         LinearProgressIndicator(
                                             progress = { downloadProgress / 100f },
-                                            modifier = Modifier.fillMaxWidth().height(6.dp),
+                                            modifier = Modifier.fillMaxWidth().height(5.dp),
                                             color = AuroraRoyalViolet,
                                             trackColor = AuroraRoyalViolet.copy(alpha = 0.2f)
                                         )
-                                        Spacer(modifier = Modifier.height(4.dp))
-                                        Text(
-                                            text = "Downloading update... $downloadProgress%",
-                                            fontSize = 11.sp,
-                                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
-                                        )
-                                    } else if (downloadedApkFile != null) {
-                                        Spacer(modifier = Modifier.height(6.dp))
-                                        Button(
-                                            onClick = {
-                                                downloadedApkFile?.let { AppUpdateManager.installApkAndRestart(context, it) }
-                                            },
-                                            shape = RoundedCornerShape(8.dp),
-                                            colors = ButtonDefaults.buttonColors(containerColor = AuroraRoyalViolet),
-                                            modifier = Modifier.fillMaxWidth()
-                                        ) {
-                                            Text("Install & Update Now", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                                        }
                                     } else {
+                                        val readyApk = downloadedApkFile
                                         Spacer(modifier = Modifier.height(6.dp))
-                                        Button(
-                                            onClick = { triggerPullAndSelfUpdate(res) },
-                                            shape = RoundedCornerShape(8.dp),
-                                            colors = ButtonDefaults.buttonColors(containerColor = AuroraRoyalViolet),
-                                            modifier = Modifier.fillMaxWidth()
-                                        ) {
-                                            Text("Download Update", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                        if (readyApk != null && readyApk.exists()) {
+                                            Button(
+                                                onClick = { startApkInstall(readyApk) },
+                                                shape = RoundedCornerShape(8.dp),
+                                                colors = ButtonDefaults.buttonColors(containerColor = AuroraRoyalViolet),
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) {
+                                                Text("Install & Update Now", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                            }
+                                        } else {
+                                            Button(
+                                                onClick = { triggerPullAndSelfUpdate(res) },
+                                                shape = RoundedCornerShape(8.dp),
+                                                colors = ButtonDefaults.buttonColors(containerColor = AuroraRoyalViolet),
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) {
+                                                Text("Download Update", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                            }
                                         }
                                     }
                                 }

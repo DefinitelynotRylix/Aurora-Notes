@@ -31,12 +31,30 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        create("release") {
+            val keystorePass = providers.environmentVariable("AURORA_KEYSTORE_PASS").orNull ?: "AuroraNotes2026!"
+            storeFile = layout.projectDirectory.file("signing/aurora-release.p12").asFile
+            storeType = "PKCS12"
+            storePassword = keystorePass
+            keyAlias = "aurora_release"
+            keyPassword = keystorePass
+            enableV1Signing = true
+            enableV2Signing = true
+            enableV3Signing = true
+            enableV4Signing = false
+        }
+    }
+
     buildTypes {
         debug {
             isDebuggable = true
+            signingConfig = signingConfigs.getByName("release")
         }
         release {
+            isDebuggable = false
             isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("release")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
