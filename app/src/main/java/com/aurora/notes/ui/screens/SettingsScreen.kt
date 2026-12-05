@@ -908,9 +908,6 @@ fun SettingsScreen(
                         exit = shrinkVertically(animationSpec = tween(200)) + fadeOut(animationSpec = tween(150))
                     ) {
                         Column(modifier = Modifier.fillMaxWidth()) {
-                            HorizontalDivider(
-                                color = AuroraDangerRed.copy(alpha = 0.22f)
-                            )
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()

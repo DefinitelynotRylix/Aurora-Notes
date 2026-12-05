@@ -544,7 +544,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               animate={{ height: 'auto', opacity: 1 }}
               exit={{ height: 0, opacity: 0 }}
               transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-              className="overflow-hidden border-t border-rose-200/70 dark:border-rose-900/50"
+              className="overflow-hidden"
             >
               <div className="p-3.5 space-y-2.5">
                 <div className="flex items-center justify-between gap-2">

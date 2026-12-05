@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react';
-import { PenTool, Eraser, Check } from 'lucide-react';
+import { PenTool, Eraser, Check, Move, Minus, Plus } from 'lucide-react';
 import {
   InkPoint,
   PageBackground,
@@ -7,17 +7,24 @@ import {
   SerializedInkStroke,
 } from '../types';
 import {
+  DEFAULT_CANVAS_ZOOM,
   HANDWRITING_ERASER_PRESETS,
   HANDWRITING_INK_PALETTE,
   HANDWRITING_WIDTH_PRESETS,
+  MAX_CANVAS_ZOOM,
+  MIN_CANVAS_ZOOM,
   argbToCssHex,
   buildCatmullRomRenderSamples,
+  clampCanvasPan,
+  clampCanvasZoom,
   decodeBase64ToUint8Array,
   decodeInkPointsBlob,
   encodeInkPointsBlob,
   encodeUint8ArrayToBase64,
   eraseStrokesInCircle,
   resolveCanvasPointerAction,
+  screenPxToWorldNorm,
+  stepCanvasZoom,
 } from '../utils/handwriting';
 
 interface HandwritingCanvasProps {
@@ -51,55 +58,90 @@ function drawPaperSurface(
   ctx: CanvasRenderingContext2D,
   widthPx: number,
   heightPx: number,
-  background: PageBackground
+  background: PageBackground,
+  zoomScale = 1,
+  panXNorm = 0,
+  panYNorm = 0
 ): void {
   ctx.fillStyle = PAPER_BG_COLOR;
   ctx.fillRect(0, 0, widthPx, heightPx);
 
-  // Subtle paper texture specks
+  const safeZoom = clampCanvasZoom(zoomScale);
+  const pixelsPerUnit = Math.max(1, widthPx * safeZoom);
+  const originXPx = -panXNorm * pixelsPerUnit;
+  const originYPx = -panYNorm * pixelsPerUnit;
+
+  // Subtle paper texture specks anchored to world coordinates
   ctx.fillStyle = 'rgba(30, 26, 36, 0.018)';
-  const grainStep = Math.max(16, Math.round(widthPx / 38));
-  for (let gx = grainStep / 2; gx < widthPx; gx += grainStep) {
-    for (let gy = grainStep / 2; gy < heightPx; gy += grainStep) {
-      if (((Math.round(gx) * 31 + Math.round(gy) * 17) & 3) === 0) {
-        ctx.fillRect(gx, gy, 1.1, 1.1);
+  const grainStep = Math.max(14, Math.round((widthPx / 38) * safeZoom));
+  const startCol = Math.floor((panXNorm * pixelsPerUnit) / grainStep);
+  const endCol = Math.ceil((panXNorm * pixelsPerUnit + widthPx) / grainStep);
+  const startRow = Math.floor((panYNorm * pixelsPerUnit) / grainStep);
+  const endRow = Math.ceil((panYNorm * pixelsPerUnit + heightPx) / grainStep);
+  for (let col = startCol; col <= endCol; col++) {
+    const gx = originXPx + col * grainStep + grainStep * 0.4;
+    if (gx < 0 || gx > widthPx) continue;
+    for (let row = startRow; row <= endRow; row++) {
+      const gy = originYPx + row * grainStep + grainStep * 0.4;
+      if (gy < 0 || gy > heightPx) continue;
+      if (((col * 31 + row * 17) & 3) === 0) {
+        ctx.fillRect(gx, gy, Math.max(0.8, 1.1 * safeZoom), Math.max(0.8, 1.1 * safeZoom));
       }
     }
   }
 
   if (background === 'RULED') {
-    const lineSpacing = Math.max(22, widthPx * 0.048);
-    const topMargin = lineSpacing * 1.6;
+    const worldSpacing = Math.max(0.048, 22 / Math.max(1, widthPx));
+    const screenSpacing = Math.max(10, worldSpacing * pixelsPerUnit);
     ctx.strokeStyle = PAPER_LINE_COLOR;
-    ctx.lineWidth = Math.max(1, widthPx / 760);
-    for (let y = topMargin; y < heightPx - 8; y += lineSpacing) {
+    ctx.lineWidth = Math.max(0.75, (widthPx / 760) * safeZoom);
+    const firstIdx = Math.max(0, Math.floor((panYNorm - worldSpacing * 1.6) / worldSpacing));
+    for (let idx = firstIdx; idx < firstIdx + 300; idx++) {
+      const wy = worldSpacing * 1.6 + idx * worldSpacing;
+      const sy = (wy - panYNorm) * pixelsPerUnit;
+      if (sy > heightPx + screenSpacing) break;
+      if (sy >= -2) {
+        ctx.beginPath();
+        ctx.moveTo(0, sy);
+        ctx.lineTo(widthPx, sy);
+        ctx.stroke();
+      }
+    }
+    const marginX = originXPx + Math.max(0.095, 28 / Math.max(1, widthPx)) * pixelsPerUnit;
+    if (marginX >= -4 && marginX <= widthPx + 4) {
+      ctx.strokeStyle = PAPER_MARGIN_COLOR;
+      ctx.lineWidth = Math.max(0.85, (widthPx / 620) * safeZoom);
       ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(widthPx, y);
+      ctx.moveTo(marginX, 0);
+      ctx.lineTo(marginX, heightPx);
       ctx.stroke();
     }
-    const marginX = Math.max(28, widthPx * 0.095);
-    ctx.strokeStyle = PAPER_MARGIN_COLOR;
-    ctx.lineWidth = Math.max(1.2, widthPx / 620);
-    ctx.beginPath();
-    ctx.moveTo(marginX, 0);
-    ctx.lineTo(marginX, heightPx);
-    ctx.stroke();
   } else if (background === 'GRID') {
-    const gridSpacing = Math.max(18, widthPx * 0.038);
+    const worldCell = Math.max(0.038, 18 / Math.max(1, widthPx));
+    const screenCell = Math.max(8, worldCell * pixelsPerUnit);
     ctx.strokeStyle = PAPER_GRID_COLOR;
-    ctx.lineWidth = Math.max(0.9, widthPx / 800);
-    for (let x = gridSpacing; x < widthPx; x += gridSpacing) {
-      ctx.beginPath();
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, heightPx);
-      ctx.stroke();
+    ctx.lineWidth = Math.max(0.65, (widthPx / 800) * safeZoom);
+    const firstCol = Math.max(1, Math.floor(panXNorm / worldCell));
+    for (let col = firstCol; col < firstCol + 300; col++) {
+      const sx = (col * worldCell - panXNorm) * pixelsPerUnit;
+      if (sx > widthPx + screenCell) break;
+      if (sx >= -2) {
+        ctx.beginPath();
+        ctx.moveTo(sx, 0);
+        ctx.lineTo(sx, heightPx);
+        ctx.stroke();
+      }
     }
-    for (let y = gridSpacing; y < heightPx; y += gridSpacing) {
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(widthPx, y);
-      ctx.stroke();
+    const firstRow = Math.max(1, Math.floor(panYNorm / worldCell));
+    for (let row = firstRow; row < firstRow + 300; row++) {
+      const sy = (row * worldCell - panYNorm) * pixelsPerUnit;
+      if (sy > heightPx + screenCell) break;
+      if (sy >= -2) {
+        ctx.beginPath();
+        ctx.moveTo(0, sy);
+        ctx.lineTo(widthPx, sy);
+        ctx.stroke();
+      }
     }
   }
 }
@@ -109,13 +151,21 @@ function drawDecodedStroke(
   points: ReadonlyArray<InkPoint>,
   colorArgb: number,
   baseWidthPx: number,
-  widthPx: number
+  widthPx: number,
+  zoomScale = 1,
+  panXNorm = 0,
+  panYNorm = 0
 ): void {
   if (points.length === 0) return;
+  const safeZoom = clampCanvasZoom(zoomScale);
+  const pixelsPerUnit = Math.max(1, widthPx * safeZoom);
   const widthScale = widthPx / 720;
-  const scaledBase = Math.max(1.0, baseWidthPx * Math.max(0.32, widthScale));
-  const samples = buildCatmullRomRenderSamples(points, widthPx, scaledBase, 4);
+  const scaledBase = Math.max(0.65, baseWidthPx * Math.max(0.32, widthScale) * safeZoom);
+  const samples = buildCatmullRomRenderSamples(points, pixelsPerUnit, scaledBase, 4);
   if (samples.length === 0) return;
+
+  const offsetXPx = -panXNorm * pixelsPerUnit;
+  const offsetYPx = -panYNorm * pixelsPerUnit;
 
   const strokeColor = argbToCssHex(colorArgb);
   ctx.fillStyle = strokeColor;
@@ -126,7 +176,7 @@ function drawDecodedStroke(
   if (samples.length === 1) {
     const s = samples[0];
     ctx.beginPath();
-    ctx.arc(s.xPx, s.yPx, Math.max(0.75, s.widthPx * 0.5), 0, Math.PI * 2);
+    ctx.arc(s.xPx + offsetXPx, s.yPx + offsetYPx, Math.max(0.65, s.widthPx * 0.5), 0, Math.PI * 2);
     ctx.fill();
     return;
   }
@@ -134,10 +184,10 @@ function drawDecodedStroke(
   for (let i = 0; i < samples.length - 1; i++) {
     const a = samples[i];
     const b = samples[i + 1];
-    ctx.lineWidth = Math.max(0.8, (a.widthPx + b.widthPx) * 0.5);
+    ctx.lineWidth = Math.max(0.65, (a.widthPx + b.widthPx) * 0.5);
     ctx.beginPath();
-    ctx.moveTo(a.xPx, a.yPx);
-    ctx.lineTo(b.xPx, b.yPx);
+    ctx.moveTo(a.xPx + offsetXPx, a.yPx + offsetYPx);
+    ctx.lineTo(b.xPx + offsetXPx, b.yPx + offsetYPx);
     ctx.stroke();
   }
 }
@@ -155,6 +205,9 @@ export function renderInkPageToCanvasContext(params: {
   inProgressColorArgb?: number;
   inProgressWidthPx?: number;
   eraserCursor?: { xNorm: number; yNorm: number; radiusPx: number } | null;
+  zoomScale?: number;
+  panXNorm?: number;
+  panYNorm?: number;
 }): void {
   const {
     ctx,
@@ -169,9 +222,13 @@ export function renderInkPageToCanvasContext(params: {
     inProgressColorArgb,
     inProgressWidthPx,
     eraserCursor,
+    zoomScale = 1,
+    panXNorm = 0,
+    panYNorm = 0,
   } = params;
 
-  drawPaperSurface(ctx, widthPx, heightPx, background);
+  const safeZoom = clampCanvasZoom(zoomScale);
+  drawPaperSurface(ctx, widthPx, heightPx, background, safeZoom, panXNorm, panYNorm);
 
   const ordered = [...strokes]
     .filter((s) => !s.isErased && s.id !== skipStrokeId)
@@ -192,7 +249,16 @@ export function renderInkPageToCanvasContext(params: {
       continue;
     }
     renderedIds.add(stroke.id);
-    drawDecodedStroke(ctx, pts, stroke.colorArgb, stroke.baseWidthPx, widthPx);
+    drawDecodedStroke(
+      ctx,
+      pts,
+      stroke.colorArgb,
+      stroke.baseWidthPx,
+      widthPx,
+      safeZoom,
+      panXNorm,
+      panYNorm
+    );
   }
 
   // Draw pending strokes that haven't settled into React props yet so strokes never disappear on lift
@@ -204,7 +270,16 @@ export function renderInkPageToCanvasContext(params: {
       if (renderedIds.has(item.stroke.id) || item.stroke.id === skipStrokeId || item.stroke.isErased) {
         continue;
       }
-      drawDecodedStroke(ctx, item.points, item.stroke.colorArgb, item.stroke.baseWidthPx, widthPx);
+      drawDecodedStroke(
+        ctx,
+        item.points,
+        item.stroke.colorArgb,
+        item.stroke.baseWidthPx,
+        widthPx,
+        safeZoom,
+        panXNorm,
+        panYNorm
+      );
     }
   }
 
@@ -214,12 +289,22 @@ export function renderInkPageToCanvasContext(params: {
     typeof inProgressColorArgb === 'number' &&
     typeof inProgressWidthPx === 'number'
   ) {
-    drawDecodedStroke(ctx, inProgressPoints, inProgressColorArgb, inProgressWidthPx, widthPx);
+    drawDecodedStroke(
+      ctx,
+      inProgressPoints,
+      inProgressColorArgb,
+      inProgressWidthPx,
+      widthPx,
+      safeZoom,
+      panXNorm,
+      panYNorm
+    );
   }
 
   if (eraserCursor) {
-    const cx = eraserCursor.xNorm * widthPx;
-    const cy = eraserCursor.yNorm * widthPx;
+    const pixelsPerUnit = widthPx * safeZoom;
+    const cx = (eraserCursor.xNorm - panXNorm) * pixelsPerUnit;
+    const cy = (eraserCursor.yNorm - panYNorm) * pixelsPerUnit;
     ctx.save();
     ctx.beginPath();
     ctx.arc(cx, cy, eraserCursor.radiusPx, 0, Math.PI * 2);
@@ -240,6 +325,17 @@ export function generateInkPreviewDataUrl(
   const activeStrokes = strokes.filter((s) => !s.isErased);
   if (activeStrokes.length === 0) return null;
 
+  let maxXNorm = 1.0;
+  for (const s of activeStrokes) {
+    const pts = decodeInkPointsBlob(decodeBase64ToUint8Array(s.pointsBase64));
+    for (const p of pts) {
+      if (Number.isFinite(p.x) && p.x + 0.03 > maxXNorm) {
+        maxXNorm = p.x + 0.03;
+      }
+    }
+  }
+  const previewZoom = clampCanvasZoom(Math.min(1, 1 / Math.max(1, maxXNorm)));
+
   const canvas = document.createElement('canvas');
   const w = 320;
   const h = 210;
@@ -254,6 +350,9 @@ export function generateInkPreviewDataUrl(
     heightPx: h,
     background,
     strokes: activeStrokes,
+    zoomScale: previewZoom,
+    panXNorm: 0,
+    panYNorm: 0,
   });
 
   return canvas.toDataURL('image/png');
@@ -308,11 +407,28 @@ export const HandwritingCanvas: React.FC<HandwritingCanvasProps> = ({
   const widthDropdownRef = useRef<HTMLDivElement | null>(null);
   const [showColorMenu, setShowColorMenu] = useState(false);
   const [showWidthMenu, setShowWidthMenu] = useState(false);
+  const [canvasZoomScale, setCanvasZoomScale] = useState<number>(DEFAULT_CANVAS_ZOOM);
+  const [canvasPanNorm, setCanvasPanNorm] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [isPanMode, setIsPanMode] = useState(false);
+  const canvasZoomRef = useRef<number>(DEFAULT_CANVAS_ZOOM);
+  const canvasPanRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const isPanModeRef = useRef<boolean>(false);
+  const isPanningGestureRef = useRef<boolean>(false);
+  const lastPanClientRef = useRef<{ x: number; y: number } | null>(null);
   const [canvasCssSize, setCanvasCssSize] = useState<{ width: number; height: number }>({
     width: 720,
     height: 620,
   });
   const [palmRejectedCount, setPalmRejectedCount] = useState(0);
+
+  canvasZoomRef.current = canvasZoomScale;
+  canvasPanRef.current = canvasPanNorm;
+  isPanModeRef.current = isPanMode;
+
+  useEffect(() => {
+    setCanvasPanNorm({ x: 0, y: 0 });
+    canvasPanRef.current = { x: 0, y: 0 };
+  }, [pageId]);
 
   useEffect(() => {
     if (!showColorMenu && !showWidthMenu) return;
@@ -426,6 +542,9 @@ export const HandwritingCanvas: React.FC<HandwritingCanvasProps> = ({
         activeModeRef.current === 'PEN' ? activePointsRef.current : undefined,
       inProgressColorArgb: selectedColorArgb,
       inProgressWidthPx: selectedWidthPx,
+      zoomScale: canvasZoomRef.current,
+      panXNorm: canvasPanRef.current.x,
+      panYNorm: canvasPanRef.current.y,
       eraserCursor: showEraserCircle
         ? {
             xNorm: eraserCursorNormRef.current!.xNorm,
@@ -440,6 +559,9 @@ export const HandwritingCanvas: React.FC<HandwritingCanvasProps> = ({
     background,
     canvasCssSize.height,
     canvasCssSize.width,
+    canvasPanNorm.x,
+    canvasPanNorm.y,
+    canvasZoomScale,
     pageId,
     selectedColorArgb,
     selectedEraserRadiusPx,
@@ -477,6 +599,74 @@ export const HandwritingCanvas: React.FC<HandwritingCanvasProps> = ({
     return 'mouse';
   };
 
+  const applyZoomAndClampPan = useCallback(
+    (nextZoomRaw: number, focalScreenPx?: { x: number; y: number }) => {
+      const nextZoom = clampCanvasZoom(nextZoomRaw);
+      const prevZoom = canvasZoomRef.current;
+      const w = Math.max(1, canvasRef.current?.getBoundingClientRect().width || canvasCssSize.width);
+      const h = Math.max(1, canvasRef.current?.getBoundingClientRect().height || canvasCssSize.height);
+      const aspect = h / w;
+      const prevPan = canvasPanRef.current;
+
+      let rawPanX = prevPan.x;
+      let rawPanY = prevPan.y;
+      if (focalScreenPx) {
+        const worldAtFocal = screenPxToWorldNorm({
+          screenXPx: focalScreenPx.x,
+          screenYPx: focalScreenPx.y,
+          viewportWidthPx: w,
+          zoomScale: prevZoom,
+          panXNorm: prevPan.x,
+          panYNorm: prevPan.y,
+        });
+        rawPanX = worldAtFocal.x - focalScreenPx.x / (w * nextZoom);
+        rawPanY = worldAtFocal.y - focalScreenPx.y / (w * nextZoom);
+      }
+      const clamped = clampCanvasPan({
+        panXNorm: rawPanX,
+        panYNorm: rawPanY,
+        zoomScale: nextZoom,
+        viewportAspectHeightOverWidth: aspect,
+      });
+      canvasZoomRef.current = nextZoom;
+      canvasPanRef.current = { x: clamped.panXNorm, y: clamped.panYNorm };
+      setCanvasZoomScale(nextZoom);
+      setCanvasPanNorm({ x: clamped.panXNorm, y: clamped.panYNorm });
+    },
+    [canvasCssSize.height, canvasCssSize.width]
+  );
+
+  useEffect(() => {
+    const canvasEl = canvasRef.current;
+    if (!canvasEl) return;
+    const handleWheel = (ev: WheelEvent) => {
+      if (ev.ctrlKey || ev.metaKey) {
+        ev.preventDefault();
+        const rect = canvasEl.getBoundingClientRect();
+        const deltaSteps = ev.deltaY < 0 ? 1 : -1;
+        applyZoomAndClampPan(stepCanvasZoom(canvasZoomRef.current, deltaSteps), {
+          x: ev.clientX - rect.left,
+          y: ev.clientY - rect.top,
+        });
+      } else if (isPanModeRef.current || Math.abs(ev.deltaX) > 0 || canvasZoomRef.current !== DEFAULT_CANVAS_ZOOM) {
+        ev.preventDefault();
+        const w = Math.max(1, canvasEl.getBoundingClientRect().width || canvasCssSize.width);
+        const h = Math.max(1, canvasEl.getBoundingClientRect().height || canvasCssSize.height);
+        const denom = w * canvasZoomRef.current;
+        const clamped = clampCanvasPan({
+          panXNorm: canvasPanRef.current.x + ev.deltaX / denom,
+          panYNorm: canvasPanRef.current.y + ev.deltaY / denom,
+          zoomScale: canvasZoomRef.current,
+          viewportAspectHeightOverWidth: h / w,
+        });
+        canvasPanRef.current = { x: clamped.panXNorm, y: clamped.panYNorm };
+        setCanvasPanNorm({ x: clamped.panXNorm, y: clamped.panYNorm });
+      }
+    };
+    canvasEl.addEventListener('wheel', handleWheel, { passive: false });
+    return () => canvasEl.removeEventListener('wheel', handleWheel);
+  }, [applyZoomAndClampPan, canvasCssSize.height, canvasCssSize.width]);
+
   const toNormalizedPoint = (
     clientX: number,
     clientY: number,
@@ -490,6 +680,14 @@ export const HandwritingCanvas: React.FC<HandwritingCanvasProps> = ({
     const w = Math.max(1, rect?.width || canvasCssSize.width);
     const localX = clientX - (rect?.left || 0);
     const localY = clientY - (rect?.top || 0);
+    const world = screenPxToWorldNorm({
+      screenXPx: localX,
+      screenYPx: localY,
+      viewportWidthPx: w,
+      zoomScale: canvasZoomRef.current,
+      panXNorm: canvasPanRef.current.x,
+      panYNorm: canvasPanRef.current.y,
+    });
     const clampedPressure =
       pressureVal > 0 && Number.isFinite(pressureVal)
         ? Math.max(0.05, Math.min(1, pressureVal))
@@ -505,8 +703,8 @@ export const HandwritingCanvas: React.FC<HandwritingCanvasProps> = ({
     }
 
     return {
-      x: localX / w,
-      y: localY / w,
+      x: world.x,
+      y: world.y,
       t: Math.max(0, timestampMs - strokeStartMsRef.current),
       pressure: clampedPressure,
       ...(tilt !== undefined ? { tilt, orientation } : {}),
@@ -527,7 +725,7 @@ export const HandwritingCanvas: React.FC<HandwritingCanvasProps> = ({
     const pool = workingErasePoolRef.current;
     if (!pool) return;
     const canvasW = Math.max(1, canvasRef.current?.getBoundingClientRect().width || canvasCssSize.width);
-    const eraserRadiusNorm = selectedEraserRadiusPx / canvasW;
+    const eraserRadiusNorm = selectedEraserRadiusPx / (canvasW * canvasZoomRef.current);
 
     const pageInputs = pool
       .filter((s) => s.pageId === pageId && !s.isErased)
@@ -623,6 +821,20 @@ export const HandwritingCanvas: React.FC<HandwritingCanvasProps> = ({
       return;
     }
 
+    if (isPanModeRef.current || e.button === 1) {
+      e.preventDefault();
+      e.stopPropagation();
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        // ignore synthetic pointer capture errors
+      }
+      activePointerIdRef.current = e.pointerId;
+      isPanningGestureRef.current = true;
+      lastPanClientRef.current = { x: e.clientX, y: e.clientY };
+      return;
+    }
+
     const ptType = resolveEffectivePointerType(e);
     if (ptType === 'pen' || ptType === 'eraser') {
       isStylusInRangeRef.current = true;
@@ -712,6 +924,30 @@ export const HandwritingCanvas: React.FC<HandwritingCanvasProps> = ({
 
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (isReadOnly) return;
+
+    if (isPanningGestureRef.current && activePointerIdRef.current === e.pointerId) {
+      e.preventDefault();
+      e.stopPropagation();
+      const prev = lastPanClientRef.current ?? { x: e.clientX, y: e.clientY };
+      const dxPx = e.clientX - prev.x;
+      const dyPx = e.clientY - prev.y;
+      lastPanClientRef.current = { x: e.clientX, y: e.clientY };
+      const rect = canvasRef.current?.getBoundingClientRect();
+      const w = Math.max(1, rect?.width || canvasCssSize.width);
+      const h = Math.max(1, rect?.height || canvasCssSize.height);
+      const denom = w * canvasZoomRef.current;
+      const clamped = clampCanvasPan({
+        panXNorm: canvasPanRef.current.x - dxPx / denom,
+        panYNorm: canvasPanRef.current.y - dyPx / denom,
+        zoomScale: canvasZoomRef.current,
+        viewportAspectHeightOverWidth: h / w,
+      });
+      canvasPanRef.current = { x: clamped.panXNorm, y: clamped.panYNorm };
+      setCanvasPanNorm({ x: clamped.panXNorm, y: clamped.panYNorm });
+      scheduleDraw();
+      return;
+    }
+
     const ptType = resolveEffectivePointerType(e);
     if (ptType === 'pen' || ptType === 'eraser') {
       isStylusInRangeRef.current = true;
@@ -719,7 +955,7 @@ export const HandwritingCanvas: React.FC<HandwritingCanvasProps> = ({
 
     if (activePointerIdRef.current !== e.pointerId || !activeModeRef.current) {
       // Hover preview circle for mouse/pen when ERASER tool is selected
-      if (selectedTool === 'ERASER' && activePointerIdRef.current === null) {
+      if (!isPanModeRef.current && selectedTool === 'ERASER' && activePointerIdRef.current === null) {
         const hoverPt = toNormalizedPoint(
           e.clientX,
           e.clientY,
@@ -806,6 +1042,12 @@ export const HandwritingCanvas: React.FC<HandwritingCanvasProps> = ({
   };
 
   const finishPointerInteraction = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (isPanningGestureRef.current && activePointerIdRef.current === e.pointerId) {
+      isPanningGestureRef.current = false;
+      lastPanClientRef.current = null;
+      activePointerIdRef.current = null;
+      return;
+    }
     if (activePointerIdRef.current !== e.pointerId || !activeModeRef.current) return;
     const mode = activeModeRef.current;
     const finalizedId = activeStrokeIdRef.current;
@@ -885,10 +1127,13 @@ export const HandwritingCanvas: React.FC<HandwritingCanvasProps> = ({
             <button
               type="button"
               data-testid="handwriting-tool-pen"
-              onClick={() => onSelectTool('PEN')}
-              aria-pressed={selectedTool === 'PEN'}
+              onClick={() => {
+                setIsPanMode(false);
+                onSelectTool('PEN');
+              }}
+              aria-pressed={!isPanMode && selectedTool === 'PEN'}
               className={`h-7.5 px-2 rounded-lg text-[11px] font-semibold flex items-center gap-1 border transition-all cursor-pointer ${
-                selectedTool === 'PEN'
+                !isPanMode && selectedTool === 'PEN'
                   ? 'bg-[#F4EBFF] dark:bg-[#2B1E3E] border-[#5925DC] dark:border-[#9D5AF5] text-[#5925DC] dark:text-[#C296FD]'
                   : 'bg-[#FAF8FB] dark:bg-[#120E17] border-[#EADBFC] dark:border-[#322742] text-[#484455] dark:text-[#A39BAC]'
               }`}
@@ -900,10 +1145,13 @@ export const HandwritingCanvas: React.FC<HandwritingCanvasProps> = ({
             <button
               type="button"
               data-testid="handwriting-tool-eraser"
-              onClick={() => onSelectTool('ERASER')}
-              aria-pressed={selectedTool === 'ERASER'}
+              onClick={() => {
+                setIsPanMode(false);
+                onSelectTool('ERASER');
+              }}
+              aria-pressed={!isPanMode && selectedTool === 'ERASER'}
               className={`h-7.5 px-2 rounded-lg text-[11px] font-semibold flex items-center gap-1 border transition-all cursor-pointer ${
-                selectedTool === 'ERASER'
+                !isPanMode && selectedTool === 'ERASER'
                   ? 'bg-[#F4EBFF] dark:bg-[#2B1E3E] border-[#5925DC] dark:border-[#9D5AF5] text-[#5925DC] dark:text-[#C296FD]'
                   : 'bg-[#FAF8FB] dark:bg-[#120E17] border-[#EADBFC] dark:border-[#322742] text-[#484455] dark:text-[#A39BAC]'
               }`}
@@ -926,6 +1174,7 @@ export const HandwritingCanvas: React.FC<HandwritingCanvasProps> = ({
                       type="button"
                       data-testid={`handwriting-eraser-size-${preset.label}`}
                       onClick={() => {
+                        setIsPanMode(false);
                         onSelectEraserRadius(preset.radiusPx);
                         onSelectTool('ERASER');
                       }}
@@ -998,6 +1247,7 @@ export const HandwritingCanvas: React.FC<HandwritingCanvasProps> = ({
                         role="menuitem"
                         data-testid={`handwriting-color-${idx}`}
                         onClick={() => {
+                          setIsPanMode(false);
                           onSelectColor(swatch.argb);
                           onSelectTool('PEN');
                           setShowColorMenu(false);
@@ -1060,44 +1310,47 @@ export const HandwritingCanvas: React.FC<HandwritingCanvasProps> = ({
                 <div
                   role="menu"
                   data-testid="handwriting-width-menu"
-                  className="absolute left-0 top-10 z-50 min-w-[148px] rounded-xl bg-white dark:bg-[#1B1524] border border-[#EADBFC] dark:border-[#322742] shadow-xl py-1"
+                  className="absolute left-0 top-10 z-50 min-w-[116px] rounded-xl bg-white dark:bg-[#1B1524] border border-[#EADBFC] dark:border-[#322742] shadow-xl py-1"
                 >
                   {HANDWRITING_WIDTH_PRESETS.map((preset) => {
                     const isSelected = Math.abs(selectedWidthPx - preset.widthPx) < 0.2;
-                    const dotPx = Math.min(15, Math.max(4, Math.round(preset.widthPx * 1.15)));
+                    const strokePreviewPx = Math.min(9.5, Math.max(1.8, preset.widthPx * 0.78));
+                    const previewColor = isSelected ? '#5925DC' : argbToCssHex(selectedColorArgb);
                     return (
                       <button
                         key={preset.label}
                         type="button"
                         role="menuitem"
+                        aria-label={`${preset.label} brush size`}
+                        title={`${preset.label} brush size`}
                         data-testid={`handwriting-width-${preset.label}`}
                         onClick={() => {
+                          setIsPanMode(false);
                           onSelectWidth(preset.widthPx);
                           onSelectTool('PEN');
                           setShowWidthMenu(false);
                         }}
-                        className={`w-full px-3 py-2 text-left text-xs flex items-center justify-between gap-2.5 transition-colors cursor-pointer hover:bg-[#F4EBFF] dark:hover:bg-[#2B1E3E] ${
-                          isSelected
-                            ? 'font-bold text-[#5925DC] dark:text-[#C296FD]'
-                            : 'font-medium text-[#1E1A24] dark:text-[#F7EEFC]'
+                        className={`w-full px-2.5 py-2 flex items-center justify-between gap-2 transition-colors cursor-pointer hover:bg-[#F4EBFF] dark:hover:bg-[#2B1E3E] ${
+                          isSelected ? 'bg-[#F4EBFF]/70 dark:bg-[#2B1E3E]/70 text-[#5925DC] dark:text-[#C296FD]' : ''
                         }`}
                       >
-                        <span className="flex items-center gap-2.5">
-                          <span className="w-5 h-5 flex items-center justify-center shrink-0">
-                            <span
-                              className="rounded-full block"
-                              style={{
-                                width: `${dotPx}px`,
-                                height: `${dotPx}px`,
-                                backgroundColor: isSelected
-                                  ? '#5925DC'
-                                  : argbToCssHex(selectedColorArgb),
-                              }}
-                            />
-                          </span>
-                          <span>{preset.label}</span>
-                        </span>
-                        {isSelected && <Check className="w-3.5 h-3.5 shrink-0" />}
+                        <svg
+                          width="64"
+                          height="20"
+                          viewBox="0 0 64 20"
+                          fill="none"
+                          aria-hidden="true"
+                          className="shrink-0 overflow-visible"
+                        >
+                          <path
+                            d="M 5 12.5 C 19 4.5, 41 16, 59 7.5"
+                            stroke={previewColor}
+                            strokeWidth={strokePreviewPx}
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          />
+                        </svg>
+                        {isSelected && <Check className="w-3.5 h-3.5 shrink-0 text-[#5925DC] dark:text-[#C296FD]" />}
                       </button>
                     );
                   })}
@@ -1138,6 +1391,9 @@ export const HandwritingCanvas: React.FC<HandwritingCanvasProps> = ({
           data-background={background}
           data-stroke-count={visibleStrokes.length}
           data-eraser-radius={selectedEraserRadiusPx}
+          data-zoom-scale={canvasZoomScale.toFixed(2)}
+          data-pan-x={canvasPanNorm.x.toFixed(3)}
+          data-pan-y={canvasPanNorm.y.toFixed(3)}
           data-palm-rejected-count={palmRejectedCount}
           onPointerOver={handlePointerOver}
           onPointerOut={handlePointerOut}
@@ -1152,6 +1408,8 @@ export const HandwritingCanvas: React.FC<HandwritingCanvasProps> = ({
             backgroundColor: PAPER_BG_COLOR,
             cursor: isReadOnly
               ? 'default'
+              : isPanMode
+              ? 'grab'
               : selectedTool === 'ERASER'
               ? 'crosshair'
               : 'crosshair',
@@ -1159,8 +1417,79 @@ export const HandwritingCanvas: React.FC<HandwritingCanvasProps> = ({
           className="block select-none"
         />
 
+        <div
+          data-testid="handwriting-zoom-controls"
+          className="absolute bottom-2.5 left-3 flex items-center gap-0.5 rounded-xl bg-white/95 dark:bg-[#1B1524]/95 border border-[#EADBFC] dark:border-[#322742] px-1 py-0.5 shadow-sm"
+        >
+          <button
+            type="button"
+            data-testid="handwriting-pan-btn"
+            aria-label={isPanMode ? 'Exit pan canvas' : 'Pan canvas'}
+            aria-pressed={isPanMode}
+            title="Pan canvas"
+            onClick={() => setIsPanMode((prev) => !prev)}
+            className={`w-6.5 h-6.5 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${
+              isPanMode
+                ? 'bg-[#5925DC] text-white'
+                : 'text-[#484455] dark:text-[#A39BAC] hover:bg-[#F4EBFF] dark:hover:bg-[#2B1E3E]'
+            }`}
+          >
+            <Move className="w-3.5 h-3.5" />
+          </button>
+
+          <button
+            type="button"
+            data-testid="handwriting-zoom-out-btn"
+            aria-label="Zoom out canvas"
+            title="Zoom out"
+            disabled={canvasZoomScale <= MIN_CANVAS_ZOOM + 0.001}
+            onClick={() =>
+              applyZoomAndClampPan(stepCanvasZoom(canvasZoomRef.current, -1), {
+                x: canvasCssSize.width * 0.5,
+                y: canvasCssSize.height * 0.5,
+              })
+            }
+            className="w-6.5 h-6.5 rounded-lg flex items-center justify-center text-[#484455] dark:text-[#A39BAC] hover:bg-[#F4EBFF] dark:hover:bg-[#2B1E3E] disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
+          >
+            <Minus className="w-3.5 h-3.5" />
+          </button>
+
+          <button
+            type="button"
+            data-testid="handwriting-zoom-reset-btn"
+            aria-label="Reset zoom and pan"
+            title="Reset zoom to 100%"
+            onClick={() => {
+              canvasZoomRef.current = DEFAULT_CANVAS_ZOOM;
+              canvasPanRef.current = { x: 0, y: 0 };
+              setCanvasZoomScale(DEFAULT_CANVAS_ZOOM);
+              setCanvasPanNorm({ x: 0, y: 0 });
+            }}
+            className="h-6.5 px-1.5 rounded-lg text-[10.5px] font-bold tabular-nums text-[#5925DC] dark:text-[#C296FD] hover:bg-[#F4EBFF] dark:hover:bg-[#2B1E3E] cursor-pointer"
+          >
+            {Math.round(canvasZoomScale * 100)}%
+          </button>
+
+          <button
+            type="button"
+            data-testid="handwriting-zoom-in-btn"
+            aria-label="Zoom in canvas"
+            title="Zoom in"
+            disabled={canvasZoomScale >= MAX_CANVAS_ZOOM - 0.001}
+            onClick={() =>
+              applyZoomAndClampPan(stepCanvasZoom(canvasZoomRef.current, 1), {
+                x: canvasCssSize.width * 0.5,
+                y: canvasCssSize.height * 0.5,
+              })
+            }
+            className="w-6.5 h-6.5 rounded-lg flex items-center justify-center text-[#484455] dark:text-[#A39BAC] hover:bg-[#F4EBFF] dark:hover:bg-[#2B1E3E] disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5" />
+          </button>
+        </div>
+
         <div className="pointer-events-none absolute bottom-2.5 right-3 flex items-center gap-2">
-          <span className="px-2 py-0.5 rounded-md bg-white/85 border border-[#EADBFC] text-[10px] font-semibold text-[#5925DC] shadow-2xs">
+          <span className="px-2 py-0.5 rounded-md bg-white/85 dark:bg-[#1B1524]/85 border border-[#EADBFC] dark:border-[#322742] text-[10px] font-semibold text-[#5925DC] dark:text-[#C296FD] shadow-2xs">
             Finger &amp; Stylus Ink • {visibleStrokes.length} stroke{visibleStrokes.length === 1 ? '' : 's'}
           </span>
         </div>

@@ -80,10 +80,14 @@ interface InkDao {
             upsertStrokes(strokesToUpsert)
         }
         if (erasedStrokeIds.isNotEmpty()) {
-            setStrokesErased(erasedStrokeIds, true)
+            for (batch in erasedStrokeIds.chunked(500)) {
+                setStrokesErased(batch, true)
+            }
         }
         if (restoredStrokeIds.isNotEmpty()) {
-            setStrokesErased(restoredStrokeIds, false)
+            for (batch in restoredStrokeIds.chunked(500)) {
+                setStrokesErased(batch, false)
+            }
         }
     }
 

@@ -80,6 +80,62 @@ export const HANDWRITING_ERASER_PRESETS: ReadonlyArray<HandwritingEraserPreset> 
   { label: 'Large', radiusPx: 40 },
 ];
 
+export const MIN_CANVAS_ZOOM = 0.4;
+export const MAX_CANVAS_ZOOM = 2.5;
+export const DEFAULT_CANVAS_ZOOM = 1.0;
+export const CANVAS_ZOOM_STEP = 0.15;
+export const VIRTUAL_CANVAS_MAX_X_NORM = 1 / MIN_CANVAS_ZOOM; // 2.5x wider writing area
+export const VIRTUAL_CANVAS_MAX_Y_NORM = 6.0;
+
+export function clampCanvasZoom(zoom: number): number {
+  if (!Number.isFinite(zoom)) return DEFAULT_CANVAS_ZOOM;
+  return Math.max(MIN_CANVAS_ZOOM, Math.min(MAX_CANVAS_ZOOM, Math.round(zoom * 100) / 100));
+}
+
+export function stepCanvasZoom(currentZoom: number, deltaSteps: number): number {
+  const safeCurrent = clampCanvasZoom(currentZoom);
+  return clampCanvasZoom(safeCurrent + deltaSteps * CANVAS_ZOOM_STEP);
+}
+
+export function clampCanvasPan(params: {
+  panXNorm: number;
+  panYNorm: number;
+  zoomScale: number;
+  viewportAspectHeightOverWidth: number;
+}): { panXNorm: number; panYNorm: number } {
+  const safeZoom = clampCanvasZoom(params.zoomScale);
+  const aspect = Number.isFinite(params.viewportAspectHeightOverWidth)
+    ? Math.max(0.25, params.viewportAspectHeightOverWidth)
+    : 1.25;
+  const visibleWidthNorm = 1 / safeZoom;
+  const visibleHeightNorm = aspect / safeZoom;
+  const maxPanX = Math.max(0, VIRTUAL_CANVAS_MAX_X_NORM - visibleWidthNorm);
+  const maxPanY = Math.max(0, VIRTUAL_CANVAS_MAX_Y_NORM - visibleHeightNorm);
+  const rawX = Number.isFinite(params.panXNorm) ? params.panXNorm : 0;
+  const rawY = Number.isFinite(params.panYNorm) ? params.panYNorm : 0;
+  return {
+    panXNorm: Math.max(0, Math.min(maxPanX, rawX)),
+    panYNorm: Math.max(0, Math.min(maxPanY, rawY)),
+  };
+}
+
+export function screenPxToWorldNorm(params: {
+  screenXPx: number;
+  screenYPx: number;
+  viewportWidthPx: number;
+  zoomScale: number;
+  panXNorm: number;
+  panYNorm: number;
+}): { x: number; y: number } {
+  const safeW = Math.max(1, params.viewportWidthPx);
+  const safeZoom = clampCanvasZoom(params.zoomScale);
+  const pixelsPerWorldUnit = safeW * safeZoom;
+  return {
+    x: params.screenXPx / pixelsPerWorldUnit + params.panXNorm,
+    y: params.screenYPx / pixelsPerWorldUnit + params.panYNorm,
+  };
+}
+
 /**
  * Determines visibility and interactivity of the paintbrush handwriting toggle:
  * - Available on BOTH phones and tablets (any screen width)
@@ -573,6 +629,9 @@ export function clipPolylineOutsideCircle(
   radius: number
 ): InkPoint[][] {
   if (points.length === 0) return [];
+  if (!Number.isFinite(cx) || !Number.isFinite(cy) || !Number.isFinite(radius) || radius <= 0) {
+    return [points as InkPoint[]];
+  }
   const rSq = radius * radius;
 
   if (points.length === 1) {
@@ -580,6 +639,41 @@ export function clipPolylineOutsideCircle(
     const dx = p.x - cx;
     const dy = p.y - cy;
     return dx * dx + dy * dy <= rSq ? [] : [[p]];
+  }
+
+  // Fast check: if NO point/segment intersects the circle, return the exact original polyline untouched
+  // so closely-spaced points are never stripped or flagged as a false-positive split.
+  let anyIntersection = false;
+  for (let i = 0; i < points.length - 1; i++) {
+    const a = points[i];
+    const b = points[i + 1];
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const lenSq = dx * dx + dy * dy;
+    const fx = a.x - cx;
+    const fy = a.y - cy;
+    if (lenSq <= 1e-12) {
+      if (fx * fx + fy * fy <= rSq) {
+        anyIntersection = true;
+        break;
+      }
+      continue;
+    }
+    const bCoef = 2 * (fx * dx + fy * dy);
+    const cCoef = fx * fx + fy * fy - rSq;
+    const disc = bCoef * bCoef - 4 * lenSq * cCoef;
+    if (disc > 0) {
+      const sqrtDisc = Math.sqrt(disc);
+      const t1 = (-bCoef - sqrtDisc) / (2 * lenSq);
+      const t2 = (-bCoef + sqrtDisc) / (2 * lenSq);
+      if (t2 > 0 && t1 < 1) {
+        anyIntersection = true;
+        break;
+      }
+    }
+  }
+  if (!anyIntersection) {
+    return [points as InkPoint[]];
   }
 
   const out: InkPoint[][] = [];
@@ -700,11 +794,21 @@ export function eraseStrokesInCircle(params: {
     createStrokeId,
   } = params;
 
-  const safeW = Math.max(1, canvasWidthPx);
+  if (
+    !Number.isFinite(fromXNorm) ||
+    !Number.isFinite(fromYNorm) ||
+    !Number.isFinite(toXNorm) ||
+    !Number.isFinite(toYNorm) ||
+    !Number.isFinite(eraserRadiusNorm)
+  ) {
+    return { removedIds: [], addedStrokes: [] };
+  }
+
+  const safeW = Math.max(1, Number.isFinite(canvasWidthPx) ? canvasWidthPx : 800);
   const safeRadius = Math.max(1e-4, eraserRadiusNorm);
   const sweepDist = Math.hypot(toXNorm - fromXNorm, toYNorm - fromYNorm);
-  const stepSize = Math.max(0.002, safeRadius * 0.35);
-  const steps = Math.max(1, Math.ceil(sweepDist / stepSize));
+  const stepSize = Math.max(0.003, safeRadius * 0.4);
+  const steps = Math.min(32, Math.max(1, Math.ceil(sweepDist / stepSize)));
 
   const sweepCenters: Array<{ x: number; y: number }> = [];
   for (let s = 0; s <= steps; s++) {

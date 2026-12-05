@@ -350,3 +350,101 @@ test('share formats restrict HANDWRITING notes strictly to PNG and resolve NoteT
   );
   assert.equal(argbToCssHex(0xff5925dc | 0), '#5925dc');
 });
+
+import {
+  MAX_CANVAS_ZOOM,
+  MIN_CANVAS_ZOOM,
+  clampCanvasPan,
+  clampCanvasZoom,
+  screenPxToWorldNorm,
+  stepCanvasZoom,
+} from './handwriting';
+
+test('canvas zoom out/in respects bounds and unlocks larger writing canvas area', () => {
+  assert.equal(MIN_CANVAS_ZOOM, 0.4);
+  assert.equal(MAX_CANVAS_ZOOM, 2.5);
+  assert.equal(clampCanvasZoom(0.1), MIN_CANVAS_ZOOM);
+  assert.equal(clampCanvasZoom(5.0), MAX_CANVAS_ZOOM);
+  assert.equal(clampCanvasZoom(Number.NaN), 1.0);
+
+  let z = 1.0;
+  for (let i = 0; i < 10; i++) {
+    z = stepCanvasZoom(z, -1);
+  }
+  assert.equal(z, MIN_CANVAS_ZOOM);
+
+  // At 0.4x zoom on an 800px screen, the right edge maps to 2.5x reference width
+  const rightEdge = screenPxToWorldNorm({
+    screenXPx: 800,
+    screenYPx: 400,
+    viewportWidthPx: 800,
+    zoomScale: z,
+    panXNorm: 0,
+    panYNorm: 0,
+  });
+  assert.ok(Math.abs(rightEdge.x - 2.5) < 1e-6);
+
+  // Pan clamps smoothly within virtual canvas bounds
+  const clampedAtMinZoom = clampCanvasPan({
+    panXNorm: 1.0,
+    panYNorm: -0.5,
+    zoomScale: MIN_CANVAS_ZOOM,
+    viewportAspectHeightOverWidth: 1.2,
+  });
+  assert.equal(clampedAtMinZoom.panXNorm, 0);
+  assert.equal(clampedAtMinZoom.panYNorm, 0);
+
+  const clampedAtDefaultZoom = clampCanvasPan({
+    panXNorm: 2.2,
+    panYNorm: 1.0,
+    zoomScale: 1.0,
+    viewportAspectHeightOverWidth: 1.0,
+  });
+  assert.ok(Math.abs(clampedAtDefaultZoom.panXNorm - 1.5) < 1e-6);
+  assert.equal(clampedAtDefaultZoom.panYNorm, 1.0);
+});
+
+test('eraseStrokesInCircle never spuriously splits untouched strokes with closely-spaced points', () => {
+  const denseUntouchedStroke = {
+    id: 'dense-1',
+    pageId: 'p1',
+    zOrder: 1,
+    tool: 'PEN' as StrokeTool,
+    colorArgb: 0xff1e1a24 | 0,
+    baseWidthPx: 4,
+    isErased: false,
+    points: [
+      { x: 0.1, y: 0.1, t: 0, pressure: 0.5 },
+      { x: 0.100001, y: 0.100001, t: 1, pressure: 0.5 },
+      { x: 0.25, y: 0.1, t: 15, pressure: 0.5 },
+    ],
+  };
+
+  // Circle enters the stroke's AABB but misses every segment
+  const res = eraseStrokesInCircle({
+    strokes: [denseUntouchedStroke],
+    fromXNorm: 0.18,
+    fromYNorm: 0.15,
+    toXNorm: 0.19,
+    toYNorm: 0.15,
+    eraserRadiusNorm: 0.03,
+    canvasWidthPx: 800,
+    createStrokeId: () => 'should-not-create',
+  });
+  assert.deepEqual(res.removedIds, []);
+  assert.deepEqual(res.addedStrokes, []);
+
+  // Non-finite coordinates return empty safely without throwing
+  const badRes = eraseStrokesInCircle({
+    strokes: [denseUntouchedStroke],
+    fromXNorm: Number.NaN,
+    fromYNorm: 0.1,
+    toXNorm: 0.2,
+    toYNorm: 0.1,
+    eraserRadiusNorm: 0.03,
+    canvasWidthPx: 800,
+    createStrokeId: () => 'should-not-create',
+  });
+  assert.deepEqual(badRes.removedIds, []);
+  assert.deepEqual(badRes.addedStrokes, []);
+});

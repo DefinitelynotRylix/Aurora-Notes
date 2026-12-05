@@ -1194,7 +1194,9 @@ fun NoteEditorScreen(
 
     fun flushPendingInkBatch(
         timestamp: Long = System.currentTimeMillis(),
-        forceAllStrokes: Boolean = false
+        forceAllStrokes: Boolean = false,
+        precomputedPreviewBytes: ByteArray? = null,
+        hasPrecomputedPreview: Boolean = false
     ) {
         if (isReadOnly || onSaveInkBatch == null) return
         val hasInkContent = inkStrokes.isNotEmpty() ||
@@ -1217,10 +1219,14 @@ fun NoteEditorScreen(
         dirtyEraseStrokeIds.clear()
         dirtyRestoreStrokeIds.clear()
 
-        val previewBytes = InkStrokeRenderer.generatePreviewPngBytes(
-            background = inkPageBackground,
-            strokes = inkStrokes.toList()
-        )
+        val previewBytes = if (hasPrecomputedPreview) {
+            precomputedPreviewBytes
+        } else {
+            InkStrokeRenderer.generatePreviewPngBytes(
+                background = inkPageBackground,
+                strokes = inkStrokes.toList()
+            )
+        }
         val page = InkPage(
             id = inkPageId,
             noteId = note.id,
@@ -1344,7 +1350,18 @@ fun NoteEditorScreen(
                 delay(220L)
             }
             inkImmediateFlushPending = false
-            flushPendingInkBatch()
+            val bgSnapshot = inkPageBackground
+            val strokesSnapshot = inkStrokes.toList()
+            val preview = withContext(Dispatchers.Default) {
+                InkStrokeRenderer.generatePreviewPngBytes(
+                    background = bgSnapshot,
+                    strokes = strokesSnapshot
+                )
+            }
+            flushPendingInkBatch(
+                precomputedPreviewBytes = preview,
+                hasPrecomputedPreview = true
+            )
         }
     }
 

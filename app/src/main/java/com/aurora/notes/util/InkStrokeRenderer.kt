@@ -78,6 +78,36 @@ object InkStrokeRenderer {
     val PAPER_GRID_COLOR = Color(0xFFDFDCF0)
     val PAPER_GRAIN_COLOR = Color(0x146C5FA0)
 
+    const val MIN_CANVAS_ZOOM = 0.40f
+    const val MAX_CANVAS_ZOOM = 2.50f
+    const val DEFAULT_CANVAS_ZOOM = 1.00f
+    const val CANVAS_ZOOM_STEP = 0.15f
+    const val VIRTUAL_CANVAS_MAX_X_NORM = 1f / MIN_CANVAS_ZOOM // 2.5x wider canvas
+    const val VIRTUAL_CANVAS_MAX_Y_NORM = 6.0f
+
+    fun clampCanvasZoom(zoom: Float): Float {
+        if (!zoom.isFinite()) return DEFAULT_CANVAS_ZOOM
+        val rounded = (zoom * 100f).roundToInt() / 100f
+        return rounded.coerceIn(MIN_CANVAS_ZOOM, MAX_CANVAS_ZOOM)
+    }
+
+    fun clampCanvasPan(
+        panXNorm: Float,
+        panYNorm: Float,
+        zoomScale: Float,
+        viewportAspectHeightOverWidth: Float
+    ): Offset {
+        val safeZoom = clampCanvasZoom(zoomScale)
+        val aspect = if (viewportAspectHeightOverWidth.isFinite()) max(0.25f, viewportAspectHeightOverWidth) else 1.25f
+        val visibleWidthNorm = 1f / safeZoom
+        val visibleHeightNorm = aspect / safeZoom
+        val maxPanX = max(0f, VIRTUAL_CANVAS_MAX_X_NORM - visibleWidthNorm)
+        val maxPanY = max(0f, VIRTUAL_CANVAS_MAX_Y_NORM - visibleHeightNorm)
+        val safeX = if (panXNorm.isFinite()) panXNorm.coerceIn(0f, maxPanX) else 0f
+        val safeY = if (panYNorm.isFinite()) panYNorm.coerceIn(0f, maxPanY) else 0f
+        return Offset(safeX, safeY)
+    }
+
     fun computeDynamicStrokeWidthPx(
         baseWidthPx: Float,
         pressure: Float,
@@ -174,70 +204,103 @@ object InkStrokeRenderer {
         return samples
     }
 
-    fun DrawScope.drawPaperBackground(background: PageBackground) {
+    fun DrawScope.drawPaperBackground(
+        background: PageBackground,
+        zoomScale: Float = 1f,
+        panXNorm: Float = 0f,
+        panYNorm: Float = 0f
+    ) {
         drawRect(color = PAPER_BG_COLOR)
+        val safeZoom = clampCanvasZoom(zoomScale)
+        val pixelsPerUnit = max(1f, size.width * safeZoom)
+        val originXPx = -panXNorm * pixelsPerUnit
+        val originYPx = -panYNorm * pixelsPerUnit
 
-        // Deterministic subtle paper fiber grain speckles
-        val step = 42f
-        var gx = 16f
-        var row = 0
-        while (gx < size.width) {
-            var gy = 18f + ((row % 3) * 11f)
-            while (gy < size.height) {
-                drawCircle(
-                    color = PAPER_GRAIN_COLOR,
-                    radius = 0.7f,
-                    center = Offset(gx, gy)
-                )
-                gy += step
+        // Deterministic subtle paper fiber grain speckles anchored to world grid
+        val step = max(18f, 42f * safeZoom)
+        val startCol = kotlin.math.floor((panXNorm * pixelsPerUnit) / step).toInt()
+        val endCol = kotlin.math.ceil((panXNorm * pixelsPerUnit + size.width) / step).toInt()
+        val startRow = kotlin.math.floor((panYNorm * pixelsPerUnit) / step).toInt()
+        val endRow = kotlin.math.ceil((panYNorm * pixelsPerUnit + size.height) / step).toInt()
+        for (col in startCol..endCol) {
+            val gx = originXPx + col * step + 16f * safeZoom
+            if (gx < 0f || gx > size.width) continue
+            val colOffset = (((col % 3) + 3) % 3) * 11f * safeZoom
+            for (r in startRow..endRow) {
+                val gy = originYPx + r * step + 18f * safeZoom + colOffset
+                if (gy in 0f..size.height) {
+                    drawCircle(
+                        color = PAPER_GRAIN_COLOR,
+                        radius = max(0.5f, 0.7f * safeZoom),
+                        center = Offset(gx, gy)
+                    )
+                }
             }
-            gx += step
-            row++
         }
 
         when (background) {
             PageBackground.BLANK -> Unit
             PageBackground.RULED -> {
-                val spacing = max(30f, size.width * 0.044f)
-                val marginX = size.width * 0.11f
-                drawLine(
-                    color = PAPER_MARGIN_COLOR,
-                    start = Offset(marginX, 0f),
-                    end = Offset(marginX, size.height),
-                    strokeWidth = 1.4f
-                )
-                var y = spacing * 1.4f
-                while (y < size.height) {
+                val worldSpacing = max(0.044f, 30f / max(1f, size.width))
+                val screenSpacing = max(12f, worldSpacing * pixelsPerUnit)
+                val marginX = originXPx + 0.11f * pixelsPerUnit
+                if (marginX in -4f..(size.width + 4f)) {
                     drawLine(
-                        color = PAPER_RULE_COLOR,
-                        start = Offset(0f, y),
-                        end = Offset(size.width, y),
-                        strokeWidth = 1.1f
+                        color = PAPER_MARGIN_COLOR,
+                        start = Offset(marginX, 0f),
+                        end = Offset(marginX, size.height),
+                        strokeWidth = max(0.8f, 1.4f * safeZoom)
                     )
-                    y += spacing
+                }
+                val firstIdx = max(0, kotlin.math.floor((panYNorm - worldSpacing * 1.4f) / worldSpacing).toInt())
+                var idx = firstIdx
+                while (true) {
+                    val wy = worldSpacing * 1.4f + idx * worldSpacing
+                    val sy = (wy - panYNorm) * pixelsPerUnit
+                    if (sy > size.height + screenSpacing) break
+                    if (sy >= -2f) {
+                        drawLine(
+                            color = PAPER_RULE_COLOR,
+                            start = Offset(0f, sy),
+                            end = Offset(size.width, sy),
+                            strokeWidth = max(0.7f, 1.1f * safeZoom)
+                        )
+                    }
+                    idx++
                 }
             }
             PageBackground.GRID -> {
-                val cell = max(24f, size.width * 0.036f)
-                var x = cell
-                while (x < size.width) {
-                    drawLine(
-                        color = PAPER_GRID_COLOR,
-                        start = Offset(x, 0f),
-                        end = Offset(x, size.height),
-                        strokeWidth = 1f
-                    )
-                    x += cell
+                val worldCell = max(0.036f, 24f / max(1f, size.width))
+                val screenCell = max(10f, worldCell * pixelsPerUnit)
+                var colIdx = max(1, kotlin.math.floor(panXNorm / worldCell).toInt())
+                while (true) {
+                    val wx = colIdx * worldCell
+                    val sx = (wx - panXNorm) * pixelsPerUnit
+                    if (sx > size.width + screenCell) break
+                    if (sx >= -2f) {
+                        drawLine(
+                            color = PAPER_GRID_COLOR,
+                            start = Offset(sx, 0f),
+                            end = Offset(sx, size.height),
+                            strokeWidth = max(0.6f, 1f * safeZoom)
+                        )
+                    }
+                    colIdx++
                 }
-                var y = cell
-                while (y < size.height) {
-                    drawLine(
-                        color = PAPER_GRID_COLOR,
-                        start = Offset(0f, y),
-                        end = Offset(size.width, y),
-                        strokeWidth = 1f
-                    )
-                    y += cell
+                var rowIdx = max(1, kotlin.math.floor(panYNorm / worldCell).toInt())
+                while (true) {
+                    val wy = rowIdx * worldCell
+                    val sy = (wy - panYNorm) * pixelsPerUnit
+                    if (sy > size.height + screenCell) break
+                    if (sy >= -2f) {
+                        drawLine(
+                            color = PAPER_GRID_COLOR,
+                            start = Offset(0f, sy),
+                            end = Offset(size.width, sy),
+                            strokeWidth = max(0.6f, 1f * safeZoom)
+                        )
+                    }
+                    rowIdx++
                 }
             }
         }
@@ -247,24 +310,31 @@ object InkStrokeRenderer {
         rawPoints: List<InkPoint>,
         colorArgb: Int,
         baseWidthPx: Float,
-        alpha: Float = 1f
+        alpha: Float = 1f,
+        zoomScale: Float = 1f,
+        panXNorm: Float = 0f,
+        panYNorm: Float = 0f
     ) {
         if (rawPoints.isEmpty() || size.width <= 0f) return
+        val safeZoom = clampCanvasZoom(zoomScale)
+        val pixelsPerUnit = size.width * safeZoom
         val strokeColor = Color(colorArgb).copy(alpha = alpha)
         val widthScale = (size.width / 800f).coerceIn(0.45f, 2.2f)
         val samples = buildCatmullRomRenderSamples(
             rawPoints = rawPoints,
-            canvasWidthPx = size.width,
-            baseWidthPx = baseWidthPx * widthScale,
+            canvasWidthPx = pixelsPerUnit,
+            baseWidthPx = baseWidthPx * widthScale * safeZoom,
             subdivisionsPerSegment = 4
         )
         if (samples.isEmpty()) return
+        val offsetXPx = -panXNorm * pixelsPerUnit
+        val offsetYPx = -panYNorm * pixelsPerUnit
         if (samples.size == 1) {
             val s = samples[0]
             drawCircle(
                 color = strokeColor,
                 radius = s.widthPx * 0.5f,
-                center = Offset(s.xPx, s.yPx)
+                center = Offset(s.xPx + offsetXPx, s.yPx + offsetYPx)
             )
             return
         }
@@ -273,8 +343,8 @@ object InkStrokeRenderer {
             val b = samples[i + 1]
             drawLine(
                 color = strokeColor,
-                start = Offset(a.xPx, a.yPx),
-                end = Offset(b.xPx, b.yPx),
+                start = Offset(a.xPx + offsetXPx, a.yPx + offsetYPx),
+                end = Offset(b.xPx + offsetXPx, b.yPx + offsetYPx),
                 strokeWidth = (a.widthPx + b.widthPx) * 0.5f,
                 cap = StrokeCap.Round
             )
@@ -327,6 +397,9 @@ object InkStrokeRenderer {
         radius: Float
     ): List<List<InkPoint>> {
         if (points.isEmpty()) return emptyList()
+        if (!cx.isFinite() || !cy.isFinite() || !radius.isFinite() || radius <= 0f) {
+            return listOf(points)
+        }
         val rSq = radius * radius
 
         if (points.size == 1) {
@@ -334,6 +407,40 @@ object InkStrokeRenderer {
             val dx = p.x - cx
             val dy = p.y - cy
             return if (dx * dx + dy * dy <= rSq) emptyList() else listOf(listOf(p))
+        }
+
+        // Fast intersection check: return exact original polyline untouched if no segment enters the circle
+        var anyIntersection = false
+        for (i in 0 until points.size - 1) {
+            val a = points[i]
+            val b = points[i + 1]
+            val dx = b.x - a.x
+            val dy = b.y - a.y
+            val lenSq = dx * dx + dy * dy
+            val fx = a.x - cx
+            val fy = a.y - cy
+            if (lenSq <= 1e-12f) {
+                if (fx * fx + fy * fy <= rSq) {
+                    anyIntersection = true
+                    break
+                }
+                continue
+            }
+            val bCoef = 2f * (fx * dx + fy * dy)
+            val cCoef = fx * fx + fy * fy - rSq
+            val disc = bCoef * bCoef - 4f * lenSq * cCoef
+            if (disc > 0f) {
+                val sqrtDisc = sqrt(disc)
+                val t1 = (-bCoef - sqrtDisc) / (2f * lenSq)
+                val t2 = (-bCoef + sqrtDisc) / (2f * lenSq)
+                if (t2 > 0f && t1 < 1f) {
+                    anyIntersection = true
+                    break
+                }
+            }
+        }
+        if (!anyIntersection) {
+            return listOf(points)
         }
 
         val out = mutableListOf<List<InkPoint>>()
@@ -421,11 +528,20 @@ object InkStrokeRenderer {
         eraserRadiusNorm: Float,
         canvasWidthPx: Float
     ): CircleEraseResult {
-        val safeW = max(1f, canvasWidthPx)
+        if (
+            !fromXNorm.isFinite() ||
+            !fromYNorm.isFinite() ||
+            !toXNorm.isFinite() ||
+            !toYNorm.isFinite() ||
+            !eraserRadiusNorm.isFinite()
+        ) {
+            return CircleEraseResult(emptyList(), emptyList())
+        }
+        val safeW = max(1f, if (canvasWidthPx.isFinite()) canvasWidthPx else 800f)
         val safeRadius = max(1e-4f, eraserRadiusNorm)
         val sweepDist = hypot(toXNorm - fromXNorm, toYNorm - fromYNorm)
-        val stepSize = max(0.002f, safeRadius * 0.35f)
-        val steps = max(1, ceil((sweepDist / stepSize).toDouble()).toInt())
+        val stepSize = max(0.003f, safeRadius * 0.40f)
+        val steps = ceil((sweepDist / stepSize).toDouble()).toInt().coerceIn(1, 32)
 
         val sweepCenters = ArrayList<Offset>(steps + 1)
         for (s in 0..steps) {
@@ -577,7 +693,23 @@ object InkStrokeRenderer {
             }
         }
 
-        val widthScale = (width / 800f).coerceIn(0.35f, 2.2f)
+        val visibleStrokes = strokes
+            .filter { !it.isErased }
+            .sortedBy { it.zOrder }
+
+        var maxXNorm = 1.0f
+        val decodedPairs = ArrayList<Pair<InkStroke, List<InkPoint>>>(visibleStrokes.size)
+        for (stroke in visibleStrokes) {
+            val pts = InkPointBlobCodec.decode(stroke.points)
+            if (pts.isEmpty()) continue
+            for (p in pts) {
+                if (p.x > maxXNorm) maxXNorm = p.x
+            }
+            decodedPairs.add(stroke to pts)
+        }
+        val contentSpanX = max(1f, if (maxXNorm > 1.02f) min(VIRTUAL_CANVAS_MAX_X_NORM, maxXNorm + 0.05f) else 1f)
+        val exportWidthPx = width / contentSpanX
+        val widthScale = (exportWidthPx / 800f).coerceIn(0.35f, 2.2f)
         val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeCap = Paint.Cap.ROUND
@@ -587,16 +719,10 @@ object InkStrokeRenderer {
             style = Paint.Style.FILL
         }
 
-        val visibleStrokes = strokes
-            .filter { !it.isErased }
-            .sortedBy { it.zOrder }
-
-        for (stroke in visibleStrokes) {
-            val pts = InkPointBlobCodec.decode(stroke.points)
-            if (pts.isEmpty()) continue
+        for ((stroke, pts) in decodedPairs) {
             val samples = buildCatmullRomRenderSamples(
                 rawPoints = pts,
-                canvasWidthPx = width,
+                canvasWidthPx = exportWidthPx,
                 baseWidthPx = stroke.baseWidthPx * widthScale,
                 subdivisionsPerSegment = 4
             )

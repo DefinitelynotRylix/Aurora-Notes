@@ -12,12 +12,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoFixNormal
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.GridOn
 import androidx.compose.material.icons.filled.HorizontalRule
 import androidx.compose.material.icons.filled.LayersClear
+import androidx.compose.material.icons.filled.OpenWith
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -34,11 +37,16 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInteropFilter
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -56,6 +64,7 @@ import com.aurora.notes.util.InkStrokeRenderer.drawPaperBackground
 import com.aurora.notes.util.StylusDetector
 import java.util.UUID
 import kotlin.math.max
+import kotlin.math.roundToInt
 
 private data class PendingStrokeOverlay(
     val points: List<InkPoint>,
@@ -110,6 +119,14 @@ fun HandwritingCanvas(
     var isHardwareEraserActive by remember { mutableStateOf(false) }
     var eraserHoverNorm by remember { mutableStateOf<Offset?>(null) }
     var lastEraserNorm by remember { mutableStateOf<Offset?>(null) }
+    var workingErasePool by remember { mutableStateOf<MutableList<InkStroke>?>(null) }
+
+    // Canvas zoom & pan state (MIN 0.40x expands writing canvas 2.5x wider, MAX 2.50x)
+    var canvasZoomScale by remember { mutableFloatStateOf(InkStrokeRenderer.DEFAULT_CANVAS_ZOOM) }
+    var canvasPanXNorm by remember { mutableFloatStateOf(0f) }
+    var canvasPanYNorm by remember { mutableFloatStateOf(0f) }
+    var isPanModeActive by remember { mutableStateOf(false) }
+    var lastPanScreenPos by remember { mutableStateOf<Offset?>(null) }
 
     // Incremental decode cache immune to SnapshotStateList identity reuse
     val decodedStrokeCache = remember { mutableMapOf<String, Pair<ByteArray, List<InkPoint>>>() }
@@ -134,6 +151,10 @@ fun HandwritingCanvas(
     val currentSelectedColor by rememberUpdatedState(selectedColorArgb)
     val currentSelectedWidth by rememberUpdatedState(selectedWidthPx)
     val currentSelectedEraserRadiusDp by rememberUpdatedState(selectedEraserRadiusDp)
+    val currentZoomScale by rememberUpdatedState(canvasZoomScale)
+    val currentPanXNorm by rememberUpdatedState(canvasPanXNorm)
+    val currentPanYNorm by rememberUpdatedState(canvasPanYNorm)
+    val currentIsPanMode by rememberUpdatedState(isPanModeActive)
 
     // Clean up pending overlay entries once parent strokes list confirms them
     SideEffect {
@@ -165,16 +186,41 @@ fun HandwritingCanvas(
                     currentSelectedWidth
                 )
             }
-            if (lastEraserNorm != null) {
+            if (lastEraserNorm != null || workingErasePool != null) {
+                workingErasePool = null
+                lastEraserNorm = null
                 currentOnEraseComplete()
             }
         }
     }
 
+    fun applyZoomStep(nextRawZoom: Float) {
+        val clampedZoom = InkStrokeRenderer.clampCanvasZoom(nextRawZoom)
+        val widthPx = max(1f, canvasSize.width.toFloat())
+        val heightPx = max(1f, canvasSize.height.toFloat())
+        val aspect = heightPx / widthPx
+        // Keep viewport center anchored while zooming
+        val oldVisibleW = 1f / canvasZoomScale
+        val oldVisibleH = aspect / canvasZoomScale
+        val centerX = canvasPanXNorm + oldVisibleW * 0.5f
+        val centerY = canvasPanYNorm + oldVisibleH * 0.5f
+        val newVisibleW = 1f / clampedZoom
+        val newVisibleH = aspect / clampedZoom
+        val clampedPan = InkStrokeRenderer.clampCanvasPan(
+            panXNorm = centerX - newVisibleW * 0.5f,
+            panYNorm = centerY - newVisibleH * 0.5f,
+            zoomScale = clampedZoom,
+            viewportAspectHeightOverWidth = aspect
+        )
+        canvasZoomScale = clampedZoom
+        canvasPanXNorm = clampedPan.x
+        canvasPanYNorm = clampedPan.y
+    }
+
     Column(modifier = modifier.fillMaxSize()) {
         if (!isReadOnly && !isFullscreenFocus) {
-            val isEraserSelected = selectedTool == StrokeTool.ERASER || isHardwareEraserActive
-            val isPenSelected = selectedTool == StrokeTool.PEN && !isHardwareEraserActive
+            val isEraserSelected = !isPanModeActive && (selectedTool == StrokeTool.ERASER || isHardwareEraserActive)
+            val isPenSelected = !isPanModeActive && selectedTool == StrokeTool.PEN && !isHardwareEraserActive
 
             @Composable
             fun PenButtonChip(compact: Boolean) {
@@ -185,7 +231,10 @@ fun HandwritingCanvas(
                         1.dp,
                         if (isPenSelected) AuroraRoyalViolet else MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
                     ),
-                    modifier = Modifier.clickable { onSelectTool(StrokeTool.PEN) }
+                    modifier = Modifier.clickable {
+                        isPanModeActive = false
+                        onSelectTool(StrokeTool.PEN)
+                    }
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -220,7 +269,10 @@ fun HandwritingCanvas(
                         1.dp,
                         if (isEraserSelected) AuroraRoyalViolet else MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
                     ),
-                    modifier = Modifier.clickable { onSelectTool(StrokeTool.ERASER) }
+                    modifier = Modifier.clickable {
+                        isPanModeActive = false
+                        onSelectTool(StrokeTool.ERASER)
+                    }
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -267,6 +319,7 @@ fun HandwritingCanvas(
                                 if (isSizeSelected) AuroraRoyalViolet else MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
                             ),
                             modifier = Modifier.clickable {
+                                isPanModeActive = false
                                 onSelectEraserRadius(preset.radiusDp)
                                 if (selectedTool != StrokeTool.ERASER) {
                                     onSelectTool(StrokeTool.ERASER)
@@ -382,6 +435,7 @@ fun HandwritingCanvas(
                                 },
                                 onClick = {
                                     onSelectColor(preset.argb)
+                                    isPanModeActive = false
                                     if (selectedTool != StrokeTool.PEN) {
                                         onSelectTool(StrokeTool.PEN)
                                     }
@@ -420,6 +474,7 @@ fun HandwritingCanvas(
                                 },
                                 shape = CircleShape
                             )
+                            .semantics { contentDescription = "Choose brush size" }
                             .clickable { showWidthMenu = true }
                     ) {
                         Box(
@@ -436,27 +491,41 @@ fun HandwritingCanvas(
                     ) {
                         InkStrokeRenderer.WIDTH_PRESETS.forEach { preset ->
                             val isSelected = kotlin.math.abs(selectedWidthPx - preset.widthPx) < 0.2f
-                            val previewDotSize = (preset.widthPx * 1.15f).coerceIn(4f, 15f).dp
+                            val strokeStrokePx = preset.widthPx
                             DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        text = preset.label,
-                                        fontSize = 13.sp,
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (isSelected) AuroraRoyalViolet else MaterialTheme.colorScheme.onSurface
-                                    )
+                                modifier = Modifier.semantics {
+                                    contentDescription = "${preset.label} brush size"
                                 },
-                                leadingIcon = {
+                                text = {
+                                    // Little brushstroke illustration instead of text label
                                     Box(
                                         contentAlignment = Alignment.Center,
-                                        modifier = Modifier.size(20.dp)
+                                        modifier = Modifier
+                                            .width(68.dp)
+                                            .height(24.dp)
                                     ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(previewDotSize)
-                                                .clip(CircleShape)
-                                                .background(if (isSelected) AuroraRoyalViolet else Color(selectedColorArgb))
-                                        )
+                                        Canvas(modifier = Modifier.fillMaxSize()) {
+                                            val w = size.width
+                                            val h = size.height
+                                            val strokeColor = if (isSelected) AuroraRoyalViolet else Color(selectedColorArgb)
+                                            val path = Path().apply {
+                                                moveTo(w * 0.08f, h * 0.66f)
+                                                cubicTo(
+                                                    w * 0.30f, h * 0.14f,
+                                                    w * 0.68f, h * 0.90f,
+                                                    w * 0.92f, h * 0.34f
+                                                )
+                                            }
+                                            drawPath(
+                                                path = path,
+                                                color = strokeColor,
+                                                style = Stroke(
+                                                    width = strokeStrokePx.dp.toPx().coerceIn(2f, 15.dp.toPx()),
+                                                    cap = StrokeCap.Round,
+                                                    join = StrokeJoin.Round
+                                                )
+                                            )
+                                        }
                                     }
                                 },
                                 trailingIcon = {
@@ -471,6 +540,7 @@ fun HandwritingCanvas(
                                 },
                                 onClick = {
                                     onSelectWidth(preset.widthPx)
+                                    isPanModeActive = false
                                     if (selectedTool != StrokeTool.PEN) {
                                         onSelectTool(StrokeTool.PEN)
                                     }
@@ -644,9 +714,15 @@ fun HandwritingCanvas(
                             Modifier
                         } else {
                             Modifier.pointerInteropFilter { event ->
+                                if (event.pointerCount <= 0) return@pointerInteropFilter true
                                 val widthPx = max(1f, canvasSize.width.toFloat())
+                                val heightPx = max(1f, canvasSize.height.toFloat())
+                                val zoomNow = InkStrokeRenderer.clampCanvasZoom(currentZoomScale)
+                                val pixelsPerUnit = widthPx * zoomNow
+                                val panXNow = currentPanXNorm
+                                val panYNow = currentPanYNorm
                                 val currentEraserPx = with(density) { currentSelectedEraserRadiusDp.dp.toPx() }
-                                val eraserRadiusNorm = currentEraserPx / widthPx
+                                val eraserRadiusNorm = currentEraserPx / max(1f, pixelsPerUnit)
                                 StylusDetector.recordMotionEventToolType(event)
 
                                 // Handle hover events for stylus palm rejection & hardware eraser circle preview
@@ -657,8 +733,11 @@ fun HandwritingCanvas(
                                             isStylusHoveringOrActive = true
                                             val tool = event.getToolType(0)
                                             isHardwareEraserActive = tool == MotionEvent.TOOL_TYPE_ERASER
-                                            if (isHardwareEraserActive || currentSelectedTool == StrokeTool.ERASER) {
-                                                eraserHoverNorm = Offset(event.x / widthPx, event.y / widthPx)
+                                            if (!currentIsPanMode && (isHardwareEraserActive || currentSelectedTool == StrokeTool.ERASER)) {
+                                                eraserHoverNorm = Offset(
+                                                    event.x / pixelsPerUnit + panXNow,
+                                                    event.y / pixelsPerUnit + panYNow
+                                                )
                                             } else {
                                                 eraserHoverNorm = null
                                             }
@@ -673,10 +752,10 @@ fun HandwritingCanvas(
                                     }
                                 }
 
-                                val actionIdx = event.actionIndex
+                                val actionIdx = event.actionIndex.coerceIn(0, event.pointerCount - 1)
                                 val actionPointerId = event.getPointerId(actionIdx)
 
-                                // Ignore secondary fingers while primary pointer is drawing/erasing
+                                // Ignore secondary fingers while primary pointer is drawing/erasing/panning
                                 if (activePointerId != MotionEvent.INVALID_POINTER_ID &&
                                     event.actionMasked == MotionEvent.ACTION_POINTER_DOWN &&
                                     actionPointerId != activePointerId
@@ -684,11 +763,11 @@ fun HandwritingCanvas(
                                     return@pointerInteropFilter true
                                 }
 
-                                val pointerIdx = if (activePointerId != MotionEvent.INVALID_POINTER_ID) {
+                                val pointerIdx = (if (activePointerId != MotionEvent.INVALID_POINTER_ID) {
                                     event.findPointerIndex(activePointerId).takeIf { it >= 0 } ?: actionIdx
                                 } else {
                                     actionIdx
-                                }
+                                }).coerceIn(0, event.pointerCount - 1)
                                 val toolType = event.getToolType(pointerIdx)
 
                                 // Smart palm rejection: reject finger touch ONLY when a physical stylus is actively hovering/in-range
@@ -701,13 +780,55 @@ fun HandwritingCanvas(
                                 }
 
                                 predictor.record(event)
-                                val useEraser = toolType == MotionEvent.TOOL_TYPE_ERASER ||
-                                    currentSelectedTool == StrokeTool.ERASER
+                                val useEraser = !currentIsPanMode && (
+                                    toolType == MotionEvent.TOOL_TYPE_ERASER ||
+                                        currentSelectedTool == StrokeTool.ERASER
+                                    )
                                 isHardwareEraserActive = toolType == MotionEvent.TOOL_TYPE_ERASER
+
+                                fun runEraseStepAndSyncPool(
+                                    fromX: Float,
+                                    fromY: Float,
+                                    toX: Float,
+                                    toY: Float,
+                                    pendingRemovedIds: MutableList<String>,
+                                    pendingAddedStrokes: MutableList<InkStroke>
+                                ) {
+                                    val pool = workingErasePool ?: return
+                                    val result = InkStrokeRenderer.eraseStrokesInCircle(
+                                        strokes = pool,
+                                        decodedLookup = { s -> decodeCachedPoints(s) },
+                                        fromXNorm = fromX,
+                                        fromYNorm = fromY,
+                                        toXNorm = toX,
+                                        toYNorm = toY,
+                                        eraserRadiusNorm = eraserRadiusNorm,
+                                        canvasWidthPx = pixelsPerUnit
+                                    )
+                                    if (result.removedStrokeIds.isNotEmpty() || result.addedStrokes.isNotEmpty()) {
+                                        val removedSet = result.removedStrokeIds.toSet()
+                                        val addedMap = pendingAddedStrokes.associateBy { it.id }
+                                        pool.removeAll { it.id in removedSet }
+                                        for (remId in result.removedStrokeIds) {
+                                            if (addedMap.containsKey(remId)) {
+                                                pendingAddedStrokes.removeAll { it.id == remId }
+                                            } else if (remId !in pendingRemovedIds) {
+                                                pendingRemovedIds.add(remId)
+                                            }
+                                        }
+                                        for (added in result.addedStrokes) {
+                                            pool.add(added)
+                                            pendingAddedStrokes.add(added)
+                                            decodedStrokeCache[added.id] = added.points to InkPointBlobCodec.decode(added.points)
+                                        }
+                                    }
+                                }
 
                                 fun finishActivePointer() {
                                     predictedPreviewPoints.clear()
-                                    if (useEraser || lastEraserNorm != null) {
+                                    lastPanScreenPos = null
+                                    if (workingErasePool != null || useEraser || lastEraserNorm != null) {
+                                        workingErasePool = null
                                         lastEraserNorm = null
                                         eraserHoverNorm = null
                                         currentOnEraseComplete()
@@ -744,32 +865,42 @@ fun HandwritingCanvas(
                                         activeRawPoints.clear()
                                         predictedPreviewPoints.clear()
 
-                                        val xNorm = (event.x / widthPx).coerceIn(-0.1f, 1.5f)
-                                        val yNorm = event.y / widthPx
+                                        if (currentIsPanMode && toolType != MotionEvent.TOOL_TYPE_ERASER) {
+                                            activeStrokeId = null
+                                            workingErasePool = null
+                                            lastPanScreenPos = Offset(event.x, event.y)
+                                            return@pointerInteropFilter true
+                                        }
+
+                                        val xNorm = (event.x / pixelsPerUnit + panXNow).coerceIn(-0.1f, InkStrokeRenderer.VIRTUAL_CANVAS_MAX_X_NORM + 0.25f)
+                                        val yNorm = (event.y / pixelsPerUnit + panYNow).coerceIn(-0.1f, InkStrokeRenderer.VIRTUAL_CANVAS_MAX_Y_NORM + 0.25f)
                                         if (useEraser) {
                                             activeStrokeId = null
                                             val pos = Offset(xNorm, yNorm)
                                             eraserHoverNorm = pos
                                             lastEraserNorm = pos
-                                            val result = InkStrokeRenderer.eraseStrokesInCircle(
-                                                strokes = currentStrokes,
-                                                decodedLookup = { s -> decodeCachedPoints(s) },
-                                                fromXNorm = xNorm,
-                                                fromYNorm = yNorm,
-                                                toXNorm = xNorm,
-                                                toYNorm = yNorm,
-                                                eraserRadiusNorm = eraserRadiusNorm,
-                                                canvasWidthPx = widthPx
-                                            )
-                                            if (result.removedStrokeIds.isNotEmpty() || result.addedStrokes.isNotEmpty()) {
-                                                currentOnEraseSplitApplied(result.removedStrokeIds, result.addedStrokes)
+                                            val initialPool = currentStrokes.filter { !it.isErased }.toMutableList()
+                                            workingErasePool = initialPool
+                                            val stepRemoved = mutableListOf<String>()
+                                            val stepAdded = mutableListOf<InkStroke>()
+                                            runEraseStepAndSyncPool(xNorm, yNorm, xNorm, yNorm, stepRemoved, stepAdded)
+                                            if (stepRemoved.isNotEmpty() || stepAdded.isNotEmpty()) {
+                                                currentOnEraseSplitApplied(stepRemoved, stepAdded)
                                             }
                                         } else {
+                                            workingErasePool = null
                                             eraserHoverNorm = null
                                             lastEraserNorm = null
                                             val newId = UUID.randomUUID().toString()
                                             activeStrokeId = newId
-                                            val firstPt = extractRawInkPoint(event, 0, activeStrokeStartMs, widthPx)
+                                            val firstPt = extractRawInkPoint(
+                                                event = event,
+                                                pointerIndex = 0,
+                                                strokeStartMs = activeStrokeStartMs,
+                                                pixelsPerUnit = pixelsPerUnit,
+                                                panXNorm = panXNow,
+                                                panYNorm = panYNow
+                                            )
                                             activeRawPoints.add(firstPt)
                                             // Instant save right as pointer touches down
                                             currentOnStrokeStarted(
@@ -785,29 +916,53 @@ fun HandwritingCanvas(
                                     MotionEvent.ACTION_MOVE -> {
                                         if (activePointerId == MotionEvent.INVALID_POINTER_ID) return@pointerInteropFilter true
                                         val pIdx = event.findPointerIndex(activePointerId)
-                                        if (pIdx < 0) return@pointerInteropFilter true
+                                        if (pIdx < 0 || pIdx >= event.pointerCount) return@pointerInteropFilter true
 
-                                        // Collect every historical raw sample without capture-time smoothing
-                                        for (h in 0 until event.historySize) {
-                                            val hxNorm = event.getHistoricalX(pIdx, h) / widthPx
-                                            val hyNorm = event.getHistoricalY(pIdx, h) / widthPx
-                                            if (useEraser) {
+                                        if (currentIsPanMode && toolType != MotionEvent.TOOL_TYPE_ERASER) {
+                                            val curScreen = Offset(event.getX(pIdx), event.getY(pIdx))
+                                            val prevScreen = lastPanScreenPos ?: curScreen
+                                            val dxNorm = (prevScreen.x - curScreen.x) / pixelsPerUnit
+                                            val dyNorm = (prevScreen.y - curScreen.y) / pixelsPerUnit
+                                            val clamped = InkStrokeRenderer.clampCanvasPan(
+                                                panXNorm = canvasPanXNorm + dxNorm,
+                                                panYNorm = canvasPanYNorm + dyNorm,
+                                                zoomScale = zoomNow,
+                                                viewportAspectHeightOverWidth = heightPx / widthPx
+                                            )
+                                            canvasPanXNorm = clamped.x
+                                            canvasPanYNorm = clamped.y
+                                            lastPanScreenPos = curScreen
+                                            return@pointerInteropFilter true
+                                        }
+
+                                        if (useEraser) {
+                                            if (workingErasePool == null) {
+                                                workingErasePool = currentStrokes.filter { !it.isErased }.toMutableList()
+                                            }
+                                            val batchRemoved = mutableListOf<String>()
+                                            val batchAdded = mutableListOf<InkStroke>()
+                                            for (h in 0 until event.historySize) {
+                                                val hxNorm = event.getHistoricalX(pIdx, h) / pixelsPerUnit + panXNow
+                                                val hyNorm = event.getHistoricalY(pIdx, h) / pixelsPerUnit + panYNow
                                                 val prev = lastEraserNorm ?: Offset(hxNorm, hyNorm)
-                                                val result = InkStrokeRenderer.eraseStrokesInCircle(
-                                                    strokes = currentStrokes,
-                                                    decodedLookup = { s -> decodeCachedPoints(s) },
-                                                    fromXNorm = prev.x,
-                                                    fromYNorm = prev.y,
-                                                    toXNorm = hxNorm,
-                                                    toYNorm = hyNorm,
-                                                    eraserRadiusNorm = eraserRadiusNorm,
-                                                    canvasWidthPx = widthPx
-                                                )
+                                                runEraseStepAndSyncPool(prev.x, prev.y, hxNorm, hyNorm, batchRemoved, batchAdded)
                                                 lastEraserNorm = Offset(hxNorm, hyNorm)
-                                                if (result.removedStrokeIds.isNotEmpty() || result.addedStrokes.isNotEmpty()) {
-                                                    currentOnEraseSplitApplied(result.removedStrokeIds, result.addedStrokes)
-                                                }
-                                            } else {
+                                            }
+                                            val cxNorm = event.getX(pIdx) / pixelsPerUnit + panXNow
+                                            val cyNorm = event.getY(pIdx) / pixelsPerUnit + panYNow
+                                            val prev = lastEraserNorm ?: Offset(cxNorm, cyNorm)
+                                            val curPos = Offset(cxNorm, cyNorm)
+                                            eraserHoverNorm = curPos
+                                            lastEraserNorm = curPos
+                                            runEraseStepAndSyncPool(prev.x, prev.y, cxNorm, cyNorm, batchRemoved, batchAdded)
+                                            if (batchRemoved.isNotEmpty() || batchAdded.isNotEmpty()) {
+                                                currentOnEraseSplitApplied(batchRemoved, batchAdded)
+                                            }
+                                        } else {
+                                            // Collect every historical raw sample without capture-time smoothing
+                                            for (h in 0 until event.historySize) {
+                                                val hxNorm = event.getHistoricalX(pIdx, h) / pixelsPerUnit + panXNow
+                                                val hyNorm = event.getHistoricalY(pIdx, h) / pixelsPerUnit + panYNow
                                                 activeRawPoints.add(
                                                     InkPoint(
                                                         x = hxNorm,
@@ -819,31 +974,16 @@ fun HandwritingCanvas(
                                                     )
                                                 )
                                             }
-                                        }
 
-                                        val cxNorm = event.getX(pIdx) / widthPx
-                                        val cyNorm = event.getY(pIdx) / widthPx
-                                        if (useEraser) {
-                                            val prev = lastEraserNorm ?: Offset(cxNorm, cyNorm)
-                                            val curPos = Offset(cxNorm, cyNorm)
-                                            eraserHoverNorm = curPos
-                                            lastEraserNorm = curPos
-                                            val result = InkStrokeRenderer.eraseStrokesInCircle(
-                                                strokes = currentStrokes,
-                                                decodedLookup = { s -> decodeCachedPoints(s) },
-                                                fromXNorm = prev.x,
-                                                fromYNorm = prev.y,
-                                                toXNorm = cxNorm,
-                                                toYNorm = cyNorm,
-                                                eraserRadiusNorm = eraserRadiusNorm,
-                                                canvasWidthPx = widthPx
-                                            )
-                                            if (result.removedStrokeIds.isNotEmpty() || result.addedStrokes.isNotEmpty()) {
-                                                currentOnEraseSplitApplied(result.removedStrokeIds, result.addedStrokes)
-                                            }
-                                        } else {
                                             activeRawPoints.add(
-                                                extractRawInkPoint(event, pIdx, activeStrokeStartMs, widthPx)
+                                                extractRawInkPoint(
+                                                    event = event,
+                                                    pointerIndex = pIdx,
+                                                    strokeStartMs = activeStrokeStartMs,
+                                                    pixelsPerUnit = pixelsPerUnit,
+                                                    panXNorm = panXNow,
+                                                    panYNorm = panYNow
+                                                )
                                             )
                                             val liveId = activeStrokeId
                                             if (liveId != null && event.eventTime - lastLiveSyncMs >= 160L) {
@@ -867,10 +1007,12 @@ fun HandwritingCanvas(
                                                         if (predIdx < predicted.pointerCount) {
                                                             predictedPreviewPoints.add(
                                                                 extractRawInkPoint(
-                                                                    predicted,
-                                                                    predIdx,
-                                                                    activeStrokeStartMs,
-                                                                    widthPx
+                                                                    event = predicted,
+                                                                    pointerIndex = predIdx,
+                                                                    strokeStartMs = activeStrokeStartMs,
+                                                                    pixelsPerUnit = pixelsPerUnit,
+                                                                    panXNorm = panXNow,
+                                                                    panYNorm = panYNow
                                                                 )
                                                             )
                                                         }
@@ -902,7 +1044,12 @@ fun HandwritingCanvas(
                         }
                     )
             ) {
-                drawPaperBackground(pageBackground)
+                drawPaperBackground(
+                    background = pageBackground,
+                    zoomScale = canvasZoomScale,
+                    panXNorm = canvasPanXNorm,
+                    panYNorm = canvasPanYNorm
+                )
 
                 val currentLiveId = activeStrokeId
                 val visibleStrokes = strokes
@@ -921,7 +1068,10 @@ fun HandwritingCanvas(
                     drawInkStroke(
                         rawPoints = pts,
                         colorArgb = stroke.colorArgb,
-                        baseWidthPx = stroke.baseWidthPx
+                        baseWidthPx = stroke.baseWidthPx,
+                        zoomScale = canvasZoomScale,
+                        panXNorm = canvasPanXNorm,
+                        panYNorm = canvasPanYNorm
                     )
                 }
 
@@ -931,7 +1081,10 @@ fun HandwritingCanvas(
                         drawInkStroke(
                             rawPoints = overlay.points,
                             colorArgb = overlay.colorArgb,
-                            baseWidthPx = overlay.baseWidthPx
+                            baseWidthPx = overlay.baseWidthPx,
+                            zoomScale = canvasZoomScale,
+                            panXNorm = canvasPanXNorm,
+                            panYNorm = canvasPanYNorm
                         )
                     }
                 }
@@ -946,13 +1099,20 @@ fun HandwritingCanvas(
                     drawInkStroke(
                         rawPoints = combinedPreview,
                         colorArgb = selectedColorArgb,
-                        baseWidthPx = selectedWidthPx
+                        baseWidthPx = selectedWidthPx,
+                        zoomScale = canvasZoomScale,
+                        panXNorm = canvasPanXNorm,
+                        panYNorm = canvasPanYNorm
                     )
                 }
 
                 // Accurate circular eraser area reticle matching selected size
                 eraserHoverNorm?.let { normPos ->
-                    val center = Offset(normPos.x * size.width, normPos.y * size.width)
+                    val pixelsPerUnit = size.width * InkStrokeRenderer.clampCanvasZoom(canvasZoomScale)
+                    val center = Offset(
+                        (normPos.x - canvasPanXNorm) * pixelsPerUnit,
+                        (normPos.y - canvasPanYNorm) * pixelsPerUnit
+                    )
                     drawCircle(
                         color = AuroraRoyalViolet.copy(alpha = 0.12f),
                         radius = eraserRadiusPx,
@@ -980,8 +1140,97 @@ fun HandwritingCanvas(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .navigationBarsPadding()
-                        .padding(bottom = 18.dp)
+                        .padding(bottom = 52.dp)
                 )
+            }
+
+            // Zoom Out / Reset / Zoom In + Pan Controls (expands canvas up to 2.5x when zoomed out to 40%)
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
+                shadowElevation = 4.dp,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .navigationBarsPadding()
+                    .padding(start = 10.dp, bottom = 10.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 3.dp)
+                ) {
+                    if (!isReadOnly) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(26.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (isPanModeActive) AuroraRoyalViolet else Color.Transparent
+                                )
+                                .clickable { isPanModeActive = !isPanModeActive }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.OpenWith,
+                                contentDescription = if (isPanModeActive) "Exit canvas pan mode" else "Pan canvas",
+                                tint = if (isPanModeActive) Color.White else MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        }
+                    }
+
+                    val canZoomOut = canvasZoomScale > InkStrokeRenderer.MIN_CANVAS_ZOOM + 0.01f
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(26.dp)
+                            .clip(CircleShape)
+                            .clickable(enabled = canZoomOut) {
+                                applyZoomStep(canvasZoomScale - InkStrokeRenderer.CANVAS_ZOOM_STEP)
+                            }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Remove,
+                            contentDescription = "Zoom out canvas",
+                            tint = if (canZoomOut) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f),
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
+
+                    Text(
+                        text = "${(canvasZoomScale * 100f).roundToInt()}%",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (kotlin.math.abs(canvasZoomScale - 1f) > 0.02f) AuroraRoyalViolet else MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable {
+                                canvasZoomScale = InkStrokeRenderer.DEFAULT_CANVAS_ZOOM
+                                canvasPanXNorm = 0f
+                                canvasPanYNorm = 0f
+                            }
+                            .padding(horizontal = 5.dp, vertical = 2.dp)
+                    )
+
+                    val canZoomIn = canvasZoomScale < InkStrokeRenderer.MAX_CANVAS_ZOOM - 0.01f
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(26.dp)
+                            .clip(CircleShape)
+                            .clickable(enabled = canZoomIn) {
+                                applyZoomStep(canvasZoomScale + InkStrokeRenderer.CANVAS_ZOOM_STEP)
+                            }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Add,
+                            contentDescription = "Zoom in canvas",
+                            tint = if (canZoomIn) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f),
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
+                }
             }
         }
     }
@@ -991,11 +1240,14 @@ private fun extractRawInkPoint(
     event: MotionEvent,
     pointerIndex: Int,
     strokeStartMs: Long,
-    canvasWidthPx: Float
+    pixelsPerUnit: Float,
+    panXNorm: Float,
+    panYNorm: Float
 ): InkPoint {
+    val safePixels = max(1f, pixelsPerUnit)
     return InkPoint(
-        x = event.getX(pointerIndex) / canvasWidthPx,
-        y = event.getY(pointerIndex) / canvasWidthPx,
+        x = event.getX(pointerIndex) / safePixels + panXNorm,
+        y = event.getY(pointerIndex) / safePixels + panYNorm,
         t = max(0f, (event.eventTime - strokeStartMs).toFloat()),
         pressure = event.getPressure(pointerIndex).coerceIn(0.05f, 1f),
         tilt = event.getAxisValue(MotionEvent.AXIS_TILT, pointerIndex),
