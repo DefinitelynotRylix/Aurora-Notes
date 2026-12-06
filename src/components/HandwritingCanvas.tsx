@@ -8,9 +8,17 @@ import {
   Minus,
   Plus,
   ChevronDown,
+  ChevronUp,
   File,
   AlignJustify,
   Grid3x3,
+  ArrowLeft,
+  Share2,
+  Maximize2,
+  Palette,
+  CircleDot,
+  Layers,
+  Pencil,
 } from 'lucide-react';
 import {
   InkPoint,
@@ -29,6 +37,8 @@ import {
   buildCatmullRomRenderSamples,
   clampCanvasPan,
   clampCanvasZoom,
+  clampPinchCanvasZoom,
+  computePinchZoomAndPan,
   decodeBase64ToUint8Array,
   decodeInkPointsBlob,
   encodeInkPointsBlob,
@@ -52,6 +62,22 @@ interface HandwritingCanvasProps {
   isOpeningTransitionActive?: boolean;
   isMaximizedEdgeToEdge?: boolean;
   topOverlayPaddingPx?: number;
+  showIntegratedHeader?: boolean;
+  noteTitle?: string;
+  noteTags?: string[];
+  noteEditedTitle?: string;
+  canUndo?: boolean;
+  canRedo?: boolean;
+  isSavedClean?: boolean;
+  showSavedIndicator?: boolean;
+  onBackClick?: () => void;
+  onTitleClick?: () => void;
+  onUndoClick?: () => void;
+  onRedoClick?: () => void;
+  onSaveClick?: () => void;
+  onShareClick?: () => void;
+  onToggleFullscreen?: () => void;
+  bottomRightLeadingSlot?: React.ReactNode;
   onSelectColor: (argb: number) => void;
   onSelectWidth: (widthPx: number) => void;
   onSelectEraserRadius: (radiusPx: number) => void;
@@ -81,7 +107,7 @@ function drawPaperSurface(
   ctx.fillStyle = PAPER_BG_COLOR;
   ctx.fillRect(0, 0, widthPx, heightPx);
 
-  const safeZoom = clampCanvasZoom(zoomScale);
+  const safeZoom = clampPinchCanvasZoom(zoomScale);
   const pixelsPerUnit = Math.max(1, widthPx * safeZoom);
   const originXPx = -panXNorm * pixelsPerUnit;
   const originYPx = -panYNorm * pixelsPerUnit;
@@ -172,7 +198,7 @@ function drawDecodedStroke(
   panYNorm = 0
 ): void {
   if (points.length === 0) return;
-  const safeZoom = clampCanvasZoom(zoomScale);
+  const safeZoom = clampPinchCanvasZoom(zoomScale);
   const pixelsPerUnit = Math.max(1, widthPx * safeZoom);
   const widthScale = widthPx / 720;
   const scaledBase = Math.max(0.65, baseWidthPx * Math.max(0.32, widthScale) * safeZoom);
@@ -242,7 +268,7 @@ export function renderInkPageToCanvasContext(params: {
     panYNorm = 0,
   } = params;
 
-  const safeZoom = clampCanvasZoom(zoomScale);
+  const safeZoom = clampPinchCanvasZoom(zoomScale);
   drawPaperSurface(ctx, widthPx, heightPx, background, safeZoom, panXNorm, panYNorm);
 
   const ordered = [...strokes]
@@ -386,6 +412,22 @@ export const HandwritingCanvas: React.FC<HandwritingCanvasProps> = ({
   isOpeningTransitionActive = false,
   isMaximizedEdgeToEdge = false,
   topOverlayPaddingPx = 0,
+  showIntegratedHeader = false,
+  noteTitle = 'Handwritten Note',
+  noteTags = [],
+  noteEditedTitle,
+  canUndo = false,
+  canRedo = false,
+  isSavedClean = true,
+  showSavedIndicator = false,
+  onBackClick,
+  onTitleClick,
+  onUndoClick,
+  onRedoClick,
+  onSaveClick,
+  onShareClick,
+  onToggleFullscreen,
+  bottomRightLeadingSlot,
   onSelectColor,
   onSelectWidth,
   onSelectEraserRadius,
@@ -437,9 +479,11 @@ export const HandwritingCanvas: React.FC<HandwritingCanvasProps> = ({
   const isPanModeRef = useRef<boolean>(false);
   const isPanningGestureRef = useRef<boolean>(false);
   const lastPanClientRef = useRef<{ x: number; y: number } | null>(null);
+  const panPointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+  const lastPinchStateRef = useRef<{ distPx: number; midX: number; midY: number } | null>(null);
   const [canvasCssSize, setCanvasCssSize] = useState<{ width: number; height: number }>({
-    width: 720,
-    height: 620,
+    width: typeof window !== 'undefined' ? Math.max(300, window.innerWidth) : 720,
+    height: typeof window !== 'undefined' ? Math.max(420, window.innerHeight) : 620,
   });
   const [palmRejectedCount, setPalmRejectedCount] = useState(0);
 
@@ -453,8 +497,20 @@ export const HandwritingCanvas: React.FC<HandwritingCanvasProps> = ({
   }, [pageId]);
 
   useEffect(() => {
+    if (!isPanMode) {
+      panPointersRef.current.clear();
+      lastPinchStateRef.current = null;
+      if (!activeModeRef.current) {
+        isPanningGestureRef.current = false;
+        lastPanClientRef.current = null;
+        activePointerIdRef.current = null;
+      }
+    }
+  }, [isPanMode]);
+
+  useEffect(() => {
     if (!showEraserMenu && !showColorMenu && !showWidthMenu && !showPaperMenu) return;
-    const handleOutside = (ev: MouseEvent) => {
+    const handleOutside = (ev: PointerEvent) => {
       const target = ev.target as Node | null;
       if (
         showEraserMenu &&
@@ -497,10 +553,10 @@ export const HandwritingCanvas: React.FC<HandwritingCanvasProps> = ({
         setShowPaperMenu(false);
       }
     };
-    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('pointerdown', handleOutside, true);
     document.addEventListener('keydown', handleEscape);
     return () => {
-      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('pointerdown', handleOutside, true);
       document.removeEventListener('keydown', handleEscape);
     };
   }, [showEraserMenu, showColorMenu, showWidthMenu, showPaperMenu]);
@@ -859,11 +915,9 @@ export const HandwritingCanvas: React.FC<HandwritingCanvasProps> = ({
 
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (isReadOnly) return;
-    // Ignore secondary pointer while primary finger/pen is drawing
-    if (activePointerIdRef.current !== null && activePointerIdRef.current !== e.pointerId) {
-      return;
-    }
 
+    // In View/Pan mode (or middle-button pan), track all active pointers (hands and/or stylus)
+    // so 1-pointer pan and 2-pointer pinch-to-zoom work seamlessly.
     if (isPanModeRef.current || e.button === 1) {
       e.preventDefault();
       e.stopPropagation();
@@ -872,9 +926,35 @@ export const HandwritingCanvas: React.FC<HandwritingCanvasProps> = ({
       } catch {
         // ignore synthetic pointer capture errors
       }
-      activePointerIdRef.current = e.pointerId;
+      const rect = canvasRef.current?.getBoundingClientRect();
+      const localPos = {
+        x: e.clientX - (rect?.left || 0),
+        y: e.clientY - (rect?.top || 0),
+      };
+      panPointersRef.current.set(e.pointerId, localPos);
       isPanningGestureRef.current = true;
-      lastPanClientRef.current = { x: e.clientX, y: e.clientY };
+
+      if (panPointersRef.current.size >= 2) {
+        const pts = Array.from(panPointersRef.current.values());
+        const p1 = pts[0];
+        const p2 = pts[1];
+        const distPx = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+        lastPinchStateRef.current = {
+          distPx,
+          midX: (p1.x + p2.x) * 0.5,
+          midY: (p1.y + p2.y) * 0.5,
+        };
+        lastPanClientRef.current = null;
+      } else {
+        activePointerIdRef.current = e.pointerId;
+        lastPanClientRef.current = { x: e.clientX, y: e.clientY };
+        lastPinchStateRef.current = null;
+      }
+      return;
+    }
+
+    // Ignore secondary pointer while primary finger/pen is drawing
+    if (activePointerIdRef.current !== null && activePointerIdRef.current !== e.pointerId) {
       return;
     }
 
@@ -968,26 +1048,63 @@ export const HandwritingCanvas: React.FC<HandwritingCanvasProps> = ({
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (isReadOnly) return;
 
-    if (isPanningGestureRef.current && activePointerIdRef.current === e.pointerId) {
+    if (isPanningGestureRef.current && panPointersRef.current.has(e.pointerId)) {
       e.preventDefault();
       e.stopPropagation();
-      const prev = lastPanClientRef.current ?? { x: e.clientX, y: e.clientY };
-      const dxPx = e.clientX - prev.x;
-      const dyPx = e.clientY - prev.y;
-      lastPanClientRef.current = { x: e.clientX, y: e.clientY };
       const rect = canvasRef.current?.getBoundingClientRect();
       const w = Math.max(1, rect?.width || canvasCssSize.width);
       const h = Math.max(1, rect?.height || canvasCssSize.height);
-      const denom = w * canvasZoomRef.current;
-      const clamped = clampCanvasPan({
-        panXNorm: canvasPanRef.current.x - dxPx / denom,
-        panYNorm: canvasPanRef.current.y - dyPx / denom,
-        zoomScale: canvasZoomRef.current,
-        viewportAspectHeightOverWidth: h / w,
-      });
-      canvasPanRef.current = { x: clamped.panXNorm, y: clamped.panYNorm };
-      setCanvasPanNorm({ x: clamped.panXNorm, y: clamped.panYNorm });
-      scheduleDraw();
+      const localPos = {
+        x: e.clientX - (rect?.left || 0),
+        y: e.clientY - (rect?.top || 0),
+      };
+      panPointersRef.current.set(e.pointerId, localPos);
+
+      if (panPointersRef.current.size >= 2) {
+        const pts = Array.from(panPointersRef.current.values());
+        const p1 = pts[0];
+        const p2 = pts[1];
+        const currDist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+        const currMid = { x: (p1.x + p2.x) * 0.5, y: (p1.y + p2.y) * 0.5 };
+        const prev = lastPinchStateRef.current;
+        if (prev && prev.distPx >= 4 && currDist >= 4) {
+          const res = computePinchZoomAndPan({
+            prevDistPx: prev.distPx,
+            currDistPx: currDist,
+            prevMidScreenPx: { x: prev.midX, y: prev.midY },
+            currMidScreenPx: currMid,
+            currentZoom: canvasZoomRef.current,
+            currentPanXNorm: canvasPanRef.current.x,
+            currentPanYNorm: canvasPanRef.current.y,
+            viewportWidthPx: w,
+            viewportHeightPx: h,
+          });
+          canvasZoomRef.current = res.zoomScale;
+          canvasPanRef.current = { x: res.panXNorm, y: res.panYNorm };
+          setCanvasZoomScale(res.zoomScale);
+          setCanvasPanNorm({ x: res.panXNorm, y: res.panYNorm });
+          scheduleDraw();
+        }
+        lastPinchStateRef.current = { distPx: currDist, midX: currMid.x, midY: currMid.y };
+        return;
+      }
+
+      if (activePointerIdRef.current === e.pointerId) {
+        const prev = lastPanClientRef.current ?? { x: e.clientX, y: e.clientY };
+        const dxPx = e.clientX - prev.x;
+        const dyPx = e.clientY - prev.y;
+        lastPanClientRef.current = { x: e.clientX, y: e.clientY };
+        const denom = w * canvasZoomRef.current;
+        const clamped = clampCanvasPan({
+          panXNorm: canvasPanRef.current.x - dxPx / denom,
+          panYNorm: canvasPanRef.current.y - dyPx / denom,
+          zoomScale: canvasZoomRef.current,
+          viewportAspectHeightOverWidth: h / w,
+        });
+        canvasPanRef.current = { x: clamped.panXNorm, y: clamped.panYNorm };
+        setCanvasPanNorm({ x: clamped.panXNorm, y: clamped.panYNorm });
+        scheduleDraw();
+      }
       return;
     }
 
@@ -1085,6 +1202,32 @@ export const HandwritingCanvas: React.FC<HandwritingCanvasProps> = ({
   };
 
   const finishPointerInteraction = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (panPointersRef.current.has(e.pointerId)) {
+      panPointersRef.current.delete(e.pointerId);
+      lastPinchStateRef.current = null;
+      if (panPointersRef.current.size === 1) {
+        const remaining = Array.from(panPointersRef.current.entries())[0];
+        const rect = canvasRef.current?.getBoundingClientRect();
+        activePointerIdRef.current = remaining[0];
+        isPanningGestureRef.current = true;
+        lastPanClientRef.current = {
+          x: (rect?.left || 0) + remaining[1].x,
+          y: (rect?.top || 0) + remaining[1].y,
+        };
+      } else if (panPointersRef.current.size >= 2) {
+        const pts = Array.from(panPointersRef.current.values());
+        lastPinchStateRef.current = {
+          distPx: Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y),
+          midX: (pts[0].x + pts[1].x) * 0.5,
+          midY: (pts[0].y + pts[1].y) * 0.5,
+        };
+      } else {
+        isPanningGestureRef.current = false;
+        lastPanClientRef.current = null;
+        activePointerIdRef.current = null;
+      }
+      return;
+    }
     if (isPanningGestureRef.current && activePointerIdRef.current === e.pointerId) {
       isPanningGestureRef.current = false;
       lastPanClientRef.current = null;
@@ -1154,6 +1297,514 @@ export const HandwritingCanvas: React.FC<HandwritingCanvasProps> = ({
     }
   };
 
+  const isWideHeader = !isMaximizedEdgeToEdge || canvasCssSize.width >= 560;
+  const activeEraserPreset =
+    HANDWRITING_ERASER_PRESETS.find((p) => Math.abs(selectedEraserRadiusPx - p.radiusPx) < 1) ||
+    HANDWRITING_ERASER_PRESETS[1];
+  const activeColorPreset =
+    HANDWRITING_INK_PALETTE.find((s) => s.argb === selectedColorArgb) || HANDWRITING_INK_PALETTE[0];
+  const activeWidthPreset =
+    HANDWRITING_WIDTH_PRESETS.find((p) => Math.abs(selectedWidthPx - p.widthPx) < 0.2) ||
+    HANDWRITING_WIDTH_PRESETS[1];
+  const activePaperLabel =
+    background === 'BLANK' ? 'Blank' : background === 'RULED' ? 'Ruled' : 'Grid';
+
+  const closeAllMenus = () => {
+    setShowEraserMenu(false);
+    setShowColorMenu(false);
+    setShowWidthMenu(false);
+    setShowPaperMenu(false);
+  };
+
+  const renderPaperSelector = (alignClass = 'right-0') => (
+    <div ref={paperDropdownRef} className="pointer-events-auto relative shrink-0">
+      <button
+        type="button"
+        data-testid="handwriting-paper-dropdown-btn"
+        aria-label="Choose paper style"
+        aria-haspopup="menu"
+        aria-expanded={showPaperMenu}
+        title="Paper Style"
+        onClick={() => {
+          setShowEraserMenu(false);
+          setShowColorMenu(false);
+          setShowWidthMenu(false);
+          setShowPaperMenu((prev) => !prev);
+        }}
+        className={`h-8 px-2.5 rounded-xl text-[11px] font-semibold flex items-center gap-1.5 border backdrop-blur-sm shadow-xs transition-all cursor-pointer active:scale-95 ${
+          showPaperMenu
+            ? 'bg-[#F4EBFF]/95 dark:bg-[#2B1E3E]/95 border-[#5925DC] dark:border-[#9D5AF5] text-[#5925DC] dark:text-[#C296FD]'
+            : 'bg-white/92 dark:bg-[#1B1524]/92 border-[#EADBFC] dark:border-[#322742] text-[#484455] dark:text-[#A39BAC]'
+        }`}
+      >
+        {background === 'BLANK' ? (
+          <File className="w-3.5 h-3.5 shrink-0 text-[#5925DC] dark:text-[#C296FD]" />
+        ) : background === 'RULED' ? (
+          <AlignJustify className="w-3.5 h-3.5 shrink-0 text-[#5925DC] dark:text-[#C296FD]" />
+        ) : (
+          <Grid3x3 className="w-3.5 h-3.5 shrink-0 text-[#5925DC] dark:text-[#C296FD]" />
+        )}
+        <span>{activePaperLabel}</span>
+        <ChevronDown
+          className={`w-3.5 h-3.5 shrink-0 transition-transform duration-200 ${
+            showPaperMenu ? 'rotate-180' : ''
+          }`}
+        />
+      </button>
+
+      <AnimatePresence>
+        {showPaperMenu && (
+          <motion.div
+            key="paper-rollable-card"
+            role="menu"
+            data-testid="handwriting-paper-menu"
+            initial={{ opacity: 0, height: 0, scaleY: 0.85, y: -4 }}
+            animate={{ opacity: 1, height: 'auto', scaleY: 1, y: 0 }}
+            exit={{ opacity: 0, height: 0, scaleY: 0.85, y: -4 }}
+            transition={{ duration: 0.21, ease: [0.22, 1, 0.36, 1] }}
+            style={{ transformOrigin: 'top right' }}
+            className={`absolute ${alignClass} top-10 z-50 w-44 rounded-[22px] bg-white dark:bg-[#211B2B] border border-[#EADBFC] dark:border-[#392E4D] shadow-[0_18px_40px_-8px_rgba(30,26,36,0.28)] dark:shadow-[0_18px_40px_-8px_rgba(0,0,0,0.75)] py-1.5 overflow-hidden`}
+          >
+            <button
+              type="button"
+              onClick={() => setShowPaperMenu(false)}
+              className="w-full px-3.5 py-2 flex items-center gap-2.5 text-left hover:bg-[#FAF6FF] dark:hover:bg-[#2A2237] transition-colors cursor-pointer"
+            >
+              <Layers className="w-4 h-4 text-[#1E1A24] dark:text-[#F7EEFC] shrink-0" />
+              <div className="flex-1 min-w-0">
+                <div className="text-[13px] font-semibold leading-tight text-[#1E1A24] dark:text-[#F7EEFC]">
+                  Paper Style
+                </div>
+                <div className="text-[10.5px] font-medium text-[#797487] dark:text-[#A39BAC]">
+                  {activePaperLabel}
+                </div>
+              </div>
+              <ChevronUp className="w-4 h-4 text-[#797487] dark:text-[#A39BAC] shrink-0" />
+            </button>
+
+            <div className="mx-3 my-1 h-px bg-[#EDE4FA] dark:bg-[#342A45]" />
+
+            {(['BLANK', 'RULED', 'GRID'] as PageBackground[]).map((bg) => {
+              const isSelected = background === bg;
+              const label = bg === 'BLANK' ? 'Blank' : bg === 'RULED' ? 'Ruled' : 'Grid';
+              return (
+                <button
+                  key={bg}
+                  type="button"
+                  role="menuitem"
+                  data-testid={`handwriting-bg-${bg}`}
+                  onClick={() => {
+                    onChangeBackground(bg);
+                    setShowPaperMenu(false);
+                  }}
+                  className={`w-full px-3.5 py-2 text-left text-[13px] flex items-center justify-between gap-2.5 transition-colors cursor-pointer ${
+                    isSelected
+                      ? 'bg-[#F8F3FF]/80 dark:bg-[#2B1E3E]/65 font-semibold text-[#5925DC] dark:text-[#C296FD]'
+                      : 'font-medium text-[#1E1A24] dark:text-[#F7EEFC] hover:bg-[#FAF6FF] dark:hover:bg-[#2A2237]'
+                  }`}
+                >
+                  <span className="flex items-center gap-2.5">
+                    {bg === 'BLANK' ? (
+                      <File className="w-3.5 h-3.5 shrink-0" />
+                    ) : bg === 'RULED' ? (
+                      <AlignJustify className="w-3.5 h-3.5 shrink-0" />
+                    ) : (
+                      <Grid3x3 className="w-3.5 h-3.5 shrink-0" />
+                    )}
+                    <span>{label}</span>
+                  </span>
+                  <AnimatePresence>
+                    {isSelected && (
+                      <motion.span
+                        initial={{ scale: 0.45, opacity: 0 }}
+                        animate={{ scale: 1, opacity: 1 }}
+                        exit={{ scale: 0.45, opacity: 0 }}
+                        transition={{ duration: 0.14 }}
+                      >
+                        <Check className="w-4 h-4 shrink-0 stroke-[2.5]" />
+                      </motion.span>
+                    )}
+                  </AnimatePresence>
+                </button>
+              );
+            })}
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+
+  const renderDrawingTools = () => (
+    <div className="pointer-events-auto flex items-center gap-1 sm:gap-1.5 shrink-0">
+      <button
+        type="button"
+        data-testid="handwriting-tool-pen"
+        onClick={() => {
+          setIsPanMode(false);
+          closeAllMenus();
+          onSelectTool('PEN');
+        }}
+        aria-pressed={!isPanMode && selectedTool === 'PEN'}
+        className={`h-8 px-2 sm:px-2.5 rounded-xl text-[11px] font-semibold flex items-center gap-1 border backdrop-blur-sm shadow-xs transition-all cursor-pointer shrink-0 ${
+          !isPanMode && selectedTool === 'PEN'
+            ? 'bg-[#5925DC] border-[#5925DC] text-white'
+            : 'bg-white/92 dark:bg-[#1B1524]/92 border-[#EADBFC] dark:border-[#322742] text-[#484455] dark:text-[#A39BAC]'
+        }`}
+      >
+        <PenTool className="w-3 h-3" />
+        <span>Pen</span>
+      </button>
+
+      {/* Eraser Rollable Window Trigger */}
+      <div ref={eraserDropdownRef} className="relative shrink-0">
+        <button
+          type="button"
+          data-testid="handwriting-tool-eraser"
+          aria-label="Eraser and eraser sizes"
+          aria-haspopup="menu"
+          aria-expanded={showEraserMenu}
+          aria-pressed={!isPanMode && selectedTool === 'ERASER'}
+          title="Eraser"
+          onClick={() => {
+            setIsPanMode(false);
+            onSelectTool('ERASER');
+            setShowColorMenu(false);
+            setShowWidthMenu(false);
+            setShowPaperMenu(false);
+            setShowEraserMenu((prev) => !prev);
+          }}
+          className={`w-7.5 h-7.5 sm:w-8 sm:h-8 rounded-full flex items-center justify-center border backdrop-blur-sm shadow-xs transition-all cursor-pointer active:scale-95 ${
+            (!isPanMode && selectedTool === 'ERASER') || showEraserMenu
+              ? 'bg-[#5925DC] border-[#5925DC] text-white'
+              : 'bg-white/92 dark:bg-[#1B1524]/92 border-[#EADBFC] dark:border-[#322742] text-[#484455] dark:text-[#A39BAC]'
+          }`}
+        >
+          <Eraser className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+        </button>
+
+        <AnimatePresence>
+          {showEraserMenu && (
+            <motion.div
+              key="eraser-rollable-card"
+              role="menu"
+              data-testid="handwriting-eraser-menu"
+              initial={{ opacity: 0, height: 0, scaleY: 0.85, y: -4 }}
+              animate={{ opacity: 1, height: 'auto', scaleY: 1, y: 0 }}
+              exit={{ opacity: 0, height: 0, scaleY: 0.85, y: -4 }}
+              transition={{ duration: 0.21, ease: [0.22, 1, 0.36, 1] }}
+              style={{ transformOrigin: 'top center' }}
+              className="absolute left-1/2 -translate-x-1/2 sm:left-0 sm:translate-x-0 top-10 z-50 w-44 rounded-[22px] bg-white dark:bg-[#211B2B] border border-[#EADBFC] dark:border-[#392E4D] shadow-[0_18px_40px_-8px_rgba(30,26,36,0.28)] dark:shadow-[0_18px_40px_-8px_rgba(0,0,0,0.75)] py-1.5 overflow-hidden"
+            >
+              <button
+                type="button"
+                onClick={() => setShowEraserMenu(false)}
+                className="w-full px-3.5 py-2 flex items-center gap-2.5 text-left hover:bg-[#FAF6FF] dark:hover:bg-[#2A2237] transition-colors cursor-pointer"
+              >
+                <Eraser className="w-4 h-4 text-[#1E1A24] dark:text-[#F7EEFC] shrink-0" />
+                <div className="flex-1 min-w-0">
+                  <div className="text-[13px] font-semibold leading-tight text-[#1E1A24] dark:text-[#F7EEFC]">
+                    Eraser Size
+                  </div>
+                  <div className="text-[10.5px] font-medium text-[#797487] dark:text-[#A39BAC]">
+                    {activeEraserPreset.label}
+                  </div>
+                </div>
+                <ChevronUp className="w-4 h-4 text-[#797487] dark:text-[#A39BAC] shrink-0" />
+              </button>
+
+              <div className="mx-3 my-1 h-px bg-[#EDE4FA] dark:bg-[#342A45]" />
+
+              {HANDWRITING_ERASER_PRESETS.map((preset, idx) => {
+                const isSizeSelected = Math.abs(selectedEraserRadiusPx - preset.radiusPx) < 1;
+                const dotSize = idx === 0 ? 8 : idx === 1 ? 13 : 18;
+                return (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    role="menuitem"
+                    data-testid={`handwriting-eraser-size-${preset.label}`}
+                    onClick={() => {
+                      setIsPanMode(false);
+                      onSelectEraserRadius(preset.radiusPx);
+                      onSelectTool('ERASER');
+                      setShowEraserMenu(false);
+                    }}
+                    className={`w-full px-3.5 py-2 text-left text-[13px] flex items-center justify-between gap-2.5 transition-colors cursor-pointer ${
+                      isSizeSelected
+                        ? 'bg-[#F8F3FF]/80 dark:bg-[#2B1E3E]/65 font-semibold text-[#5925DC] dark:text-[#C296FD]'
+                        : 'font-medium text-[#1E1A24] dark:text-[#F7EEFC] hover:bg-[#FAF6FF] dark:hover:bg-[#2A2237]'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <span className="w-5 flex items-center justify-center shrink-0">
+                        <span
+                          className="rounded-full border-[1.7px] border-current block"
+                          style={{
+                            width: `${dotSize}px`,
+                            height: `${dotSize}px`,
+                            backgroundColor: isSizeSelected
+                              ? 'rgba(89, 37, 220, 0.22)'
+                              : 'transparent',
+                          }}
+                        />
+                      </span>
+                      <span>{preset.label}</span>
+                    </span>
+                    <AnimatePresence>
+                      {isSizeSelected && (
+                        <motion.span
+                          initial={{ scale: 0.45, opacity: 0 }}
+                          animate={{ scale: 1, opacity: 1 }}
+                          exit={{ scale: 0.45, opacity: 0 }}
+                          transition={{ duration: 0.14 }}
+                        >
+                          <Check className="w-4 h-4 shrink-0 stroke-[2.5]" />
+                        </motion.span>
+                      )}
+                    </AnimatePresence>
+                  </button>
+                );
+              })}
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+
+      {/* Ink Color Rollable Window Trigger */}
+      <div ref={colorDropdownRef} className="relative shrink-0">
+        <button
+          type="button"
+          data-testid="handwriting-color-dropdown-btn"
+          aria-label="Choose ink color"
+          aria-haspopup="menu"
+          aria-expanded={showColorMenu}
+          title="Ink Color"
+          onClick={() => {
+            setShowEraserMenu(false);
+            setShowWidthMenu(false);
+            setShowPaperMenu(false);
+            setShowColorMenu((prev) => !prev);
+          }}
+          className="w-7.5 h-7.5 sm:w-8 sm:h-8 rounded-full p-[2.5px] flex items-center justify-center transition-transform hover:scale-105 active:scale-95 cursor-pointer shadow-xs"
+          style={{
+            background:
+              'conic-gradient(#ef4444, #f59e0b, #10b981, #3b82f6, #8b5cf6, #ec4899, #ef4444)',
+          }}
+        >
+          <span className="w-full h-full rounded-full bg-white dark:bg-[#1B1524] p-[1.5px] flex items-center justify-center">
+            <span
+              className="w-full h-full rounded-full block"
+              style={{ backgroundColor: argbToCssHex(selectedColorArgb) }}
+            />
+          </span>
+        </button>
+
+        <AnimatePresence>
+          {showColorMenu && (
+            <motion.div
+              key="color-rollable-card"
+              role="menu"
+              data-testid="handwriting-color-menu"
+              initial={{ opacity: 0, height: 0, scaleY: 0.85, y: -4 }}
+              animate={{ opacity: 1, height: 'auto', scaleY: 1, y: 0 }}
+              exit={{ opacity: 0, height: 0, scaleY: 0.85, y: -4 }}
+              transition={{ duration: 0.21, ease: [0.22, 1, 0.36, 1] }}
+              style={{ transformOrigin: 'top center' }}
+              className="absolute -right-14 sm:left-0 sm:right-auto top-10 z-50 w-48 rounded-[22px] bg-white dark:bg-[#211B2B] border border-[#EADBFC] dark:border-[#392E4D] shadow-[0_18px_40px_-8px_rgba(30,26,36,0.28)] dark:shadow-[0_18px_40px_-8px_rgba(0,0,0,0.75)] py-1.5 overflow-hidden"
+            >
+              <button
+                type="button"
+                onClick={() => setShowColorMenu(false)}
+                className="w-full px-3.5 py-2 flex items-center gap-2.5 text-left hover:bg-[#FAF6FF] dark:hover:bg-[#2A2237] transition-colors cursor-pointer"
+              >
+                <Palette className="w-4 h-4 text-[#1E1A24] dark:text-[#F7EEFC] shrink-0" />
+                <div className="flex-1 min-w-0">
+                  <div className="text-[13px] font-semibold leading-tight text-[#1E1A24] dark:text-[#F7EEFC]">
+                    Ink Color
+                  </div>
+                  <div className="text-[10.5px] font-medium text-[#797487] dark:text-[#A39BAC]">
+                    {activeColorPreset.label}
+                  </div>
+                </div>
+                <ChevronUp className="w-4 h-4 text-[#797487] dark:text-[#A39BAC] shrink-0" />
+              </button>
+
+              <div className="mx-3 my-1 h-px bg-[#EDE4FA] dark:bg-[#342A45]" />
+
+              {HANDWRITING_INK_PALETTE.map((swatch, idx) => {
+                const isSelected = selectedColorArgb === swatch.argb;
+                return (
+                  <button
+                    key={swatch.label}
+                    type="button"
+                    role="menuitem"
+                    data-testid={`handwriting-color-${idx}`}
+                    onClick={() => {
+                      setIsPanMode(false);
+                      onSelectColor(swatch.argb);
+                      onSelectTool('PEN');
+                      setShowColorMenu(false);
+                    }}
+                    className={`w-full px-3.5 py-2 text-left text-[13px] flex items-center justify-between gap-2.5 transition-colors cursor-pointer ${
+                      isSelected
+                        ? 'bg-[#F8F3FF]/80 dark:bg-[#2B1E3E]/65 font-semibold text-[#5925DC] dark:text-[#C296FD]'
+                        : 'font-medium text-[#1E1A24] dark:text-[#F7EEFC] hover:bg-[#FAF6FF] dark:hover:bg-[#2A2237]'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <span
+                        className={`w-4 h-4 rounded-full shrink-0 border ${
+                          isSelected
+                            ? 'border-[#5925DC] dark:border-[#C296FD] ring-1 ring-[#5925DC]/40'
+                            : 'border-black/20 dark:border-white/20'
+                        }`}
+                        style={{ backgroundColor: swatch.hex }}
+                      />
+                      <span>{swatch.label}</span>
+                    </span>
+                    <AnimatePresence>
+                      {isSelected && (
+                        <motion.span
+                          initial={{ scale: 0.45, opacity: 0 }}
+                          animate={{ scale: 1, opacity: 1 }}
+                          exit={{ scale: 0.45, opacity: 0 }}
+                          transition={{ duration: 0.14 }}
+                        >
+                          <Check className="w-4 h-4 shrink-0 stroke-[2.5]" />
+                        </motion.span>
+                      )}
+                    </AnimatePresence>
+                  </button>
+                );
+              })}
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+
+      {/* Brush Size Rollable Window Trigger */}
+      <div ref={widthDropdownRef} className="relative shrink-0">
+        <button
+          type="button"
+          data-testid="handwriting-width-dropdown-btn"
+          aria-label="Choose brush size"
+          aria-haspopup="menu"
+          aria-expanded={showWidthMenu}
+          title="Brush Size"
+          onClick={() => {
+            setShowEraserMenu(false);
+            setShowColorMenu(false);
+            setShowPaperMenu(false);
+            setShowWidthMenu((prev) => !prev);
+          }}
+          className={`w-7.5 h-7.5 sm:w-8 sm:h-8 rounded-full flex items-center justify-center border backdrop-blur-sm shadow-xs transition-all cursor-pointer active:scale-95 ${
+            selectedTool === 'PEN' || showWidthMenu
+              ? 'bg-white/95 dark:bg-[#1B1524]/95 border-[#5925DC] dark:border-[#9D5AF5]'
+              : 'bg-white/92 dark:bg-[#1B1524]/92 border-[#EADBFC] dark:border-[#322742]'
+          }`}
+        >
+          <span
+            className="rounded-full block bg-[#1E1A24] dark:bg-white"
+            style={{
+              width: `${Math.min(15, Math.max(4, Math.round(selectedWidthPx * 1.15)))}px`,
+              height: `${Math.min(15, Math.max(4, Math.round(selectedWidthPx * 1.15)))}px`,
+            }}
+          />
+        </button>
+
+        <AnimatePresence>
+          {showWidthMenu && (
+            <motion.div
+              key="width-rollable-card"
+              role="menu"
+              data-testid="handwriting-width-menu"
+              initial={{ opacity: 0, height: 0, scaleY: 0.85, y: -4 }}
+              animate={{ opacity: 1, height: 'auto', scaleY: 1, y: 0 }}
+              exit={{ opacity: 0, height: 0, scaleY: 0.85, y: -4 }}
+              transition={{ duration: 0.21, ease: [0.22, 1, 0.36, 1] }}
+              style={{ transformOrigin: 'top right' }}
+              className="absolute right-0 sm:left-0 sm:right-auto top-10 z-50 w-42 rounded-[22px] bg-white dark:bg-[#211B2B] border border-[#EADBFC] dark:border-[#392E4D] shadow-[0_18px_40px_-8px_rgba(30,26,36,0.28)] dark:shadow-[0_18px_40px_-8px_rgba(0,0,0,0.75)] py-1.5 overflow-hidden"
+            >
+              <button
+                type="button"
+                onClick={() => setShowWidthMenu(false)}
+                className="w-full px-3.5 py-2 flex items-center gap-2 text-left hover:bg-[#FAF6FF] dark:hover:bg-[#2A2237] transition-colors cursor-pointer"
+              >
+                <CircleDot className="w-4 h-4 text-[#1E1A24] dark:text-[#F7EEFC] shrink-0" />
+                <div className="flex-1 min-w-0">
+                  <div className="text-[13px] font-semibold leading-tight text-[#1E1A24] dark:text-[#F7EEFC]">
+                    Brush Size
+                  </div>
+                  <div className="text-[10.5px] font-medium text-[#797487] dark:text-[#A39BAC]">
+                    {activeWidthPreset.label}
+                  </div>
+                </div>
+                <ChevronUp className="w-4 h-4 text-[#797487] dark:text-[#A39BAC] shrink-0" />
+              </button>
+
+              <div className="mx-3 my-1 h-px bg-[#EDE4FA] dark:bg-[#342A45]" />
+
+              {HANDWRITING_WIDTH_PRESETS.map((preset) => {
+                const isSelected = Math.abs(selectedWidthPx - preset.widthPx) < 0.2;
+                const strokePreviewPx = Math.min(9.5, Math.max(1.8, preset.widthPx * 0.78));
+                return (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    role="menuitem"
+                    aria-label={`${preset.label} brush size`}
+                    title={`${preset.label} brush size`}
+                    data-testid={`handwriting-width-${preset.label}`}
+                    onClick={() => {
+                      setIsPanMode(false);
+                      onSelectWidth(preset.widthPx);
+                      onSelectTool('PEN');
+                      setShowWidthMenu(false);
+                    }}
+                    className={`w-full px-3.5 py-2 flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                      isSelected
+                        ? 'bg-[#F8F3FF]/80 dark:bg-[#2B1E3E]/65 text-[#5925DC] dark:text-[#C296FD]'
+                        : 'hover:bg-[#FAF6FF] dark:hover:bg-[#2A2237]'
+                    }`}
+                  >
+                    <svg
+                      width="72"
+                      height="20"
+                      viewBox="0 0 64 20"
+                      fill="none"
+                      aria-hidden="true"
+                      className="shrink-0 overflow-visible text-[#1E1A24] dark:text-white"
+                    >
+                      <path
+                        d="M 5 12.5 C 19 4.5, 41 16, 59 7.5"
+                        stroke="currentColor"
+                        strokeWidth={strokePreviewPx}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
+                    <AnimatePresence>
+                      {isSelected && (
+                        <motion.span
+                          initial={{ scale: 0.45, opacity: 0 }}
+                          animate={{ scale: 1, opacity: 1 }}
+                          exit={{ scale: 0.45, opacity: 0 }}
+                          transition={{ duration: 0.14 }}
+                        >
+                          <Check className="w-4 h-4 shrink-0 text-[#5925DC] dark:text-[#C296FD] stroke-[2.5]" />
+                        </motion.span>
+                      )}
+                    </AnimatePresence>
+                  </button>
+                );
+              })}
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+    </div>
+  );
+
   return (
     <div
       data-testid="handwriting-workspace"
@@ -1163,383 +1814,134 @@ export const HandwritingCanvas: React.FC<HandwritingCanvasProps> = ({
           : 'flex flex-col gap-3 w-full'
       }
     >
-      {/* Pen, Animated Eraser / Color / Brush Size Circle Dropdowns & Paper Style Dropdown */}
+      {/* Integrated Responsive Transparent Topbar (Vertical Portrait & Horizontal Landscape) */}
       {!isReadOnly && !isFullscreenFocus && (
-        <div
-          data-testid="handwriting-palette-bar"
-          style={isMaximizedEdgeToEdge ? { top: `${topOverlayPaddingPx}px` } : undefined}
-          className={
-            isMaximizedEdgeToEdge
-              ? 'pointer-events-none absolute inset-x-0 z-20 px-3 py-1 flex flex-wrap items-center justify-between gap-2 bg-transparent'
-              : 'rounded-2xl bg-white/95 dark:bg-[#1B1524]/95 border border-[#EADBFC] dark:border-[#322742] px-2.5 py-2 shadow-sm flex flex-wrap items-center justify-between gap-2'
-          }
-        >
-          {/* Tool, Eraser, Color & Brush Size Controls */}
-          <div className="pointer-events-auto flex items-center gap-1.5">
-            <button
-              type="button"
-              data-testid="handwriting-tool-pen"
-              onClick={() => {
-                setIsPanMode(false);
-                setShowEraserMenu(false);
-                setShowColorMenu(false);
-                setShowWidthMenu(false);
-                setShowPaperMenu(false);
-                onSelectTool('PEN');
-              }}
-              aria-pressed={!isPanMode && selectedTool === 'PEN'}
-              className={`h-8 px-2.5 rounded-full text-[11px] font-semibold flex items-center gap-1 border backdrop-blur-sm shadow-xs transition-all cursor-pointer ${
-                !isPanMode && selectedTool === 'PEN'
-                  ? 'bg-[#F4EBFF]/95 dark:bg-[#2B1E3E]/95 border-[#5925DC] dark:border-[#9D5AF5] text-[#5925DC] dark:text-[#C296FD]'
-                  : 'bg-white/92 dark:bg-[#1B1524]/92 border-[#EADBFC] dark:border-[#322742] text-[#484455] dark:text-[#A39BAC]'
-              }`}
-            >
-              <PenTool className="w-3 h-3" />
-              <span>Pen</span>
-            </button>
-
-            {/* Single Circle Dropdown Button for Eraser & Size */}
-            <div ref={eraserDropdownRef} className="relative">
-              <button
-                type="button"
-                data-testid="handwriting-tool-eraser"
-                aria-label="Eraser and eraser sizes"
-                aria-haspopup="menu"
-                aria-expanded={showEraserMenu}
-                aria-pressed={!isPanMode && selectedTool === 'ERASER'}
-                title="Eraser"
-                onClick={() => {
-                  setIsPanMode(false);
-                  onSelectTool('ERASER');
-                  setShowColorMenu(false);
-                  setShowWidthMenu(false);
-                  setShowPaperMenu(false);
-                  setShowEraserMenu((prev) => !prev);
-                }}
-                className={`w-8 h-8 rounded-full flex items-center justify-center border backdrop-blur-sm shadow-xs transition-all cursor-pointer active:scale-95 ${
-                  (!isPanMode && selectedTool === 'ERASER') || showEraserMenu
-                    ? 'bg-[#F4EBFF]/95 dark:bg-[#2B1E3E]/95 border-[#5925DC] dark:border-[#9D5AF5] text-[#5925DC] dark:text-[#C296FD]'
-                    : 'bg-white/92 dark:bg-[#1B1524]/92 border-[#EADBFC] dark:border-[#322742] text-[#484455] dark:text-[#A39BAC]'
-                }`}
-              >
-                <Eraser className="w-4 h-4" />
-              </button>
-
-              <AnimatePresence>
-                {showEraserMenu && (
-                  <motion.div
-                    role="menu"
-                    data-testid="handwriting-eraser-menu"
-                    initial={{ opacity: 0, scale: 0.9, y: -6 }}
-                    animate={{ opacity: 1, scale: 1, y: 0 }}
-                    exit={{ opacity: 0, scale: 0.94, y: -4 }}
-                    transition={{ duration: 0.17, ease: [0.22, 1, 0.36, 1] }}
-                    style={{ transformOrigin: 'top left' }}
-                    className="absolute left-0 top-10 z-50 min-w-[144px] rounded-xl bg-white dark:bg-[#1B1524] border border-[#EADBFC] dark:border-[#322742] shadow-xl py-1"
-                  >
-                    {HANDWRITING_ERASER_PRESETS.map((preset, idx) => {
-                      const isSizeSelected = Math.abs(selectedEraserRadiusPx - preset.radiusPx) < 1;
-                      const dotSize = idx === 0 ? 8 : idx === 1 ? 13 : 18;
-                      return (
-                        <button
-                          key={preset.label}
-                          type="button"
-                          role="menuitem"
-                          data-testid={`handwriting-eraser-size-${preset.label}`}
-                          onClick={() => {
-                            setIsPanMode(false);
-                            onSelectEraserRadius(preset.radiusPx);
-                            onSelectTool('ERASER');
-                            setShowEraserMenu(false);
-                          }}
-                          className={`w-full px-3 py-2 text-left text-xs flex items-center justify-between gap-2.5 transition-colors cursor-pointer hover:bg-[#F4EBFF] dark:hover:bg-[#2B1E3E] ${
-                            isSizeSelected
-                              ? 'bg-[#F4EBFF]/70 dark:bg-[#2B1E3E]/70 font-bold text-[#5925DC] dark:text-[#C296FD]'
-                              : 'font-medium text-[#1E1A24] dark:text-[#F7EEFC]'
-                          }`}
-                        >
-                          <span className="flex items-center gap-2.5">
-                            <span className="w-5 flex items-center justify-center shrink-0">
-                              <span
-                                className="rounded-full border-[1.7px] border-current block"
-                                style={{
-                                  width: `${dotSize}px`,
-                                  height: `${dotSize}px`,
-                                  backgroundColor: isSizeSelected
-                                    ? 'rgba(89, 37, 220, 0.22)'
-                                    : 'transparent',
-                                }}
-                              />
-                            </span>
-                            <span>{preset.label}</span>
-                          </span>
-                          {isSizeSelected && <Check className="w-3.5 h-3.5 shrink-0" />}
-                        </button>
-                      );
-                    })}
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
-
-            {/* Single Colorful Circle Dropdown Button for Colors */}
-            <div ref={colorDropdownRef} className="relative">
-              <button
-                type="button"
-                data-testid="handwriting-color-dropdown-btn"
-                aria-label="Choose ink color"
-                aria-haspopup="menu"
-                aria-expanded={showColorMenu}
-                title="Ink Color"
-                onClick={() => {
-                  setShowEraserMenu(false);
-                  setShowWidthMenu(false);
-                  setShowPaperMenu(false);
-                  setShowColorMenu((prev) => !prev);
-                }}
-                className="w-8 h-8 rounded-full p-[2.5px] flex items-center justify-center transition-transform hover:scale-105 active:scale-95 cursor-pointer shadow-xs"
-                style={{
-                  background:
-                    'conic-gradient(#ef4444, #f59e0b, #10b981, #3b82f6, #8b5cf6, #ec4899, #ef4444)',
-                }}
-              >
-                <span className="w-full h-full rounded-full bg-white dark:bg-[#1B1524] p-[1.5px] flex items-center justify-center">
-                  <span
-                    className="w-full h-full rounded-full block"
-                    style={{ backgroundColor: argbToCssHex(selectedColorArgb) }}
-                  />
-                </span>
-              </button>
-
-              <AnimatePresence>
-                {showColorMenu && (
-                  <motion.div
-                    role="menu"
-                    data-testid="handwriting-color-menu"
-                    initial={{ opacity: 0, scale: 0.9, y: -6 }}
-                    animate={{ opacity: 1, scale: 1, y: 0 }}
-                    exit={{ opacity: 0, scale: 0.94, y: -4 }}
-                    transition={{ duration: 0.17, ease: [0.22, 1, 0.36, 1] }}
-                    style={{ transformOrigin: 'top left' }}
-                    className="absolute left-0 top-10 z-50 min-w-[164px] rounded-xl bg-white dark:bg-[#1B1524] border border-[#EADBFC] dark:border-[#322742] shadow-xl py-1"
-                  >
-                    {HANDWRITING_INK_PALETTE.map((swatch, idx) => {
-                      const isSelected = selectedColorArgb === swatch.argb;
-                      return (
-                        <button
-                          key={swatch.label}
-                          type="button"
-                          role="menuitem"
-                          data-testid={`handwriting-color-${idx}`}
-                          onClick={() => {
-                            setIsPanMode(false);
-                            onSelectColor(swatch.argb);
-                            onSelectTool('PEN');
-                            setShowColorMenu(false);
-                          }}
-                          className={`w-full px-3 py-2 text-left text-xs flex items-center justify-between gap-2.5 transition-colors cursor-pointer hover:bg-[#F4EBFF] dark:hover:bg-[#2B1E3E] ${
-                            isSelected
-                              ? 'bg-[#F4EBFF]/70 dark:bg-[#2B1E3E]/70 font-bold text-[#5925DC] dark:text-[#C296FD]'
-                              : 'font-medium text-[#1E1A24] dark:text-[#F7EEFC]'
-                          }`}
-                        >
-                          <span className="flex items-center gap-2.5">
-                            <span
-                              className={`w-4 h-4 rounded-full shrink-0 border ${
-                                isSelected
-                                  ? 'border-[#5925DC] dark:border-[#C296FD] ring-1 ring-[#5925DC]/40'
-                                  : 'border-black/20 dark:border-white/20'
-                              }`}
-                              style={{ backgroundColor: swatch.hex }}
-                            />
-                            <span>{swatch.label}</span>
-                          </span>
-                          {isSelected && <Check className="w-3.5 h-3.5 shrink-0" />}
-                        </button>
-                      );
-                    })}
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
-
-            {/* Single Circle Dropdown Button for Brush Sizes */}
-            <div ref={widthDropdownRef} className="relative">
-              <button
-                type="button"
-                data-testid="handwriting-width-dropdown-btn"
-                aria-label="Choose brush size"
-                aria-haspopup="menu"
-                aria-expanded={showWidthMenu}
-                title="Brush Size"
-                onClick={() => {
-                  setShowEraserMenu(false);
-                  setShowColorMenu(false);
-                  setShowPaperMenu(false);
-                  setShowWidthMenu((prev) => !prev);
-                }}
-                className={`w-8 h-8 rounded-full flex items-center justify-center border backdrop-blur-sm shadow-xs transition-all cursor-pointer active:scale-95 ${
-                  selectedTool === 'PEN' || showWidthMenu
-                    ? 'bg-white/95 dark:bg-[#1B1524]/95 border-[#5925DC] dark:border-[#9D5AF5]'
-                    : 'bg-white/92 dark:bg-[#1B1524]/92 border-[#EADBFC] dark:border-[#322742]'
-                }`}
-              >
-                <span
-                  className="rounded-full block bg-[#1E1A24] dark:bg-white"
-                  style={{
-                    width: `${Math.min(15, Math.max(4, Math.round(selectedWidthPx * 1.15)))}px`,
-                    height: `${Math.min(15, Math.max(4, Math.round(selectedWidthPx * 1.15)))}px`,
-                  }}
-                />
-              </button>
-
-              <AnimatePresence>
-                {showWidthMenu && (
-                  <motion.div
-                    role="menu"
-                    data-testid="handwriting-width-menu"
-                    initial={{ opacity: 0, scale: 0.9, y: -6 }}
-                    animate={{ opacity: 1, scale: 1, y: 0 }}
-                    exit={{ opacity: 0, scale: 0.94, y: -4 }}
-                    transition={{ duration: 0.17, ease: [0.22, 1, 0.36, 1] }}
-                    style={{ transformOrigin: 'top left' }}
-                    className="absolute left-0 top-10 z-50 min-w-[116px] rounded-xl bg-white dark:bg-[#1B1524] border border-[#EADBFC] dark:border-[#322742] shadow-xl py-1"
-                  >
-                    {HANDWRITING_WIDTH_PRESETS.map((preset) => {
-                      const isSelected = Math.abs(selectedWidthPx - preset.widthPx) < 0.2;
-                      const strokePreviewPx = Math.min(9.5, Math.max(1.8, preset.widthPx * 0.78));
-                      return (
-                        <button
-                          key={preset.label}
-                          type="button"
-                          role="menuitem"
-                          aria-label={`${preset.label} brush size`}
-                          title={`${preset.label} brush size`}
-                          data-testid={`handwriting-width-${preset.label}`}
-                          onClick={() => {
-                            setIsPanMode(false);
-                            onSelectWidth(preset.widthPx);
-                            onSelectTool('PEN');
-                            setShowWidthMenu(false);
-                          }}
-                          className={`w-full px-2.5 py-2 flex items-center justify-between gap-2 transition-colors cursor-pointer hover:bg-[#F4EBFF] dark:hover:bg-[#2B1E3E] ${
-                            isSelected ? 'bg-[#F4EBFF]/70 dark:bg-[#2B1E3E]/70 text-[#5925DC] dark:text-[#C296FD]' : ''
-                          }`}
-                        >
-                          <svg
-                            width="64"
-                            height="20"
-                            viewBox="0 0 64 20"
-                            fill="none"
-                            aria-hidden="true"
-                            className="shrink-0 overflow-visible text-[#1E1A24] dark:text-white"
-                          >
-                            <path
-                              d="M 5 12.5 C 19 4.5, 41 16, 59 7.5"
-                              stroke="currentColor"
-                              strokeWidth={strokePreviewPx}
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                            />
-                          </svg>
-                          {isSelected && <Check className="w-3.5 h-3.5 shrink-0 text-[#5925DC] dark:text-[#C296FD]" />}
-                        </button>
-                      );
-                    })}
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
-          </div>
-
-          {/* Paper Style Dropdown Selector (Blank, Ruled, Grid) */}
-          <div ref={paperDropdownRef} className="pointer-events-auto relative">
-            <button
-              type="button"
-              data-testid="handwriting-paper-dropdown-btn"
-              aria-label="Choose paper style"
-              aria-haspopup="menu"
-              aria-expanded={showPaperMenu}
-              title="Paper Style"
-              onClick={() => {
-                setShowEraserMenu(false);
-                setShowColorMenu(false);
-                setShowWidthMenu(false);
-                setShowPaperMenu((prev) => !prev);
-              }}
-              className={`h-8 px-2.5 rounded-full text-[11px] font-semibold flex items-center gap-1.5 border backdrop-blur-sm shadow-xs transition-all cursor-pointer active:scale-95 ${
-                showPaperMenu
-                  ? 'bg-[#F4EBFF]/95 dark:bg-[#2B1E3E]/95 border-[#5925DC] dark:border-[#9D5AF5] text-[#5925DC] dark:text-[#C296FD]'
-                  : 'bg-white/92 dark:bg-[#1B1524]/92 border-[#EADBFC] dark:border-[#322742] text-[#484455] dark:text-[#A39BAC]'
-              }`}
-            >
-              {background === 'BLANK' ? (
-                <File className="w-3.5 h-3.5 shrink-0" />
-              ) : background === 'RULED' ? (
-                <AlignJustify className="w-3.5 h-3.5 shrink-0" />
-              ) : (
-                <Grid3x3 className="w-3.5 h-3.5 shrink-0" />
-              )}
-              <span>
-                {background === 'BLANK' ? 'Blank' : background === 'RULED' ? 'Ruled' : 'Grid'}
-              </span>
-              <ChevronDown
-                className={`w-3.5 h-3.5 shrink-0 transition-transform duration-200 ${
-                  showPaperMenu ? 'rotate-180' : ''
-                }`}
-              />
-            </button>
-
-            <AnimatePresence>
-              {showPaperMenu && (
-                <motion.div
-                  role="menu"
-                  data-testid="handwriting-paper-menu"
-                  initial={{ opacity: 0, scale: 0.9, y: -6 }}
-                  animate={{ opacity: 1, scale: 1, y: 0 }}
-                  exit={{ opacity: 0, scale: 0.94, y: -4 }}
-                  transition={{ duration: 0.17, ease: [0.22, 1, 0.36, 1] }}
-                  style={{ transformOrigin: 'top right' }}
-                  className="absolute right-0 top-10 z-50 min-w-[136px] rounded-xl bg-white dark:bg-[#1B1524] border border-[#EADBFC] dark:border-[#322742] shadow-xl py-1"
+        showIntegratedHeader ? (
+          <div
+            data-testid="handwriting-palette-bar"
+            className="pointer-events-none absolute top-0 inset-x-0 z-30 flex flex-col bg-transparent"
+          >
+            <div className="pointer-events-none px-2.5 sm:px-4 pt-2 pb-1 flex items-center justify-between gap-1.5 sm:gap-2">
+              <div className="pointer-events-none flex items-center gap-1 sm:gap-1.5 min-w-0 flex-1">
+                <button
+                  type="button"
+                  onClick={onBackClick}
+                  aria-label="Save and return"
+                  title="Auto-Save & Close"
+                  className="pointer-events-auto w-8 h-8 rounded-lg bg-white/92 dark:bg-[#1B1524]/92 backdrop-blur-sm border border-[#EADBFC] dark:border-[#322742] text-[#1E1A24] dark:text-[#F7EEFC] hover:text-[#5925DC] dark:hover:text-[#C296FD] shadow-xs flex items-center justify-center transition-all cursor-pointer active:scale-95 shrink-0"
                 >
-                  {(['BLANK', 'RULED', 'GRID'] as PageBackground[]).map((bg) => {
-                    const isSelected = background === bg;
-                    const label = bg === 'BLANK' ? 'Blank' : bg === 'RULED' ? 'Ruled' : 'Grid';
-                    return (
-                      <button
-                        key={bg}
-                        type="button"
-                        role="menuitem"
-                        data-testid={`handwriting-bg-${bg}`}
-                        onClick={() => {
-                          onChangeBackground(bg);
-                          setShowPaperMenu(false);
-                        }}
-                        className={`w-full px-3 py-2 text-left text-xs flex items-center justify-between gap-2.5 transition-colors cursor-pointer hover:bg-[#F4EBFF] dark:hover:bg-[#2B1E3E] ${
-                          isSelected
-                            ? 'bg-[#F4EBFF]/70 dark:bg-[#2B1E3E]/70 font-bold text-[#5925DC] dark:text-[#C296FD]'
-                            : 'font-medium text-[#1E1A24] dark:text-[#F7EEFC]'
-                        }`}
-                      >
-                        <span className="flex items-center gap-2.5">
-                          {bg === 'BLANK' ? (
-                            <File className="w-3.5 h-3.5 shrink-0" />
-                          ) : bg === 'RULED' ? (
-                            <AlignJustify className="w-3.5 h-3.5 shrink-0" />
-                          ) : (
-                            <Grid3x3 className="w-3.5 h-3.5 shrink-0" />
-                          )}
-                          <span>{label}</span>
-                        </span>
-                        {isSelected && <Check className="w-3.5 h-3.5 shrink-0" />}
-                      </button>
-                    );
-                  })}
-                </motion.div>
-              )}
-            </AnimatePresence>
+                  <ArrowLeft className="w-4 h-4" />
+                </button>
+
+                <button
+                  type="button"
+                  data-testid="handwriting-static-title"
+                  onClick={onTitleClick}
+                  aria-label="Edit note title and tags"
+                  title={`${noteTitle.trim() || 'Handwritten Note'}${noteEditedTitle ? ` • ${noteEditedTitle}` : ''}`}
+                  className="pointer-events-auto px-2 py-1 rounded-lg bg-white/92 dark:bg-[#1B1524]/92 backdrop-blur-sm text-[11px] font-bold text-[#1E1A24] dark:text-[#F7EEFC] border border-[#EADBFC] dark:border-[#322742] hover:border-[#5925DC]/60 dark:hover:border-[#9D5AF5]/60 shadow-xs flex items-center gap-1 min-w-0 max-w-[104px] sm:max-w-[185px] shrink cursor-pointer active:scale-95 transition-all"
+                >
+                  <Pencil className="w-2.5 h-2.5 text-[#5925DC] dark:text-[#C296FD] shrink-0" />
+                  <span className="truncate min-w-0">
+                    {noteTitle.trim() || 'Handwritten Note'}
+                  </span>
+                </button>
+
+                <div className="pointer-events-none flex items-center gap-1 sm:gap-1.5 shrink-0 sm:pl-1">
+                  {renderDrawingTools()}
+                  {isWideHeader && renderPaperSelector('left-0')}
+                </div>
+              </div>
+
+              <div className="pointer-events-auto flex items-center gap-1 shrink-0">
+                {showSavedIndicator && (
+                  <span
+                    data-testid="editor-saved-indicator"
+                    className="hidden sm:inline-flex items-center gap-1 px-1.5 py-1 rounded-lg bg-white/92 dark:bg-[#1B1524]/92 backdrop-blur-sm border border-[#EADBFC] dark:border-[#322742] shadow-xs text-[10px] font-semibold text-[#797487] dark:text-[#A39BAC] select-none shrink-0"
+                  >
+                    <Check className="w-3 h-3 text-emerald-500 stroke-[2.5]" />
+                    <span>Saved</span>
+                  </span>
+                )}
+
+                <button
+                  type="button"
+                  disabled={!canUndo}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={onUndoClick}
+                  aria-label="Undo"
+                  data-testid="editor-undo-btn"
+                  title={canUndo ? 'Undo (Ctrl+Z)' : 'Nothing to undo'}
+                  className={`w-7 h-7 sm:w-7.5 sm:h-7.5 rounded-lg border backdrop-blur-sm shadow-xs flex items-center justify-center transition-all shrink-0 ${
+                    canUndo
+                      ? 'bg-white/92 dark:bg-[#1B1524]/92 border-[#EADBFC] dark:border-[#322742] text-[#5925DC] dark:text-[#C296FD] hover:bg-[#F4EBFF] dark:hover:bg-[#2B1E3E] active:scale-95 cursor-pointer'
+                      : 'bg-white/85 dark:bg-[#1B1524]/85 border-[#EADBFC]/60 dark:border-[#322742]/60 text-[#797487]/40 dark:text-[#A39BAC]/35 cursor-not-allowed'
+                  }`}
+                >
+                  <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M9 14 4 9l5-5" />
+                    <path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11" />
+                  </svg>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={!canRedo}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={onRedoClick}
+                  aria-label="Redo"
+                  data-testid="editor-redo-btn"
+                  title={canRedo ? 'Redo (Ctrl+Y)' : 'Nothing to redo'}
+                  className={`w-7 h-7 sm:w-7.5 sm:h-7.5 rounded-lg border backdrop-blur-sm shadow-xs flex items-center justify-center transition-all shrink-0 ${
+                    canRedo
+                      ? 'bg-white/92 dark:bg-[#1B1524]/92 border-[#EADBFC] dark:border-[#322742] text-[#5925DC] dark:text-[#C296FD] hover:bg-[#F4EBFF] dark:hover:bg-[#2B1E3E] active:scale-95 cursor-pointer'
+                      : 'bg-white/85 dark:bg-[#1B1524]/85 border-[#EADBFC]/60 dark:border-[#322742]/60 text-[#797487]/40 dark:text-[#A39BAC]/35 cursor-not-allowed'
+                  }`}
+                >
+                  <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="m15 14 5-5-5-5" />
+                    <path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5A5.5 5.5 0 0 0 9.5 20H13" />
+                  </svg>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={isSavedClean}
+                  onClick={onSaveClick}
+                  aria-label="Save note"
+                  data-testid="editor-save-checkmark-btn"
+                  title={isSavedClean ? 'Note saved (make a change to save again)' : 'Save note'}
+                  className={`w-7.5 h-7.5 rounded-lg flex items-center justify-center transition-all shrink-0 ${
+                    isSavedClean
+                      ? 'bg-gray-200/95 dark:bg-[#2A2433]/95 text-gray-400 dark:text-gray-500 border border-gray-300 dark:border-[#3A3146] shadow-xs cursor-not-allowed'
+                      : 'bg-gradient-to-r from-[#5925DC] to-[#9B51E0] dark:from-[#9D5AF5] dark:to-[#C296FD] text-white shadow-xs active:scale-95 cursor-pointer'
+                  }`}
+                >
+                  <Check className="w-4 h-4 stroke-[2.5]" />
+                </button>
+              </div>
+            </div>
+
+            {!isWideHeader && (
+              <div className="pointer-events-none px-2.5 pt-0.5 flex items-center justify-end">
+                {renderPaperSelector('right-0')}
+              </div>
+            )}
           </div>
-        </div>
+        ) : (
+          <div
+            data-testid="handwriting-palette-bar"
+            style={isMaximizedEdgeToEdge ? { top: `${topOverlayPaddingPx}px` } : undefined}
+            className={
+              isMaximizedEdgeToEdge
+                ? 'pointer-events-none absolute inset-x-0 z-20 px-3 py-1 flex flex-wrap items-center justify-between gap-2 bg-transparent'
+                : 'rounded-2xl bg-white/95 dark:bg-[#1B1524]/95 border border-[#EADBFC] dark:border-[#322742] px-2.5 py-2 shadow-sm flex flex-wrap items-center justify-between gap-2'
+            }
+          >
+            {renderDrawingTools()}
+            {renderPaperSelector('right-0')}
+          </div>
+        )
       )}
 
       {/* Paper Canvas Sheet */}
@@ -1560,6 +1962,7 @@ export const HandwritingCanvas: React.FC<HandwritingCanvasProps> = ({
           data-zoom-scale={canvasZoomScale.toFixed(2)}
           data-pan-x={canvasPanNorm.x.toFixed(3)}
           data-pan-y={canvasPanNorm.y.toFixed(3)}
+          data-pan-mode={isPanMode ? 'true' : 'false'}
           data-palm-rejected-count={palmRejectedCount}
           onPointerOver={handlePointerOver}
           onPointerOut={handlePointerOut}
@@ -1576,8 +1979,6 @@ export const HandwritingCanvas: React.FC<HandwritingCanvasProps> = ({
               ? 'default'
               : isPanMode
               ? 'grab'
-              : selectedTool === 'ERASER'
-              ? 'crosshair'
               : 'crosshair',
           }}
           className="block select-none"
@@ -1585,14 +1986,14 @@ export const HandwritingCanvas: React.FC<HandwritingCanvasProps> = ({
 
         <div
           data-testid="handwriting-zoom-controls"
-          className="absolute bottom-2.5 left-3 flex items-center gap-0.5 rounded-xl bg-white/95 dark:bg-[#1B1524]/95 border border-[#EADBFC] dark:border-[#322742] px-1 py-0.5 shadow-sm"
+          className="absolute bottom-2.5 left-3 z-20 flex items-center gap-0.5 rounded-xl bg-white/95 dark:bg-[#1B1524]/95 border border-[#EADBFC] dark:border-[#322742] px-1 py-0.5 shadow-sm"
         >
           <button
             type="button"
             data-testid="handwriting-pan-btn"
-            aria-label={isPanMode ? 'Exit pan canvas' : 'Pan canvas'}
+            aria-label={isPanMode ? 'Exit pan and pinch zoom' : 'Pan and pinch zoom canvas'}
             aria-pressed={isPanMode}
-            title="Pan canvas"
+            title="Pan & Pinch-to-Zoom canvas"
             onClick={() => setIsPanMode((prev) => !prev)}
             className={`w-6.5 h-6.5 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${
               isPanMode
@@ -1653,6 +2054,44 @@ export const HandwritingCanvas: React.FC<HandwritingCanvasProps> = ({
             <Plus className="w-3.5 h-3.5" />
           </button>
         </div>
+
+        {/* Bottom-Right Floating Share + Fullscreen Pill (when Integrated Header is active) */}
+        {showIntegratedHeader && !isReadOnly && !isFullscreenFocus && (
+          <div className="pointer-events-none absolute bottom-2.5 right-3 z-20 flex items-center gap-1.5">
+            {bottomRightLeadingSlot && (
+              <div className="pointer-events-auto flex items-center">
+                {bottomRightLeadingSlot}
+              </div>
+            )}
+
+            <div
+              data-testid="handwriting-bottom-right-actions"
+              className="pointer-events-auto flex items-center gap-0.5 rounded-xl bg-white/95 dark:bg-[#1B1524]/95 border border-[#EADBFC] dark:border-[#322742] px-1 py-0.5 shadow-sm"
+            >
+              <button
+                type="button"
+                data-testid="editor-share-btn"
+                onClick={onShareClick}
+                aria-label="Share or export note"
+                title="Share note"
+                className="w-6.5 h-6.5 rounded-lg flex items-center justify-center text-[#5925DC] dark:text-[#C296FD] hover:bg-[#F4EBFF] dark:hover:bg-[#2B1E3E] transition-colors cursor-pointer active:scale-95"
+              >
+                <Share2 className="w-3.5 h-3.5" />
+              </button>
+
+              <button
+                type="button"
+                data-testid="editor-fullscreen-btn"
+                onClick={onToggleFullscreen}
+                aria-label="Fullscreen canvas"
+                title="Fullscreen canvas"
+                className="w-6.5 h-6.5 rounded-lg flex items-center justify-center text-[#5925DC] dark:text-[#C296FD] hover:bg-[#F4EBFF] dark:hover:bg-[#2B1E3E] transition-colors cursor-pointer active:scale-95"
+              >
+                <Maximize2 className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
 
         {!isMaximizedEdgeToEdge && (
           <div className="pointer-events-none absolute bottom-2.5 right-3 flex items-center gap-2">

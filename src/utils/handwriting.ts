@@ -92,6 +92,11 @@ export function clampCanvasZoom(zoom: number): number {
   return Math.max(MIN_CANVAS_ZOOM, Math.min(MAX_CANVAS_ZOOM, Math.round(zoom * 100) / 100));
 }
 
+export function clampPinchCanvasZoom(zoom: number): number {
+  if (!Number.isFinite(zoom)) return DEFAULT_CANVAS_ZOOM;
+  return Math.max(MIN_CANVAS_ZOOM, Math.min(MAX_CANVAS_ZOOM, zoom));
+}
+
 export function stepCanvasZoom(currentZoom: number, deltaSteps: number): number {
   const safeCurrent = clampCanvasZoom(currentZoom);
   return clampCanvasZoom(safeCurrent + deltaSteps * CANVAS_ZOOM_STEP);
@@ -103,7 +108,7 @@ export function clampCanvasPan(params: {
   zoomScale: number;
   viewportAspectHeightOverWidth: number;
 }): { panXNorm: number; panYNorm: number } {
-  const safeZoom = clampCanvasZoom(params.zoomScale);
+  const safeZoom = clampPinchCanvasZoom(params.zoomScale);
   const aspect = Number.isFinite(params.viewportAspectHeightOverWidth)
     ? Math.max(0.25, params.viewportAspectHeightOverWidth)
     : 1.25;
@@ -128,11 +133,78 @@ export function screenPxToWorldNorm(params: {
   panYNorm: number;
 }): { x: number; y: number } {
   const safeW = Math.max(1, params.viewportWidthPx);
-  const safeZoom = clampCanvasZoom(params.zoomScale);
+  const safeZoom = clampPinchCanvasZoom(params.zoomScale);
   const pixelsPerWorldUnit = safeW * safeZoom;
   return {
     x: params.screenXPx / pixelsPerWorldUnit + params.panXNorm,
     y: params.screenYPx / pixelsPerWorldUnit + params.panYNorm,
+  };
+}
+
+export function computePinchZoomAndPan(params: {
+  prevDistPx: number;
+  currDistPx: number;
+  prevMidScreenPx: { x: number; y: number };
+  currMidScreenPx: { x: number; y: number };
+  currentZoom: number;
+  currentPanXNorm: number;
+  currentPanYNorm: number;
+  viewportWidthPx: number;
+  viewportHeightPx: number;
+}): { zoomScale: number; panXNorm: number; panYNorm: number } {
+  const safeCurrentZoom = clampPinchCanvasZoom(params.currentZoom);
+  const safeW = Math.max(1, Number.isFinite(params.viewportWidthPx) ? params.viewportWidthPx : 800);
+  const safeH = Math.max(1, Number.isFinite(params.viewportHeightPx) ? params.viewportHeightPx : 600);
+  const aspect = safeH / safeW;
+
+  if (
+    !Number.isFinite(params.prevDistPx) ||
+    !Number.isFinite(params.currDistPx) ||
+    params.prevDistPx < 4 ||
+    params.currDistPx <= 0 ||
+    !Number.isFinite(params.prevMidScreenPx.x) ||
+    !Number.isFinite(params.prevMidScreenPx.y) ||
+    !Number.isFinite(params.currMidScreenPx.x) ||
+    !Number.isFinite(params.currMidScreenPx.y)
+  ) {
+    const clampedCurrent = clampCanvasPan({
+      panXNorm: params.currentPanXNorm,
+      panYNorm: params.currentPanYNorm,
+      zoomScale: safeCurrentZoom,
+      viewportAspectHeightOverWidth: aspect,
+    });
+    return {
+      zoomScale: safeCurrentZoom,
+      panXNorm: clampedCurrent.panXNorm,
+      panYNorm: clampedCurrent.panYNorm,
+    };
+  }
+
+  const worldAtPrevMid = screenPxToWorldNorm({
+    screenXPx: params.prevMidScreenPx.x,
+    screenYPx: params.prevMidScreenPx.y,
+    viewportWidthPx: safeW,
+    zoomScale: safeCurrentZoom,
+    panXNorm: params.currentPanXNorm,
+    panYNorm: params.currentPanYNorm,
+  });
+
+  const scaleFactor = params.currDistPx / params.prevDistPx;
+  const nextZoom = clampPinchCanvasZoom(safeCurrentZoom * scaleFactor);
+  const rawPanX = worldAtPrevMid.x - params.currMidScreenPx.x / (safeW * nextZoom);
+  const rawPanY = worldAtPrevMid.y - params.currMidScreenPx.y / (safeW * nextZoom);
+
+  const clampedPan = clampCanvasPan({
+    panXNorm: rawPanX,
+    panYNorm: rawPanY,
+    zoomScale: nextZoom,
+    viewportAspectHeightOverWidth: aspect,
+  });
+
+  return {
+    zoomScale: nextZoom,
+    panXNorm: clampedPan.panXNorm,
+    panYNorm: clampedPan.panYNorm,
   };
 }
 

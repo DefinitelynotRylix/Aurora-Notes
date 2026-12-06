@@ -356,6 +356,7 @@ import {
   MIN_CANVAS_ZOOM,
   clampCanvasPan,
   clampCanvasZoom,
+  computePinchZoomAndPan,
   screenPxToWorldNorm,
   stepCanvasZoom,
 } from './handwriting';
@@ -402,6 +403,71 @@ test('canvas zoom out/in respects bounds and unlocks larger writing canvas area'
   });
   assert.ok(Math.abs(clampedAtDefaultZoom.panXNorm - 1.5) < 1e-6);
   assert.equal(clampedAtDefaultZoom.panYNorm, 1.0);
+});
+
+test('computePinchZoomAndPan zooms smoothly anchored on pinch centroid and clamps bounds', () => {
+  // Pinch out (zoom in 1.0x -> 1.5x) centered at (400, 300) while panned at (0.3, 0.4)
+  const beforeWorld = screenPxToWorldNorm({
+    screenXPx: 400,
+    screenYPx: 300,
+    viewportWidthPx: 800,
+    zoomScale: 1.0,
+    panXNorm: 0.3,
+    panYNorm: 0.4,
+  });
+
+  const zoomedIn = computePinchZoomAndPan({
+    prevDistPx: 100,
+    currDistPx: 150,
+    prevMidScreenPx: { x: 400, y: 300 },
+    currMidScreenPx: { x: 400, y: 300 },
+    currentZoom: 1.0,
+    currentPanXNorm: 0.3,
+    currentPanYNorm: 0.4,
+    viewportWidthPx: 800,
+    viewportHeightPx: 600,
+  });
+
+  assert.ok(Math.abs(zoomedIn.zoomScale - 1.5) < 1e-6);
+  const afterWorld = screenPxToWorldNorm({
+    screenXPx: 400,
+    screenYPx: 300,
+    viewportWidthPx: 800,
+    zoomScale: zoomedIn.zoomScale,
+    panXNorm: zoomedIn.panXNorm,
+    panYNorm: zoomedIn.panYNorm,
+  });
+  assert.ok(Math.abs(afterWorld.x - beforeWorld.x) < 1e-6);
+  assert.ok(Math.abs(afterWorld.y - beforeWorld.y) < 1e-6);
+
+  // Pinch in (zoom out) clamps at MIN_CANVAS_ZOOM and non-finite/tiny distance is a safe no-op
+  const zoomedOutMax = computePinchZoomAndPan({
+    prevDistPx: 200,
+    currDistPx: 20,
+    prevMidScreenPx: { x: 400, y: 300 },
+    currMidScreenPx: { x: 400, y: 300 },
+    currentZoom: 1.0,
+    currentPanXNorm: 0,
+    currentPanYNorm: 0,
+    viewportWidthPx: 800,
+    viewportHeightPx: 600,
+  });
+  assert.equal(zoomedOutMax.zoomScale, MIN_CANVAS_ZOOM);
+
+  const safeFallback = computePinchZoomAndPan({
+    prevDistPx: 1,
+    currDistPx: Number.NaN,
+    prevMidScreenPx: { x: 400, y: 300 },
+    currMidScreenPx: { x: 400, y: 300 },
+    currentZoom: 1.25,
+    currentPanXNorm: 0.2,
+    currentPanYNorm: 0.1,
+    viewportWidthPx: 800,
+    viewportHeightPx: 600,
+  });
+  assert.equal(safeFallback.zoomScale, 1.25);
+  assert.equal(safeFallback.panXNorm, 0.2);
+  assert.equal(safeFallback.panYNorm, 0.1);
 });
 
 test('eraseStrokesInCircle never spuriously splits untouched strokes with closely-spaced points', () => {

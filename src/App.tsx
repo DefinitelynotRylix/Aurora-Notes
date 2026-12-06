@@ -955,6 +955,29 @@ export default function App() {
     } else {
       updatedNotes = [savedNote, ...notes];
     }
+    if (savedNote.tags && savedNote.tags.length > 0) {
+      const mergedCategories = [...customCategories];
+      let categoriesChanged = false;
+      savedNote.tags.forEach((rawTag) => {
+        const clean = rawTag.trim().replace(/^#/, '').trim();
+        if (
+          clean &&
+          clean.toLowerCase() !== 'all' &&
+          !mergedCategories.some((c) => c.toLowerCase() === clean.toLowerCase())
+        ) {
+          mergedCategories.push(clean);
+          categoriesChanged = true;
+        }
+      });
+      if (categoriesChanged) {
+        setCustomCategories(mergedCategories);
+        try {
+          localStorage.setItem('aurora_user_tags_v2', JSON.stringify(mergedCategories));
+        } catch {
+          // ignore
+        }
+      }
+    }
     persistNotes(updatedNotes);
   };
 
@@ -2033,13 +2056,26 @@ export default function App() {
           <NoteEditorModal
             key={activeNote.id}
             note={activeNote}
-            customCategories={customCategories}
+            customCategories={Array.from(
+              new Set([
+                ...customCategories,
+                ...notes
+                  .filter((n) => !n.isDeleted)
+                  .flatMap((n) => [
+                    ...(n.tags || []),
+                    ...(n.category && n.category.trim().toLowerCase() !== 'general'
+                      ? [n.category]
+                      : []),
+                  ]),
+              ])
+            ).filter((t) => t.trim() && t.toLowerCase() !== 'all')}
             revealOrigin={editorRevealOrigin}
             onSave={handleSaveActiveNote}
             onUnarchive={handleUnarchiveNote}
             onDelete={(id) => handleDeleteNote(id, null)}
             onRestoreFromTrash={handleRestoreNote}
             onPermanentDelete={handlePermanentDelete}
+            onCreateTag={handleAddCategory}
             onClose={() => setActiveNote(null)}
           />
         )}

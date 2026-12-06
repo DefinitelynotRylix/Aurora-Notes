@@ -18,6 +18,10 @@ import {
   TEMP_CACHE_FILE_PREFIX,
   computeAdaptiveGridColumns,
   computeSingleColumnLayout,
+  normalizeTagInput,
+  toggleTagMembership,
+  addTagToNoteList,
+  formatHandwrittenHeaderTagSummary,
 } from './editorRules';
 
 test('toggleLineCheckboxAtCursor enables and disables checkbox on every specific line with -1 rule', () => {
@@ -1034,4 +1038,28 @@ test('resolveInteractiveSwipeTarget commits on distance threshold, multi-page ho
     0
   );
 });
+
+test('handwritten title-tag editor helpers normalize, toggle, add, and format tag summaries cleanly', () => {
+  assert.equal(normalizeTagInput('  ##Design  '), 'Design');
+  assert.equal(normalizeTagInput('all'), '');
+  assert.equal(normalizeTagInput('   '), '');
+
+  assert.deepEqual(toggleTagMembership(['Work'], 'personal'), ['Work', 'personal']);
+  assert.deepEqual(toggleTagMembership(['Work', 'Personal'], 'work'), ['Personal']);
+
+  const added = addTagToNoteList(['Work'], ['Work', 'Ideas'], ' #Sprint ');
+  assert.equal(added.addedTag, 'Sprint');
+  assert.deepEqual(added.nextTags, ['Work', 'Sprint']);
+  assert.deepEqual(added.nextAvailableTags, ['Work', 'Ideas', 'Sprint']);
+
+  const matchedExistingCase = addTagToNoteList([], ['Work', 'Ideas'], 'ideas');
+  assert.equal(matchedExistingCase.addedTag, 'Ideas');
+  assert.deepEqual(matchedExistingCase.nextTags, ['Ideas']);
+  assert.deepEqual(matchedExistingCase.nextAvailableTags, ['Work', 'Ideas']);
+
+  assert.equal(formatHandwrittenHeaderTagSummary([]), null);
+  assert.equal(formatHandwrittenHeaderTagSummary(['Design']), '#Design');
+  assert.equal(formatHandwrittenHeaderTagSummary(['Design', 'Work', 'Ideas']), '#Design +2');
+});
+
 

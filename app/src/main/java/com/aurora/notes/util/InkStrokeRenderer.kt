@@ -91,13 +91,18 @@ object InkStrokeRenderer {
         return rounded.coerceIn(MIN_CANVAS_ZOOM, MAX_CANVAS_ZOOM)
     }
 
+    fun clampContinuousCanvasZoom(zoom: Float): Float {
+        if (!zoom.isFinite()) return DEFAULT_CANVAS_ZOOM
+        return zoom.coerceIn(MIN_CANVAS_ZOOM, MAX_CANVAS_ZOOM)
+    }
+
     fun clampCanvasPan(
         panXNorm: Float,
         panYNorm: Float,
         zoomScale: Float,
         viewportAspectHeightOverWidth: Float
     ): Offset {
-        val safeZoom = clampCanvasZoom(zoomScale)
+        val safeZoom = clampContinuousCanvasZoom(zoomScale)
         val aspect = if (viewportAspectHeightOverWidth.isFinite()) max(0.25f, viewportAspectHeightOverWidth) else 1.25f
         val visibleWidthNorm = 1f / safeZoom
         val visibleHeightNorm = aspect / safeZoom
@@ -106,6 +111,51 @@ object InkStrokeRenderer {
         val safeX = if (panXNorm.isFinite()) panXNorm.coerceIn(0f, maxPanX) else 0f
         val safeY = if (panYNorm.isFinite()) panYNorm.coerceIn(0f, maxPanY) else 0f
         return Offset(safeX, safeY)
+    }
+
+    data class PinchZoomPanResult(
+        val zoomScale: Float,
+        val panXNorm: Float,
+        val panYNorm: Float
+    )
+
+    fun computePinchZoomAndPan(
+        prevDistPx: Float,
+        currDistPx: Float,
+        prevMidScreenPx: Offset,
+        currMidScreenPx: Offset,
+        currentZoom: Float,
+        currentPanXNorm: Float,
+        currentPanYNorm: Float,
+        viewportWidthPx: Float,
+        viewportHeightPx: Float
+    ): PinchZoomPanResult {
+        val safeCurrentZoom = clampContinuousCanvasZoom(currentZoom)
+        val safeW = max(1f, if (viewportWidthPx.isFinite()) viewportWidthPx else 800f)
+        val safeH = max(1f, if (viewportHeightPx.isFinite()) viewportHeightPx else 600f)
+        val aspect = safeH / safeW
+
+        if (
+            !prevDistPx.isFinite() ||
+            !currDistPx.isFinite() ||
+            prevDistPx < 4f ||
+            currDistPx <= 0f ||
+            !prevMidScreenPx.x.isFinite() ||
+            !prevMidScreenPx.y.isFinite() ||
+            !currMidScreenPx.x.isFinite() ||
+            !currMidScreenPx.y.isFinite()
+        ) {
+            val clampedCurrent = clampCanvasPan(currentPanXNorm, currentPanYNorm, safeCurrentZoom, aspect)
+            return PinchZoomPanResult(safeCurrentZoom, clampedCurrent.x, clampedCurrent.y)
+        }
+
+        val worldMidX = prevMidScreenPx.x / (safeW * safeCurrentZoom) + currentPanXNorm
+        val worldMidY = prevMidScreenPx.y / (safeW * safeCurrentZoom) + currentPanYNorm
+        val nextZoom = clampContinuousCanvasZoom(safeCurrentZoom * (currDistPx / prevDistPx))
+        val rawPanX = worldMidX - currMidScreenPx.x / (safeW * nextZoom)
+        val rawPanY = worldMidY - currMidScreenPx.y / (safeW * nextZoom)
+        val clampedPan = clampCanvasPan(rawPanX, rawPanY, nextZoom, aspect)
+        return PinchZoomPanResult(nextZoom, clampedPan.x, clampedPan.y)
     }
 
     fun computeDynamicStrokeWidthPx(
@@ -211,7 +261,7 @@ object InkStrokeRenderer {
         panYNorm: Float = 0f
     ) {
         drawRect(color = PAPER_BG_COLOR)
-        val safeZoom = clampCanvasZoom(zoomScale)
+        val safeZoom = clampContinuousCanvasZoom(zoomScale)
         val pixelsPerUnit = max(1f, size.width * safeZoom)
         val originXPx = -panXNorm * pixelsPerUnit
         val originYPx = -panYNorm * pixelsPerUnit
@@ -316,7 +366,7 @@ object InkStrokeRenderer {
         panYNorm: Float = 0f
     ) {
         if (rawPoints.isEmpty() || size.width <= 0f) return
-        val safeZoom = clampCanvasZoom(zoomScale)
+        val safeZoom = clampContinuousCanvasZoom(zoomScale)
         val pixelsPerUnit = size.width * safeZoom
         val strokeColor = Color(colorArgb).copy(alpha = alpha)
         val widthScale = (size.width / 800f).coerceIn(0.45f, 2.2f)

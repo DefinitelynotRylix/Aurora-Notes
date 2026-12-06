@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -867,6 +868,7 @@ fun NoteEditorScreen(
     onRestoreFromTrash: ((String) -> Unit)? = null,
     onDeletePermanently: ((String) -> Unit)? = null,
     onDeleteTagGlobal: ((String) -> Unit)? = null,
+    onCreateTagGlobal: ((String) -> Unit)? = null,
     onLoadInkForNote: (suspend (String) -> Pair<InkPage?, List<InkStroke>>)? = null,
     onSaveInkBatch: ((Note, InkPage, List<InkStroke>, List<String>, List<String>) -> Unit)? = null,
     onPredictiveBackProgress: (progress: Float, swipeEdge: Int) -> Unit = { _, _ -> },
@@ -1557,8 +1559,8 @@ fun NoteEditorScreen(
         val validChecklists = checklistItems.filter { it.text.trim().isNotEmpty() }
         val hasActiveInk = inkStrokes.any { !it.isErased }
 
-        // If user created a note and added nothing (neither text, checklist, images, nor ink), discard it
-        if (cleanTitle.isEmpty() && cleanBody.isEmpty() && validChecklists.isEmpty() && noteImages.isEmpty() && !hasActiveInk) {
+        // If user created a note and added nothing (neither text, checklist, images, tags, nor ink), discard it
+        if (cleanTitle.isEmpty() && cleanBody.isEmpty() && validChecklists.isEmpty() && noteImages.isEmpty() && !hasActiveInk && tags.toList() == baselineTags) {
             onDiscardAndClose()
             return
         }
@@ -1597,13 +1599,21 @@ fun NoteEditorScreen(
         val hasActiveInk = inkStrokes.any { !it.isErased }
 
         if (hasActualContentChanges() &&
-            (cleanTitle.isNotEmpty() || cleanBody.isNotEmpty() || validChecklists.isNotEmpty() || noteImages.isNotEmpty() || hasActiveInk || currentNoteType == NoteType.HANDWRITING)
+            (cleanTitle.isNotEmpty() || cleanBody.isNotEmpty() || validChecklists.isNotEmpty() || noteImages.isNotEmpty() || hasActiveInk || tags.isNotEmpty() || currentNoteType == NoteType.HANDWRITING)
         ) {
             val now = System.currentTimeMillis()
             displayedUpdatedAt = now
             val updatedNote = buildCurrentNoteSnapshot(now)
             if (currentNoteType == NoteType.HANDWRITING) {
-                flushPendingInkBatch(now, forceAllStrokes = true)
+                val hasInkChanges = inkStrokes.isNotEmpty() ||
+                    dirtyUpsertStrokeIds.isNotEmpty() ||
+                    dirtyEraseStrokeIds.isNotEmpty() ||
+                    dirtyRestoreStrokeIds.isNotEmpty()
+                if (hasInkChanges) {
+                    flushPendingInkBatch(now, forceAllStrokes = true)
+                } else {
+                    onSaveInPlace(updatedNote)
+                }
             } else {
                 onSaveInPlace(updatedNote)
             }
@@ -1624,7 +1634,7 @@ fun NoteEditorScreen(
         showSavedIndicator = true
     }
 
-    val isSubDialogOpen = showAddChecklistDialog || pendingDeleteTag != null
+    val isSubDialogOpen = showAddChecklistDialog || pendingDeleteTag != null || showRenameTitleDialog
 
     PredictiveBackHandler(enabled = !isSubDialogOpen) { progress ->
         try {
@@ -1639,8 +1649,9 @@ fun NoteEditorScreen(
 
     BackHandler(enabled = isSubDialogOpen) {
         when {
-            showAddChecklistDialog -> showAddChecklistDialog = false
             pendingDeleteTag != null -> pendingDeleteTag = null
+            showRenameTitleDialog -> showRenameTitleDialog = false
+            showAddChecklistDialog -> showAddChecklistDialog = false
         }
     }
 
@@ -1717,24 +1728,140 @@ fun NoteEditorScreen(
     }
 
     if (showRenameTitleDialog && !isReadOnly) {
+        val draftTags = remember(showRenameTitleDialog, note.id) {
+            mutableStateListOf(*tags.toTypedArray())
+        }
+        var newTagInput by remember(showRenameTitleDialog, note.id) { mutableStateOf("") }
+        val createdLocalTags = remember(showRenameTitleDialog, note.id) { mutableStateListOf<String>() }
+
+        LaunchedEffect(tags.toList()) {
+            draftTags.removeAll { d -> tags.none { it.equals(d, ignoreCase = true) } && userTags.none { it.equals(d, ignoreCase = true) } && createdLocalTags.none { it.equals(d, ignoreCase = true) } }
+        }
+
+        val addNewTagToDraft = {
+            val cleanTag = newTagInput.trim().removePrefix("#").trim()
+            if (cleanTag.isNotBlank() && !cleanTag.equals("All", ignoreCase = true)) {
+                val canonical = (userTags + createdLocalTags + draftTags)
+                    .firstOrNull { it.equals(cleanTag, ignoreCase = true) }
+                    ?: cleanTag
+                if (draftTags.none { it.equals(canonical, ignoreCase = true) }) {
+                    draftTags.add(canonical)
+                }
+                if (createdLocalTags.none { it.equals(canonical, ignoreCase = true) }) {
+                    createdLocalTags.add(canonical)
+                }
+                onCreateTagGlobal?.invoke(canonical)
+                newTagInput = ""
+            }
+        }
+
         AlertDialog(
             onDismissRequest = { showRenameTitleDialog = false },
-            title = { Text("Note Title", fontWeight = FontWeight.Bold, fontSize = 16.sp) },
+            title = { Text("Note Title & Tags", fontWeight = FontWeight.Bold, fontSize = 16.sp) },
             text = {
-                OutlinedTextField(
-                    value = renameTitleInput,
-                    onValueChange = { renameTitleInput = it },
-                    placeholder = { Text("Untitled Note") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 2.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedTextField(
+                        value = renameTitleInput,
+                        onValueChange = { renameTitleInput = it },
+                        label = { Text("Title") },
+                        placeholder = { Text("Handwritten Note") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Text(
+                        text = "Tags (Tap to toggle • Long-press to delete)",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+
+                    val availableTags = remember(userTags, draftTags.toList(), createdLocalTags.toList()) {
+                        (userTags + draftTags + createdLocalTags)
+                            .map { it.trim().removePrefix("#").trim() }
+                            .filter { it.isNotBlank() && !it.equals("All", ignoreCase = true) }
+                            .distinctBy { it.lowercase() }
+                    }
+
+                    if (availableTags.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            availableTags.forEach { tag ->
+                                val isAttached = draftTags.any { it.equals(tag, ignoreCase = true) }
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = if (isAttached) AuroraRoyalViolet else AuroraRoyalViolet.copy(alpha = 0.12f),
+                                    border = BorderStroke(1.dp, AuroraRoyalViolet.copy(alpha = 0.4f)),
+                                    modifier = Modifier.combinedClickable(
+                                        onClick = {
+                                            if (isAttached) {
+                                                draftTags.removeAll { it.equals(tag, ignoreCase = true) }
+                                            } else {
+                                                draftTags.add(tag)
+                                            }
+                                        },
+                                        onLongClick = { pendingDeleteTag = tag }
+                                    )
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                    ) {
+                                        Text(
+                                            text = "#$tag",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = if (isAttached) Color.White else AuroraRoyalViolet
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = newTagInput,
+                            onValueChange = { newTagInput = it },
+                            placeholder = { Text("Create new tag...", fontSize = 11.sp) },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                            keyboardActions = KeyboardActions(onDone = { addNewTagToDraft() }),
+                            modifier = Modifier.weight(1f)
+                        )
+                        Button(
+                            onClick = addNewTagToDraft,
+                            colors = ButtonDefaults.buttonColors(containerColor = AuroraRoyalViolet),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                        ) {
+                            Text("Add", color = Color.White)
+                        }
+                    }
+                }
             },
             confirmButton = {
                 Button(
                     onClick = {
+                        addNewTagToDraft()
                         val clean = renameTitleInput.trim()
                         if (clean != title) {
                             title = clean
+                            markNoteDirty()
+                        }
+                        if (draftTags.toList() != tags.toList()) {
+                            tags.clear()
+                            tags.addAll(draftTags)
                             markNoteDirty()
                         }
                         showRenameTitleDialog = false
@@ -1777,7 +1904,7 @@ fun NoteEditorScreen(
             isHandwritingMode && !isReadOnly && !isSubDialogOpen && !showShareDialog
         },
         topBar = {
-            if (!isFullscreenFocus) {
+            if (!isFullscreenFocus && (!isHandwritingMode || isReadOnly)) {
                 val topBarChipBg = if (isHandwritingMode) {
                     MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
                 } else {
@@ -1907,7 +2034,11 @@ fun NoteEditorScreen(
                                     Surface(
                                         shape = RoundedCornerShape(8.dp),
                                         color = MaterialTheme.colorScheme.background,
-                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
+                                        modifier = Modifier.clickable {
+                                            renameTitleInput = title
+                                            showRenameTitleDialog = true
+                                        }
                                     ) {
                                         Row(
                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -2712,6 +2843,23 @@ fun NoteEditorScreen(
                         isFullscreenFocus = isFullscreenFocus,
                         isOpeningTransitionActive = isRevealAnimating,
                         topBarOverlayPadding = if (isFullscreenFocus) 0.dp else innerPadding.calculateTopPadding(),
+                        noteTitle = title,
+                        noteTags = tags.toList(),
+                        canUndo = inkUndoStack.isNotEmpty(),
+                        canRedo = inkRedoStack.isNotEmpty(),
+                        isSavedClean = isSavedClean,
+                        showSavedIndicator = showSavedIndicator,
+                        showIntegratedHeader = !isReadOnly,
+                        onBackClick = { handleExitEditor() },
+                        onTitleClick = {
+                            renameTitleInput = title
+                            showRenameTitleDialog = true
+                        },
+                        onUndoClick = { performInkUndo() },
+                        onRedoClick = { performInkRedo() },
+                        onSaveClick = { handleSaveStayInEditor() },
+                        onShareClick = { showShareDialog = true },
+                        onToggleFullscreen = { isFullscreenFocus = !isFullscreenFocus },
                         onSelectTool = { inkTool = it },
                         onSelectColor = { inkColorArgb = it },
                         onSelectWidth = { inkWidthPx = it },

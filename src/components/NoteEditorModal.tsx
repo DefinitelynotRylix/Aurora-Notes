@@ -29,7 +29,11 @@ import {
   Undo2,
   Redo2,
   Paintbrush,
-  Keyboard
+  Keyboard,
+  X,
+  Plus,
+  Tag,
+  Pencil
 } from 'lucide-react';
 import {
   convertPlainTextToLinkedHtml,
@@ -47,6 +51,9 @@ import {
   canUndoEditorHistory,
   canRedoEditorHistory,
   getNoteReadOnlyState,
+  addTagToNoteList,
+  toggleTagMembership,
+  normalizeTagInput,
   EditorHistoryState,
 } from '../utils/editorRules';
 import {
@@ -151,6 +158,7 @@ interface NoteEditorModalProps {
   onDelete?: (id: string) => void;
   onRestoreFromTrash?: (id: string) => void;
   onPermanentDelete?: (id: string) => void;
+  onCreateTag?: (tag: string) => void;
   onClose: () => void;
 }
 
@@ -163,6 +171,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
   onDelete,
   onRestoreFromTrash,
   onPermanentDelete,
+  onCreateTag,
   onClose,
 }) => {
   const readOnlyState = getNoteReadOnlyState(note);
@@ -170,7 +179,27 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
   const isTrashedReadOnly = readOnlyState.mode === 'trashed';
   const [confirmPermanentDelete, setConfirmPermanentDelete] = useState(false);
   const [title, setTitle] = useState(note.title);
-  const category = note.category || 'General';
+  const [tags, setTags] = useState<string[]>(() => {
+    if (note.tags && note.tags.length > 0) return note.tags;
+    if (
+      note.category &&
+      note.category.trim() &&
+      note.category.trim().toLowerCase() !== 'all' &&
+      note.category.trim() !== 'General'
+    ) {
+      return [note.category.trim()];
+    }
+    return [];
+  });
+  const tagsRef = useRef<string[]>(tags);
+  tagsRef.current = tags;
+  const category =
+    tags[0] || (note.category === 'General' ? 'General' : '');
+  const [showHandwritingDetailsModal, setShowHandwritingDetailsModal] = useState(false);
+  const [detailsTitleInput, setDetailsTitleInput] = useState(note.title);
+  const [detailsTagsDraft, setDetailsTagsDraft] = useState<string[]>([]);
+  const [detailsNewTagInput, setDetailsNewTagInput] = useState('');
+  const [localCreatedTags, setLocalCreatedTags] = useState<string[]>([]);
   const [showShareModal, setShowShareModal] = useState(false);
   const editorOverlayRef = useRef<HTMLDivElement | null>(null);
   const [isOpeningReveal, setIsOpeningReveal] = useState(true);
@@ -675,11 +704,15 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
       });
       const hasInkData = nextStrokes.length > 0 || computedNoteType !== 'TEXT';
       const now = Date.now();
+      const currentTags = tagsRef.current;
+      const derivedCategory =
+        currentTags[0] || (note.category === 'General' ? 'General' : '');
       const updated: Note = {
         ...note,
         title: title.trim() || (computedNoteType === 'HANDWRITING' ? 'Handwritten Note' : 'Untitled Note'),
         content: rawHtml,
-        category,
+        tags: currentTags,
+        category: derivedCategory,
         noteType: computedNoteType,
         inkPages: hasInkData
           ? [
@@ -701,7 +734,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
       setDisplayedUpdatedAt(now);
       onSave(updated);
     },
-    [category, inkPageId, isReadOnly, note, onSave, title]
+    [inkPageId, isReadOnly, note, onSave, title]
   );
 
   const handleInkUndo = useCallback(() => {
@@ -911,7 +944,14 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
         }
       }
 
-      if (isHandwritingMode && !showShareModal) {
+      if (key === 'escape' && showHandwritingDetailsModal) {
+        e.preventDefault();
+        e.stopPropagation();
+        setShowHandwritingDetailsModal(false);
+        return;
+      }
+
+      if (isHandwritingMode && !showShareModal && !showHandwritingDetailsModal) {
         if (key !== 'escape' && !e.ctrlKey && !e.metaKey) {
           e.preventDefault();
           e.stopPropagation();
@@ -924,6 +964,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
     isReadOnly,
     isHandwritingMode,
     showShareModal,
+    showHandwritingDetailsModal,
     inkUndoStack.length,
     inkRedoStack.length,
     handleUndo,
@@ -1019,11 +1060,16 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
         ]
       : undefined;
 
+    const currentTags = tagsRef.current;
+    const derivedCategory =
+      currentTags[0] || (note.category === 'General' ? 'General' : '');
+
     return {
       ...note,
       title: title.trim() || (computedNoteType === 'HANDWRITING' ? 'Handwritten Note' : 'Untitled Note'),
       content: rawHtml,
-      category,
+      tags: currentTags,
+      category: derivedCategory,
       noteType: computedNoteType,
       inkPages: nextInkPages,
       inkStrokes: hasInkData ? currentStrokes : undefined,
@@ -1062,9 +1108,18 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
     const hasActiveInk = inkStrokesRef.current.some((s) => !s.isErased);
     const hasNonBlankHandwritingPage =
       isHandwritingModeRef.current && inkPageBackgroundRef.current !== 'BLANK';
+    const tagsChanged =
+      JSON.stringify(tagsRef.current) !== JSON.stringify(note.tags || []);
 
-    // Discard note if user entered nothing, added no images, and drew no ink
-    if (!cleanTitle && !cleanText && !hasEmbeddedImages && !hasActiveInk && !hasNonBlankHandwritingPage) {
+    // Discard note if user entered nothing, added no images, no new tags, and drew no ink
+    if (
+      !cleanTitle &&
+      !cleanText &&
+      !hasEmbeddedImages &&
+      !hasActiveInk &&
+      !hasNonBlankHandwritingPage &&
+      !tagsChanged
+    ) {
       onClose();
       return;
     }
@@ -1117,7 +1172,12 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
 
     if (
       hasUnsavedChangesRef.current &&
-      (cleanTitle || cleanText || hasEmbeddedImages || hasActiveInk || hasNonBlankHandwritingPage)
+      (cleanTitle ||
+        cleanText ||
+        hasEmbeddedImages ||
+        hasActiveInk ||
+        hasNonBlankHandwritingPage ||
+        tagsRef.current.length > 0)
     ) {
       const updated = getConstructedNote();
       setDisplayedUpdatedAt(updated.updatedAt);
@@ -2525,7 +2585,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
       {/* 
         CLEAN FULL-SCREEN HEADER (PERFECT ALIGNMENT WITH SAFE AREA)
       */}
-      {!isFullscreenFocus && (
+      {!isFullscreenFocus && (!isHandwritingMode || isReadOnly) && (
       <div
         className={
           isHandwritingMode
@@ -2559,10 +2619,23 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
               <span>{isTrashedReadOnly ? 'Trashed' : 'Archived'}</span>
             </div>
           ) : (
-            <div className="pointer-events-auto flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#F4EBFF]/95 dark:bg-[#2B1E3E]/95 backdrop-blur-sm text-[11px] font-semibold text-[#5925DC] dark:text-[#C296FD] border border-[#EADBFC]/80 dark:border-[#322742] shadow-xs shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                setDetailsTitleInput(title);
+                setDetailsTagsDraft(tags);
+                setDetailsNewTagInput('');
+                setShowHandwritingDetailsModal(true);
+              }}
+              aria-label="Edit note title and tags"
+              className="pointer-events-auto flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#F4EBFF]/95 dark:bg-[#2B1E3E]/95 backdrop-blur-sm text-[11px] font-semibold text-[#5925DC] dark:text-[#C296FD] border border-[#EADBFC]/80 dark:border-[#322742] hover:border-[#5925DC]/60 shadow-xs shrink-0 cursor-pointer active:scale-95 transition-all"
+              title="Tap to edit title and tags"
+            >
               <Folder className="w-3 h-3" />
-              <span className="truncate max-w-[72px] sm:max-w-[120px]">{category}</span>
-            </div>
+              <span className="truncate max-w-[72px] sm:max-w-[120px]">
+                {tags.length > 0 ? `#${tags[0]}${tags.length > 1 ? ` +${tags.length - 1}` : ''}` : category}
+              </span>
+            </button>
           )}
 
           {/* Compact Title Badge (Handwriting) or Live Word & Letter Counter Pill (Text) */}
@@ -2749,6 +2822,221 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
         />
       )}
 
+      {showHandwritingDetailsModal && !isReadOnly && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Note Title & Tags"
+          data-testid="handwriting-details-modal"
+          className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-fade-in"
+          onClick={() => setShowHandwritingDetailsModal(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl bg-white dark:bg-[#1B1524] border border-[#EADBFC] dark:border-[#322742] shadow-2xl p-5 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between pb-2 border-b border-[#EADBFC] dark:border-[#322742]">
+              <h3 className="font-bold text-base text-[#1E1A24] dark:text-[#F7EEFC] flex items-center gap-2">
+                <Pencil className="w-4 h-4 text-[#5925DC] dark:text-[#C296FD]" />
+                <span>Note Title &amp; Tags</span>
+              </h3>
+              <button
+                type="button"
+                aria-label="Close Note Title and Tags"
+                onClick={() => setShowHandwritingDetailsModal(false)}
+                className="p-1 rounded-lg text-[#797487] hover:text-[#1E1A24] dark:text-[#A39BAC] dark:hover:text-white cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div>
+              <label
+                htmlFor="handwriting-details-title-input"
+                className="block text-[10.5px] font-bold tracking-wider uppercase text-[#797487] dark:text-[#A39BAC] mb-1.5"
+              >
+                Title
+              </label>
+              <input
+                id="handwriting-details-title-input"
+                type="text"
+                data-testid="handwriting-details-title-input"
+                value={detailsTitleInput}
+                onChange={(e) => setDetailsTitleInput(e.target.value)}
+                placeholder="Handwritten Note"
+                className="w-full text-sm px-3 py-2 rounded-xl bg-[#FAF8FB] dark:bg-[#120E17] border border-[#EADBFC] dark:border-[#322742] text-[#1E1A24] dark:text-[#F7EEFC] focus:outline-none focus:border-[#5925DC] dark:focus:border-[#9D5AF5]"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[10.5px] font-bold tracking-wider uppercase text-[#797487] dark:text-[#A39BAC] mb-1.5">
+                Tags
+              </label>
+
+              {(() => {
+                const combinedTags = Array.from(
+                  new Set([
+                    ...customCategories,
+                    ...localCreatedTags,
+                    ...tags,
+                    ...detailsTagsDraft,
+                  ])
+                )
+                  .map((t) => normalizeTagInput(t))
+                  .filter(Boolean);
+
+                if (combinedTags.length === 0) {
+                  return (
+                    <p className="text-xs text-[#797487] dark:text-[#A39BAC] mb-2">
+                      No tags yet. Create your first tag below.
+                    </p>
+                  );
+                }
+
+                return (
+                  <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto mb-2.5">
+                    {combinedTags.map((tag) => {
+                      const isAttached = detailsTagsDraft.some(
+                        (t) => t.toLowerCase() === tag.toLowerCase()
+                      );
+                      return (
+                        <button
+                          key={tag}
+                          type="button"
+                          data-testid={`handwriting-tag-chip-${tag}`}
+                          onClick={() =>
+                            setDetailsTagsDraft((prev) => toggleTagMembership(prev, tag))
+                          }
+                          className={`px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer flex items-center gap-1 ${
+                            isAttached
+                              ? 'bg-[#5925DC] dark:bg-[#9D5AF5] text-white border-[#5925DC] dark:border-[#9D5AF5] shadow-xs'
+                              : 'bg-[#FAF8FB] dark:bg-[#120E17] text-[#5925DC] dark:text-[#C296FD] border-[#EADBFC] dark:border-[#322742] hover:bg-[#F4EBFF] dark:hover:bg-[#2B1E3E]'
+                          }`}
+                        >
+                          <Tag className="w-3 h-3" />
+                          <span>#{tag}</span>
+                          {isAttached && <Check className="w-3 h-3 stroke-[2.5]" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                );
+              })()}
+
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  data-testid="handwriting-new-tag-input"
+                  aria-label="New tag name"
+                  placeholder="Create new tag..."
+                  value={detailsNewTagInput}
+                  onChange={(e) => setDetailsNewTagInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      const res = addTagToNoteList(
+                        detailsTagsDraft,
+                        [...customCategories, ...localCreatedTags],
+                        detailsNewTagInput
+                      );
+                      if (res.addedTag) {
+                        setDetailsTagsDraft(res.nextTags);
+                        setLocalCreatedTags((prev) =>
+                          prev.some((t) => t.toLowerCase() === res.addedTag!.toLowerCase())
+                            ? prev
+                            : [...prev, res.addedTag!]
+                        );
+                        onCreateTag?.(res.addedTag);
+                        setDetailsNewTagInput('');
+                      }
+                    }
+                  }}
+                  className="flex-1 text-xs px-3 py-2 rounded-xl bg-[#FAF8FB] dark:bg-[#120E17] border border-[#EADBFC] dark:border-[#322742] text-[#1E1A24] dark:text-[#F7EEFC] focus:outline-none focus:border-[#5925DC] dark:focus:border-[#9D5AF5]"
+                />
+                <button
+                  type="button"
+                  data-testid="handwriting-add-tag-btn"
+                  onClick={() => {
+                    const res = addTagToNoteList(
+                      detailsTagsDraft,
+                      [...customCategories, ...localCreatedTags],
+                      detailsNewTagInput
+                    );
+                    if (res.addedTag) {
+                      setDetailsTagsDraft(res.nextTags);
+                      setLocalCreatedTags((prev) =>
+                        prev.some((t) => t.toLowerCase() === res.addedTag!.toLowerCase())
+                          ? prev
+                          : [...prev, res.addedTag!]
+                      );
+                      onCreateTag?.(res.addedTag);
+                      setDetailsNewTagInput('');
+                    }
+                  }}
+                  className="px-3 py-2 rounded-xl bg-[#F4EBFF] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD] text-xs font-bold border border-[#EADBFC] dark:border-[#322742] hover:bg-[#EBDDFF] flex items-center gap-1 cursor-pointer active:scale-95"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Add</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setShowHandwritingDetailsModal(false)}
+                className="px-3.5 py-2 rounded-xl text-xs font-semibold text-[#484455] dark:text-[#A39BAC] border border-[#EADBFC] dark:border-[#322742] cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                data-testid="handwriting-details-save-btn"
+                onClick={() => {
+                  let finalTags = detailsTagsDraft;
+                  if (detailsNewTagInput.trim()) {
+                    const res = addTagToNoteList(
+                      detailsTagsDraft,
+                      [...customCategories, ...localCreatedTags],
+                      detailsNewTagInput
+                    );
+                    if (res.addedTag) {
+                      finalTags = res.nextTags;
+                      setLocalCreatedTags((prev) =>
+                        prev.some((t) => t.toLowerCase() === res.addedTag!.toLowerCase())
+                          ? prev
+                          : [...prev, res.addedTag!]
+                      );
+                      onCreateTag?.(res.addedTag);
+                    }
+                  }
+                  const cleanTitle = detailsTitleInput.trim();
+                  const titleChanged = cleanTitle !== title.trim();
+                  const tagsChanged =
+                    JSON.stringify(finalTags) !== JSON.stringify(tags);
+                  if (titleChanged) {
+                    setTitle(cleanTitle);
+                  }
+                  if (tagsChanged) {
+                    setTags(finalTags);
+                    tagsRef.current = finalTags;
+                  }
+                  if (titleChanged || tagsChanged) {
+                    markNoteDirty();
+                  }
+                  setDetailsNewTagInput('');
+                  setShowHandwritingDetailsModal(false);
+                }}
+                className="px-4 py-2 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-[#5925DC] to-[#9B51E0] dark:from-[#9D5AF5] dark:to-[#C296FD] shadow-xs flex items-center gap-1.5 active:scale-95 cursor-pointer"
+              >
+                <Check className="w-3.5 h-3.5 stroke-[2.5]" />
+                <span>Save</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {confirmPermanentDelete && isTrashedReadOnly && (
         <div
           className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs"
@@ -2874,6 +3162,60 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
               isOpeningTransitionActive={isOpeningReveal}
               isMaximizedEdgeToEdge={true}
               topOverlayPaddingPx={isFullscreenFocus ? 0 : 48}
+              showIntegratedHeader={!isReadOnly}
+              noteTitle={title}
+              noteTags={tags}
+              noteEditedTitle={`Edited ${formattedLastEdited}`}
+              canUndo={inkUndoStack.length > 0}
+              canRedo={inkRedoStack.length > 0}
+              isSavedClean={isSavedClean}
+              showSavedIndicator={showSavedIndicator}
+              onBackClick={handleAutoSaveAndClose}
+              onTitleClick={() => {
+                setDetailsTitleInput(title);
+                setDetailsTagsDraft(tags);
+                setDetailsNewTagInput('');
+                setShowHandwritingDetailsModal(true);
+              }}
+              onUndoClick={handleInkUndo}
+              onRedoClick={handleInkRedo}
+              onSaveClick={handleQuickSaveInEditor}
+              onShareClick={() => setShowShareModal(true)}
+              onToggleFullscreen={() => setIsFullscreenFocus(true)}
+              bottomRightLeadingSlot={
+                paintbrushState.visible ? (
+                  note.noteType !== 'HANDWRITING' &&
+                  !(inkStrokes.some((s) => !s.isErased) &&
+                    !(latestBodyHtmlRef.current || '')
+                      .replace(/<[^>]*>/g, '')
+                      .replace(/&nbsp;/g, ' ')
+                      .replace(/\u200B/g, '')
+                      .trim()) ? (
+                    <button
+                      type="button"
+                      data-testid="handwriting-paintbrush-btn"
+                      data-stylus-state="active"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={handleTogglePaintbrush}
+                      aria-label="Switch back to regular editor"
+                      aria-pressed={true}
+                      className="h-7.5 px-2.5 rounded-xl border bg-white/95 dark:bg-[#1B1524]/95 backdrop-blur-sm text-[#5925DC] dark:text-[#C296FD] border-[#5925DC]/60 dark:border-[#9D5AF5] shadow-sm flex items-center gap-1.5 text-[11px] font-bold transition-all cursor-pointer active:scale-95 shrink-0"
+                      title="Switch back to text editor"
+                    >
+                      <Keyboard className="w-3.5 h-3.5" />
+                      <span>Text Editor</span>
+                    </button>
+                  ) : (
+                    <span
+                      data-testid="handwriting-ink-locked-pill"
+                      className="h-7.5 px-2.5 rounded-xl bg-white/92 dark:bg-[#1B1524]/92 backdrop-blur-sm text-[#5925DC] dark:text-[#C296FD] border border-[#EADBFC] dark:border-[#322742] shadow-sm flex items-center gap-1 text-[10.5px] font-bold shrink-0 select-none"
+                    >
+                      <Paintbrush className="w-3 h-3" />
+                      <span>Ink Only</span>
+                    </span>
+                  )
+                ) : null
+              }
               onSelectColor={setInkSelectedColorArgb}
               onSelectWidth={setInkSelectedWidthPx}
               onSelectEraserRadius={setInkSelectedEraserRadiusPx}
@@ -3106,7 +3448,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
       {/*
         STICKY FLOATING FORMATTING TOOLBAR (Only shown when note is editable)
       */}
-      {!isReadOnly && !isFullscreenFocus && (
+      {!isReadOnly && !isFullscreenFocus && !isHandwritingMode && (
       <div
         className={
           isHandwritingMode

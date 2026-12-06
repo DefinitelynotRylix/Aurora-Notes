@@ -677,9 +677,17 @@ fun AuroraApp(
                             }
                         )
                 ) {
+                    val allKnownTags = remember(userTags, allActiveNotes, allArchivedNotes) {
+                        (userTags +
+                            allActiveNotes.flatMap { it.tags } +
+                            allArchivedNotes.flatMap { it.tags })
+                            .map { it.trim().removePrefix("#").trim() }
+                            .filter { it.isNotBlank() && !it.equals("All", ignoreCase = true) }
+                            .distinctBy { it.lowercase() }
+                    }
                     NoteEditorScreen(
                         note = currentEditorNote,
-                        userTags = userTags,
+                        userTags = allKnownTags,
                         isMethodLockedInitially = isActiveNoteTypeLocked,
                         isRevealAnimating = showCircleOpenReveal,
                         onSaveAndClose = { updatedNote ->
@@ -707,6 +715,9 @@ fun AuroraApp(
                         },
                         onDeleteTagGlobal = { tag ->
                             viewModel.deleteTagAndDetachFromNotes(tag)
+                        },
+                        onCreateTagGlobal = { tag ->
+                            viewModel.addUserTag(tag)
                         },
                         onLoadInkForNote = { noteId ->
                             viewModel.loadInkForNote(noteId)

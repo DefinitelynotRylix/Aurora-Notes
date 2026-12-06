@@ -1698,3 +1698,79 @@ export function resolveInteractiveSwipeTarget(params: {
   }
   return clampedCurrent;
 }
+
+/**
+ * Normalizes a user-entered tag name by trimming whitespace and stripping leading `#` symbols.
+ * Returns empty string if blank or reserved (`All`).
+ */
+export function normalizeTagInput(rawTag: string): string {
+  const clean = (rawTag || '').trim().replace(/^#+/, '').trim();
+  if (!clean || clean.toLowerCase() === 'all') {
+    return '';
+  }
+  return clean;
+}
+
+/**
+ * Toggles tag membership case-insensitively while preserving existing tag order.
+ */
+export function toggleTagMembership(currentTags: string[], tag: string): string[] {
+  const normalized = normalizeTagInput(tag);
+  if (!normalized) return [...currentTags];
+  const exists = currentTags.some((t) => t.toLowerCase() === normalized.toLowerCase());
+  if (exists) {
+    return currentTags.filter((t) => t.toLowerCase() !== normalized.toLowerCase());
+  }
+  return [...currentTags, normalized];
+}
+
+/**
+ * Adds a newly typed tag to both the note's tag list and the available global tags list
+ * without creating case-insensitive duplicates.
+ */
+export function addTagToNoteList(
+  currentTags: string[],
+  availableTags: string[],
+  rawInput: string
+): {
+  nextTags: string[];
+  nextAvailableTags: string[];
+  addedTag: string | null;
+} {
+  const clean = normalizeTagInput(rawInput);
+  if (!clean) {
+    return {
+      nextTags: [...currentTags],
+      nextAvailableTags: [...availableTags],
+      addedTag: null,
+    };
+  }
+
+  const existingInAvailable = availableTags.find(
+    (t) => t.toLowerCase() === clean.toLowerCase()
+  );
+  const canonical = existingInAvailable || clean;
+
+  const alreadyOnNote = currentTags.some((t) => t.toLowerCase() === canonical.toLowerCase());
+  const nextTags = alreadyOnNote ? [...currentTags] : [...currentTags, canonical];
+  const nextAvailableTags = existingInAvailable
+    ? [...availableTags]
+    : [...availableTags, canonical];
+
+  return {
+    nextTags,
+    nextAvailableTags,
+    addedTag: canonical,
+  };
+}
+
+/**
+ * Formats a compact tag badge label for the top-left handwritten note button (e.g. `#Work` or `#Work +2`).
+ */
+export function formatHandwrittenHeaderTagSummary(tags: string[]): string | null {
+  const cleaned = tags.map((t) => normalizeTagInput(t)).filter(Boolean);
+  if (cleaned.length === 0) return null;
+  if (cleaned.length === 1) return `#${cleaned[0]}`;
+  return `#${cleaned[0]} +${cleaned.length - 1}`;
+}
+
