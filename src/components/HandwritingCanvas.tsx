@@ -15,6 +15,7 @@ import {
   ArrowLeft,
   Share2,
   Maximize2,
+  Minimize2,
   Palette,
   CircleDot,
   Layers,
@@ -1493,7 +1494,11 @@ export const HandwritingCanvas: React.FC<HandwritingCanvasProps> = ({
               exit={{ opacity: 0, height: 0, scaleY: 0.85, y: -4 }}
               transition={{ duration: 0.21, ease: [0.22, 1, 0.36, 1] }}
               style={{ transformOrigin: 'top center' }}
-              className="absolute left-1/2 -translate-x-1/2 sm:left-0 sm:translate-x-0 top-10 z-50 w-44 rounded-[22px] bg-white dark:bg-[#211B2B] border border-[#EADBFC] dark:border-[#392E4D] shadow-[0_18px_40px_-8px_rgba(30,26,36,0.28)] dark:shadow-[0_18px_40px_-8px_rgba(0,0,0,0.75)] py-1.5 overflow-hidden"
+              className={`absolute top-10 z-50 w-44 rounded-[22px] bg-white dark:bg-[#211B2B] border border-[#EADBFC] dark:border-[#392E4D] shadow-[0_18px_40px_-8px_rgba(30,26,36,0.28)] dark:shadow-[0_18px_40px_-8px_rgba(0,0,0,0.75)] py-1.5 overflow-hidden ${
+                isFullscreenFocus
+                  ? 'left-0'
+                  : 'left-1/2 -translate-x-1/2 sm:left-0 sm:translate-x-0'
+              }`}
             >
               <button
                 type="button"
@@ -1610,7 +1615,11 @@ export const HandwritingCanvas: React.FC<HandwritingCanvasProps> = ({
               exit={{ opacity: 0, height: 0, scaleY: 0.85, y: -4 }}
               transition={{ duration: 0.21, ease: [0.22, 1, 0.36, 1] }}
               style={{ transformOrigin: 'top center' }}
-              className="absolute -right-14 sm:left-0 sm:right-auto top-10 z-50 w-48 rounded-[22px] bg-white dark:bg-[#211B2B] border border-[#EADBFC] dark:border-[#392E4D] shadow-[0_18px_40px_-8px_rgba(30,26,36,0.28)] dark:shadow-[0_18px_40px_-8px_rgba(0,0,0,0.75)] py-1.5 overflow-hidden"
+              className={`absolute top-10 z-50 w-48 rounded-[22px] bg-white dark:bg-[#211B2B] border border-[#EADBFC] dark:border-[#392E4D] shadow-[0_18px_40px_-8px_rgba(30,26,36,0.28)] dark:shadow-[0_18px_40px_-8px_rgba(0,0,0,0.75)] py-1.5 overflow-hidden ${
+                isFullscreenFocus
+                  ? '-left-12 sm:left-0'
+                  : '-right-14 sm:left-0 sm:right-auto'
+              }`}
             >
               <button
                 type="button"
@@ -1722,8 +1731,12 @@ export const HandwritingCanvas: React.FC<HandwritingCanvasProps> = ({
               animate={{ opacity: 1, height: 'auto', scaleY: 1, y: 0 }}
               exit={{ opacity: 0, height: 0, scaleY: 0.85, y: -4 }}
               transition={{ duration: 0.21, ease: [0.22, 1, 0.36, 1] }}
-              style={{ transformOrigin: 'top right' }}
-              className="absolute right-0 sm:left-0 sm:right-auto top-10 z-50 w-42 rounded-[22px] bg-white dark:bg-[#211B2B] border border-[#EADBFC] dark:border-[#392E4D] shadow-[0_18px_40px_-8px_rgba(30,26,36,0.28)] dark:shadow-[0_18px_40px_-8px_rgba(0,0,0,0.75)] py-1.5 overflow-hidden"
+              style={{ transformOrigin: 'top center' }}
+              className={`absolute top-10 z-50 w-42 rounded-[22px] bg-white dark:bg-[#211B2B] border border-[#EADBFC] dark:border-[#392E4D] shadow-[0_18px_40px_-8px_rgba(30,26,36,0.28)] dark:shadow-[0_18px_40px_-8px_rgba(0,0,0,0.75)] py-1.5 overflow-hidden ${
+                isFullscreenFocus
+                  ? '-left-20 sm:left-0'
+                  : 'right-0 sm:left-0 sm:right-auto'
+              }`}
             >
               <button
                 type="button"
@@ -1814,8 +1827,8 @@ export const HandwritingCanvas: React.FC<HandwritingCanvasProps> = ({
           : 'flex flex-col gap-3 w-full'
       }
     >
-      {/* Integrated Responsive Transparent Topbar (Vertical Portrait & Horizontal Landscape) */}
-      {!isReadOnly && !isFullscreenFocus && (
+      {/* Integrated Responsive Transparent Topbar (Vertical Portrait & Horizontal Landscape; tools stay active in Fullscreen) */}
+      {!isReadOnly && (
         showIntegratedHeader ? (
           <div
             data-testid="handwriting-palette-bar"
@@ -1823,31 +1836,35 @@ export const HandwritingCanvas: React.FC<HandwritingCanvasProps> = ({
           >
             <div className="pointer-events-none px-2.5 sm:px-4 pt-2 pb-1 flex items-center justify-between gap-1.5 sm:gap-2">
               <div className="pointer-events-none flex items-center gap-1 sm:gap-1.5 min-w-0 flex-1">
-                <button
-                  type="button"
-                  onClick={onBackClick}
-                  aria-label="Save and return"
-                  title="Auto-Save & Close"
-                  className="pointer-events-auto w-8 h-8 rounded-lg bg-white/92 dark:bg-[#1B1524]/92 backdrop-blur-sm border border-[#EADBFC] dark:border-[#322742] text-[#1E1A24] dark:text-[#F7EEFC] hover:text-[#5925DC] dark:hover:text-[#C296FD] shadow-xs flex items-center justify-center transition-all cursor-pointer active:scale-95 shrink-0"
-                >
-                  <ArrowLeft className="w-4 h-4" />
-                </button>
+                {!isFullscreenFocus && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={onBackClick}
+                      aria-label="Save and return"
+                      title="Auto-Save & Close"
+                      className="pointer-events-auto w-8 h-8 rounded-lg bg-white/92 dark:bg-[#1B1524]/92 backdrop-blur-sm border border-[#EADBFC] dark:border-[#322742] text-[#1E1A24] dark:text-[#F7EEFC] hover:text-[#5925DC] dark:hover:text-[#C296FD] shadow-xs flex items-center justify-center transition-all cursor-pointer active:scale-95 shrink-0"
+                    >
+                      <ArrowLeft className="w-4 h-4" />
+                    </button>
 
-                <button
-                  type="button"
-                  data-testid="handwriting-static-title"
-                  onClick={onTitleClick}
-                  aria-label="Edit note title and tags"
-                  title={`${noteTitle.trim() || 'Handwritten Note'}${noteEditedTitle ? ` • ${noteEditedTitle}` : ''}`}
-                  className="pointer-events-auto px-2 py-1 rounded-lg bg-white/92 dark:bg-[#1B1524]/92 backdrop-blur-sm text-[11px] font-bold text-[#1E1A24] dark:text-[#F7EEFC] border border-[#EADBFC] dark:border-[#322742] hover:border-[#5925DC]/60 dark:hover:border-[#9D5AF5]/60 shadow-xs flex items-center gap-1 min-w-0 max-w-[104px] sm:max-w-[185px] shrink cursor-pointer active:scale-95 transition-all"
-                >
-                  <Pencil className="w-2.5 h-2.5 text-[#5925DC] dark:text-[#C296FD] shrink-0" />
-                  <span className="truncate min-w-0">
-                    {noteTitle.trim() || 'Handwritten Note'}
-                  </span>
-                </button>
+                    <button
+                      type="button"
+                      data-testid="handwriting-static-title"
+                      onClick={onTitleClick}
+                      aria-label="Edit note title and tags"
+                      title={`${noteTitle.trim() || 'Handwritten Note'}${noteEditedTitle ? ` • ${noteEditedTitle}` : ''}`}
+                      className="pointer-events-auto px-2 py-1 rounded-lg bg-white/92 dark:bg-[#1B1524]/92 backdrop-blur-sm text-[11px] font-bold text-[#1E1A24] dark:text-[#F7EEFC] border border-[#EADBFC] dark:border-[#322742] hover:border-[#5925DC]/60 dark:hover:border-[#9D5AF5]/60 shadow-xs flex items-center gap-1 min-w-0 max-w-[104px] sm:max-w-[185px] shrink cursor-pointer active:scale-95 transition-all"
+                    >
+                      <Pencil className="w-2.5 h-2.5 text-[#5925DC] dark:text-[#C296FD] shrink-0" />
+                      <span className="truncate min-w-0">
+                        {noteTitle.trim() || 'Handwritten Note'}
+                      </span>
+                    </button>
+                  </>
+                )}
 
-                <div className="pointer-events-none flex items-center gap-1 sm:gap-1.5 shrink-0 sm:pl-1">
+                <div className={`pointer-events-none flex items-center gap-1 sm:gap-1.5 shrink-0 ${isFullscreenFocus ? '' : 'sm:pl-1'}`}>
                   {renderDrawingTools()}
                   {isWideHeader && renderPaperSelector('left-0')}
                 </div>
@@ -1919,6 +1936,19 @@ export const HandwritingCanvas: React.FC<HandwritingCanvasProps> = ({
                 >
                   <Check className="w-4 h-4 stroke-[2.5]" />
                 </button>
+
+                {isFullscreenFocus && (
+                  <button
+                    type="button"
+                    data-testid="editor-exit-fullscreen-btn"
+                    onClick={onToggleFullscreen}
+                    aria-label="Exit Fullscreen"
+                    title="Exit Fullscreen"
+                    className="w-7.5 h-7.5 rounded-lg bg-white/92 dark:bg-[#1B1524]/92 backdrop-blur-sm border border-[#EADBFC] dark:border-[#322742] text-[#5925DC] dark:text-[#C296FD] hover:bg-[#F4EBFF] dark:hover:bg-[#2B1E3E] shadow-xs flex items-center justify-center transition-all cursor-pointer active:scale-95 shrink-0"
+                  >
+                    <Minimize2 className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </div>
             </div>
 

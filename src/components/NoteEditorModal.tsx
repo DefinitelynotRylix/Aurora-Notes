@@ -57,12 +57,11 @@ import {
   EditorHistoryState,
 } from '../utils/editorRules';
 import {
-  HANDWRITING_ERASER_PRESETS,
-  HANDWRITING_INK_PALETTE,
-  HANDWRITING_WIDTH_PRESETS,
   applyStrokeReplacement,
   getPaintbrushToggleState,
+  loadLatestHandwritingOptions,
   resolveNoteTypeOnSave,
+  saveLatestHandwritingOptions,
   setStrokesErasedState,
 } from '../utils/handwriting';
 import { HandwritingCanvas, generateInkPreviewDataUrl } from './HandwritingCanvas';
@@ -246,23 +245,28 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
   const [isHandwritingMode, setIsHandwritingMode] = useState<boolean>(
     note.noteType === 'HANDWRITING'
   );
+  const [initialLatestInkOptions] = useState(() =>
+    loadLatestHandwritingOptions(typeof window !== 'undefined' ? window.localStorage : null)
+  );
   const [inkPageId] = useState<string>(() => note.inkPages?.[0]?.id || `${note.id}-page-0`);
   const [inkPageBackground, setInkPageBackground] = useState<PageBackground>(
-    () => note.inkPages?.[0]?.background || 'BLANK'
+    () => note.inkPages?.[0]?.background || initialLatestInkOptions.background
   );
   const [inkStrokes, setInkStrokes] = useState<SerializedInkStroke[]>(
     () => note.inkStrokes || []
   );
   const [inkSelectedColorArgb, setInkSelectedColorArgb] = useState<number>(
-    HANDWRITING_INK_PALETTE[0].argb
+    initialLatestInkOptions.colorArgb
   );
   const [inkSelectedWidthPx, setInkSelectedWidthPx] = useState<number>(
-    HANDWRITING_WIDTH_PRESETS[1].widthPx
+    initialLatestInkOptions.widthPx
   );
   const [inkSelectedEraserRadiusPx, setInkSelectedEraserRadiusPx] = useState<number>(
-    HANDWRITING_ERASER_PRESETS[1].radiusPx
+    initialLatestInkOptions.eraserRadiusPx
   );
-  const [inkSelectedTool, setInkSelectedTool] = useState<StrokeTool>('PEN');
+  const [inkSelectedTool, setInkSelectedTool] = useState<StrokeTool>(
+    initialLatestInkOptions.tool
+  );
   const [inkUndoStack, setInkUndoStack] = useState<SerializedInkUndoAction[]>([]);
   const [inkRedoStack, setInkRedoStack] = useState<SerializedInkUndoAction[]>([]);
   const [isFullscreenFocus, setIsFullscreenFocus] = useState(false);
@@ -853,6 +857,10 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
 
   const handleInkChangeBackground = useCallback(
     (nextBg: PageBackground) => {
+      saveLatestHandwritingOptions(
+        { background: nextBg },
+        typeof window !== 'undefined' ? window.localStorage : null
+      );
       if (nextBg === inkPageBackground) return;
       const prevBg = inkPageBackground;
       setInkPageBackground(nextBg);
@@ -3116,117 +3124,107 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
         )}
 
         {isHandwritingMode ? (
-          <>
-            {isFullscreenFocus && (
-              <div className="fixed top-3 right-3 z-40 flex items-center gap-1 px-2 py-1 rounded-full bg-white/95 dark:bg-[#1B1524]/95 border border-[#5925DC]/45 shadow-lg backdrop-blur-md">
-                <button
-                  type="button"
-                  disabled={inkUndoStack.length === 0}
-                  onClick={handleInkUndo}
-                  aria-label="Undo"
-                  className="w-7 h-7 rounded-full flex items-center justify-center text-[#5925DC] disabled:opacity-30 cursor-pointer"
-                >
-                  <Undo2 className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
-                  disabled={inkRedoStack.length === 0}
-                  onClick={handleInkRedo}
-                  aria-label="Redo"
-                  className="w-7 h-7 rounded-full flex items-center justify-center text-[#5925DC] disabled:opacity-30 cursor-pointer"
-                >
-                  <Redo2 className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
-                  data-testid="editor-exit-fullscreen-btn"
-                  onClick={() => setIsFullscreenFocus(false)}
-                  aria-label="Exit Fullscreen"
-                  className="w-7 h-7 rounded-full flex items-center justify-center text-[#5925DC] hover:bg-[#F4EBFF] dark:hover:bg-[#2B1E3E] cursor-pointer"
-                >
-                  <Minimize2 className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            )}
-
-            <HandwritingCanvas
-              pageId={inkPageId}
-              background={inkPageBackground}
-              strokes={inkStrokes}
-              selectedColorArgb={inkSelectedColorArgb}
-              selectedWidthPx={inkSelectedWidthPx}
-              selectedEraserRadiusPx={inkSelectedEraserRadiusPx}
-              selectedTool={inkSelectedTool}
-              isReadOnly={isReadOnly}
-              isFullscreenFocus={isFullscreenFocus}
-              isOpeningTransitionActive={isOpeningReveal}
-              isMaximizedEdgeToEdge={true}
-              topOverlayPaddingPx={isFullscreenFocus ? 0 : 48}
-              showIntegratedHeader={!isReadOnly}
-              noteTitle={title}
-              noteTags={tags}
-              noteEditedTitle={`Edited ${formattedLastEdited}`}
-              canUndo={inkUndoStack.length > 0}
-              canRedo={inkRedoStack.length > 0}
-              isSavedClean={isSavedClean}
-              showSavedIndicator={showSavedIndicator}
-              onBackClick={handleAutoSaveAndClose}
-              onTitleClick={() => {
-                setDetailsTitleInput(title);
-                setDetailsTagsDraft(tags);
-                setDetailsNewTagInput('');
-                setShowHandwritingDetailsModal(true);
-              }}
-              onUndoClick={handleInkUndo}
-              onRedoClick={handleInkRedo}
-              onSaveClick={handleQuickSaveInEditor}
-              onShareClick={() => setShowShareModal(true)}
-              onToggleFullscreen={() => setIsFullscreenFocus(true)}
-              bottomRightLeadingSlot={
-                paintbrushState.visible ? (
-                  note.noteType !== 'HANDWRITING' &&
-                  !(inkStrokes.some((s) => !s.isErased) &&
-                    !(latestBodyHtmlRef.current || '')
-                      .replace(/<[^>]*>/g, '')
-                      .replace(/&nbsp;/g, ' ')
-                      .replace(/\u200B/g, '')
-                      .trim()) ? (
-                    <button
-                      type="button"
-                      data-testid="handwriting-paintbrush-btn"
-                      data-stylus-state="active"
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={handleTogglePaintbrush}
-                      aria-label="Switch back to regular editor"
-                      aria-pressed={true}
-                      className="h-7.5 px-2.5 rounded-xl border bg-white/95 dark:bg-[#1B1524]/95 backdrop-blur-sm text-[#5925DC] dark:text-[#C296FD] border-[#5925DC]/60 dark:border-[#9D5AF5] shadow-sm flex items-center gap-1.5 text-[11px] font-bold transition-all cursor-pointer active:scale-95 shrink-0"
-                      title="Switch back to text editor"
-                    >
-                      <Keyboard className="w-3.5 h-3.5" />
-                      <span>Text Editor</span>
-                    </button>
-                  ) : (
-                    <span
-                      data-testid="handwriting-ink-locked-pill"
-                      className="h-7.5 px-2.5 rounded-xl bg-white/92 dark:bg-[#1B1524]/92 backdrop-blur-sm text-[#5925DC] dark:text-[#C296FD] border border-[#EADBFC] dark:border-[#322742] shadow-sm flex items-center gap-1 text-[10.5px] font-bold shrink-0 select-none"
-                    >
-                      <Paintbrush className="w-3 h-3" />
-                      <span>Ink Only</span>
-                    </span>
-                  )
-                ) : null
-              }
-              onSelectColor={setInkSelectedColorArgb}
-              onSelectWidth={setInkSelectedWidthPx}
-              onSelectEraserRadius={setInkSelectedEraserRadiusPx}
-              onSelectTool={setInkSelectedTool}
-              onChangeBackground={handleInkChangeBackground}
-              onStrokeStarted={handleInkStrokeStarted}
-              onStrokeUpdated={handleInkStrokeUpdated}
-              onCommitStroke={handleInkCommitStroke}
-              onEraseSplitCommitted={handleInkEraseSplitCommitted}
-            />
-          </>
+          <HandwritingCanvas
+            pageId={inkPageId}
+            background={inkPageBackground}
+            strokes={inkStrokes}
+            selectedColorArgb={inkSelectedColorArgb}
+            selectedWidthPx={inkSelectedWidthPx}
+            selectedEraserRadiusPx={inkSelectedEraserRadiusPx}
+            selectedTool={inkSelectedTool}
+            isReadOnly={isReadOnly}
+            isFullscreenFocus={isFullscreenFocus}
+            isOpeningTransitionActive={isOpeningReveal}
+            isMaximizedEdgeToEdge={true}
+            topOverlayPaddingPx={isFullscreenFocus ? 0 : 48}
+            showIntegratedHeader={!isReadOnly}
+            noteTitle={title}
+            noteTags={tags}
+            noteEditedTitle={`Edited ${formattedLastEdited}`}
+            canUndo={inkUndoStack.length > 0}
+            canRedo={inkRedoStack.length > 0}
+            isSavedClean={isSavedClean}
+            showSavedIndicator={showSavedIndicator}
+            onBackClick={handleAutoSaveAndClose}
+            onTitleClick={() => {
+              setDetailsTitleInput(title);
+              setDetailsTagsDraft(tags);
+              setDetailsNewTagInput('');
+              setShowHandwritingDetailsModal(true);
+            }}
+            onUndoClick={handleInkUndo}
+            onRedoClick={handleInkRedo}
+            onSaveClick={handleQuickSaveInEditor}
+            onShareClick={() => setShowShareModal(true)}
+            onToggleFullscreen={() => setIsFullscreenFocus((prev) => !prev)}
+            bottomRightLeadingSlot={
+              paintbrushState.visible ? (
+                note.noteType !== 'HANDWRITING' &&
+                !(inkStrokes.some((s) => !s.isErased) &&
+                  !(latestBodyHtmlRef.current || '')
+                    .replace(/<[^>]*>/g, '')
+                    .replace(/&nbsp;/g, ' ')
+                    .replace(/\u200B/g, '')
+                    .trim()) ? (
+                  <button
+                    type="button"
+                    data-testid="handwriting-paintbrush-btn"
+                    data-stylus-state="active"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={handleTogglePaintbrush}
+                    aria-label="Switch back to regular editor"
+                    aria-pressed={true}
+                    className="h-7.5 px-2.5 rounded-xl border bg-white/95 dark:bg-[#1B1524]/95 backdrop-blur-sm text-[#5925DC] dark:text-[#C296FD] border-[#5925DC]/60 dark:border-[#9D5AF5] shadow-sm flex items-center gap-1.5 text-[11px] font-bold transition-all cursor-pointer active:scale-95 shrink-0"
+                    title="Switch back to text editor"
+                  >
+                    <Keyboard className="w-3.5 h-3.5" />
+                    <span>Text Editor</span>
+                  </button>
+                ) : (
+                  <span
+                    data-testid="handwriting-ink-locked-pill"
+                    className="h-7.5 px-2.5 rounded-xl bg-white/92 dark:bg-[#1B1524]/92 backdrop-blur-sm text-[#5925DC] dark:text-[#C296FD] border border-[#EADBFC] dark:border-[#322742] shadow-sm flex items-center gap-1 text-[10.5px] font-bold shrink-0 select-none"
+                  >
+                    <Paintbrush className="w-3 h-3" />
+                    <span>Ink Only</span>
+                  </span>
+                )
+              ) : null
+            }
+            onSelectColor={(argb) => {
+              setInkSelectedColorArgb(argb);
+              saveLatestHandwritingOptions(
+                { colorArgb: argb },
+                typeof window !== 'undefined' ? window.localStorage : null
+              );
+            }}
+            onSelectWidth={(widthPx) => {
+              setInkSelectedWidthPx(widthPx);
+              saveLatestHandwritingOptions(
+                { widthPx },
+                typeof window !== 'undefined' ? window.localStorage : null
+              );
+            }}
+            onSelectEraserRadius={(radiusPx) => {
+              setInkSelectedEraserRadiusPx(radiusPx);
+              saveLatestHandwritingOptions(
+                { eraserRadiusPx: radiusPx },
+                typeof window !== 'undefined' ? window.localStorage : null
+              );
+            }}
+            onSelectTool={(tool) => {
+              setInkSelectedTool(tool);
+              saveLatestHandwritingOptions(
+                { tool },
+                typeof window !== 'undefined' ? window.localStorage : null
+              );
+            }}
+            onChangeBackground={handleInkChangeBackground}
+            onStrokeStarted={handleInkStrokeStarted}
+            onStrokeUpdated={handleInkStrokeUpdated}
+            onCommitStroke={handleInkCommitStroke}
+            onEraseSplitCommitted={handleInkEraseSplitCommitted}
+          />
         ) : (
           <>
             {/* Note Title Input */}

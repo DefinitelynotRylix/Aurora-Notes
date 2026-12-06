@@ -514,3 +514,72 @@ test('eraseStrokesInCircle never spuriously splits untouched strokes with closel
   assert.deepEqual(badRes.removedIds, []);
   assert.deepEqual(badRes.addedStrokes, []);
 });
+
+import {
+  DEFAULT_HANDWRITING_OPTIONS,
+  HANDWRITING_INK_PALETTE,
+  HANDWRITING_WIDTH_PRESETS,
+  LATEST_HANDWRITING_OPTIONS_STORAGE_KEY,
+  loadLatestHandwritingOptions,
+  sanitizeHandwritingToolOptions,
+  saveLatestHandwritingOptions,
+} from './handwriting';
+
+test('latest handwriting options persist across updates and sanitize corrupt/invalid values', () => {
+  const store = new Map<string, string>();
+  const mockStorage = {
+    getItem: (key: string) => store.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      store.set(key, value);
+    },
+  };
+
+  // Fresh storage yields defaults
+  assert.deepEqual(loadLatestHandwritingOptions(mockStorage), DEFAULT_HANDWRITING_OPTIONS);
+  assert.deepEqual(loadLatestHandwritingOptions(null), DEFAULT_HANDWRITING_OPTIONS);
+
+  // Partial saves preserve previous fields and update only specified fields
+  const violetArgb = HANDWRITING_INK_PALETTE[1].argb;
+  const markerWidth = HANDWRITING_WIDTH_PRESETS[3].widthPx;
+  const largeEraser = HANDWRITING_ERASER_PRESETS[2].radiusPx;
+
+  saveLatestHandwritingOptions({ colorArgb: violetArgb, widthPx: markerWidth }, mockStorage);
+  assert.deepEqual(loadLatestHandwritingOptions(mockStorage), {
+    tool: 'PEN',
+    colorArgb: violetArgb,
+    widthPx: markerWidth,
+    eraserRadiusPx: DEFAULT_HANDWRITING_OPTIONS.eraserRadiusPx,
+    background: 'BLANK',
+  });
+
+  saveLatestHandwritingOptions(
+    { tool: 'ERASER', eraserRadiusPx: largeEraser, background: 'GRID' },
+    mockStorage
+  );
+  assert.deepEqual(loadLatestHandwritingOptions(mockStorage), {
+    tool: 'ERASER',
+    colorArgb: violetArgb,
+    widthPx: markerWidth,
+    eraserRadiusPx: largeEraser,
+    background: 'GRID',
+  });
+
+  // Malformed JSON or unknown enum/preset values fall back cleanly field-by-field
+  store.set(LATEST_HANDWRITING_OPTIONS_STORAGE_KEY, '{not-valid-json');
+  assert.deepEqual(loadLatestHandwritingOptions(mockStorage), DEFAULT_HANDWRITING_OPTIONS);
+
+  assert.deepEqual(
+    sanitizeHandwritingToolOptions({
+      tool: 'LASER',
+      colorArgb: 0x12345678,
+      widthPx: 999,
+      eraserRadiusPx: 500,
+      background: 'GRID',
+    }),
+    {
+      ...DEFAULT_HANDWRITING_OPTIONS,
+      background: 'GRID',
+    }
+  );
+});
+

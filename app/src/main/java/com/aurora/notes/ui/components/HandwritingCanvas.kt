@@ -27,6 +27,7 @@ import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoFixNormal
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CloseFullscreen
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.GridOn
 import androidx.compose.material.icons.filled.HorizontalRule
@@ -972,8 +973,8 @@ fun HandwritingCanvas(
             }
         }
 
-        // Transparent Floating Handwriting Controls Overlay (responsive portrait & landscape)
-        if (!isReadOnly && !isFullscreenFocus) {
+        // Transparent Floating Handwriting Controls Overlay (responsive portrait & landscape, active in normal & fullscreen)
+        if (!isReadOnly) {
             val isEraserSelected = !isPanModeActive && (selectedTool == StrokeTool.ERASER || isHardwareEraserActive)
             val isPenSelected = !isPanModeActive && selectedTool == StrokeTool.PEN && !isHardwareEraserActive
             val floatingPillBg = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
@@ -1225,70 +1226,73 @@ fun HandwritingCanvas(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(if (isWide) 8.dp else 5.dp)
                         ) {
-                            // Back + Title Pill (shrinks gracefully on narrow portrait so tools never clip)
+                            // Left tools row (hide Back & Title in Fullscreen while keeping writing options active)
                             Row(
                                 modifier = Modifier.weight(1f, fill = true),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(if (isWide) 6.dp else 4.dp)
                             ) {
-                                Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = floatingPillBg,
-                                    border = BorderStroke(1.dp, floatingPillBorder),
-                                    shadowElevation = 3.dp,
-                                    modifier = Modifier
-                                        .size(if (isWide) 30.dp else 28.dp)
-                                        .clickable { onBackClick() }
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            Icons.AutoMirrored.Filled.ArrowBack,
-                                            contentDescription = "Back",
-                                            tint = MaterialTheme.colorScheme.onSurface,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    }
-                                }
-
-                                Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = floatingPillBg,
-                                    border = BorderStroke(1.dp, floatingPillBorder),
-                                    shadowElevation = 3.dp,
-                                    modifier = Modifier
-                                        .weight(1f, fill = false)
-                                        .widthIn(max = if (isWide) 185.dp else 118.dp)
-                                        .clickable { onTitleClick() }
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(
-                                            horizontal = if (isWide) 8.dp else 6.dp,
-                                            vertical = 4.dp
-                                        ),
-                                        verticalAlignment = Alignment.CenterVertically
+                                if (!isFullscreenFocus) {
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = floatingPillBg,
+                                        border = BorderStroke(1.dp, floatingPillBorder),
+                                        shadowElevation = 3.dp,
+                                        modifier = Modifier
+                                            .size(if (isWide) 30.dp else 28.dp)
+                                            .clickable { onBackClick() }
                                     ) {
-                                        Icon(
-                                            Icons.Default.Edit,
-                                            contentDescription = "Edit Note Title & Tags",
-                                            tint = AuroraRoyalViolet,
-                                            modifier = Modifier.size(11.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(3.dp))
-                                        Text(
-                                            text = noteTitle.ifBlank { "Handwritten Note" },
-                                            maxLines = 1,
-                                            softWrap = false,
-                                            overflow = TextOverflow.Ellipsis,
-                                            style = MaterialTheme.typography.labelSmall.copy(
-                                                fontWeight = FontWeight.Bold,
-                                                fontSize = 11.sp
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                Icons.AutoMirrored.Filled.ArrowBack,
+                                                contentDescription = "Back",
+                                                tint = MaterialTheme.colorScheme.onSurface,
+                                                modifier = Modifier.size(16.dp)
                                             )
-                                        )
+                                        }
                                     }
+
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = floatingPillBg,
+                                        border = BorderStroke(1.dp, floatingPillBorder),
+                                        shadowElevation = 3.dp,
+                                        modifier = Modifier
+                                            .weight(1f, fill = false)
+                                            .widthIn(max = if (isWide) 185.dp else 118.dp)
+                                            .clickable { onTitleClick() }
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(
+                                                horizontal = if (isWide) 8.dp else 6.dp,
+                                                vertical = 4.dp
+                                            ),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(
+                                                Icons.Default.Edit,
+                                                contentDescription = "Edit Note Title & Tags",
+                                                tint = AuroraRoyalViolet,
+                                                modifier = Modifier.size(11.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(3.dp))
+                                            Text(
+                                                text = noteTitle.ifBlank { "Handwritten Note" },
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                overflow = TextOverflow.Ellipsis,
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = 11.sp
+                                                )
+                                            )
+                                        }
+                                    }
+
+                                    Spacer(modifier = Modifier.width(if (isWide) 6.dp else 2.dp))
                                 }
 
                                 // Integrated Handwriting Tools in the transparent Topbar
-                                Spacer(modifier = Modifier.width(if (isWide) 6.dp else 2.dp))
                                 PenButtonChip(compact = !isWide)
                                 EraserButtonChip(buttonSize = toolChipSize)
                                 ColorPickerButtonChip(buttonSize = toolChipSize)
@@ -1397,6 +1401,27 @@ fun HandwritingCanvas(
                                         )
                                     }
                                 }
+
+                                if (isFullscreenFocus) {
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = floatingPillBg,
+                                        border = BorderStroke(1.dp, floatingPillBorder),
+                                        shadowElevation = 3.dp,
+                                        modifier = Modifier
+                                            .size(28.dp)
+                                            .clickable { onToggleFullscreen() }
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = Icons.Default.CloseFullscreen,
+                                                contentDescription = "Exit Fullscreen",
+                                                tint = AuroraRoyalViolet,
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
 
@@ -1415,49 +1440,51 @@ fun HandwritingCanvas(
                 }
 
                 // Bottom-Right Floating Share + Fullscreen Pill (matching Bottom-Left Zoom Pill)
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
-                    shadowElevation = 4.dp,
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .navigationBarsPadding()
-                        .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
-                        .padding(end = 10.dp, bottom = 10.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(2.dp),
-                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 3.dp)
+                if (!isFullscreenFocus) {
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
+                        shadowElevation = 4.dp,
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .navigationBarsPadding()
+                            .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
+                            .padding(end = 10.dp, bottom = 10.dp)
                     ) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .size(28.dp)
-                                .clip(CircleShape)
-                                .clickable { onShareClick() }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 3.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.Share,
-                                contentDescription = "Share Note",
-                                tint = AuroraRoyalViolet,
-                                modifier = Modifier.size(15.dp)
-                            )
-                        }
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .size(28.dp)
-                                .clip(CircleShape)
-                                .clickable { onToggleFullscreen() }
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.OpenInFull,
-                                contentDescription = "Fullscreen Focus",
-                                tint = AuroraRoyalViolet,
-                                modifier = Modifier.size(15.dp)
-                            )
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .clip(CircleShape)
+                                    .clickable { onShareClick() }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Share,
+                                    contentDescription = "Share Note",
+                                    tint = AuroraRoyalViolet,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            }
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .clip(CircleShape)
+                                    .clickable { onToggleFullscreen() }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.OpenInFull,
+                                    contentDescription = "Fullscreen Focus",
+                                    tint = AuroraRoyalViolet,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            }
                         }
                     }
                 }

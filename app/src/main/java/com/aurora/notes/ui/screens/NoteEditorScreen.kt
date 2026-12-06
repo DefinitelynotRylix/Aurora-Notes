@@ -1,6 +1,7 @@
 package com.aurora.notes.ui.screens
 
 import android.app.Activity
+import android.content.Context
 import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.activity.compose.BackHandler
@@ -934,15 +935,47 @@ fun NoteEditorScreen(
     val noteImages = remember(note.id) { mutableStateListOf(*note.images.toTypedArray()) }
     var activeImageMenuId by remember(note.id) { mutableStateOf<String?>(null) }
 
-    // Ink handwriting vector state (loaded from Room InkPage + InkStroke binary blobs)
+    val context = LocalContext.current
+    val inkPrefs = remember(context) {
+        context.getSharedPreferences("aurora_handwriting_prefs", Context.MODE_PRIVATE)
+    }
+
+    // Ink handwriting vector state (loaded from Room InkPage + InkStroke binary blobs; latest tool options restored from prefs)
     var inkPageId by remember(note.id) { mutableStateOf(UUID.randomUUID().toString()) }
     var inkPageCreatedAt by remember(note.id) { mutableLongStateOf(System.currentTimeMillis()) }
-    var inkPageBackground by remember(note.id) { mutableStateOf(PageBackground.RULED) }
+    var inkPageBackground by remember(note.id) {
+        val savedBg = inkPrefs.getString("background", PageBackground.RULED.name)
+        val restoredBg = PageBackground.entries.firstOrNull { it.name == savedBg } ?: PageBackground.RULED
+        mutableStateOf(restoredBg)
+    }
     val inkStrokes = remember(note.id) { mutableStateListOf<InkStroke>() }
-    var inkTool by remember(note.id) { mutableStateOf(StrokeTool.PEN) }
-    var inkColorArgb by remember(note.id) { mutableIntStateOf(InkStrokeRenderer.COLOR_PRESETS.first().argb) }
-    var inkWidthPx by remember(note.id) { mutableFloatStateOf(InkStrokeRenderer.WIDTH_PRESETS[1].widthPx) }
-    var inkEraserRadiusDp by remember(note.id) { mutableFloatStateOf(InkStrokeRenderer.ERASER_SIZE_PRESETS[1].radiusDp) }
+    var inkTool by remember(note.id) {
+        val savedTool = inkPrefs.getString("tool", StrokeTool.PEN.name)
+        val restoredTool = StrokeTool.entries.firstOrNull { it.name == savedTool } ?: StrokeTool.PEN
+        mutableStateOf(restoredTool)
+    }
+    var inkColorArgb by remember(note.id) {
+        val defaultArgb = InkStrokeRenderer.COLOR_PRESETS.first().argb
+        val savedColor = inkPrefs.getInt("colorArgb", defaultArgb)
+        val validColor = if (InkStrokeRenderer.COLOR_PRESETS.any { it.argb == savedColor }) savedColor else defaultArgb
+        mutableIntStateOf(validColor)
+    }
+    var inkWidthPx by remember(note.id) {
+        val defaultWidth = InkStrokeRenderer.WIDTH_PRESETS[1].widthPx
+        val savedWidth = inkPrefs.getFloat("widthPx", defaultWidth)
+        val validWidth = InkStrokeRenderer.WIDTH_PRESETS.firstOrNull {
+            kotlin.math.abs(it.widthPx - savedWidth) < 0.05f
+        }?.widthPx ?: defaultWidth
+        mutableFloatStateOf(validWidth)
+    }
+    var inkEraserRadiusDp by remember(note.id) {
+        val defaultRadius = InkStrokeRenderer.ERASER_SIZE_PRESETS[1].radiusDp
+        val savedRadius = inkPrefs.getFloat("eraserRadiusDp", defaultRadius)
+        val validRadius = InkStrokeRenderer.ERASER_SIZE_PRESETS.firstOrNull {
+            kotlin.math.abs(it.radiusDp - savedRadius) < 0.5f
+        }?.radiusDp ?: defaultRadius
+        mutableFloatStateOf(validRadius)
+    }
     val inkUndoStack = remember(note.id) { mutableStateListOf<InkUndoAction>() }
     val inkRedoStack = remember(note.id) { mutableStateListOf<InkUndoAction>() }
     val dirtyUpsertStrokeIds = remember(note.id) { mutableStateListOf<String>() }
@@ -1485,8 +1518,6 @@ fun NoteEditorScreen(
             }
         }
     }
-
-    val context = LocalContext.current
 
     // Native Android File Picker for inserting lossless images into the note
     val imagePickerLauncher = rememberLauncherForActivityResult(
@@ -2860,11 +2891,24 @@ fun NoteEditorScreen(
                         onSaveClick = { handleSaveStayInEditor() },
                         onShareClick = { showShareDialog = true },
                         onToggleFullscreen = { isFullscreenFocus = !isFullscreenFocus },
-                        onSelectTool = { inkTool = it },
-                        onSelectColor = { inkColorArgb = it },
-                        onSelectWidth = { inkWidthPx = it },
-                        onSelectEraserRadius = { inkEraserRadiusDp = it },
+                        onSelectTool = { tool ->
+                            inkTool = tool
+                            inkPrefs.edit().putString("tool", tool.name).apply()
+                        },
+                        onSelectColor = { color ->
+                            inkColorArgb = color
+                            inkPrefs.edit().putInt("colorArgb", color).apply()
+                        },
+                        onSelectWidth = { width ->
+                            inkWidthPx = width
+                            inkPrefs.edit().putFloat("widthPx", width).apply()
+                        },
+                        onSelectEraserRadius = { radiusDp ->
+                            inkEraserRadiusDp = radiusDp
+                            inkPrefs.edit().putFloat("eraserRadiusDp", radiusDp).apply()
+                        },
                         onSelectBackground = { nextBg ->
+                            inkPrefs.edit().putString("background", nextBg.name).apply()
                             if (nextBg != inkPageBackground) {
                                 inkUndoStack.add(
                                     InkUndoAction.ChangeBackground(
@@ -3033,77 +3077,6 @@ fun NoteEditorScreen(
                         },
                         modifier = Modifier.fillMaxSize()
                     )
-
-                    // Floating Controls when Fullscreen Focus is active
-                    if (isFullscreenFocus) {
-                        Surface(
-                            shape = RoundedCornerShape(20.dp),
-                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
-                            border = BorderStroke(1.dp, AuroraRoyalViolet.copy(alpha = 0.5f)),
-                            shadowElevation = 8.dp,
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .statusBarsPadding()
-                                .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
-                                .padding(10.dp)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(2.dp),
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
-                            ) {
-                                val canUndo = inkUndoStack.isNotEmpty()
-                                IconButton(
-                                    onClick = { performInkUndo() },
-                                    enabled = canUndo,
-                                    modifier = Modifier.size(28.dp)
-                                ) {
-                                    Icon(
-                                        Icons.AutoMirrored.Filled.Undo,
-                                        contentDescription = "Undo",
-                                        tint = if (canUndo) AuroraRoyalViolet else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f),
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                                val canRedo = inkRedoStack.isNotEmpty()
-                                IconButton(
-                                    onClick = { performInkRedo() },
-                                    enabled = canRedo,
-                                    modifier = Modifier.size(28.dp)
-                                ) {
-                                    Icon(
-                                        Icons.AutoMirrored.Filled.Redo,
-                                        contentDescription = "Redo",
-                                        tint = if (canRedo) AuroraRoyalViolet else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f),
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                                IconButton(
-                                    onClick = { handleSaveStayInEditor() },
-                                    enabled = !isSavedClean,
-                                    modifier = Modifier.size(28.dp)
-                                ) {
-                                    Icon(
-                                        Icons.Default.Check,
-                                        contentDescription = "Save",
-                                        tint = if (!isSavedClean) AuroraRoyalViolet else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f),
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                                IconButton(
-                                    onClick = { isFullscreenFocus = false },
-                                    modifier = Modifier.size(28.dp)
-                                ) {
-                                    Icon(
-                                        Icons.Default.CloseFullscreen,
-                                        contentDescription = "Exit Fullscreen",
-                                        tint = AuroraRoyalViolet,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
                 }
             } else {
             Column(

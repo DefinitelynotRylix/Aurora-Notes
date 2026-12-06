@@ -1034,3 +1034,116 @@ export function argbToCssHex(argb: number): string {
     b.toString(16).padStart(2, '0')
   );
 }
+
+export const LATEST_HANDWRITING_OPTIONS_STORAGE_KEY = 'aurora_latest_handwriting_options_v1';
+
+export interface HandwritingToolOptions {
+  tool: StrokeTool;
+  colorArgb: number;
+  widthPx: number;
+  eraserRadiusPx: number;
+  background: PageBackground;
+}
+
+export const DEFAULT_HANDWRITING_OPTIONS: HandwritingToolOptions = {
+  tool: 'PEN',
+  colorArgb: HANDWRITING_INK_PALETTE[0].argb,
+  widthPx: HANDWRITING_WIDTH_PRESETS[1].widthPx,
+  eraserRadiusPx: HANDWRITING_ERASER_PRESETS[1].radiusPx,
+  background: 'BLANK',
+};
+
+export interface HandwritingOptionsStorage {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+}
+
+export function sanitizeHandwritingToolOptions(raw: unknown): HandwritingToolOptions {
+  if (!raw || typeof raw !== 'object') {
+    return { ...DEFAULT_HANDWRITING_OPTIONS };
+  }
+  const candidate = raw as Record<string, unknown>;
+
+  const tool: StrokeTool =
+    candidate.tool === 'ERASER' || candidate.tool === 'PEN'
+      ? candidate.tool
+      : DEFAULT_HANDWRITING_OPTIONS.tool;
+
+  let colorArgb = DEFAULT_HANDWRITING_OPTIONS.colorArgb;
+  if (typeof candidate.colorArgb === 'number' && Number.isFinite(candidate.colorArgb)) {
+    const normalizedArgb = candidate.colorArgb | 0;
+    const matchedColor = HANDWRITING_INK_PALETTE.find((p) => p.argb === normalizedArgb);
+    if (matchedColor) {
+      colorArgb = matchedColor.argb;
+    }
+  }
+
+  let widthPx = DEFAULT_HANDWRITING_OPTIONS.widthPx;
+  if (typeof candidate.widthPx === 'number' && Number.isFinite(candidate.widthPx)) {
+    const matchedWidth = HANDWRITING_WIDTH_PRESETS.find(
+      (p) => Math.abs(p.widthPx - (candidate.widthPx as number)) < 0.05
+    );
+    if (matchedWidth) {
+      widthPx = matchedWidth.widthPx;
+    }
+  }
+
+  let eraserRadiusPx = DEFAULT_HANDWRITING_OPTIONS.eraserRadiusPx;
+  if (typeof candidate.eraserRadiusPx === 'number' && Number.isFinite(candidate.eraserRadiusPx)) {
+    const matchedEraser = HANDWRITING_ERASER_PRESETS.find(
+      (p) => Math.abs(p.radiusPx - (candidate.eraserRadiusPx as number)) < 0.5
+    );
+    if (matchedEraser) {
+      eraserRadiusPx = matchedEraser.radiusPx;
+    }
+  }
+
+  const background: PageBackground =
+    candidate.background === 'BLANK' ||
+    candidate.background === 'RULED' ||
+    candidate.background === 'GRID'
+      ? candidate.background
+      : DEFAULT_HANDWRITING_OPTIONS.background;
+
+  return {
+    tool,
+    colorArgb,
+    widthPx,
+    eraserRadiusPx,
+    background,
+  };
+}
+
+export function loadLatestHandwritingOptions(
+  storage?: Pick<HandwritingOptionsStorage, 'getItem'> | null
+): HandwritingToolOptions {
+  if (!storage) {
+    return { ...DEFAULT_HANDWRITING_OPTIONS };
+  }
+  try {
+    const raw = storage.getItem(LATEST_HANDWRITING_OPTIONS_STORAGE_KEY);
+    if (!raw) {
+      return { ...DEFAULT_HANDWRITING_OPTIONS };
+    }
+    return sanitizeHandwritingToolOptions(JSON.parse(raw));
+  } catch {
+    return { ...DEFAULT_HANDWRITING_OPTIONS };
+  }
+}
+
+export function saveLatestHandwritingOptions(
+  partial: Partial<HandwritingToolOptions>,
+  storage?: HandwritingOptionsStorage | null
+): HandwritingToolOptions {
+  const current = loadLatestHandwritingOptions(storage);
+  const merged = sanitizeHandwritingToolOptions({ ...current, ...partial });
+  if (storage) {
+    try {
+      storage.setItem(LATEST_HANDWRITING_OPTIONS_STORAGE_KEY, JSON.stringify(merged));
+    } catch {
+      // Ignore storage quota or private-browsing write errors
+    }
+  }
+  return merged;
+}
+
