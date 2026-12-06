@@ -3102,6 +3102,74 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
             : 'p-4 sm:p-8 pb-40 overflow-y-auto space-y-4 flex-1 max-w-3xl mx-auto w-full scroll-smooth'
         }
       >
+        {isFullscreenFocus && !isReadOnly && (
+          <div
+            data-testid="handwriting-fullscreen-controls"
+            className="pointer-events-auto absolute top-2.5 right-3 z-40 flex items-center gap-1 rounded-xl bg-white/95 dark:bg-[#1B1524]/95 border border-[#EADBFC] dark:border-[#322742] px-1.5 py-1 shadow-sm"
+          >
+            <button
+              type="button"
+              disabled={isHandwritingMode ? inkUndoStack.length === 0 : !canUndo}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={isHandwritingMode ? handleInkUndo : handleUndo}
+              aria-label="Undo"
+              data-testid="editor-undo-btn"
+              title={(isHandwritingMode ? inkUndoStack.length > 0 : canUndo) ? 'Undo (Ctrl+Z)' : 'Nothing to undo'}
+              className={`w-7 h-7 sm:w-7.5 sm:h-7.5 rounded-lg border flex items-center justify-center transition-all shrink-0 ${
+                (isHandwritingMode ? inkUndoStack.length > 0 : canUndo)
+                  ? 'bg-white/95 dark:bg-[#1B1524]/95 border-[#EADBFC] dark:border-[#322742] text-[#5925DC] dark:text-[#C296FD] hover:bg-[#F4EBFF] dark:hover:bg-[#2B1E3E] active:scale-95 cursor-pointer'
+                  : 'bg-white/85 dark:bg-[#1B1524]/85 border-[#EADBFC]/60 dark:border-[#322742]/60 text-[#797487]/40 dark:text-[#A39BAC]/35 cursor-not-allowed'
+              }`}
+            >
+              <Undo2 className="w-3.5 h-3.5" />
+            </button>
+
+            <button
+              type="button"
+              disabled={isHandwritingMode ? inkRedoStack.length === 0 : !canRedo}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={isHandwritingMode ? handleInkRedo : handleRedo}
+              aria-label="Redo"
+              data-testid="editor-redo-btn"
+              title={(isHandwritingMode ? inkRedoStack.length > 0 : canRedo) ? 'Redo (Ctrl+Y)' : 'Nothing to redo'}
+              className={`w-7 h-7 sm:w-7.5 sm:h-7.5 rounded-lg border flex items-center justify-center transition-all shrink-0 ${
+                (isHandwritingMode ? inkRedoStack.length > 0 : canRedo)
+                  ? 'bg-white/95 dark:bg-[#1B1524]/95 border-[#EADBFC] dark:border-[#322742] text-[#5925DC] dark:text-[#C296FD] hover:bg-[#F4EBFF] dark:hover:bg-[#2B1E3E] active:scale-95 cursor-pointer'
+                  : 'bg-white/85 dark:bg-[#1B1524]/85 border-[#EADBFC]/60 dark:border-[#322742]/60 text-[#797487]/40 dark:text-[#A39BAC]/35 cursor-not-allowed'
+              }`}
+            >
+              <Redo2 className="w-3.5 h-3.5" />
+            </button>
+
+            <button
+              type="button"
+              disabled={isSavedClean}
+              onClick={handleQuickSaveInEditor}
+              aria-label="Save note"
+              data-testid="editor-save-checkmark-btn"
+              title={isSavedClean ? 'Note saved (make a change to save again)' : 'Save note'}
+              className={`w-7.5 h-7.5 rounded-lg flex items-center justify-center transition-all shrink-0 ${
+                isSavedClean
+                  ? 'bg-gray-200/95 dark:bg-[#2A2433]/95 text-gray-400 dark:text-gray-500 border border-gray-300 dark:border-[#3A3146] shadow-xs cursor-not-allowed'
+                  : 'bg-gradient-to-r from-[#5925DC] to-[#9B51E0] dark:from-[#9D5AF5] dark:to-[#C296FD] text-white shadow-xs active:scale-95 cursor-pointer'
+              }`}
+            >
+              <Check className="w-4 h-4 stroke-[2.5]" />
+            </button>
+
+            <button
+              type="button"
+              data-testid="editor-exit-fullscreen-btn"
+              onClick={() => setIsFullscreenFocus(false)}
+              aria-label="Exit Fullscreen"
+              title="Exit Fullscreen"
+              className="w-7.5 h-7.5 rounded-lg bg-[#F4EBFF] dark:bg-[#2B1E3E] border border-[#EADBFC] dark:border-[#322742] text-[#5925DC] dark:text-[#C296FD] hover:bg-[#EBDDFF] dark:hover:bg-[#3A2952] shadow-xs flex items-center justify-center transition-all cursor-pointer active:scale-95 shrink-0"
+            >
+              <Minimize2 className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+
         {isReadOnly && !isHandwritingMode && (
           <div
             data-testid="readonly-banner"

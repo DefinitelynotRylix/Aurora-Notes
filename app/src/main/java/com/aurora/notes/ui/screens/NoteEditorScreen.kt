@@ -3077,6 +3077,77 @@ fun NoteEditorScreen(
                         },
                         modifier = Modifier.fillMaxSize()
                     )
+
+                    // Floating Controls when Fullscreen Focus is active (no selector buttons taking up canvas space)
+                    if (isFullscreenFocus) {
+                        Surface(
+                            shape = RoundedCornerShape(20.dp),
+                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+                            border = BorderStroke(1.dp, AuroraRoyalViolet.copy(alpha = 0.5f)),
+                            shadowElevation = 8.dp,
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .statusBarsPadding()
+                                .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
+                                .padding(10.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
+                            ) {
+                                val canUndo = inkUndoStack.isNotEmpty()
+                                IconButton(
+                                    onClick = { performInkUndo() },
+                                    enabled = canUndo,
+                                    modifier = Modifier.size(28.dp)
+                                ) {
+                                    Icon(
+                                        Icons.AutoMirrored.Filled.Undo,
+                                        contentDescription = "Undo",
+                                        tint = if (canUndo) AuroraRoyalViolet else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f),
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                                val canRedo = inkRedoStack.isNotEmpty()
+                                IconButton(
+                                    onClick = { performInkRedo() },
+                                    enabled = canRedo,
+                                    modifier = Modifier.size(28.dp)
+                                ) {
+                                    Icon(
+                                        Icons.AutoMirrored.Filled.Redo,
+                                        contentDescription = "Redo",
+                                        tint = if (canRedo) AuroraRoyalViolet else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f),
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { handleSaveStayInEditor() },
+                                    enabled = !isSavedClean,
+                                    modifier = Modifier.size(28.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Default.Check,
+                                        contentDescription = "Save",
+                                        tint = if (!isSavedClean) AuroraRoyalViolet else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f),
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { isFullscreenFocus = false },
+                                    modifier = Modifier.size(28.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Default.CloseFullscreen,
+                                        contentDescription = "Exit Fullscreen",
+                                        tint = AuroraRoyalViolet,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             } else {
             Column(

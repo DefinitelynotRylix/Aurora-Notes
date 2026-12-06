@@ -2,15 +2,13 @@ package com.aurora.notes.ui.components
 
 import android.view.MotionEvent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -27,7 +25,6 @@ import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoFixNormal
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.CloseFullscreen
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.GridOn
 import androidx.compose.material.icons.filled.HorizontalRule
@@ -58,8 +55,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInteropFilter
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -195,6 +194,13 @@ fun HandwritingCanvas(
     var mountedRollableMenu by remember { mutableStateOf<HandwritingRollableMenu?>(null) }
     var isRollableMenuOpen by remember { mutableStateOf(false) }
     val menuAnchorRects = remember { mutableStateMapOf<HandwritingRollableMenu, Rect>() }
+
+    LaunchedEffect(isFullscreenFocus) {
+        if (isFullscreenFocus) {
+            isRollableMenuOpen = false
+            mountedRollableMenu = null
+        }
+    }
 
     // Incremental decode & normalized spline sample caches immune to SnapshotStateList identity reuse
     val decodedStrokeCache = remember { mutableMapOf<String, Pair<ByteArray, List<InkPoint>>>() }
@@ -973,8 +979,8 @@ fun HandwritingCanvas(
             }
         }
 
-        // Transparent Floating Handwriting Controls Overlay (responsive portrait & landscape, active in normal & fullscreen)
-        if (!isReadOnly) {
+        // Transparent Floating Handwriting Controls Overlay (hidden in Fullscreen so selector buttons take zero space)
+        if (!isReadOnly && !isFullscreenFocus) {
             val isEraserSelected = !isPanModeActive && (selectedTool == StrokeTool.ERASER || isHardwareEraserActive)
             val isPenSelected = !isPanModeActive && selectedTool == StrokeTool.PEN && !isHardwareEraserActive
             val floatingPillBg = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
@@ -1226,73 +1232,70 @@ fun HandwritingCanvas(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(if (isWide) 8.dp else 5.dp)
                         ) {
-                            // Left tools row (hide Back & Title in Fullscreen while keeping writing options active)
+                            // Back + Title Pill (shrinks gracefully on narrow portrait so tools never clip)
                             Row(
                                 modifier = Modifier.weight(1f, fill = true),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(if (isWide) 6.dp else 4.dp)
                             ) {
-                                if (!isFullscreenFocus) {
-                                    Surface(
-                                        shape = RoundedCornerShape(8.dp),
-                                        color = floatingPillBg,
-                                        border = BorderStroke(1.dp, floatingPillBorder),
-                                        shadowElevation = 3.dp,
-                                        modifier = Modifier
-                                            .size(if (isWide) 30.dp else 28.dp)
-                                            .clickable { onBackClick() }
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Icon(
-                                                Icons.AutoMirrored.Filled.ArrowBack,
-                                                contentDescription = "Back",
-                                                tint = MaterialTheme.colorScheme.onSurface,
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                        }
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = floatingPillBg,
+                                    border = BorderStroke(1.dp, floatingPillBorder),
+                                    shadowElevation = 3.dp,
+                                    modifier = Modifier
+                                        .size(if (isWide) 30.dp else 28.dp)
+                                        .clickable { onBackClick() }
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            Icons.AutoMirrored.Filled.ArrowBack,
+                                            contentDescription = "Back",
+                                            tint = MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.size(16.dp)
+                                        )
                                     }
+                                }
 
-                                    Surface(
-                                        shape = RoundedCornerShape(8.dp),
-                                        color = floatingPillBg,
-                                        border = BorderStroke(1.dp, floatingPillBorder),
-                                        shadowElevation = 3.dp,
-                                        modifier = Modifier
-                                            .weight(1f, fill = false)
-                                            .widthIn(max = if (isWide) 185.dp else 118.dp)
-                                            .clickable { onTitleClick() }
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = floatingPillBg,
+                                    border = BorderStroke(1.dp, floatingPillBorder),
+                                    shadowElevation = 3.dp,
+                                    modifier = Modifier
+                                        .weight(1f, fill = false)
+                                        .widthIn(max = if (isWide) 185.dp else 118.dp)
+                                        .clickable { onTitleClick() }
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(
+                                            horizontal = if (isWide) 8.dp else 6.dp,
+                                            vertical = 4.dp
+                                        ),
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Row(
-                                            modifier = Modifier.padding(
-                                                horizontal = if (isWide) 8.dp else 6.dp,
-                                                vertical = 4.dp
-                                            ),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Icon(
-                                                Icons.Default.Edit,
-                                                contentDescription = "Edit Note Title & Tags",
-                                                tint = AuroraRoyalViolet,
-                                                modifier = Modifier.size(11.dp)
+                                        Icon(
+                                            Icons.Default.Edit,
+                                            contentDescription = "Edit Note Title & Tags",
+                                            tint = AuroraRoyalViolet,
+                                            modifier = Modifier.size(11.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(3.dp))
+                                        Text(
+                                            text = noteTitle.ifBlank { "Handwritten Note" },
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis,
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 11.sp
                                             )
-                                            Spacer(modifier = Modifier.width(3.dp))
-                                            Text(
-                                                text = noteTitle.ifBlank { "Handwritten Note" },
-                                                maxLines = 1,
-                                                softWrap = false,
-                                                overflow = TextOverflow.Ellipsis,
-                                                style = MaterialTheme.typography.labelSmall.copy(
-                                                    fontWeight = FontWeight.Bold,
-                                                    fontSize = 11.sp
-                                                )
-                                            )
-                                        }
+                                        )
                                     }
-
-                                    Spacer(modifier = Modifier.width(if (isWide) 6.dp else 2.dp))
                                 }
 
                                 // Integrated Handwriting Tools in the transparent Topbar
+                                Spacer(modifier = Modifier.width(if (isWide) 6.dp else 2.dp))
                                 PenButtonChip(compact = !isWide)
                                 EraserButtonChip(buttonSize = toolChipSize)
                                 ColorPickerButtonChip(buttonSize = toolChipSize)
@@ -1401,27 +1404,6 @@ fun HandwritingCanvas(
                                         )
                                     }
                                 }
-
-                                if (isFullscreenFocus) {
-                                    Surface(
-                                        shape = RoundedCornerShape(8.dp),
-                                        color = floatingPillBg,
-                                        border = BorderStroke(1.dp, floatingPillBorder),
-                                        shadowElevation = 3.dp,
-                                        modifier = Modifier
-                                            .size(28.dp)
-                                            .clickable { onToggleFullscreen() }
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Icon(
-                                                imageVector = Icons.Default.CloseFullscreen,
-                                                contentDescription = "Exit Fullscreen",
-                                                tint = AuroraRoyalViolet,
-                                                modifier = Modifier.size(15.dp)
-                                            )
-                                        }
-                                    }
-                                }
                             }
                         }
 
@@ -1440,51 +1422,49 @@ fun HandwritingCanvas(
                 }
 
                 // Bottom-Right Floating Share + Fullscreen Pill (matching Bottom-Left Zoom Pill)
-                if (!isFullscreenFocus) {
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
-                        shadowElevation = 4.dp,
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .navigationBarsPadding()
-                            .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
-                            .padding(end = 10.dp, bottom = 10.dp)
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
+                    shadowElevation = 4.dp,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .navigationBarsPadding()
+                        .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
+                        .padding(end = 10.dp, bottom = 10.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 3.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(2.dp),
-                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 3.dp)
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clip(CircleShape)
+                                .clickable { onShareClick() }
                         ) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .size(28.dp)
-                                    .clip(CircleShape)
-                                    .clickable { onShareClick() }
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Share,
-                                    contentDescription = "Share Note",
-                                    tint = AuroraRoyalViolet,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                            }
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .size(28.dp)
-                                    .clip(CircleShape)
-                                    .clickable { onToggleFullscreen() }
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.OpenInFull,
-                                    contentDescription = "Fullscreen Focus",
-                                    tint = AuroraRoyalViolet,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                            }
+                            Icon(
+                                imageVector = Icons.Default.Share,
+                                contentDescription = "Share Note",
+                                tint = AuroraRoyalViolet,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        }
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clip(CircleShape)
+                                .clickable { onToggleFullscreen() }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.OpenInFull,
+                                contentDescription = "Fullscreen Focus",
+                                tint = AuroraRoyalViolet,
+                                modifier = Modifier.size(15.dp)
+                            )
                         }
                     }
                 }
@@ -1520,21 +1500,26 @@ fun HandwritingCanvas(
                 }
             }
 
-            // Smooth Rollable Window Overlay Host (no PopupWindow frame-1 flash, unrolls vertically from top)
+            // Smooth GPU-Composited Rollable Window Overlay Host (zero layout/shadow re-tessellation jank)
             val activeMenu = mountedRollableMenu
             if (activeMenu != null) {
-                val rollEasing = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
-                val menuTransitionState = remember(activeMenu) {
-                    MutableTransitionState(false).apply {
-                        targetState = isRollableMenuOpen
-                    }
-                }
+                val rollOpenEasing = remember { CubicBezierEasing(0.16f, 1f, 0.3f, 1f) }
+                val rollCloseEasing = remember { CubicBezierEasing(0.4f, 0f, 1f, 1f) }
+                val rollProgress = remember(activeMenu) { Animatable(0f) }
                 LaunchedEffect(isRollableMenuOpen, activeMenu) {
-                    menuTransitionState.targetState = isRollableMenuOpen
-                }
-                LaunchedEffect(menuTransitionState.isIdle, menuTransitionState.currentState, isRollableMenuOpen) {
-                    if (menuTransitionState.isIdle && !menuTransitionState.currentState && !isRollableMenuOpen) {
-                        mountedRollableMenu = null
+                    if (isRollableMenuOpen) {
+                        rollProgress.animateTo(
+                            targetValue = 1f,
+                            animationSpec = tween(durationMillis = 230, easing = rollOpenEasing)
+                        )
+                    } else {
+                        rollProgress.animateTo(
+                            targetValue = 0f,
+                            animationSpec = tween(durationMillis = 175, easing = rollCloseEasing)
+                        )
+                        if (!isRollableMenuOpen) {
+                            mountedRollableMenu = null
+                        }
                     }
                 }
 
@@ -1557,6 +1542,7 @@ fun HandwritingCanvas(
                 val rootBounds = rootBoxBoundsInRoot
                 val marginPx = with(density) { 8.dp.toPx() }
                 val verticalGapPx = with(density) { 8.dp.toPx() }
+                val dropDistancePx = with(density) { 8.dp.toPx() }
                 val menuWidthPx = with(density) { menuWidthDp.toPx() }
                 val rootW = max(1f, rootBoxSize.width.toFloat())
                 val anchorX = if (anchorRect != null && rootBounds != null) {
@@ -1573,6 +1559,7 @@ fun HandwritingCanvas(
                 } else {
                     with(density) { 64.dp.toPx() }
                 }
+                val pivotXFraction = if (activeMenu == HandwritingRollableMenu.PAPER) 0.85f else 0.5f
 
                 Box(
                     modifier = Modifier
@@ -1595,30 +1582,27 @@ fun HandwritingCanvas(
                         modifier = Modifier
                             .offset { IntOffset(anchorX.roundToInt(), anchorY.roundToInt()) }
                             .width(menuWidthDp)
+                            .graphicsLayer {
+                                val p = rollProgress.value
+                                alpha = p
+                                scaleY = 0.78f + 0.22f * p
+                                scaleX = 0.96f + 0.04f * p
+                                translationY = -dropDistancePx * (1f - p)
+                                transformOrigin = TransformOrigin(pivotXFraction, 0f)
+                            }
                     ) {
-                        AnimatedVisibility(
-                            visibleState = menuTransitionState,
-                            enter = expandVertically(
-                                expandFrom = Alignment.Top,
-                                animationSpec = tween(durationMillis = 210, easing = rollEasing)
-                            ) + fadeIn(animationSpec = tween(durationMillis = 140)),
-                            exit = shrinkVertically(
-                                shrinkTowards = Alignment.Top,
-                                animationSpec = tween(durationMillis = 175, easing = rollEasing)
-                            ) + fadeOut(animationSpec = tween(durationMillis = 120))
+                        Surface(
+                            shape = RoundedCornerShape(22.dp),
+                            color = cardBackground,
+                            border = BorderStroke(1.dp, cardBorder),
+                            shadowElevation = 10.dp,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null
+                                ) {}
                         ) {
-                            Surface(
-                                shape = RoundedCornerShape(22.dp),
-                                color = cardBackground,
-                                border = BorderStroke(1.dp, cardBorder),
-                                shadowElevation = 14.dp,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable(
-                                        interactionSource = remember { MutableInteractionSource() },
-                                        indication = null
-                                    ) {}
-                            ) {
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -1922,7 +1906,6 @@ fun HandwritingCanvas(
                                                 }
                                             }
                                         }
-                                    }
                                 }
                             }
                         }
