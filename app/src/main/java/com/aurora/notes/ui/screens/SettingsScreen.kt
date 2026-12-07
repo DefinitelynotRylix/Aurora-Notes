@@ -214,8 +214,11 @@ fun SettingsScreen(
         }
     }
 
+    val adaptive = rememberAuroraAdaptiveLayout()
+
     if (showWipeConfirmDialog) {
         AlertDialog(
+            modifier = Modifier.widthIn(max = adaptive.dialogMaxWidth),
             onDismissRequest = { showWipeConfirmDialog = false },
             icon = {
                 Icon(
@@ -280,8 +283,6 @@ fun SettingsScreen(
         )
     }
 
-    val adaptive = rememberAuroraAdaptiveLayout()
-
     Box(
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter
@@ -293,8 +294,8 @@ fun SettingsScreen(
         contentPadding = PaddingValues(
             start = adaptive.horizontalPadding,
             end = adaptive.horizontalPadding,
-            top = if (adaptive.isTablet) 14.dp else 8.dp,
-            bottom = 112.dp
+            top = if (adaptive.isCompactHeightLandscape) 6.dp else if (adaptive.isTablet) 14.dp else 8.dp,
+            bottom = if (adaptive.isCompactHeightLandscape) 64.dp else 112.dp
         ),
         verticalArrangement = Arrangement.spacedBy(if (adaptive.isTablet) 12.dp else 10.dp)
     ) {

@@ -29,6 +29,7 @@ interface LiquidNavbarProps {
   onDeleteSelected?: () => void;
   onClearSelection?: () => void;
   swipeSyncRef?: React.MutableRefObject<((pos: number | null) => void) | null>;
+  compactLandscape?: boolean;
 }
 
 interface NavItem {
@@ -71,6 +72,7 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
   onDeleteSelected,
   onClearSelection,
   swipeSyncRef,
+  compactLandscape = false,
 }) => {
   const isSelectionMode = selectedCount > 0;
   const effectiveTab = isNavTransitionPending && pendingTab ? pendingTab : activeTab;
@@ -421,9 +423,13 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
   return (
     <div
       data-selection-active={isSelectionMode ? 'true' : 'false'}
-      className="fixed bottom-5 left-1/2 -translate-x-1/2 z-40 w-[92%] max-w-sm sm:max-w-md px-2 pointer-events-none"
+      className={`fixed left-1/2 -translate-x-1/2 z-40 w-[92%] px-2 pointer-events-none transition-all ${
+        compactLandscape
+          ? 'bottom-2 max-w-xs sm:max-w-sm'
+          : 'bottom-5 max-w-sm sm:max-w-md'
+      }`}
     >
-      <div className="relative h-[56px] w-full">
+      <div className={`relative w-full ${compactLandscape ? 'h-[44px]' : 'h-[56px]'}`}>
         {/* Original 4-Tab Navigation Bar (hides under the screen when holding/selecting a note) */}
         <nav
           aria-label="Bottom Navigation"
@@ -436,7 +442,9 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
         >
           <div
             data-testid="navbar-pill-shell"
-            className="glass-floating w-full h-[56px] rounded-full p-1 flex items-center justify-between border border-white/80 dark:border-white/15 bg-white/95 dark:bg-[#140E21]/95 backdrop-blur-xl overflow-hidden shadow-[0_14px_32px_-4px_rgba(89,37,220,0.26)] dark:shadow-[0_14px_32px_-4px_rgba(0,0,0,0.72)]"
+            className={`glass-floating w-full rounded-full flex items-center justify-between border border-white/80 dark:border-white/15 bg-white/95 dark:bg-[#140E21]/95 backdrop-blur-xl overflow-hidden shadow-[0_14px_32px_-4px_rgba(89,37,220,0.26)] dark:shadow-[0_14px_32px_-4px_rgba(0,0,0,0.72)] ${
+              compactLandscape ? 'h-[44px] p-0.5' : 'h-[56px] p-1'
+            }`}
           >
             <div
               ref={trackRef}
@@ -460,7 +468,9 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
                 className={`pointer-events-none absolute left-0 z-0 rounded-full bg-gradient-to-r from-[#6929F5] via-[#7B35E8] to-[#B86BFF] border border-white/30 transition-[top,bottom,box-shadow] duration-200 ease-[cubic-bezier(0.34,1.56,0.64,1)] ${
                   isPillPressed || isHoldingPill
                     ? 'top-0 bottom-0 shadow-[0_4px_20px_rgba(105,41,245,0.62)]'
-                    : 'top-[5px] bottom-[5px] shadow-[0_2px_12px_rgba(105,41,245,0.45)]'
+                    : compactLandscape
+                      ? 'top-[3px] bottom-[3px] shadow-[0_2px_10px_rgba(105,41,245,0.4)]'
+                      : 'top-[5px] bottom-[5px] shadow-[0_2px_12px_rgba(105,41,245,0.45)]'
                 }`}
               />
 
@@ -481,7 +491,9 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
                         onChangeTab(item.id);
                       }
                     }}
-                    className={`relative py-2.5 rounded-full flex items-center justify-center gap-1 text-xs font-semibold transition-all duration-150 select-none focus:outline-none cursor-pointer w-full z-10 ${
+                    className={`relative rounded-full flex items-center justify-center gap-1 font-semibold transition-all duration-150 select-none focus:outline-none cursor-pointer w-full z-10 ${
+                      compactLandscape ? 'py-1.5 text-[10px]' : 'py-2.5 text-xs'
+                    } ${
                       isSelected
                         ? 'text-white'
                         : 'text-[#2B194D] dark:text-[#D8CFE8] hover:text-[#5925DC] dark:hover:text-[#C296FD]'
@@ -489,14 +501,18 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
                   >
                     <span className="relative z-10 flex items-center justify-center gap-1">
                       <IconComponent
-                        className={`w-4 h-4 transition-transform duration-150 ${
-                          isSelected ? 'scale-105' : 'group-hover:scale-105'
-                        }`}
+                        className={`transition-transform duration-150 ${
+                          compactLandscape ? 'w-3.5 h-3.5' : 'w-4 h-4'
+                        } ${isSelected ? 'scale-105' : 'group-hover:scale-105'}`}
                       />
-                      <span className="text-[11px] font-semibold whitespace-nowrap">{item.label}</span>
+                      <span className={`font-semibold whitespace-nowrap ${compactLandscape ? 'text-[10px]' : 'text-[11px]'}`}>
+                        {item.label}
+                      </span>
                       {typeof item.badge === 'number' && item.badge > 0 && (
                         <span
-                          className={`ml-0.5 px-1.5 py-0.2 rounded-full text-[9px] font-bold ${
+                          className={`ml-0.5 px-1.5 py-0.2 rounded-full font-bold ${
+                            compactLandscape ? 'text-[8.5px]' : 'text-[9px]'
+                          } ${
                             isSelected
                               ? 'bg-white/30 text-white'
                               : 'bg-[#F4EBFF] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD]'
@@ -525,9 +541,9 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
           }`}
         >
           <div
-            className={`glass-floating w-full rounded-full p-1.5 flex items-center justify-between gap-1 shadow-[0_16px_36px_-4px_rgba(89,37,220,0.32)] dark:shadow-[0_16px_36px_-4px_rgba(0,0,0,0.8)] border border-[#5925DC]/45 dark:border-[#9D5AF5]/45 bg-white/95 dark:bg-[#140E21]/95 backdrop-blur-2xl overflow-hidden transition-[max-width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-              showEditButton ? 'max-w-[396px]' : 'max-w-[316px]'
-            }`}
+            className={`glass-floating w-full rounded-full flex items-center justify-between gap-1 shadow-[0_16px_36px_-4px_rgba(89,37,220,0.32)] dark:shadow-[0_16px_36px_-4px_rgba(0,0,0,0.8)] border border-[#5925DC]/45 dark:border-[#9D5AF5]/45 bg-white/95 dark:bg-[#140E21]/95 backdrop-blur-2xl overflow-hidden transition-[max-width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+              compactLandscape ? 'h-[44px] p-1' : 'p-1.5'
+            } ${showEditButton ? 'max-w-[396px]' : 'max-w-[316px]'}`}
           >
             {/* Clear / Exit Hold Selection Mode Button */}
             <button
@@ -538,7 +554,9 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
                 triggerWebHaptic(isHapticsEnabled);
                 onClearSelection?.();
               }}
-              className="px-2.5 py-2 rounded-full bg-[#F4EBFF] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD] text-[11px] font-bold flex items-center gap-1 shrink-0 hover:bg-[#EADBFC] dark:hover:bg-[#3A2854] active:scale-95 transition-all cursor-pointer"
+              className={`rounded-full bg-[#F4EBFF] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD] font-bold flex items-center gap-1 shrink-0 hover:bg-[#EADBFC] dark:hover:bg-[#3A2854] active:scale-95 transition-all cursor-pointer ${
+                compactLandscape ? 'px-2 py-1 text-[10px]' : 'px-2.5 py-2 text-[11px]'
+              }`}
             >
               <X className="w-3.5 h-3.5 stroke-[2.5]" />
               <span>{effectiveSelectedCount}</span>
@@ -555,7 +573,9 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
                     triggerWebHaptic(isHapticsEnabled);
                     onShareSelected?.();
                   }}
-                  className="flex-1 py-2.5 px-1.5 rounded-full flex items-center justify-center gap-1 text-[11px] font-bold text-[#2B194D] dark:text-[#D8CFE8] hover:bg-[#F4EBFF]/70 dark:hover:bg-[#2B1E3E]/70 hover:text-[#5925DC] dark:hover:text-[#C296FD] active:scale-95 transition-all cursor-pointer"
+                  className={`flex-1 px-1.5 rounded-full flex items-center justify-center gap-1 font-bold text-[#2B194D] dark:text-[#D8CFE8] hover:bg-[#F4EBFF]/70 dark:hover:bg-[#2B1E3E]/70 hover:text-[#5925DC] dark:hover:text-[#C296FD] active:scale-95 transition-all cursor-pointer ${
+                    compactLandscape ? 'py-1.5 text-[10px]' : 'py-2.5 text-[11px]'
+                  }`}
                 >
                   <Share2 className="w-3.5 h-3.5 shrink-0" />
                   <span className="truncate">Share</span>
@@ -569,7 +589,9 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
                     triggerWebHaptic(isHapticsEnabled);
                     onTagSelected?.();
                   }}
-                  className="flex-1 py-2.5 px-1.5 rounded-full flex items-center justify-center gap-1 text-[11px] font-bold text-[#2B194D] dark:text-[#D8CFE8] hover:bg-[#F4EBFF]/70 dark:hover:bg-[#2B1E3E]/70 hover:text-[#5925DC] dark:hover:text-[#C296FD] active:scale-95 transition-all cursor-pointer"
+                  className={`flex-1 px-1.5 rounded-full flex items-center justify-center gap-1 font-bold text-[#2B194D] dark:text-[#D8CFE8] hover:bg-[#F4EBFF]/70 dark:hover:bg-[#2B1E3E]/70 hover:text-[#5925DC] dark:hover:text-[#C296FD] active:scale-95 transition-all cursor-pointer ${
+                    compactLandscape ? 'py-1.5 text-[10px]' : 'py-2.5 text-[11px]'
+                  }`}
                 >
                   <Tag className="w-3.5 h-3.5 shrink-0" />
                   <span className="truncate">Tag</span>
@@ -585,7 +607,9 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
                   triggerWebHaptic(isHapticsEnabled);
                   onArchiveOrRestoreSelected?.();
                 }}
-                className="flex-1 py-2.5 px-1.5 rounded-full flex items-center justify-center gap-1 text-[11px] font-bold text-[#2B194D] dark:text-[#D8CFE8] hover:bg-[#F4EBFF]/70 dark:hover:bg-[#2B1E3E]/70 hover:text-[#5925DC] dark:hover:text-[#C296FD] active:scale-95 transition-all cursor-pointer"
+                className={`flex-1 px-1.5 rounded-full flex items-center justify-center gap-1 font-bold text-[#2B194D] dark:text-[#D8CFE8] hover:bg-[#F4EBFF]/70 dark:hover:bg-[#2B1E3E]/70 hover:text-[#5925DC] dark:hover:text-[#C296FD] active:scale-95 transition-all cursor-pointer ${
+                  compactLandscape ? 'py-1.5 text-[10px]' : 'py-2.5 text-[11px]'
+                }`}
               >
                 {isArchiveTab ? (
                   <>
@@ -600,7 +624,7 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
                 )}
               </button>
 
-              {/* Edit Button (Visible only when 1 note is selected; disappears when multiple notes are selected, and expands the bar when returning to 1 note) */}
+              {/* Edit Button */}
               {showEditButton && (
                 <button
                   type="button"
@@ -610,7 +634,9 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
                     triggerWebHaptic(isHapticsEnabled);
                     onEditSelected?.();
                   }}
-                  className="flex-1 py-2.5 px-1.5 rounded-full flex items-center justify-center gap-1 text-[11px] font-bold text-[#2B194D] dark:text-[#D8CFE8] hover:bg-[#F4EBFF]/70 dark:hover:bg-[#2B1E3E]/70 hover:text-[#5925DC] dark:hover:text-[#C296FD] active:scale-95 transition-all cursor-pointer animate-fade-in"
+                  className={`flex-1 px-1.5 rounded-full flex items-center justify-center gap-1 font-bold text-[#2B194D] dark:text-[#D8CFE8] hover:bg-[#F4EBFF]/70 dark:hover:bg-[#2B1E3E]/70 hover:text-[#5925DC] dark:hover:text-[#C296FD] active:scale-95 transition-all cursor-pointer animate-fade-in ${
+                    compactLandscape ? 'py-1.5 text-[10px]' : 'py-2.5 text-[11px]'
+                  }`}
                 >
                   <Edit3 className="w-3.5 h-3.5 shrink-0" />
                   <span className="truncate">Edit</span>
@@ -626,7 +652,9 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
                   triggerWebHaptic(isHapticsEnabled);
                   onDeleteSelected?.();
                 }}
-                className="flex-1 py-2.5 px-1.5 rounded-full flex items-center justify-center gap-1 text-[11px] font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 active:scale-95 transition-all cursor-pointer"
+                className={`flex-1 px-1.5 rounded-full flex items-center justify-center gap-1 font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 active:scale-95 transition-all cursor-pointer ${
+                  compactLandscape ? 'py-1.5 text-[10px]' : 'py-2.5 text-[11px]'
+                }`}
               >
                 <Trash2 className="w-3.5 h-3.5 shrink-0" />
                 <span className="truncate">Delete</span>

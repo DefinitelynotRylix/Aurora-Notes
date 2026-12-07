@@ -99,7 +99,8 @@ fun AnimatedBottomPillBar(
     modifier: Modifier = Modifier
 ) {
     val density = LocalDensity.current
-    val slideDistancePx = with(density) { 104.dp.toPx() }
+    val adaptive = rememberAuroraAdaptiveLayout()
+    val slideDistancePx = with(density) { (if (adaptive.isCompactHeightLandscape) 64.dp else 104.dp).toPx() }
 
     // 0f = normal navigation bar visible; 1f = selection action bar visible
     // Keep as State<Float> so reads occur strictly in graphicsLayer (zero recompositions during slide).
@@ -159,6 +160,7 @@ fun FloatingSelectionActionBar(
     val view = LocalView.current
     val context = LocalContext.current
     val isDarkTheme = LocalAuroraDarkTheme.current
+    val adaptive = rememberAuroraAdaptiveLayout()
     val pillSurfaceColor = if (isDarkTheme) Color(0xFF1B1524) else Color(0xFFFFFFFF)
     val itemColor = if (isDarkTheme) Color(0xFFD8CFE8) else Color(0xFF2B194D)
 
@@ -171,7 +173,11 @@ fun FloatingSelectionActionBar(
     val showEditButton = !state.isArchiveTab && effectiveCount == 1
 
     val barMaxWidth by animateDpAsState(
-        targetValue = if (showEditButton) 396.dp else 320.dp,
+        targetValue = if (showEditButton) {
+            if (adaptive.isCompactHeightLandscape) 360.dp else 396.dp
+        } else {
+            if (adaptive.isCompactHeightLandscape) 290.dp else 320.dp
+        },
         animationSpec = spring(
             dampingRatio = 0.78f,
             stiffness = 500f
@@ -192,7 +198,10 @@ fun FloatingSelectionActionBar(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 20.dp, vertical = 12.dp),
+            .padding(
+                horizontal = if (adaptive.isCompactHeightLandscape) 14.dp else 20.dp,
+                vertical = if (adaptive.isCompactHeightLandscape) 5.dp else 12.dp
+            ),
         contentAlignment = Alignment.Center
     ) {
         Surface(
@@ -200,7 +209,7 @@ fun FloatingSelectionActionBar(
             color = pillSurfaceColor,
             contentColor = itemColor,
             tonalElevation = 0.dp,
-            shadowElevation = 12.dp,
+            shadowElevation = if (adaptive.isCompactHeightLandscape) 6.dp else 12.dp,
             border = BorderStroke(
                 width = 1.5.dp,
                 brush = Brush.horizontalGradient(
@@ -214,7 +223,7 @@ fun FloatingSelectionActionBar(
             modifier = Modifier
                 .widthIn(max = barMaxWidth)
                 .fillMaxWidth()
-                .height(62.dp)
+                .height(if (adaptive.isCompactHeightLandscape) 46.dp else 62.dp)
                 .clip(RoundedCornerShape(100.dp))
         ) {
             Row(
@@ -229,7 +238,7 @@ fun FloatingSelectionActionBar(
                     shape = CircleShape,
                     color = AuroraRoyalViolet.copy(alpha = 0.14f),
                     modifier = Modifier
-                        .height(44.dp)
+                        .height(if (adaptive.isCompactHeightLandscape) 34.dp else 44.dp)
                         .clip(CircleShape)
                         .clickable {
                             triggerNavbarHaptic(view, context, isHapticsEnabled)
@@ -469,7 +478,10 @@ fun FloatingPillNavigationBar(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 20.dp, vertical = 12.dp),
+            .padding(
+                horizontal = if (adaptive.isCompactHeightLandscape) 14.dp else 20.dp,
+                vertical = if (adaptive.isCompactHeightLandscape) 5.dp else 12.dp
+            ),
         contentAlignment = Alignment.Center
     ) {
         Surface(
@@ -477,15 +489,15 @@ fun FloatingPillNavigationBar(
             color = pillSurfaceColor,
             contentColor = unselectedItemColor,
             tonalElevation = 0.dp,
-            shadowElevation = 10.dp,
+            shadowElevation = if (adaptive.isCompactHeightLandscape) 6.dp else 10.dp,
             border = BorderStroke(
                 width = 1.5.dp,
                 brush = borderBrush
             ),
             modifier = Modifier
-                .widthIn(max = if (adaptive.isTablet) 420.dp else 380.dp)
+                .widthIn(max = if (adaptive.isCompactHeightLandscape) 360.dp else if (adaptive.isTablet) 420.dp else 380.dp)
                 .fillMaxWidth()
-                .height(62.dp)
+                .height(if (adaptive.isCompactHeightLandscape) 46.dp else 62.dp)
                 .clip(RoundedCornerShape(100.dp))
         ) {
             BoxWithConstraints(
@@ -593,7 +605,7 @@ fun FloatingPillNavigationBar(
                         .drawWithCache {
                             val h = size.height
                             val tabWidthPx = (size.width / tabCount.coerceAtLeast(1)).coerceAtLeast(1f)
-                            val restingVertInsetPx = 6.dp.toPx()
+                            val restingVertInsetPx = (if (adaptive.isCompactHeightLandscape) 3.5.dp else 6.dp).toPx()
                             val restingHorizInsetPx = 2.dp.toPx()
                             val holdHorizGrowPx = 2.5.dp.toPx()
                             val fillBrush = Brush.horizontalGradient(
@@ -711,7 +723,7 @@ fun FloatingPillNavigationBar(
                                     contentDescription = item.label,
                                     tint = contentColor,
                                     modifier = Modifier
-                                        .size(18.dp)
+                                        .size(if (adaptive.isCompactHeightLandscape) 15.dp else 18.dp)
                                         .graphicsLayer {
                                             val s = iconScaleState.value
                                             scaleX = s
@@ -724,7 +736,7 @@ fun FloatingPillNavigationBar(
                                     color = contentColor,
                                     style = MaterialTheme.typography.labelSmall.copy(
                                         color = contentColor,
-                                        fontSize = 11.sp,
+                                        fontSize = if (adaptive.isCompactHeightLandscape) 9.5.sp else 11.sp,
                                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold
                                     ),
                                     maxLines = 1,

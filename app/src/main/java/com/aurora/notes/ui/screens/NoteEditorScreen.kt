@@ -74,6 +74,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.core.view.WindowCompat
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -1688,6 +1690,7 @@ fun NoteEditorScreen(
 
     if (pendingDeleteTag != null && !isReadOnly) {
         AlertDialog(
+            modifier = Modifier.widthIn(max = adaptive.dialogMaxWidth),
             onDismissRequest = { pendingDeleteTag = null },
             title = { Text("Delete Tag #${pendingDeleteTag}?") },
             text = {
@@ -1722,6 +1725,7 @@ fun NoteEditorScreen(
 
     if (showAddChecklistDialog && !isReadOnly) {
         AlertDialog(
+            modifier = Modifier.widthIn(max = adaptive.dialogMaxWidth),
             onDismissRequest = { showAddChecklistDialog = false },
             title = { Text("Add Checklist Item", fontWeight = FontWeight.Bold, fontSize = 16.sp) },
             text = {
@@ -1786,16 +1790,38 @@ fun NoteEditorScreen(
             }
         }
 
-        AlertDialog(
+        Dialog(
             onDismissRequest = { showRenameTitleDialog = false },
-            title = { Text("Note Title & Tags", fontWeight = FontWeight.Bold, fontSize = 16.sp) },
-            text = {
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.2.dp, AuroraRoyalViolet.copy(alpha = 0.4f)),
+                tonalElevation = 8.dp,
+                shadowElevation = 0.dp,
+                modifier = Modifier
+                    .fillMaxWidth(0.92f)
+                    .widthIn(max = adaptive.dialogMaxWidth)
+                    .heightIn(max = (adaptive.screenHeightDp * 0.90f).dp)
+            ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 2.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                        .verticalScroll(rememberScrollState())
+                        .padding(
+                            horizontal = if (adaptive.isCompactHeightLandscape) 16.dp else 20.dp,
+                            vertical = if (adaptive.isCompactHeightLandscape) 14.dp else 18.dp
+                        ),
+                    verticalArrangement = Arrangement.spacedBy(if (adaptive.isCompactHeightLandscape) 8.dp else 10.dp)
                 ) {
+                    Text(
+                        text = "Note Title & Tags",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 17.sp,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+
                     OutlinedTextField(
                         value = renameTitleInput,
                         onValueChange = { renameTitleInput = it },
@@ -1808,7 +1834,8 @@ fun NoteEditorScreen(
                     Text(
                         text = "Tags (Tap to toggle • Long-press to delete)",
                         style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f)
                     )
 
                     val availableTags = remember(userTags, draftTags.toList(), createdLocalTags.toList()) {
@@ -1860,54 +1887,69 @@ fun NoteEditorScreen(
 
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
                         OutlinedTextField(
                             value = newTagInput,
                             onValueChange = { newTagInput = it },
-                            placeholder = { Text("Create new tag...", fontSize = 11.sp) },
+                            placeholder = { Text("Create new tag...", fontSize = 12.sp) },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                             keyboardActions = KeyboardActions(onDone = { addNewTagToDraft() }),
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier
+                                .weight(1f)
+                                .widthIn(min = 120.dp)
                         )
                         Button(
                             onClick = addNewTagToDraft,
                             colors = ButtonDefaults.buttonColors(containerColor = AuroraRoyalViolet),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                            modifier = Modifier
+                                .widthIn(min = 72.dp)
+                                .heightIn(min = 44.dp)
                         ) {
-                            Text("Add", color = Color.White)
+                            Text("Add", color = Color.White, fontWeight = FontWeight.Bold)
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(4.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TextButton(onClick = { showRenameTitleDialog = false }) {
+                            Text("Cancel")
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Button(
+                            onClick = {
+                                addNewTagToDraft()
+                                val clean = renameTitleInput.trim()
+                                if (clean != title) {
+                                    title = clean
+                                    markNoteDirty()
+                                }
+                                if (draftTags.toList() != tags.toList()) {
+                                    tags.clear()
+                                    tags.addAll(draftTags)
+                                    markNoteDirty()
+                                }
+                                showRenameTitleDialog = false
+                            },
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = AuroraRoyalViolet)
+                        ) {
+                            Text("Save", color = Color.White, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        addNewTagToDraft()
-                        val clean = renameTitleInput.trim()
-                        if (clean != title) {
-                            title = clean
-                            markNoteDirty()
-                        }
-                        if (draftTags.toList() != tags.toList()) {
-                            tags.clear()
-                            tags.addAll(draftTags)
-                            markNoteDirty()
-                        }
-                        showRenameTitleDialog = false
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = AuroraRoyalViolet)
-                ) {
-                    Text("Save", color = Color.White)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showRenameTitleDialog = false }) {
-                    Text("Cancel")
-                }
             }
-        )
+        }
     }
 
     var showShareDialog by remember { mutableStateOf(false) }
@@ -1958,7 +2000,10 @@ fun NoteEditorScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = if (adaptive.isTablet) 20.dp else 10.dp, vertical = 8.dp),
+                                .padding(
+                                    horizontal = if (adaptive.isTablet) 20.dp else 10.dp,
+                                    vertical = if (adaptive.isCompactHeightLandscape) 4.dp else 8.dp
+                                ),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -2001,13 +2046,16 @@ fun NoteEditorScreen(
                                     }
                                 }
 
-                                if (isHandwritingMode) {
+                                if (isHandwritingMode && !isReadOnly) {
                                     Surface(
                                         shape = RoundedCornerShape(8.dp),
                                         color = topBarChipBg,
                                         border = BorderStroke(1.dp, topBarChipBorder),
                                         shadowElevation = 3.dp,
-                                        modifier = Modifier.clickable { showRenameTitleDialog = true }
+                                        modifier = Modifier.clickable {
+                                            renameTitleInput = title
+                                            showRenameTitleDialog = true
+                                        }
                                     ) {
                                         Row(
                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -2461,7 +2509,10 @@ fun NoteEditorScreen(
                             .fillMaxWidth()
                             .widthIn(max = adaptive.editorMaxWidth)
                             .horizontalScroll(rememberScrollState())
-                            .padding(horizontal = if (adaptive.isTablet) 20.dp else 6.dp, vertical = 6.dp),
+                            .padding(
+                                horizontal = if (adaptive.isTablet) 20.dp else 6.dp,
+                                vertical = if (adaptive.isCompactHeightLandscape) 4.dp else 6.dp
+                            ),
                         horizontalArrangement = Arrangement.spacedBy(if (adaptive.isTablet) 8.dp else 5.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -2864,7 +2915,7 @@ fun NoteEditorScreen(
             if (isHandwritingMode) {
                 Box(modifier = Modifier.fillMaxSize()) {
                     HandwritingCanvas(
-                        strokes = inkStrokes.toList(),
+                        strokes = inkStrokes,
                         pageBackground = inkPageBackground,
                         selectedTool = inkTool,
                         selectedColorArgb = inkColorArgb,
@@ -2875,7 +2926,7 @@ fun NoteEditorScreen(
                         isOpeningTransitionActive = isRevealAnimating,
                         topBarOverlayPadding = if (isFullscreenFocus) 0.dp else innerPadding.calculateTopPadding(),
                         noteTitle = title,
-                        noteTags = tags.toList(),
+                        noteTags = emptyList(),
                         canUndo = inkUndoStack.isNotEmpty(),
                         canRedo = inkRedoStack.isNotEmpty(),
                         isSavedClean = isSavedClean,

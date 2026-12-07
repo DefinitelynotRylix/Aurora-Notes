@@ -8,15 +8,17 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
- * Responsive layout metrics derived from the current Android window width in dp.
- * Supports phones (< 600dp), portrait/medium tablets (600dp..839dp), and
- * landscape/expanded tablets & foldables (>= 840dp) including split-screen & freeform windows.
+ * Responsive layout metrics derived from the current Android window width & height in dp.
+ * Supports portrait phones (< 600dp), horizontal phones / medium tablets (600dp..839dp),
+ * and landscape/expanded tablets & foldables (>= 840dp) including split-screen & freeform windows.
  */
 @Immutable
 data class AuroraAdaptiveLayout(
     val screenWidthDp: Int,
+    val screenHeightDp: Int,
     val isTablet: Boolean,
     val isExpandedTablet: Boolean,
+    val isCompactHeightLandscape: Boolean,
     val horizontalPadding: Dp,
     val gridSpacing: Dp,
     val gridMaxWidth: Dp,
@@ -44,25 +46,32 @@ fun computeAdaptiveGridColumnsDp(availableWidthDp: Float, isGridView: Boolean): 
 
 @Composable
 fun rememberAuroraAdaptiveLayout(): AuroraAdaptiveLayout {
-    val widthDp = LocalConfiguration.current.screenWidthDp
-    return remember(widthDp) {
-        val isTablet = widthDp >= 600
+    val config = LocalConfiguration.current
+    val widthDp = config.screenWidthDp
+    val heightDp = config.screenHeightDp
+    return remember(widthDp, heightDp) {
+        val isCompactLandscapeWindow = widthDp > heightDp && heightDp in 1..519
+        val isTablet = widthDp >= 600 || isCompactLandscapeWindow
         val isExpandedTablet = widthDp >= 840
+        val isCompactHeightLandscape = isCompactLandscapeWindow || (isTablet && heightDp in 1..519)
         AuroraAdaptiveLayout(
             screenWidthDp = widthDp,
+            screenHeightDp = heightDp,
             isTablet = isTablet,
             isExpandedTablet = isExpandedTablet,
+            isCompactHeightLandscape = isCompactHeightLandscape,
             horizontalPadding = when {
+                isCompactHeightLandscape -> 14.dp
                 isExpandedTablet -> 28.dp
                 isTablet -> 22.dp
                 else -> 14.dp
             },
-            gridSpacing = if (isTablet) 14.dp else 10.dp,
+            gridSpacing = if (isCompactHeightLandscape) 10.dp else if (isTablet) 14.dp else 10.dp,
             gridMaxWidth = 1200.dp,
             singleColumnMaxWidth = 760.dp,
             editorMaxWidth = 840.dp,
             settingsMaxWidth = 780.dp,
-            dialogMaxWidth = if (isTablet) 520.dp else 430.dp
+            dialogMaxWidth = if (isTablet) 480.dp else 380.dp
         )
     }
 }

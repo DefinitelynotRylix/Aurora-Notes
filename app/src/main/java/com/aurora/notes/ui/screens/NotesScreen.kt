@@ -16,6 +16,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
@@ -27,9 +29,14 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.aurora.notes.model.Note
 import com.aurora.notes.ui.components.MorphingNotesGrid
 import com.aurora.notes.ui.components.NoteCard
@@ -119,6 +126,8 @@ fun NotesScreen(
     var showBatchTagDialog by remember { mutableStateOf(false) }
     var batchTagInput by remember { mutableStateOf("") }
     val batchSelectedTags = remember { mutableStateListOf<String>() }
+
+    val adaptive = rememberAuroraAdaptiveLayout()
 
     // Edit Note Details dialog state (opened from long-press selection bar)
     var editingDetailsNote by remember { mutableStateOf<Note?>(null) }
@@ -229,25 +238,41 @@ fun NotesScreen(
     }
 
     if (showBatchTagDialog && selectedNoteIds.isNotEmpty()) {
-        AlertDialog(
+        Dialog(
             onDismissRequest = {
                 showBatchTagDialog = false
                 batchTagInput = ""
             },
-            title = {
-                Text(
-                    text = "Tag ${selectedNoteIds.size} Selected Notes",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp
-                )
-            },
-            text = {
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.2.dp, AuroraRoyalViolet.copy(alpha = 0.4f)),
+                tonalElevation = 8.dp,
+                shadowElevation = 0.dp,
+                modifier = Modifier
+                    .fillMaxWidth(0.92f)
+                    .widthIn(max = adaptive.dialogMaxWidth)
+                    .heightIn(max = (adaptive.screenHeightDp * 0.90f).dp)
+            ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 4.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                        .verticalScroll(rememberScrollState())
+                        .padding(
+                            horizontal = if (adaptive.isCompactHeightLandscape) 16.dp else 20.dp,
+                            vertical = if (adaptive.isCompactHeightLandscape) 14.dp else 18.dp
+                        ),
+                    verticalArrangement = Arrangement.spacedBy(if (adaptive.isCompactHeightLandscape) 8.dp else 12.dp)
                 ) {
+                    Text(
+                        text = "Tag ${selectedNoteIds.size} Selected Notes",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+
                     Text(
                         text = "Create a new tag or choose from existing tags to group the selected notes together.",
                         fontSize = 12.sp,
@@ -256,14 +281,17 @@ fun NotesScreen(
 
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
                         OutlinedTextField(
                             value = batchTagInput,
                             onValueChange = { batchTagInput = it },
                             placeholder = { Text("Create new tag...", fontSize = 12.sp) },
                             singleLine = true,
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier
+                                .weight(1f)
+                                .widthIn(min = 120.dp)
                         )
                         Button(
                             onClick = {
@@ -277,7 +305,11 @@ fun NotesScreen(
                                 }
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = AuroraRoyalViolet),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                            modifier = Modifier
+                                .widthIn(min = 72.dp)
+                                .heightIn(min = 44.dp)
                         ) {
                             Text("Add", color = Color.White, fontWeight = FontWeight.Bold)
                         }
@@ -330,58 +362,83 @@ fun NotesScreen(
                             }
                         }
                     }
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        val pendingTyped = batchTagInput.trim().removePrefix("#").trim()
-                        if (pendingTyped.isNotBlank() && !pendingTyped.equals("All", ignoreCase = true)) {
-                            if (batchSelectedTags.none { it.equals(pendingTyped, ignoreCase = true) }) {
-                                batchSelectedTags.add(pendingTyped)
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TextButton(
+                            onClick = {
+                                showBatchTagDialog = false
+                                batchTagInput = ""
                             }
-                            onCreateTag(pendingTyped)
+                        ) {
+                            Text("Cancel")
                         }
-                        val tagsToApply = batchSelectedTags.toList()
-                        val targetIds = selectedNoteIds.toList()
-                        showBatchTagDialog = false
-                        batchTagInput = ""
-                        if (tagsToApply.isNotEmpty() && targetIds.isNotEmpty()) {
-                            onTagNotesBatch(targetIds, tagsToApply)
-                            selectedNoteIds.clear()
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Button(
+                            onClick = {
+                                val pendingTyped = batchTagInput.trim().removePrefix("#").trim()
+                                if (pendingTyped.isNotBlank() && !pendingTyped.equals("All", ignoreCase = true)) {
+                                    if (batchSelectedTags.none { it.equals(pendingTyped, ignoreCase = true) }) {
+                                        batchSelectedTags.add(pendingTyped)
+                                    }
+                                    onCreateTag(pendingTyped)
+                                }
+                                val tagsToApply = batchSelectedTags.toList()
+                                val targetIds = selectedNoteIds.toList()
+                                showBatchTagDialog = false
+                                batchTagInput = ""
+                                if (tagsToApply.isNotEmpty() && targetIds.isNotEmpty()) {
+                                    onTagNotesBatch(targetIds, tagsToApply)
+                                    selectedNoteIds.clear()
+                                }
+                            },
+                            shape = RoundedCornerShape(10.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = AuroraRoyalViolet)
+                        ) {
+                            Text("Apply Tags", color = Color.White, fontWeight = FontWeight.Bold)
                         }
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = AuroraRoyalViolet)
-                ) {
-                    Text("Apply Tags", color = Color.White, fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = {
-                        showBatchTagDialog = false
-                        batchTagInput = ""
                     }
-                ) {
-                    Text("Cancel")
                 }
             }
-        )
+        }
     }
 
     if (editingDetailsNote != null) {
-        AlertDialog(
+        Dialog(
             onDismissRequest = { editingDetailsNote = null },
-            title = {
-                Text(text = "Edit Note Details", fontWeight = FontWeight.Bold, fontSize = 16.sp)
-            },
-            text = {
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.2.dp, AuroraRoyalViolet.copy(alpha = 0.4f)),
+                tonalElevation = 8.dp,
+                shadowElevation = 0.dp,
+                modifier = Modifier
+                    .fillMaxWidth(0.92f)
+                    .widthIn(max = adaptive.dialogMaxWidth)
+                    .heightIn(max = (adaptive.screenHeightDp * 0.90f).dp)
+            ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 4.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                        .verticalScroll(rememberScrollState())
+                        .padding(
+                            horizontal = if (adaptive.isCompactHeightLandscape) 16.dp else 20.dp,
+                            vertical = if (adaptive.isCompactHeightLandscape) 14.dp else 18.dp
+                        ),
+                    verticalArrangement = Arrangement.spacedBy(if (adaptive.isCompactHeightLandscape) 8.dp else 10.dp)
                 ) {
+                    Text(
+                        text = "Edit Note Details",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+
                     OutlinedTextField(
                         value = detailsTitle,
                         onValueChange = { detailsTitle = it },
@@ -441,14 +498,17 @@ fun NotesScreen(
 
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
                         OutlinedTextField(
                             value = detailsNewTagInput,
                             onValueChange = { detailsNewTagInput = it },
-                            placeholder = { Text("Create new tag...", fontSize = 11.sp) },
+                            placeholder = { Text("Create new tag...", fontSize = 12.sp) },
                             singleLine = true,
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier
+                                .weight(1f)
+                                .widthIn(min = 120.dp)
                         )
                         Button(
                             onClick = {
@@ -459,9 +519,14 @@ fun NotesScreen(
                                     detailsNewTagInput = ""
                                 }
                             },
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                            colors = ButtonDefaults.buttonColors(containerColor = AuroraRoyalViolet),
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                            modifier = Modifier
+                                .widthIn(min = 72.dp)
+                                .heightIn(min = 44.dp)
                         ) {
-                            Text("Add")
+                            Text("Add", color = Color.White, fontWeight = FontWeight.Bold)
                         }
                     }
 
@@ -476,40 +541,46 @@ fun NotesScreen(
                             onCheckedChange = { detailsIsPinned = it }
                         )
                     }
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        val target = editingDetailsNote
-                        if (target != null) {
-                            val updatedNote = target.copy(
-                                title = detailsTitle.trim().ifBlank { "Untitled Note" },
-                                tags = detailsTags.toList(),
-                                category = detailsTags.firstOrNull() ?: "",
-                                isPinned = detailsIsPinned,
-                                updatedAt = System.currentTimeMillis()
-                            )
-                            onSaveNoteDetails(updatedNote)
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TextButton(onClick = { editingDetailsNote = null }) {
+                            Text("Cancel")
                         }
-                        editingDetailsNote = null
-                        selectedNoteIds.clear()
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = AuroraRoyalViolet)
-                ) {
-                    Text("Save Note", color = Color.White)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { editingDetailsNote = null }) {
-                    Text("Cancel")
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Button(
+                            onClick = {
+                                val target = editingDetailsNote
+                                if (target != null) {
+                                    val updatedNote = target.copy(
+                                        title = detailsTitle.trim().ifBlank { "Untitled Note" },
+                                        tags = detailsTags.toList(),
+                                        category = detailsTags.firstOrNull() ?: "",
+                                        isPinned = detailsIsPinned,
+                                        updatedAt = System.currentTimeMillis()
+                                    )
+                                    onSaveNoteDetails(updatedNote)
+                                }
+                                editingDetailsNote = null
+                                selectedNoteIds.clear()
+                            },
+                            shape = RoundedCornerShape(10.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = AuroraRoyalViolet)
+                        ) {
+                            Text("Save Note", color = Color.White, fontWeight = FontWeight.Bold)
+                        }
+                    }
                 }
             }
-        )
+        }
     }
 
     if (showBatchDeleteConfirm && selectedNoteIds.isNotEmpty()) {
         AlertDialog(
+            modifier = Modifier.widthIn(max = adaptive.dialogMaxWidth),
             onDismissRequest = { showBatchDeleteConfirm = false },
             title = {
                 Text(
@@ -547,6 +618,7 @@ fun NotesScreen(
 
     if (showCreateTagDialog) {
         AlertDialog(
+            modifier = Modifier.widthIn(max = adaptive.dialogMaxWidth),
             onDismissRequest = {
                 showCreateTagDialog = false
                 newTagName = ""
@@ -594,6 +666,7 @@ fun NotesScreen(
 
     if (pendingDeleteTag != null) {
         AlertDialog(
+            modifier = Modifier.widthIn(max = adaptive.dialogMaxWidth),
             onDismissRequest = { pendingDeleteTag = null },
             title = { Text("Delete Tag #${pendingDeleteTag}?") },
             text = {
@@ -627,8 +700,6 @@ fun NotesScreen(
         )
     }
 
-    val adaptive = rememberAuroraAdaptiveLayout()
-
     Box(
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter
@@ -639,71 +710,132 @@ fun NotesScreen(
             .widthIn(max = adaptive.gridMaxWidth)
             .padding(horizontal = adaptive.horizontalPadding)
     ) {
-        Spacer(modifier = Modifier.height(if (adaptive.isTablet) 14.dp else 8.dp))
+        Spacer(modifier = Modifier.height(if (adaptive.isCompactHeightLandscape) 6.dp else if (adaptive.isTablet) 14.dp else 8.dp))
 
         if (adaptive.isTablet) {
-            // Spacious single-row Tablet Header: Title on left, Search + View Toggle on right
+            // Tablet Header: Title on left, Search + View Toggle on right (shrink onto single compact row in landscape)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f).padding(end = 16.dp)) {
+                Column(modifier = Modifier.weight(1f).padding(end = if (adaptive.isCompactHeightLandscape) 10.dp else 16.dp)) {
                     Text(
                         text = if (isArchiveTab) "Archive" else "Aurora Notes",
                         color = MaterialTheme.colorScheme.onBackground,
                         style = MaterialTheme.typography.titleLarge.copy(
                             color = MaterialTheme.colorScheme.onBackground,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 24.sp
+                            fontSize = if (adaptive.isCompactHeightLandscape) 17.sp else 24.sp
                         )
                     )
-                    Text(
-                        text = if (isArchiveTab) {
-                            "Archived notes are read-only. Restore a note anytime to edit it again."
-                        } else {
-                            "Local Only Privacy Focused Note Taking App."
-                        },
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
-                            fontSize = 12.sp
+                    if (!adaptive.isCompactHeightLandscape) {
+                        Text(
+                            text = if (isArchiveTab) {
+                                "Archived notes are read-only. Restore a note anytime to edit it again."
+                            } else {
+                                "Local Only Privacy Focused Note Taking App."
+                            },
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
+                                fontSize = 12.sp
+                            )
                         )
-                    )
+                    }
                 }
 
                 Row(
-                    modifier = Modifier.widthIn(min = 260.dp, max = 420.dp),
+                    modifier = Modifier.widthIn(
+                        min = if (adaptive.isCompactHeightLandscape) 200.dp else 260.dp,
+                        max = if (adaptive.isCompactHeightLandscape) 320.dp else 420.dp
+                    ),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    OutlinedTextField(
-                        value = searchQuery,
-                        onValueChange = onSearchChange,
-                        placeholder = { Text(if (isArchiveTab) "Search archived notes..." else "Search notes...", fontSize = 13.sp) },
-                        leadingIcon = {
-                            Icon(
-                                Icons.Default.Search,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        },
-                        trailingIcon = {
-                            if (searchQuery.isNotEmpty()) {
-                                IconButton(onClick = { onSearchChange("") }) {
-                                    Icon(Icons.Default.Close, contentDescription = "Clear", modifier = Modifier.size(16.dp))
+                    if (adaptive.isCompactHeightLandscape) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(38.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(horizontal = 10.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.Search,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                                    if (searchQuery.isEmpty()) {
+                                        Text(
+                                            text = if (isArchiveTab) "Search..." else "Search notes...",
+                                            fontSize = 12.sp,
+                                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.48f),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    BasicTextField(
+                                        value = searchQuery,
+                                        onValueChange = onSearchChange,
+                                        singleLine = true,
+                                        cursorBrush = SolidColor(AuroraRoyalViolet),
+                                        textStyle = MaterialTheme.typography.bodySmall.copy(
+                                            fontSize = 12.5.sp,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        ),
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
+                                if (searchQuery.isNotEmpty()) {
+                                    IconButton(
+                                        onClick = { onSearchChange("") },
+                                        modifier = Modifier.size(22.dp)
+                                    ) {
+                                        Icon(Icons.Default.Close, contentDescription = "Clear", modifier = Modifier.size(14.dp))
+                                    }
                                 }
                             }
-                        },
-                        shape = RoundedCornerShape(16.dp),
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
+                        }
+                    } else {
+                        OutlinedTextField(
+                            value = searchQuery,
+                            onValueChange = onSearchChange,
+                            placeholder = { Text(if (isArchiveTab) "Search..." else "Search notes...", fontSize = 12.sp) },
+                            leadingIcon = {
+                                Icon(
+                                    Icons.Default.Search,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            },
+                            trailingIcon = {
+                                if (searchQuery.isNotEmpty()) {
+                                    IconButton(onClick = { onSearchChange("") }) {
+                                        Icon(Icons.Default.Close, contentDescription = "Clear", modifier = Modifier.size(16.dp))
+                                    }
+                                }
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
 
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
 
                     ViewModeRollableButton(
                         isGridView = isGridView,
                         onSelectGridView = onSelectGridView,
-                        buttonSize = 44.dp
+                        buttonSize = if (adaptive.isCompactHeightLandscape) 38.dp else 44.dp
                     )
                 }
             }
@@ -770,206 +902,317 @@ fun NotesScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(if (adaptive.isCompactHeightLandscape) 6.dp else 10.dp))
 
-        // Tag Filter Bar
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            // 1. "All" Button
-            val isAllSelected = selectedCategory.equals("All", ignoreCase = true)
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = if (isAllSelected) AuroraRoyalViolet else MaterialTheme.colorScheme.surface,
-                border = BorderStroke(
-                    1.dp,
-                    if (isAllSelected) AuroraRoyalViolet else MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
-                ),
-                modifier = Modifier.clickable {
-                    onSelectCategory("All")
-                }
-            ) {
-                Text(
-                    text = "All",
-                    fontSize = 12.sp,
-                    fontWeight = if (isAllSelected) FontWeight.Bold else FontWeight.Medium,
-                    color = if (isAllSelected) Color.White else MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
-                )
-            }
-
-            // 2. "+ Create Tag" Button (shown on main Notes tab)
-            if (!isArchiveTab) {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = AuroraRoyalViolet.copy(alpha = 0.10f),
-                    border = BorderStroke(1.dp, AuroraRoyalViolet.copy(alpha = 0.45f)),
-                    modifier = Modifier.clickable {
-                        showCreateTagDialog = true
-                    }
+        @Composable
+        fun RenderNotesGridOrEmpty(contentBottomPadding: Dp, modifier: Modifier = Modifier) {
+            if (notes.isEmpty()) {
+                Box(
+                    modifier = modifier
+                        .fillMaxSize()
+                        .padding(bottom = contentBottomPadding),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Add,
-                            contentDescription = "Create Tag",
-                            tint = AuroraRoyalViolet,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
-                            text = "Create Tag",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = AuroraRoyalViolet
+                            text = when {
+                                searchQuery.isNotBlank() -> "No matching notes found"
+                                isArchiveTab -> "No archived notes"
+                                else -> "No notes yet"
+                            },
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = when {
+                                searchQuery.isNotBlank() -> "Try clearing your search query"
+                                isArchiveTab -> "Hold any note in the Notes tab to archive one or multiple notes"
+                                else -> "Tap + to create your first note"
+                            },
+                            style = MaterialTheme.typography.bodySmall.copy(color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f))
                         )
                     }
                 }
-            }
-
-            // 3. User-Created Tags (long-tap to delete on active notes tab)
-            createdTags.forEach { tag ->
-                val isTagSelected = selectedCategory.equals(tag, ignoreCase = true)
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = if (isTagSelected) AuroraRoyalViolet else AuroraRoyalViolet.copy(alpha = 0.10f),
-                    border = BorderStroke(
-                        1.dp,
-                        if (isTagSelected) AuroraRoyalViolet else AuroraRoyalViolet.copy(alpha = 0.35f)
-                    ),
-                    modifier = Modifier.combinedClickable(
-                        onClick = {
-                            if (isTagSelected) {
-                                onSelectCategory("All")
-                            } else {
-                                onSelectCategory(tag)
-                            }
-                        },
-                        onLongClick = {
-                            if (!isArchiveTab) {
-                                pendingDeleteTag = tag
-                            }
+            } else {
+                val noteIds = remember(displayNotes) { displayNotes.map { it.id } }
+                val pinnedNoteIds = remember(displayNotes) { displayNotes.filter { it.isPinned }.map { it.id }.toSet() }
+                MorphingNotesGrid(
+                    isGridView = isGridView,
+                    horizontalSpacing = adaptive.gridSpacing,
+                    verticalSpacing = adaptive.gridSpacing,
+                    contentPadding = PaddingValues(bottom = contentBottomPadding),
+                    itemIds = noteIds,
+                    lockedItemIds = if (isArchiveTab) emptySet() else pinnedNoteIds,
+                    onHoldNote = { heldId ->
+                        if (heldId !in selectedNoteIds) {
+                            selectedNoteIds.add(heldId)
                         }
-                    )
+                    },
+                    onReleaseHoldWithoutDrag = { heldId ->
+                        lastHoldEndTimeMs = System.currentTimeMillis()
+                        if (heldId !in selectedNoteIds) {
+                            selectedNoteIds.add(heldId)
+                        }
+                    },
+                    onReorderNotes = { newOrderIds ->
+                        lastHoldEndTimeMs = System.currentTimeMillis()
+                        selectedNoteIds.clear()
+                        optimisticOrderedIds = newOrderIds
+                        onReorderNotes(newOrderIds)
+                    },
+                    selectedTabFlow = selectedTabFlow,
+                    tabIndex = tabIndex,
+                    modifier = modifier
                 ) {
-                    Text(
-                        text = "#$tag",
-                        fontSize = 12.sp,
-                        fontWeight = if (isTagSelected) FontWeight.Bold else FontWeight.Medium,
-                        color = if (isTagSelected) Color.White else AuroraRoyalViolet,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
-                    )
+                    displayNotes.forEach { note ->
+                        key(note.id) {
+                            val isNoteSelected = note.id in selectedNoteIds
+                            NoteCard(
+                                note = note,
+                                isSelectionMode = isSelectionMode,
+                                isSelected = isNoteSelected,
+                                onClick = {
+                                    if (System.currentTimeMillis() - lastHoldEndTimeMs >= 280L) {
+                                        if (isSelectionMode) {
+                                            if (isNoteSelected) {
+                                                selectedNoteIds.remove(note.id)
+                                            } else {
+                                                selectedNoteIds.add(note.id)
+                                            }
+                                        } else {
+                                            onSelectNote(note)
+                                        }
+                                    }
+                                },
+                                onLongClick = null,
+                                onTogglePin = { onTogglePin(note) },
+                                onDelete = {
+                                    selectedNoteIds.remove(note.id)
+                                    onDeleteNote(note.id)
+                                },
+                                onUnarchive = if (note.isArchived || isArchiveTab) {
+                                    { onUnarchiveNote(note.id) }
+                                } else null,
+                                onShare = { notesToShare = listOf(note) },
+                                onToggleCheckItem = { itemId -> onToggleCheckItem(note.id, itemId) },
+                                onDeleteTag = onDeleteTag,
+                                inkPreview = inkPreviews[note.id],
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
                 }
             }
         }
 
-        Spacer(modifier = Modifier.height(6.dp))
-
-        // Notes Masonry / Column View with continuous smooth width & position morphing
-        if (notes.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(bottom = 80.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = when {
-                            searchQuery.isNotBlank() -> "No matching notes found"
-                            isArchiveTab -> "No archived notes"
-                            else -> "No notes yet"
-                        },
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = when {
-                            searchQuery.isNotBlank() -> "Try clearing your search query"
-                            isArchiveTab -> "Hold any note in the Notes tab to archive one or multiple notes"
-                            else -> "Tap + to create your first note"
-                        },
-                        style = MaterialTheme.typography.bodySmall.copy(color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f))
-                    )
-                }
-            }
-        } else {
-            val noteIds = remember(displayNotes) { displayNotes.map { it.id } }
-            val pinnedNoteIds = remember(displayNotes) { displayNotes.filter { it.isPinned }.map { it.id }.toSet() }
-            MorphingNotesGrid(
-                isGridView = isGridView,
-                horizontalSpacing = adaptive.gridSpacing,
-                verticalSpacing = adaptive.gridSpacing,
-                contentPadding = PaddingValues(bottom = 96.dp),
-                itemIds = noteIds,
-                lockedItemIds = if (isArchiveTab) emptySet() else pinnedNoteIds,
-                onHoldNote = { heldId ->
-                    if (heldId !in selectedNoteIds) {
-                        selectedNoteIds.add(heldId)
-                    }
-                },
-                onReleaseHoldWithoutDrag = { heldId ->
-                    lastHoldEndTimeMs = System.currentTimeMillis()
-                    if (heldId !in selectedNoteIds) {
-                        selectedNoteIds.add(heldId)
-                    }
-                },
-                onReorderNotes = { newOrderIds ->
-                    lastHoldEndTimeMs = System.currentTimeMillis()
-                    selectedNoteIds.clear()
-                    optimisticOrderedIds = newOrderIds
-                    onReorderNotes(newOrderIds)
-                },
-                selectedTabFlow = selectedTabFlow,
-                tabIndex = tabIndex,
+        if (adaptive.isTablet) {
+            // Tablet & Horizontal Phone layout: Left-side Vertical Tag Rail beside Notes Grid
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
             ) {
-                displayNotes.forEach { note ->
-                    key(note.id) {
-                        val isNoteSelected = note.id in selectedNoteIds
-                        NoteCard(
-                            note = note,
-                            isSelectionMode = isSelectionMode,
-                            isSelected = isNoteSelected,
-                            onClick = {
-                                if (System.currentTimeMillis() - lastHoldEndTimeMs >= 280L) {
-                                    if (isSelectionMode) {
-                                        if (isNoteSelected) {
-                                            selectedNoteIds.remove(note.id)
-                                        } else {
-                                            selectedNoteIds.add(note.id)
-                                        }
-                                    } else {
-                                        onSelectNote(note)
+                val railWidth = if (adaptive.isCompactHeightLandscape) 136.dp else 164.dp
+                Column(
+                    modifier = Modifier
+                        .width(railWidth)
+                        .fillMaxHeight()
+                        .verticalScroll(rememberScrollState())
+                        .padding(
+                            end = if (adaptive.isCompactHeightLandscape) 8.dp else 12.dp,
+                            bottom = if (adaptive.isCompactHeightLandscape) 56.dp else 84.dp
+                        ),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    // "All" Button
+                    val isAllSelected = selectedCategory.equals("All", ignoreCase = true)
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (isAllSelected) AuroraRoyalViolet else MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(
+                            1.dp,
+                            if (isAllSelected) AuroraRoyalViolet else MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onSelectCategory("All") }
+                    ) {
+                        Text(
+                            text = "All",
+                            fontSize = 12.sp,
+                            fontWeight = if (isAllSelected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (isAllSelected) Color.White else MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = if (adaptive.isCompactHeightLandscape) 6.dp else 8.dp)
+                        )
+                    }
+
+                    // "+ Create Tag" Button (shown on main Notes tab)
+                    if (!isArchiveTab) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = AuroraRoyalViolet.copy(alpha = 0.10f),
+                            border = BorderStroke(1.dp, AuroraRoyalViolet.copy(alpha = 0.45f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { showCreateTagDialog = true }
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = if (adaptive.isCompactHeightLandscape) 6.dp else 8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Add,
+                                    contentDescription = "Create Tag",
+                                    tint = AuroraRoyalViolet,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = "Create Tag",
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = AuroraRoyalViolet,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+
+                    // User Tags
+                    createdTags.forEach { tag ->
+                        val isTagSelected = selectedCategory.equals(tag, ignoreCase = true)
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (isTagSelected) AuroraRoyalViolet else AuroraRoyalViolet.copy(alpha = 0.10f),
+                            border = BorderStroke(
+                                1.dp,
+                                if (isTagSelected) AuroraRoyalViolet else AuroraRoyalViolet.copy(alpha = 0.35f)
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .combinedClickable(
+                                    onClick = {
+                                        if (isTagSelected) onSelectCategory("All") else onSelectCategory(tag)
+                                    },
+                                    onLongClick = {
+                                        if (!isArchiveTab) pendingDeleteTag = tag
                                     }
-                                }
+                                )
+                        ) {
+                            Text(
+                                text = "#$tag",
+                                fontSize = 11.5.sp,
+                                fontWeight = if (isTagSelected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (isTagSelected) Color.White else AuroraRoyalViolet,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = if (adaptive.isCompactHeightLandscape) 6.dp else 8.dp)
+                            )
+                        }
+                    }
+                }
+
+                RenderNotesGridOrEmpty(
+                    contentBottomPadding = if (adaptive.isCompactHeightLandscape) 56.dp else 88.dp,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                )
+            }
+        } else {
+            // Portrait Phone Tag Filter Bar (horizontal scroll)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                val isAllSelected = selectedCategory.equals("All", ignoreCase = true)
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (isAllSelected) AuroraRoyalViolet else MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(
+                        1.dp,
+                        if (isAllSelected) AuroraRoyalViolet else MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
+                    ),
+                    modifier = Modifier.clickable { onSelectCategory("All") }
+                ) {
+                    Text(
+                        text = "All",
+                        fontSize = 12.sp,
+                        fontWeight = if (isAllSelected) FontWeight.Bold else FontWeight.Medium,
+                        color = if (isAllSelected) Color.White else MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                    )
+                }
+
+                if (!isArchiveTab) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = AuroraRoyalViolet.copy(alpha = 0.10f),
+                        border = BorderStroke(1.dp, AuroraRoyalViolet.copy(alpha = 0.45f)),
+                        modifier = Modifier.clickable { showCreateTagDialog = true }
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Add,
+                                contentDescription = "Create Tag",
+                                tint = AuroraRoyalViolet,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "Create Tag",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = AuroraRoyalViolet
+                            )
+                        }
+                    }
+                }
+
+                createdTags.forEach { tag ->
+                    val isTagSelected = selectedCategory.equals(tag, ignoreCase = true)
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (isTagSelected) AuroraRoyalViolet else AuroraRoyalViolet.copy(alpha = 0.10f),
+                        border = BorderStroke(
+                            1.dp,
+                            if (isTagSelected) AuroraRoyalViolet else AuroraRoyalViolet.copy(alpha = 0.35f)
+                        ),
+                        modifier = Modifier.combinedClickable(
+                            onClick = {
+                                if (isTagSelected) onSelectCategory("All") else onSelectCategory(tag)
                             },
-                            onLongClick = null,
-                            onTogglePin = { onTogglePin(note) },
-                            onDelete = {
-                                selectedNoteIds.remove(note.id)
-                                onDeleteNote(note.id)
-                            },
-                            onUnarchive = if (note.isArchived || isArchiveTab) {
-                                { onUnarchiveNote(note.id) }
-                            } else null,
-                            onShare = { notesToShare = listOf(note) },
-                            onToggleCheckItem = { itemId -> onToggleCheckItem(note.id, itemId) },
-                            onDeleteTag = onDeleteTag,
-                            inkPreview = inkPreviews[note.id],
-                            modifier = Modifier.fillMaxWidth()
+                            onLongClick = {
+                                if (!isArchiveTab) pendingDeleteTag = tag
+                            }
+                        )
+                    ) {
+                        Text(
+                            text = "#$tag",
+                            fontSize = 12.sp,
+                            fontWeight = if (isTagSelected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (isTagSelected) Color.White else AuroraRoyalViolet,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
                         )
                     }
                 }
             }
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            RenderNotesGridOrEmpty(
+                contentBottomPadding = 96.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+            )
         }
     }
     }

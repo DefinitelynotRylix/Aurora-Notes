@@ -1214,7 +1214,10 @@ private fun AuroraFabHost(
         Column(
             horizontalAlignment = Alignment.End,
             verticalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.padding(end = if (adaptive.isTablet) 12.dp else 0.dp, bottom = if (adaptive.isTablet) 6.dp else 0.dp)
+            modifier = Modifier.padding(
+                end = if (adaptive.isTablet) 12.dp else 0.dp,
+                bottom = if (adaptive.isCompactHeightLandscape) 2.dp else if (adaptive.isTablet) 6.dp else 0.dp
+            )
         ) {
             AnimatedVisibility(
                 visible = isExpanded,
@@ -1313,6 +1316,7 @@ private fun AuroraFabHost(
                 contentColor = Color.White,
                 shape = CircleShape,
                 modifier = Modifier
+                    .size(if (adaptive.isCompactHeightLandscape) 46.dp else 56.dp)
                     .onGloballyPositioned { coords ->
                         val pos = coords.positionInRoot()
                         onFabPositioned(

@@ -2840,7 +2840,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
           onClick={() => setShowHandwritingDetailsModal(false)}
         >
           <div
-            className="w-full max-w-md rounded-2xl bg-white dark:bg-[#1B1524] border border-[#EADBFC] dark:border-[#322742] shadow-2xl p-5 space-y-4"
+            className="w-full max-w-md max-h-[calc(100vh-24px)] overflow-y-auto rounded-2xl bg-white dark:bg-[#1B1524] border border-[#EADBFC] dark:border-[#322742] shadow-2xl p-4 sm:p-5 space-y-3 sm:space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between pb-2 border-b border-[#EADBFC] dark:border-[#322742]">
@@ -2959,7 +2959,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
                       }
                     }
                   }}
-                  className="flex-1 text-xs px-3 py-2 rounded-xl bg-[#FAF8FB] dark:bg-[#120E17] border border-[#EADBFC] dark:border-[#322742] text-[#1E1A24] dark:text-[#F7EEFC] focus:outline-none focus:border-[#5925DC] dark:focus:border-[#9D5AF5]"
+                  className="flex-1 min-w-[120px] text-xs px-3 py-2 rounded-xl bg-[#FAF8FB] dark:bg-[#120E17] border border-[#EADBFC] dark:border-[#322742] text-[#1E1A24] dark:text-[#F7EEFC] focus:outline-none focus:border-[#5925DC] dark:focus:border-[#9D5AF5]"
                 />
                 <button
                   type="button"
@@ -2981,7 +2981,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
                       setDetailsNewTagInput('');
                     }
                   }}
-                  className="px-3 py-2 rounded-xl bg-[#F4EBFF] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD] text-xs font-bold border border-[#EADBFC] dark:border-[#322742] hover:bg-[#EBDDFF] flex items-center gap-1 cursor-pointer active:scale-95"
+                  className="shrink-0 min-w-[64px] px-3.5 py-2 rounded-xl bg-[#F4EBFF] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD] text-xs font-bold border border-[#EADBFC] dark:border-[#322742] hover:bg-[#EBDDFF] flex items-center justify-center gap-1 cursor-pointer active:scale-95"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>Add</span>

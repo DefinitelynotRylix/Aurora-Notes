@@ -1774,3 +1774,50 @@ export function formatHandwrittenHeaderTagSummary(tags: string[]): string | null
   return `#${cleaned[0]} +${cleaned.length - 1}`;
 }
 
+export interface ViewportLayoutMode {
+  isTabletOrHorizontal: boolean;
+  isCompactHeightLandscape: boolean;
+  useLeftTagRail: boolean;
+  useCompactHeader: boolean;
+  useCompactNavbar: boolean;
+}
+
+/**
+ * Resolves responsive UI mode from viewport dimensions in CSS px / Android dp.
+ * Horizontal phone mode (width >= 600 & height < 540) activates the Tablet UI:
+ * left-side tag rail, compact single-row header/search, and tighter floating navbar.
+ */
+export function computeViewportLayoutMode(
+  widthPx: number,
+  heightPx: number
+): ViewportLayoutMode {
+  const safeW = Math.max(0, Number.isFinite(widthPx) ? widthPx : 0);
+  const safeH = Math.max(0, Number.isFinite(heightPx) ? heightPx : 0);
+  const isCompactLandscapeWindow = safeW > safeH && safeH > 0 && safeH < 540;
+  const isTabletOrHorizontal = safeW >= 600 || isCompactLandscapeWindow;
+  const isCompactHeightLandscape =
+    isCompactLandscapeWindow || (isTabletOrHorizontal && safeH > 0 && safeH < 540);
+  return {
+    isTabletOrHorizontal,
+    isCompactHeightLandscape,
+    useLeftTagRail: isTabletOrHorizontal,
+    useCompactHeader: isCompactHeightLandscape,
+    useCompactNavbar: isCompactHeightLandscape,
+  };
+}
+
+/**
+ * Computes maximum dropdown menu height so rollable selectors never clip past the bottom
+ * of short horizontal viewports while preserving a usable minimum scrollable height.
+ */
+export function computeDropdownMaxHeightPx(
+  viewportHeightPx: number,
+  anchorBottomPx: number,
+  bottomMarginPx: number = 12,
+  minHeightPx: number = 120
+): number {
+  const available = viewportHeightPx - anchorBottomPx - bottomMarginPx;
+  return Math.max(minHeightPx, Math.round(available));
+}
+
+

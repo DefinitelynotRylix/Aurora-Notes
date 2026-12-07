@@ -26,6 +26,7 @@ import {
   parseAppLaunchAction,
   computeInteractiveTabSwipeProgress,
   resolveInteractiveSwipeTarget,
+  computeViewportLayoutMode,
 } from './utils/editorRules';
 import { FileText, Plus, Fingerprint, Smartphone, X, Archive, Tag, Pin, Check } from 'lucide-react';
 
@@ -443,6 +444,28 @@ export default function App() {
   const activeNotes = useMemo(() => notes.filter((n) => !n.isDeleted && !n.isArchived), [notes]);
   const archivedNotes = useMemo(() => notes.filter((n) => !n.isDeleted && n.isArchived), [notes]);
   const trashedNotes = useMemo(() => notes.filter((n) => n.isDeleted), [notes]);
+
+  // Viewport layout mode (horizontal phone -> Tablet UI with left tag rail & compact chrome)
+  const [viewportSize, setViewportSize] = useState(() => ({
+    width: typeof window !== 'undefined' ? window.innerWidth : 1024,
+    height: typeof window !== 'undefined' ? window.innerHeight : 768,
+  }));
+
+  useEffect(() => {
+    const handleResize = () => {
+      setViewportSize({
+        width: window.innerWidth,
+        height: window.innerHeight,
+      });
+    };
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
+
+  const layoutMode = useMemo(
+    () => computeViewportLayoutMode(viewportSize.width, viewportSize.height),
+    [viewportSize.width, viewportSize.height]
+  );
 
   // UI States
   const [searchQuery, setSearchQuery] = useState('');
@@ -1397,7 +1420,9 @@ export default function App() {
 
   return (
     <div
-      className="min-h-screen bg-[#FAF8FB] dark:bg-[#120E17] text-[#1E1A24] dark:text-[#F7EEFC] flex flex-col selection:bg-[#ccbeff] selection:text-[#1e0060] pb-24 transition-colors duration-300"
+      className={`min-h-screen bg-[#FAF8FB] dark:bg-[#120E17] text-[#1E1A24] dark:text-[#F7EEFC] flex flex-col selection:bg-[#ccbeff] selection:text-[#1e0060] transition-colors duration-300 ${
+        layoutMode.isCompactHeightLandscape ? 'pb-16' : 'pb-24'
+      }`}
       onDragOver={(e) => {
         if (e.dataTransfer?.types?.includes('Files')) {
           e.preventDefault();
@@ -1419,6 +1444,7 @@ export default function App() {
         onSelectGridView={setIsGridView}
         showViewModeSwitcher={activeTab !== 'settings'}
         noteCount={activeNotes.length}
+        compactLandscape={layoutMode.isCompactHeightLandscape}
       />
 
       {/* Main Workspace: All 4 menus permanently preloaded for instant, smooth GPU switching */}
@@ -1429,7 +1455,9 @@ export default function App() {
         onPointerUp={handleMainPointerUp}
         onPointerCancel={handleMainPointerCancel}
         onClickCapture={handleMainClickCapture}
-        className="max-w-6xl w-full mx-auto px-3 sm:px-6 pt-4 flex-1 overflow-x-hidden relative touch-pan-y"
+        className={`max-w-6xl w-full mx-auto px-3 sm:px-6 flex-1 overflow-x-hidden relative touch-pan-y ${
+          layoutMode.isCompactHeightLandscape ? 'pt-2' : 'pt-4'
+        }`}
       >
         {/* Tab 0: Notes (permanently mounted) */}
         <section
@@ -1441,84 +1469,35 @@ export default function App() {
           aria-hidden={activeTab !== 'notes'}
           className={getTabPanelClassName('notes')}
         >
-          <div className="mb-2.5">
-            <CategoryFilterBar
-              currentCategory={selectedCategory}
-              onSelectCategory={setSelectedCategory}
-              customCategories={customCategories}
-              onAddCategory={handleAddCategory}
-              onRemoveCategory={handleRemoveCategory}
-              counts={categoryCounts}
-            />
-          </div>
-
-          {allFilteredNotes.length === 0 ? (
-            <div className="py-16 text-center flex flex-col items-center justify-center">
-              <div className="w-14 h-14 rounded-2xl bg-[#F4EBFF] dark:bg-[#2B1E3E] border border-[#EADBFC] dark:border-[#322742] flex items-center justify-center text-[#5925DC] dark:text-[#C296FD] mb-3 shadow-sm">
-                <FileText className="w-7 h-7 stroke-[1.5]" />
-              </div>
-              <h3 className="font-bold text-base text-[#1E1A24] dark:text-[#F7EEFC] mb-1">
-                {searchQuery ? 'No matching notes found' : 'No notes has been created.'}
-              </h3>
-              <p className="text-xs text-[#797487] dark:text-[#A39BAC] max-w-xs">
-                {searchQuery
-                  ? 'Try a different keyword or reset the filter.'
-                  : 'Tap the circular button in the bottom right corner to write a note.'}
-              </p>
-            </div>
-          ) : (
-            <MorphingNotesGrid
-              isGridView={isGridView}
-              isActiveTab={activeTab === 'notes'}
-              itemIds={allFilteredNotes.map((n) => n.id)}
-              lockedItemIds={allFilteredNotes.filter((n) => n.isPinned).map((n) => n.id)}
-              onHoldNote={handleHoldNoteStart}
-              onReleaseHoldWithoutDrag={handleHoldNoteReleaseWithoutDrag}
-              onReorderNotes={handleReorderNotes}
-            >
-              {allFilteredNotes.map((note) => (
-                <div key={note.id} className="w-full">
-                  <NoteCard
-                    note={note}
-                    isGridView={isGridView}
-                    animateMovement={note.id === lastPinnedId}
-                    isSelectionMode={activeTab === 'notes' && selectedNoteIds.length > 0}
-                    isSelected={activeTab === 'notes' && selectedNoteIds.includes(note.id)}
-                    onToggleSelection={handleToggleNoteSelection}
-                    disableInternalLongPress={true}
-                    onSelect={(selected) => {
-                      captureFabOrigin();
-                      setActiveNote(selected);
-                    }}
-                    onTogglePin={handleTogglePin}
-                    onArchive={handleArchiveNote}
-                    onUnarchive={handleUnarchiveNote}
-                    onDelete={handleDeleteNote}
-                    onShare={(noteToShare) => setNotesToShare([noteToShare])}
-                    onEditDetails={openEditNoteDetailsModal}
-                    onToggleCheckItem={handleToggleCheckItem}
-                    onDeleteTag={handleRemoveCategory}
-                  />
-                </div>
-              ))}
-            </MorphingNotesGrid>
-          )}
-        </section>
-
-        {/* Tab 1: Archive (warmed after first frame, then permanently mounted) */}
-        <section
-          ref={(el) => {
-            tabPanelRefs.current[1] = el;
-          }}
-          data-tab-panel="archive"
-          data-active={activeTab === 'archive'}
-          aria-hidden={activeTab !== 'archive'}
-          className={getTabPanelClassName('archive')}
-        >
-          {(secondaryTabsReady || activeTab === 'archive') && (
-            <>
+          <div
+            className={
+              layoutMode.useLeftTagRail
+                ? `flex items-start ${layoutMode.isCompactHeightLandscape ? 'gap-2.5' : 'gap-4'}`
+                : 'block'
+            }
+          >
+            {layoutMode.useLeftTagRail ? (
+              <aside
+                className={`shrink-0 sticky overflow-y-auto no-scrollbar ${
+                  layoutMode.isCompactHeightLandscape
+                    ? 'top-12 w-36 max-h-[calc(100vh-88px)]'
+                    : 'top-20 w-44 max-h-[calc(100vh-120px)]'
+                }`}
+              >
+                <CategoryFilterBar
+                  orientation="vertical"
+                  currentCategory={selectedCategory}
+                  onSelectCategory={setSelectedCategory}
+                  customCategories={customCategories}
+                  onAddCategory={handleAddCategory}
+                  onRemoveCategory={handleRemoveCategory}
+                  counts={categoryCounts}
+                />
+              </aside>
+            ) : (
               <div className="mb-2.5">
                 <CategoryFilterBar
+                  orientation="horizontal"
                   currentCategory={selectedCategory}
                   onSelectCategory={setSelectedCategory}
                   customCategories={customCategories}
@@ -1527,39 +1506,41 @@ export default function App() {
                   counts={categoryCounts}
                 />
               </div>
+            )}
 
-              {archivedFilteredNotes.length === 0 ? (
-                <div className="py-16 text-center flex flex-col items-center justify-center">
+            <div className="flex-1 min-w-0">
+              {allFilteredNotes.length === 0 ? (
+                <div className={`${layoutMode.isCompactHeightLandscape ? 'py-8' : 'py-16'} text-center flex flex-col items-center justify-center`}>
                   <div className="w-14 h-14 rounded-2xl bg-[#F4EBFF] dark:bg-[#2B1E3E] border border-[#EADBFC] dark:border-[#322742] flex items-center justify-center text-[#5925DC] dark:text-[#C296FD] mb-3 shadow-sm">
-                    <Archive className="w-7 h-7 stroke-[1.5]" />
+                    <FileText className="w-7 h-7 stroke-[1.5]" />
                   </div>
                   <h3 className="font-bold text-base text-[#1E1A24] dark:text-[#F7EEFC] mb-1">
-                    {searchQuery ? 'No matching notes found' : 'No archived notes'}
+                    {searchQuery ? 'No matching notes found' : 'No notes has been created.'}
                   </h3>
-                  <p className="text-xs text-[#797487] dark:text-[#A39BAC] max-w-xs mb-5">
+                  <p className="text-xs text-[#797487] dark:text-[#A39BAC] max-w-xs">
                     {searchQuery
                       ? 'Try a different keyword or reset the filter.'
-                      : 'Hold any note in the Notes menu to archive one or multiple notes as read-only.'}
+                      : 'Tap the circular button in the bottom right corner to write a note.'}
                   </p>
                 </div>
               ) : (
                 <MorphingNotesGrid
                   isGridView={isGridView}
-                  isActiveTab={activeTab === 'archive'}
-                  itemIds={archivedFilteredNotes.map((n) => n.id)}
-                  lockedItemIds={[]}
+                  isActiveTab={activeTab === 'notes'}
+                  itemIds={allFilteredNotes.map((n) => n.id)}
+                  lockedItemIds={allFilteredNotes.filter((n) => n.isPinned).map((n) => n.id)}
                   onHoldNote={handleHoldNoteStart}
                   onReleaseHoldWithoutDrag={handleHoldNoteReleaseWithoutDrag}
                   onReorderNotes={handleReorderNotes}
                 >
-                  {archivedFilteredNotes.map((note) => (
+                  {allFilteredNotes.map((note) => (
                     <div key={note.id} className="w-full">
                       <NoteCard
                         note={note}
                         isGridView={isGridView}
-                        animateMovement={false}
-                        isSelectionMode={activeTab === 'archive' && selectedNoteIds.length > 0}
-                        isSelected={activeTab === 'archive' && selectedNoteIds.includes(note.id)}
+                        animateMovement={note.id === lastPinnedId}
+                        isSelectionMode={activeTab === 'notes' && selectedNoteIds.length > 0}
+                        isSelected={activeTab === 'notes' && selectedNoteIds.includes(note.id)}
                         onToggleSelection={handleToggleNoteSelection}
                         disableInternalLongPress={true}
                         onSelect={(selected) => {
@@ -1579,7 +1560,114 @@ export default function App() {
                   ))}
                 </MorphingNotesGrid>
               )}
-            </>
+            </div>
+          </div>
+        </section>
+
+        {/* Tab 1: Archive (warmed after first frame, then permanently mounted) */}
+        <section
+          ref={(el) => {
+            tabPanelRefs.current[1] = el;
+          }}
+          data-tab-panel="archive"
+          data-active={activeTab === 'archive'}
+          aria-hidden={activeTab !== 'archive'}
+          className={getTabPanelClassName('archive')}
+        >
+          {(secondaryTabsReady || activeTab === 'archive') && (
+            <div
+              className={
+                layoutMode.useLeftTagRail
+                  ? `flex items-start ${layoutMode.isCompactHeightLandscape ? 'gap-2.5' : 'gap-4'}`
+                  : 'block'
+              }
+            >
+              {layoutMode.useLeftTagRail ? (
+                <aside
+                  className={`shrink-0 sticky overflow-y-auto no-scrollbar ${
+                    layoutMode.isCompactHeightLandscape
+                      ? 'top-12 w-36 max-h-[calc(100vh-88px)]'
+                      : 'top-20 w-44 max-h-[calc(100vh-120px)]'
+                  }`}
+                >
+                  <CategoryFilterBar
+                    orientation="vertical"
+                    currentCategory={selectedCategory}
+                    onSelectCategory={setSelectedCategory}
+                    customCategories={customCategories}
+                    onAddCategory={handleAddCategory}
+                    onRemoveCategory={handleRemoveCategory}
+                    counts={categoryCounts}
+                  />
+                </aside>
+              ) : (
+                <div className="mb-2.5">
+                  <CategoryFilterBar
+                    orientation="horizontal"
+                    currentCategory={selectedCategory}
+                    onSelectCategory={setSelectedCategory}
+                    customCategories={customCategories}
+                    onAddCategory={handleAddCategory}
+                    onRemoveCategory={handleRemoveCategory}
+                    counts={categoryCounts}
+                  />
+                </div>
+              )}
+
+              <div className="flex-1 min-w-0">
+                {archivedFilteredNotes.length === 0 ? (
+                  <div className={`${layoutMode.isCompactHeightLandscape ? 'py-8' : 'py-16'} text-center flex flex-col items-center justify-center`}>
+                    <div className="w-14 h-14 rounded-2xl bg-[#F4EBFF] dark:bg-[#2B1E3E] border border-[#EADBFC] dark:border-[#322742] flex items-center justify-center text-[#5925DC] dark:text-[#C296FD] mb-3 shadow-sm">
+                      <Archive className="w-7 h-7 stroke-[1.5]" />
+                    </div>
+                    <h3 className="font-bold text-base text-[#1E1A24] dark:text-[#F7EEFC] mb-1">
+                      {searchQuery ? 'No matching notes found' : 'No archived notes'}
+                    </h3>
+                    <p className="text-xs text-[#797487] dark:text-[#A39BAC] max-w-xs mb-5">
+                      {searchQuery
+                        ? 'Try a different keyword or reset the filter.'
+                        : 'Hold any note in the Notes menu to archive one or multiple notes as read-only.'}
+                    </p>
+                  </div>
+                ) : (
+                  <MorphingNotesGrid
+                    isGridView={isGridView}
+                    isActiveTab={activeTab === 'archive'}
+                    itemIds={archivedFilteredNotes.map((n) => n.id)}
+                    lockedItemIds={[]}
+                    onHoldNote={handleHoldNoteStart}
+                    onReleaseHoldWithoutDrag={handleHoldNoteReleaseWithoutDrag}
+                    onReorderNotes={handleReorderNotes}
+                  >
+                    {archivedFilteredNotes.map((note) => (
+                      <div key={note.id} className="w-full">
+                        <NoteCard
+                          note={note}
+                          isGridView={isGridView}
+                          animateMovement={false}
+                          isSelectionMode={activeTab === 'archive' && selectedNoteIds.length > 0}
+                          isSelected={activeTab === 'archive' && selectedNoteIds.includes(note.id)}
+                          onToggleSelection={handleToggleNoteSelection}
+                          disableInternalLongPress={true}
+                          onSelect={(selected) => {
+                            captureFabOrigin();
+                            setActiveNote(selected);
+                          }}
+                          onTogglePin={handleTogglePin}
+                          onArchive={handleArchiveNote}
+                          onUnarchive={handleUnarchiveNote}
+                          onDelete={handleDeleteNote}
+                          onShare={(noteToShare) => setNotesToShare([noteToShare])}
+                          onEditDetails={openEditNoteDetailsModal}
+                          onToggleCheckItem={handleToggleCheckItem}
+                          onDeleteTag={handleRemoveCategory}
+                        />
+                      </div>
+                    ))}
+                  </MorphingNotesGrid>
+                )}
+              </div>
+            </div>
           )}
         </section>
 
@@ -1599,6 +1687,7 @@ export default function App() {
               searchQuery={searchQuery}
               onSearchChange={setSearchQuery}
               isGridView={isGridView}
+              compactLandscape={layoutMode.isCompactHeightLandscape}
               onSelectNote={(selected) => {
                 captureFabOrigin();
                 setActiveNote(selected);
@@ -1701,7 +1790,9 @@ export default function App() {
           }}
         >
           <div
-            className="w-full max-w-sm rounded-2xl bg-white dark:bg-[#1B1524] border border-[#EADBFC] dark:border-[#322742] shadow-2xl p-5 space-y-4"
+            className={`w-full max-w-sm max-h-[calc(100vh-24px)] overflow-y-auto rounded-2xl bg-white dark:bg-[#1B1524] border border-[#EADBFC] dark:border-[#322742] shadow-2xl ${
+              layoutMode.isCompactHeightLandscape ? 'p-4 space-y-3' : 'p-5 space-y-4'
+            }`}
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between">
@@ -1740,13 +1831,13 @@ export default function App() {
                     handleAddBatchTagInput(e);
                   }
                 }}
-                className="flex-1 text-xs px-3 py-2 rounded-xl bg-[#FAF8FB] dark:bg-[#120E17] border border-[#EADBFC] dark:border-[#322742] text-[#1E1A24] dark:text-[#F7EEFC] focus:outline-none focus:border-[#5925DC]"
+                className="flex-1 min-w-[110px] text-xs px-3 py-2 rounded-xl bg-[#FAF8FB] dark:bg-[#120E17] border border-[#EADBFC] dark:border-[#322742] text-[#1E1A24] dark:text-[#F7EEFC] focus:outline-none focus:border-[#5925DC]"
               />
               <button
                 type="button"
                 data-testid="batch-tag-add-btn"
                 onClick={handleAddBatchTagInput}
-                className="px-3 py-2 rounded-xl bg-[#F4EBFF] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD] text-xs font-semibold flex items-center gap-1 border border-[#EADBFC] dark:border-[#322742] cursor-pointer"
+                className="shrink-0 min-w-[64px] px-3 py-2 rounded-xl bg-[#F4EBFF] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD] text-xs font-semibold flex items-center justify-center gap-1 border border-[#EADBFC] dark:border-[#322742] cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Add</span>
@@ -1835,7 +1926,9 @@ export default function App() {
           onClick={() => setEditingDetailsNote(null)}
         >
           <div
-            className="w-full max-w-md rounded-2xl bg-white dark:bg-[#1B1524] border border-[#EADBFC] dark:border-[#322742] shadow-2xl p-5 space-y-4"
+            className={`w-full max-w-md max-h-[calc(100vh-24px)] overflow-y-auto rounded-2xl bg-white dark:bg-[#1B1524] border border-[#EADBFC] dark:border-[#322742] shadow-2xl ${
+              layoutMode.isCompactHeightLandscape ? 'p-4 space-y-3' : 'p-5 space-y-4'
+            }`}
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between pb-2 border-b border-[#EADBFC] dark:border-[#322742]">
@@ -1932,12 +2025,12 @@ export default function App() {
                       handleAddDetailsTag(e);
                     }
                   }}
-                  className="flex-1 text-xs px-3 py-2 rounded-xl bg-[#FAF8FB] dark:bg-[#120E17] border border-[#EADBFC] dark:border-[#322742] text-[#1E1A24] dark:text-[#F7EEFC] focus:outline-none"
+                  className="flex-1 min-w-[110px] text-xs px-3 py-2 rounded-xl bg-[#FAF8FB] dark:bg-[#120E17] border border-[#EADBFC] dark:border-[#322742] text-[#1E1A24] dark:text-[#F7EEFC] focus:outline-none"
                 />
                 <button
                   type="button"
                   onClick={handleAddDetailsTag}
-                  className="px-3 py-2 rounded-xl bg-[#F4EBFF] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD] text-xs font-semibold flex items-center gap-1 border border-[#EADBFC] dark:border-[#322742] cursor-pointer"
+                  className="shrink-0 min-w-[64px] px-3 py-2 rounded-xl bg-[#F4EBFF] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD] text-xs font-semibold flex items-center justify-center gap-1 border border-[#EADBFC] dark:border-[#322742] cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>Add</span>
@@ -2003,9 +2096,17 @@ export default function App() {
           whileHover={{ scale: 1.1 }}
           whileTap={{ scale: 0.92 }}
           aria-label="Create note"
-          className="fixed bottom-24 right-4 sm:bottom-8 sm:right-8 z-40 w-14 h-14 rounded-full bg-gradient-to-tr from-[#5925DC] via-[#7B35E8] to-[#9B51E0] dark:from-[#7839EE] dark:via-[#9D5AF5] dark:to-[#C296FD] text-white shadow-[0_8px_24px_rgba(89,37,220,0.45)] dark:shadow-[0_8px_24px_rgba(157,90,245,0.45)] border border-white/30 flex items-center justify-center cursor-pointer hover:shadow-[0_12px_32px_rgba(89,37,220,0.6)] transition-all group"
+          className={`fixed z-40 rounded-full bg-gradient-to-tr from-[#5925DC] via-[#7B35E8] to-[#9B51E0] dark:from-[#7839EE] dark:via-[#9D5AF5] dark:to-[#C296FD] text-white shadow-[0_8px_24px_rgba(89,37,220,0.45)] dark:shadow-[0_8px_24px_rgba(157,90,245,0.45)] border border-white/30 flex items-center justify-center cursor-pointer hover:shadow-[0_12px_32px_rgba(89,37,220,0.6)] transition-all group ${
+            layoutMode.isCompactHeightLandscape
+              ? 'bottom-2.5 right-3 w-11 h-11'
+              : 'bottom-24 right-4 sm:bottom-8 sm:right-8 w-14 h-14'
+          }`}
         >
-          <Plus className="w-7 h-7 stroke-[2.5] transition-transform duration-300 group-hover:rotate-90" />
+          <Plus
+            className={`${
+              layoutMode.isCompactHeightLandscape ? 'w-5 h-5' : 'w-7 h-7'
+            } stroke-[2.5] transition-transform duration-300 group-hover:rotate-90`}
+          />
         </motion.button>
       )}
 
@@ -2020,6 +2121,7 @@ export default function App() {
         isHapticsEnabled={isHapticsEnabled}
         selectedCount={selectedNoteIds.length}
         isArchiveTab={activeTab === 'archive'}
+        compactLandscape={layoutMode.isCompactHeightLandscape}
         onShareSelected={() => {
           // Even if the user taps Share rapidly while 2+ notes are selected,
           // strictly export ONLY the firstly selected note (preserving selection order).

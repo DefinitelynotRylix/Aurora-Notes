@@ -8,6 +8,7 @@ interface CategoryFilterBarProps {
   onAddCategory: (category: string) => void;
   onRemoveCategory: (category: string) => void;
   counts: Record<string, number>;
+  orientation?: 'horizontal' | 'vertical';
 }
 
 export const CategoryFilterBar: React.FC<CategoryFilterBarProps> = ({
@@ -17,6 +18,7 @@ export const CategoryFilterBar: React.FC<CategoryFilterBarProps> = ({
   onAddCategory,
   onRemoveCategory,
   counts,
+  orientation = 'horizontal',
 }) => {
   const [isAdding, setIsAdding] = useState(false);
   const [newTagName, setNewTagName] = useState('');
@@ -98,110 +100,231 @@ export const CategoryFilterBar: React.FC<CategoryFilterBarProps> = ({
         </div>
       )}
 
-      <div className="flex items-center gap-2 min-w-max">
-        {/* 1. "All" Button anchored on the left */}
-        <button
-          type="button"
-          onClick={() => onSelectCategory('All')}
-          aria-pressed={isAllActive}
-          className={`px-3.5 py-1.5 rounded-full text-xs font-semibold tracking-wide transition-all flex items-center gap-1.5 cursor-pointer ${
-            isAllActive
-              ? 'bg-[#5925DC] dark:bg-[#9D5AF5] text-white shadow-[0_4px_14px_rgba(89,37,220,0.28)]'
-              : 'bg-white/95 dark:bg-[#1B1524] text-[#484455] dark:text-[#A39BAC] border border-[#EADBFC] dark:border-[#322742] hover:border-[#D6BBFB] hover:text-[#5925DC] dark:hover:text-[#C296FD]'
-          }`}
-        >
-          <span>All</span>
-          <span
-            className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
-              isAllActive
-                ? 'bg-white/25 text-white'
-                : 'bg-[#F4EBFF] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD]'
-            }`}
-          >
-            {counts.All ?? 0}
-          </span>
-        </button>
+      {orientation === 'vertical' ? (
+        <div className="flex flex-col gap-1.5 w-full select-none" data-testid="category-filter-rail">
+          <div className="px-2 pt-1 pb-1 flex items-center justify-between text-[10px] font-bold tracking-wider uppercase text-[#797487] dark:text-[#A39BAC]">
+            <span>Tags</span>
+            <span className="text-[10px] opacity-75">{customCategories.length + 1}</span>
+          </div>
 
-        {/* 2. "+ Create Tag" Button anchored right next to "All" */}
-        {isAdding ? (
-          <form onSubmit={handleAddSubmit} className="flex items-center gap-1">
-            <input
-              type="text"
-              autoFocus
-              placeholder="Tag name..."
-              value={newTagName}
-              onChange={(e) => setNewTagName(e.target.value)}
-              className="px-2.5 py-1 text-xs rounded-full bg-white dark:bg-[#1B1524] border border-[#5925DC] dark:border-[#9D5AF5] text-[#1E1A24] dark:text-[#F7EEFC] focus:outline-none w-28"
-            />
-            <button
-              type="submit"
-              className="px-2.5 py-1 rounded-full bg-[#5925DC] dark:bg-[#9D5AF5] text-white text-[10px] font-semibold cursor-pointer"
-            >
-              Create
-            </button>
-            <button
-              type="button"
-              onClick={() => setIsAdding(false)}
-              className="p-1 text-[#797487] hover:text-[#1E1A24] dark:hover:text-[#F7EEFC] cursor-pointer"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </form>
-        ) : (
+          {/* 1. "All" Button (full-width stacked) */}
           <button
             type="button"
-            onClick={() => setIsAdding(true)}
-            className="px-3 py-1.5 rounded-full text-xs font-semibold text-[#5925DC] dark:text-[#C296FD] bg-[#F4EBFF] dark:bg-[#2B1E3E] border border-[#D6BBFB] dark:border-[#7D49D4] hover:bg-[#ebd8ff] transition-all flex items-center gap-1 cursor-pointer"
-            title="Create a new tag"
+            onClick={() => onSelectCategory('All')}
+            aria-pressed={isAllActive}
+            data-testid="category-rail-item-All"
+            className={`w-full px-3 py-2 rounded-xl text-xs font-semibold tracking-wide transition-all flex items-center justify-between gap-1.5 cursor-pointer ${
+              isAllActive
+                ? 'bg-[#5925DC] dark:bg-[#9D5AF5] text-white shadow-xs'
+                : 'bg-white/95 dark:bg-[#1B1524] text-[#484455] dark:text-[#A39BAC] border border-[#EADBFC] dark:border-[#322742] hover:border-[#D6BBFB] hover:text-[#5925DC] dark:hover:text-[#C296FD]'
+            }`}
           >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Create Tag</span>
+            <span className="font-semibold">All</span>
+            <span
+              className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
+                isAllActive
+                  ? 'bg-white/25 text-white'
+                  : 'bg-[#F4EBFF] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD]'
+              }`}
+            >
+              {counts.All ?? 0}
+            </span>
           </button>
-        )}
 
-        {/* 3. User-Created Tags appear to the right of All and Create Tag */}
-        {customCategories.map((tag) => {
-          const isActive = currentCategory === tag;
-          const count = counts[tag] ?? 0;
+          {/* 2. "+ Create Tag" Button / Form */}
+          {isAdding ? (
+            <form onSubmit={handleAddSubmit} className="flex flex-col gap-1.5 p-2 rounded-xl bg-white/95 dark:bg-[#1B1524] border border-[#5925DC] dark:border-[#9D5AF5]">
+              <input
+                type="text"
+                autoFocus
+                placeholder="Tag name..."
+                value={newTagName}
+                onChange={(e) => setNewTagName(e.target.value)}
+                className="w-full px-2.5 py-1 text-xs rounded-lg bg-[#FAF8FB] dark:bg-[#120E17] border border-[#EADBFC] dark:border-[#322742] text-[#1E1A24] dark:text-[#F7EEFC] focus:outline-none"
+              />
+              <div className="flex items-center justify-end gap-1">
+                <button
+                  type="button"
+                  onClick={() => setIsAdding(false)}
+                  className="px-2 py-1 text-[11px] rounded-lg text-[#797487] hover:text-[#1E1A24] dark:hover:text-[#F7EEFC] cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-2.5 py-1 rounded-lg bg-[#5925DC] dark:bg-[#9D5AF5] text-white text-[11px] font-semibold cursor-pointer"
+                >
+                  Create
+                </button>
+              </div>
+            </form>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setIsAdding(true)}
+              data-testid="category-rail-create-tag-btn"
+              className="w-full px-3 py-2 rounded-xl text-xs font-semibold text-[#5925DC] dark:text-[#C296FD] bg-[#F4EBFF] dark:bg-[#2B1E3E] border border-[#D6BBFB] dark:border-[#7D49D4] hover:bg-[#ebd8ff] transition-all flex items-center justify-start gap-1.5 cursor-pointer"
+              title="Create a new tag"
+            >
+              <Plus className="w-3.5 h-3.5 shrink-0" />
+              <span>Create Tag</span>
+            </button>
+          )}
 
-          return (
-            <div key={tag} className="relative flex items-center select-none">
-              <button
-                type="button"
-                onClick={() => onSelectCategory(isActive ? 'All' : tag)}
-                onContextMenu={(e) => {
-                  e.preventDefault();
-                  setPendingDeleteTag(tag);
-                }}
-                onTouchStart={() => startLongPress(tag)}
-                onTouchEnd={clearLongPress}
-                onTouchMove={clearLongPress}
-                onMouseDown={() => startLongPress(tag)}
-                onMouseUp={clearLongPress}
-                onMouseLeave={clearLongPress}
-                aria-pressed={isActive}
-                title="Tap to filter, long-press to delete tag"
-                className={`px-3.5 py-1.5 rounded-full text-xs font-semibold tracking-wide transition-all flex items-center gap-1.5 cursor-pointer ${
-                  isActive
-                    ? 'bg-[#5925DC] dark:bg-[#9D5AF5] text-white shadow-[0_4px_14px_rgba(89,37,220,0.28)]'
-                    : 'bg-white/95 dark:bg-[#1B1524] text-[#484455] dark:text-[#A39BAC] border border-[#EADBFC] dark:border-[#322742] hover:border-[#D6BBFB] hover:text-[#5925DC] dark:hover:text-[#C296FD]'
-                }`}
-              >
-                <span>#{tag}</span>
-                <span
-                  className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
+          {/* 3. User-Created Tags */}
+          <div className="flex flex-col gap-1.5 w-full">
+            {customCategories.map((tag) => {
+              const isActive = currentCategory === tag;
+              const count = counts[tag] ?? 0;
+
+              return (
+                <button
+                  key={tag}
+                  type="button"
+                  data-testid={`category-rail-item-${tag}`}
+                  onClick={() => onSelectCategory(isActive ? 'All' : tag)}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    setPendingDeleteTag(tag);
+                  }}
+                  onTouchStart={() => startLongPress(tag)}
+                  onTouchEnd={clearLongPress}
+                  onTouchMove={clearLongPress}
+                  onMouseDown={() => startLongPress(tag)}
+                  onMouseUp={clearLongPress}
+                  onMouseLeave={clearLongPress}
+                  aria-pressed={isActive}
+                  title="Tap to filter, long-press to delete tag"
+                  className={`w-full px-3 py-2 rounded-xl text-xs font-semibold tracking-wide transition-all flex items-center justify-between gap-1.5 cursor-pointer ${
                     isActive
-                      ? 'bg-white/25 text-white'
-                      : 'bg-[#F4EBFF] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD]'
+                      ? 'bg-[#5925DC] dark:bg-[#9D5AF5] text-white shadow-xs'
+                      : 'bg-white/95 dark:bg-[#1B1524] text-[#484455] dark:text-[#A39BAC] border border-[#EADBFC] dark:border-[#322742] hover:border-[#D6BBFB] hover:text-[#5925DC] dark:hover:text-[#C296FD]'
                   }`}
                 >
-                  {count}
-                </span>
+                  <span className="truncate max-w-[90px] sm:max-w-[110px]">#{tag}</span>
+                  <span
+                    className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold shrink-0 ${
+                      isActive
+                        ? 'bg-white/25 text-white'
+                        : 'bg-[#F4EBFF] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD]'
+                    }`}
+                  >
+                    {count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ) : (
+        <div className="flex items-center gap-2 min-w-max">
+          {/* 1. "All" Button anchored on the left */}
+          <button
+            type="button"
+            onClick={() => onSelectCategory('All')}
+            aria-pressed={isAllActive}
+            data-testid="category-filter-item-All"
+            className={`px-3.5 py-1.5 rounded-full text-xs font-semibold tracking-wide transition-all flex items-center gap-1.5 cursor-pointer ${
+              isAllActive
+                ? 'bg-[#5925DC] dark:bg-[#9D5AF5] text-white shadow-[0_4px_14px_rgba(89,37,220,0.28)]'
+                : 'bg-white/95 dark:bg-[#1B1524] text-[#484455] dark:text-[#A39BAC] border border-[#EADBFC] dark:border-[#322742] hover:border-[#D6BBFB] hover:text-[#5925DC] dark:hover:text-[#C296FD]'
+            }`}
+          >
+            <span>All</span>
+            <span
+              className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
+                isAllActive
+                  ? 'bg-white/25 text-white'
+                  : 'bg-[#F4EBFF] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD]'
+              }`}
+            >
+              {counts.All ?? 0}
+            </span>
+          </button>
+
+          {/* 2. "+ Create Tag" Button anchored right next to "All" */}
+          {isAdding ? (
+            <form onSubmit={handleAddSubmit} className="flex items-center gap-1">
+              <input
+                type="text"
+                autoFocus
+                placeholder="Tag name..."
+                value={newTagName}
+                onChange={(e) => setNewTagName(e.target.value)}
+                className="px-2.5 py-1 text-xs rounded-full bg-white dark:bg-[#1B1524] border border-[#5925DC] dark:border-[#9D5AF5] text-[#1E1A24] dark:text-[#F7EEFC] focus:outline-none w-28"
+              />
+              <button
+                type="submit"
+                className="px-2.5 py-1 rounded-full bg-[#5925DC] dark:bg-[#9D5AF5] text-white text-[10px] font-semibold cursor-pointer"
+              >
+                Create
               </button>
-            </div>
-          );
-        })}
-      </div>
+              <button
+                type="button"
+                onClick={() => setIsAdding(false)}
+                className="p-1 text-[#797487] hover:text-[#1E1A24] dark:hover:text-[#F7EEFC] cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </form>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setIsAdding(true)}
+              data-testid="category-filter-create-tag-btn"
+              className="px-3 py-1.5 rounded-full text-xs font-semibold text-[#5925DC] dark:text-[#C296FD] bg-[#F4EBFF] dark:bg-[#2B1E3E] border border-[#D6BBFB] dark:border-[#7D49D4] hover:bg-[#ebd8ff] transition-all flex items-center gap-1 cursor-pointer"
+              title="Create a new tag"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Create Tag</span>
+            </button>
+          )}
+
+          {/* 3. User-Created Tags appear to the right of All and Create Tag */}
+          {customCategories.map((tag) => {
+            const isActive = currentCategory === tag;
+            const count = counts[tag] ?? 0;
+
+            return (
+              <div key={tag} className="relative flex items-center select-none">
+                <button
+                  type="button"
+                  data-testid={`category-filter-item-${tag}`}
+                  onClick={() => onSelectCategory(isActive ? 'All' : tag)}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    setPendingDeleteTag(tag);
+                  }}
+                  onTouchStart={() => startLongPress(tag)}
+                  onTouchEnd={clearLongPress}
+                  onTouchMove={clearLongPress}
+                  onMouseDown={() => startLongPress(tag)}
+                  onMouseUp={clearLongPress}
+                  onMouseLeave={clearLongPress}
+                  aria-pressed={isActive}
+                  title="Tap to filter, long-press to delete tag"
+                  className={`px-3.5 py-1.5 rounded-full text-xs font-semibold tracking-wide transition-all flex items-center gap-1.5 cursor-pointer ${
+                    isActive
+                      ? 'bg-[#5925DC] dark:bg-[#9D5AF5] text-white shadow-[0_4px_14px_rgba(89,37,220,0.28)]'
+                      : 'bg-white/95 dark:bg-[#1B1524] text-[#484455] dark:text-[#A39BAC] border border-[#EADBFC] dark:border-[#322742] hover:border-[#D6BBFB] hover:text-[#5925DC] dark:hover:text-[#C296FD]'
+                  }`}
+                >
+                  <span>#{tag}</span>
+                  <span
+                    className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
+                      isActive
+                        ? 'bg-white/25 text-white'
+                        : 'bg-[#F4EBFF] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD]'
+                    }`}
+                  >
+                    {count}
+                  </span>
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 };

@@ -23,6 +23,7 @@ interface TrashViewProps {
   onRestoreNote: (id: string) => void;
   onPermanentDelete: (id: string) => void;
   onEmptyTrash: () => void;
+  compactLandscape?: boolean;
 }
 
 const getPlainTextPreview = (htmlOrText: string) =>
@@ -37,6 +38,7 @@ export const TrashView: React.FC<TrashViewProps> = ({
   onRestoreNote,
   onPermanentDelete,
   onEmptyTrash,
+  compactLandscape = false,
 }) => {
   const [internalSearchQuery, setInternalSearchQuery] = useState('');
   const [confirmEmptyOpen, setConfirmEmptyOpen] = useState(false);
@@ -65,16 +67,28 @@ export const TrashView: React.FC<TrashViewProps> = ({
   }, [trashedNotes, query]);
 
   return (
-    <div className="space-y-6 pb-28">
+    <div className={compactLandscape ? 'space-y-3 pb-16' : 'space-y-6 pb-28'}>
       {/* Top Banner / Header */}
-      <div className="glass-panel p-5 sm:p-6 rounded-3xl border border-white/60 dark:border-white/10 shadow-sm">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-2xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 flex items-center justify-center border border-rose-200 dark:border-rose-800 shrink-0">
-              <Trash2 className="w-5 h-5" />
+      <div
+        className={`glass-panel border border-white/60 dark:border-white/10 shadow-sm ${
+          compactLandscape ? 'p-3.5 rounded-2xl' : 'p-5 sm:p-6 rounded-3xl'
+        }`}
+      >
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
+          <div className="flex items-center gap-2.5 sm:gap-3">
+            <div
+              className={`bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 flex items-center justify-center border border-rose-200 dark:border-rose-800 shrink-0 ${
+                compactLandscape ? 'w-9 h-9 rounded-xl' : 'w-11 h-11 rounded-2xl'
+              }`}
+            >
+              <Trash2 className={compactLandscape ? 'w-4 h-4' : 'w-5 h-5'} />
             </div>
             <div>
-              <h2 className="text-xl font-bold text-[#1E1926] dark:text-[#F3EFF8]">
+              <h2
+                className={`font-bold text-[#1E1926] dark:text-[#F3EFF8] ${
+                  compactLandscape ? 'text-base' : 'text-xl'
+                }`}
+              >
                 Trash
               </h2>
               <p className="text-xs text-[#797487] dark:text-[#A39BAC]">
@@ -94,9 +108,11 @@ export const TrashView: React.FC<TrashViewProps> = ({
                 e.stopPropagation();
                 setConfirmEmptyOpen(true);
               }}
-              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-900/50 text-rose-700 dark:text-rose-300 font-semibold text-xs border border-rose-200 dark:border-rose-800 transition-all cursor-pointer shadow-sm active:scale-95 shrink-0"
+              className={`inline-flex items-center justify-center gap-1.5 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-900/50 text-rose-700 dark:text-rose-300 font-semibold border border-rose-200 dark:border-rose-800 transition-all cursor-pointer shadow-sm active:scale-95 shrink-0 ${
+                compactLandscape ? 'px-3 py-1.5 rounded-xl text-[11px]' : 'px-4 py-2.5 rounded-2xl text-xs'
+              }`}
             >
-              <Trash2 className="w-4 h-4" />
+              <Trash2 className="w-3.5 h-3.5" />
               <span>Empty Trash (Delete All)</span>
             </button>
           )}
@@ -104,7 +120,11 @@ export const TrashView: React.FC<TrashViewProps> = ({
 
         {/* Search within trash whenever trashed notes exist */}
         {trashedNotes.length > 0 && (
-          <div className="mt-4 pt-4 border-t border-[#EADBFC]/60 dark:border-[#322742]/60">
+          <div
+            className={`border-t border-[#EADBFC]/60 dark:border-[#322742]/60 ${
+              compactLandscape ? 'mt-2.5 pt-2.5' : 'mt-4 pt-4'
+            }`}
+          >
             <div className="relative">
               <Search className="w-4 h-4 text-[#797487] dark:text-[#A39BAC] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
@@ -112,7 +132,9 @@ export const TrashView: React.FC<TrashViewProps> = ({
                 placeholder="Search trashed notes by title, content, category, or checklist..."
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                className="w-full pl-10 pr-9 py-2 text-xs sm:text-sm rounded-xl bg-white/80 dark:bg-[#1E1728]/80 border border-[#EADBFC] dark:border-[#322742] focus:outline-none focus:ring-2 focus:ring-[#9B51E0] text-[#1E1926] dark:text-[#F3EFF8] placeholder-[#797487] dark:placeholder-[#A39BAC] transition-all"
+                className={`w-full pl-10 pr-9 rounded-xl bg-white/80 dark:bg-[#1E1728]/80 border border-[#EADBFC] dark:border-[#322742] focus:outline-none focus:ring-2 focus:ring-[#9B51E0] text-[#1E1926] dark:text-[#F3EFF8] placeholder-[#797487] dark:placeholder-[#A39BAC] transition-all ${
+                  compactLandscape ? 'py-1.5 text-xs' : 'py-2 text-xs sm:text-sm'
+                }`}
               />
               {query && (
                 <button

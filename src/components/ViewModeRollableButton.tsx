@@ -6,11 +6,13 @@ import { resolveViewModeSelectionPlan } from '../utils/editorRules';
 interface ViewModeRollableButtonProps {
   isGridView: boolean;
   onSelectGridView: (isGrid: boolean) => void;
+  compact?: boolean;
 }
 
 export const ViewModeRollableButton: React.FC<ViewModeRollableButtonProps> = ({
   isGridView,
   onSelectGridView,
+  compact = false,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [isCommitting, setIsCommitting] = useState(false);
@@ -96,13 +98,19 @@ export const ViewModeRollableButton: React.FC<ViewModeRollableButtonProps> = ({
         aria-expanded={isOpen}
         data-testid="view-mode-rollable-trigger"
         title={isGridView ? 'Switch view (Grid view)' : 'Switch view (Column view)'}
-        className={`p-2 rounded-xl border transition-all shadow-xs cursor-pointer active:scale-95 ${
+        className={`rounded-xl border transition-all shadow-xs cursor-pointer active:scale-95 ${
+          compact ? 'p-1.5' : 'p-2'
+        } ${
           isOpen
             ? 'bg-[#F4EBFF] dark:bg-[#2B1E3E] border-[#5925DC]/50 dark:border-[#C296FD]/50 text-[#5925DC] dark:text-[#C296FD]'
             : 'bg-white/90 dark:bg-[#1B1524] border-[#EADBFC] dark:border-[#322742] text-[#484455] dark:text-[#A39BAC] hover:text-[#5925DC] dark:hover:text-[#C296FD]'
         }`}
       >
-        {isGridView ? <LayoutGrid className="w-4 h-4" /> : <List className="w-4 h-4" />}
+        {isGridView ? (
+          <LayoutGrid className={compact ? 'w-3.5 h-3.5' : 'w-4 h-4'} />
+        ) : (
+          <List className={compact ? 'w-3.5 h-3.5' : 'w-4 h-4'} />
+        )}
       </button>
 
       <AnimatePresence>
@@ -117,7 +125,7 @@ export const ViewModeRollableButton: React.FC<ViewModeRollableButtonProps> = ({
             exit={{ opacity: 0, scaleY: 0.78, y: -6 }}
             transition={{ duration: 0.175, ease: [0.22, 1, 0.36, 1] }}
             style={{ transformOrigin: 'top right' }}
-            className="absolute right-0 mt-2 w-60 rounded-[22px] bg-white dark:bg-[#211B2B] border border-[#EADBFC] dark:border-[#392E4D] shadow-[0_18px_40px_-8px_rgba(30,26,36,0.28)] dark:shadow-[0_18px_40px_-8px_rgba(0,0,0,0.75)] py-2 z-50 overflow-hidden"
+            className="absolute right-0 mt-2 w-60 max-h-[calc(100vh-64px)] overflow-y-auto no-scrollbar rounded-[22px] bg-white dark:bg-[#211B2B] border border-[#EADBFC] dark:border-[#392E4D] shadow-[0_14px_34px_-6px_rgba(30,26,36,0.24)] dark:shadow-[0_14px_34px_-6px_rgba(0,0,0,0.7)] py-2 z-50"
           >
             {/* Rollable Header Row */}
             <button
@@ -160,21 +168,14 @@ export const ViewModeRollableButton: React.FC<ViewModeRollableButtonProps> = ({
               }`}
             >
               <span className="text-[14px]">Grid view</span>
-              <AnimatePresence>
-                {highlightedIsGrid && (
-                  <motion.span
-                    key="check-grid"
-                    data-testid="view-mode-checkmark-grid"
-                    initial={{ scale: 0.45, opacity: 0 }}
-                    animate={{ scale: 1, opacity: 1 }}
-                    exit={{ scale: 0.45, opacity: 0 }}
-                    transition={{ duration: 0.14 }}
-                    className="text-[#5925DC] dark:text-[#C296FD] flex items-center"
-                  >
-                    <Check className="w-4 h-4 stroke-[2.6]" />
-                  </motion.span>
-                )}
-              </AnimatePresence>
+              {highlightedIsGrid && (
+                <span
+                  data-testid="view-mode-checkmark-grid"
+                  className="text-[#5925DC] dark:text-[#C296FD] flex items-center shrink-0"
+                >
+                  <Check className="w-4 h-4 stroke-[2.6]" />
+                </span>
+              )}
             </button>
 
             {/* Option 2: Column view */}
@@ -192,21 +193,14 @@ export const ViewModeRollableButton: React.FC<ViewModeRollableButtonProps> = ({
               }`}
             >
               <span className="text-[14px]">Column view</span>
-              <AnimatePresence>
-                {!highlightedIsGrid && (
-                  <motion.span
-                    key="check-column"
-                    data-testid="view-mode-checkmark-column"
-                    initial={{ scale: 0.45, opacity: 0 }}
-                    animate={{ scale: 1, opacity: 1 }}
-                    exit={{ scale: 0.45, opacity: 0 }}
-                    transition={{ duration: 0.14 }}
-                    className="text-[#5925DC] dark:text-[#C296FD] flex items-center"
-                  >
-                    <Check className="w-4 h-4 stroke-[2.6]" />
-                  </motion.span>
-                )}
-              </AnimatePresence>
+              {!highlightedIsGrid && (
+                <span
+                  data-testid="view-mode-checkmark-column"
+                  className="text-[#5925DC] dark:text-[#C296FD] flex items-center shrink-0"
+                >
+                  <Check className="w-4 h-4 stroke-[2.6]" />
+                </span>
+              )}
             </button>
           </motion.div>
         )}

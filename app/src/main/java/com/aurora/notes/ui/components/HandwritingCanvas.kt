@@ -1,14 +1,9 @@
 package com.aurora.notes.ui.components
 
 import android.view.MotionEvent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -16,8 +11,10 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Redo
@@ -46,8 +43,6 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
@@ -59,6 +54,7 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInteropFilter
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -105,6 +101,39 @@ private enum class HandwritingRollableMenu {
     COLOR,
     WIDTH,
     PAPER
+}
+
+private val PAPER_MENU_OPTIONS: List<Triple<PageBackground, String, ImageVector>> = listOf(
+    Triple(PageBackground.BLANK, "Blank", Icons.Default.LayersClear),
+    Triple(PageBackground.RULED, "Ruled", Icons.Default.HorizontalRule),
+    Triple(PageBackground.GRID, "Grid", Icons.Default.GridOn)
+)
+
+@Stable
+private class HandwritingRollableMenuController {
+    var mountedMenu by mutableStateOf<HandwritingRollableMenu?>(null)
+    var isOpen by mutableStateOf(false)
+    var rootBoxSize by mutableStateOf(IntSize(1, 1))
+    var rootBoxBoundsInRoot by mutableStateOf<Rect?>(null)
+    val anchorRects = mutableStateMapOf<HandwritingRollableMenu, Rect>()
+
+    fun toggle(menu: HandwritingRollableMenu) {
+        if (mountedMenu == menu && isOpen) {
+            isOpen = false
+        } else {
+            mountedMenu = menu
+            isOpen = true
+        }
+    }
+
+    fun close() {
+        isOpen = false
+    }
+
+    fun forceClear() {
+        isOpen = false
+        mountedMenu = null
+    }
 }
 
 /**
@@ -159,29 +188,33 @@ fun HandwritingCanvas(
     val predictor = remember(view, isOpeningTransitionActive) {
         if (isOpeningTransitionActive) null else MotionEventPredictor.newInstance(view)
     }
-    var canvasSize by remember { mutableStateOf(IntSize(1, 1)) }
-    var rootBoxSize by remember { mutableStateOf(IntSize(1, 1)) }
-    var rootBoxBoundsInRoot by remember { mutableStateOf<Rect?>(null) }
+    val canvasSizeState = remember { mutableStateOf(IntSize(1, 1)) }
+    var canvasSize by canvasSizeState
 
     // Live raw active stroke points (captured without smoothing) + ephemeral predicted points
     val activeRawPoints = remember { mutableStateListOf<InkPoint>() }
     val predictedPreviewPoints = remember { mutableStateListOf<InkPoint>() }
     val pendingCommittedStrokes = remember { mutableStateMapOf<String, PendingStrokeOverlay>() }
-    var activeStrokeId by remember { mutableStateOf<String?>(null) }
+    val activeStrokeIdState = remember { mutableStateOf<String?>(null) }
+    var activeStrokeId by activeStrokeIdState
     var activeStrokeStartMs by remember { mutableLongStateOf(0L) }
     var lastLiveSyncMs by remember { mutableLongStateOf(0L) }
     var isStylusHoveringOrActive by remember { mutableStateOf(false) }
     var activePointerId by remember { mutableIntStateOf(MotionEvent.INVALID_POINTER_ID) }
     var isHardwareEraserActive by remember { mutableStateOf(false) }
     var activeGestureWasPan by remember { mutableStateOf(false) }
-    var eraserHoverNorm by remember { mutableStateOf<Offset?>(null) }
+    val eraserHoverNormState = remember { mutableStateOf<Offset?>(null) }
+    var eraserHoverNorm by eraserHoverNormState
     var lastEraserNorm by remember { mutableStateOf<Offset?>(null) }
     var workingErasePool by remember { mutableStateOf<MutableList<InkStroke>?>(null) }
 
     // Canvas zoom & pan state (MIN 0.40x expands writing canvas 2.5x wider, MAX 2.50x)
-    var canvasZoomScale by remember { mutableFloatStateOf(InkStrokeRenderer.DEFAULT_CANVAS_ZOOM) }
-    var canvasPanXNorm by remember { mutableFloatStateOf(0f) }
-    var canvasPanYNorm by remember { mutableFloatStateOf(0f) }
+    val canvasZoomScaleState = remember { mutableFloatStateOf(InkStrokeRenderer.DEFAULT_CANVAS_ZOOM) }
+    var canvasZoomScale by canvasZoomScaleState
+    val canvasPanXNormState = remember { mutableFloatStateOf(0f) }
+    var canvasPanXNorm by canvasPanXNormState
+    val canvasPanYNormState = remember { mutableFloatStateOf(0f) }
+    var canvasPanYNorm by canvasPanYNormState
     var isPanModeActive by remember { mutableStateOf(false) }
     var lastPanScreenPos by remember { mutableStateOf<Offset?>(null) }
     var isPinchingGesture by remember { mutableStateOf(false) }
@@ -190,15 +223,12 @@ fun HandwritingCanvas(
     var lastPinchDistPx by remember { mutableFloatStateOf(0f) }
     var lastPinchMidPx by remember { mutableStateOf<Offset?>(null) }
 
-    // Unified rollable dropdown menu state (zero PopupWindow flicker)
-    var mountedRollableMenu by remember { mutableStateOf<HandwritingRollableMenu?>(null) }
-    var isRollableMenuOpen by remember { mutableStateOf(false) }
-    val menuAnchorRects = remember { mutableStateMapOf<HandwritingRollableMenu, Rect>() }
+    // Isolated rollable dropdown menu state (toggling menus never recomposes the ink Canvas)
+    val menuController = remember { HandwritingRollableMenuController() }
 
     LaunchedEffect(isFullscreenFocus) {
         if (isFullscreenFocus) {
-            isRollableMenuOpen = false
-            mountedRollableMenu = null
+            menuController.forceClear()
         }
     }
 
@@ -241,9 +271,12 @@ fun HandwritingCanvas(
     val currentOnEraseComplete by rememberUpdatedState(onEraseGestureComplete)
     val currentStrokes by rememberUpdatedState(strokes)
     val currentSelectedTool by rememberUpdatedState(selectedTool)
-    val currentSelectedColor by rememberUpdatedState(selectedColorArgb)
-    val currentSelectedWidth by rememberUpdatedState(selectedWidthPx)
-    val currentSelectedEraserRadiusDp by rememberUpdatedState(selectedEraserRadiusDp)
+    val selectedColorState = rememberUpdatedState(selectedColorArgb)
+    val selectedWidthState = rememberUpdatedState(selectedWidthPx)
+    val selectedEraserRadiusDpState = rememberUpdatedState(selectedEraserRadiusDp)
+    val currentSelectedColor by selectedColorState
+    val currentSelectedWidth by selectedWidthState
+    val currentSelectedEraserRadiusDp by selectedEraserRadiusDpState
     val currentZoomScale by rememberUpdatedState(canvasZoomScale)
     val currentPanXNorm by rememberUpdatedState(canvasPanXNorm)
     val currentPanYNorm by rememberUpdatedState(canvasPanYNorm)
@@ -314,8 +347,17 @@ fun HandwritingCanvas(
         modifier = modifier
             .fillMaxSize()
             .clipToBounds()
-            .onSizeChanged { rootBoxSize = it }
-            .onGloballyPositioned { rootBoxBoundsInRoot = it.boundsInRoot() }
+            .onSizeChanged {
+                if (menuController.rootBoxSize != it) {
+                    menuController.rootBoxSize = it
+                }
+            }
+            .onGloballyPositioned {
+                val rect = it.boundsInRoot()
+                if (menuController.rootBoxBoundsInRoot != rect) {
+                    menuController.rootBoxBoundsInRoot = rect
+                }
+            }
     ) {
         // Fullscreen Edge-to-Edge Paper Sheet Surface (fills underneath transparent topbar & tool buttons)
         Box(
@@ -330,14 +372,15 @@ fun HandwritingCanvas(
                         .background(InkStrokeRenderer.PAPER_BG_COLOR)
                 )
             } else {
-            val eraserRadiusPx = with(density) { selectedEraserRadiusDp.dp.toPx() }
-            val eraserRingStrokePx = with(density) { 2.dp.toPx() }
-
-            Canvas(
-                modifier = Modifier
+            val pointerModifier = remember(predictor, isReadOnly, density) {
+                Modifier
                     .fillMaxSize()
                     .clipToBounds()
-                    .onSizeChanged { canvasSize = it }
+                    .onSizeChanged {
+                        if (canvasSize != it) {
+                            canvasSize = it
+                        }
+                    }
                     .then(
                         if (isReadOnly) {
                             Modifier
@@ -763,112 +806,31 @@ fun HandwritingCanvas(
                             }
                         }
                     )
-            ) {
-                clipRect {
-                    val safeZoom = InkStrokeRenderer.clampContinuousCanvasZoom(canvasZoomScale)
-                    val pixelsPerUnit = max(1f, size.width * safeZoom)
-                    val widthScale = (size.width / 800f).coerceIn(0.45f, 2.2f)
-                    val offsetXPx = -canvasPanXNorm * pixelsPerUnit
-                    val offsetYPx = -canvasPanYNorm * pixelsPerUnit
-
-                    drawPaperBackground(
-                        background = pageBackground,
-                        zoomScale = safeZoom,
-                        panXNorm = canvasPanXNorm,
-                        panYNorm = canvasPanYNorm
-                    )
-
-                    val currentLiveId = activeStrokeId
-                    val visibleStrokes = strokes
-                        .filter { !it.isErased && it.id != currentLiveId }
-                        .sortedBy { it.zOrder }
-
-                    val drawnStrokeIds = HashSet<String>(visibleStrokes.size)
-                    for (stroke in visibleStrokes) {
-                        val pts = decodeCachedPoints(stroke)
-                        val pendingOverlay = pendingCommittedStrokes[stroke.id]
-                        if (pendingOverlay != null && pts.size < pendingOverlay.minPointCount) {
-                            // Wait for pending full stroke overlay below instead of drawing partial earlier snapshot
-                            continue
-                        }
-                        drawnStrokeIds.add(stroke.id)
-                        val unitSamples = getCachedUnitSamples(stroke, pts)
-                        if (unitSamples.isEmpty()) continue
-                        val strokeColor = Color(stroke.colorArgb)
-                        val widthScaleMul = widthScale * safeZoom
-                        if (unitSamples.size == 1) {
-                            val s = unitSamples[0]
-                            drawCircle(
-                                color = strokeColor,
-                                radius = max(0.8f, s.widthPx * widthScaleMul) * 0.5f,
-                                center = Offset(s.xPx * pixelsPerUnit + offsetXPx, s.yPx * pixelsPerUnit + offsetYPx)
-                            )
-                        } else {
-                            for (i in 0 until unitSamples.size - 1) {
-                                val a = unitSamples[i]
-                                val b = unitSamples[i + 1]
-                                drawLine(
-                                    color = strokeColor,
-                                    start = Offset(a.xPx * pixelsPerUnit + offsetXPx, a.yPx * pixelsPerUnit + offsetYPx),
-                                    end = Offset(b.xPx * pixelsPerUnit + offsetXPx, b.yPx * pixelsPerUnit + offsetYPx),
-                                    strokeWidth = max(0.8f, ((a.widthPx + b.widthPx) * 0.5f) * widthScaleMul),
-                                    cap = StrokeCap.Round
-                                )
-                            }
-                        }
-                    }
-
-                    // Draw any recently-finished strokes until parent state catches up (prevents disappearing lines)
-                    for ((pendingId, overlay) in pendingCommittedStrokes) {
-                        if (!drawnStrokeIds.contains(pendingId)) {
-                            drawInkStroke(
-                                rawPoints = overlay.points,
-                                colorArgb = overlay.colorArgb,
-                                baseWidthPx = overlay.baseWidthPx,
-                                zoomScale = safeZoom,
-                                panXNorm = canvasPanXNorm,
-                                panYNorm = canvasPanYNorm
-                            )
-                        }
-                    }
-
-                    // Draw active live stroke + ephemeral predicted tip
-                    if (activeRawPoints.isNotEmpty()) {
-                        val combinedPreview = if (predictedPreviewPoints.isNotEmpty()) {
-                            activeRawPoints + predictedPreviewPoints
-                        } else {
-                            activeRawPoints
-                        }
-                        drawInkStroke(
-                            rawPoints = combinedPreview,
-                            colorArgb = selectedColorArgb,
-                            baseWidthPx = selectedWidthPx,
-                            zoomScale = safeZoom,
-                            panXNorm = canvasPanXNorm,
-                            panYNorm = canvasPanYNorm
-                        )
-                    }
-
-                    // Accurate circular eraser area reticle matching selected size
-                    eraserHoverNorm?.let { normPos ->
-                        val center = Offset(
-                            normPos.x * pixelsPerUnit + offsetXPx,
-                            normPos.y * pixelsPerUnit + offsetYPx
-                        )
-                        drawCircle(
-                            color = AuroraRoyalViolet.copy(alpha = 0.12f),
-                            radius = eraserRadiusPx,
-                            center = center
-                        )
-                        drawCircle(
-                            color = AuroraRoyalViolet.copy(alpha = 0.78f),
-                            radius = eraserRadiusPx,
-                            center = center,
-                            style = Stroke(width = eraserRingStrokePx)
-                        )
-                    }
-                }
             }
+
+            val decodePointsStable = remember { { s: InkStroke -> decodeCachedPoints(s) } }
+            val getUnitSamplesStable = remember {
+                { s: InkStroke, pts: List<InkPoint> -> getCachedUnitSamples(s, pts) }
+            }
+
+            HandwritingInkPaperCanvas(
+                strokes = strokes,
+                pageBackground = pageBackground,
+                activeStrokeIdState = activeStrokeIdState,
+                activeRawPoints = activeRawPoints,
+                predictedPreviewPoints = predictedPreviewPoints,
+                pendingCommittedStrokes = pendingCommittedStrokes,
+                eraserHoverNormState = eraserHoverNormState,
+                selectedColorArgbState = selectedColorState,
+                selectedWidthPxState = selectedWidthState,
+                selectedEraserRadiusDpState = selectedEraserRadiusDpState,
+                canvasZoomScaleState = canvasZoomScaleState,
+                canvasPanXNormState = canvasPanXNormState,
+                canvasPanYNormState = canvasPanYNormState,
+                decodeCachedPoints = decodePointsStable,
+                getCachedUnitSamples = getUnitSamplesStable,
+                modifier = pointerModifier
+            )
             }
 
             if (!isOpeningTransitionActive &&
@@ -894,10 +856,11 @@ fun HandwritingCanvas(
                 shape = RoundedCornerShape(18.dp),
                 color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
-                shadowElevation = 4.dp,
+                shadowElevation = 0.dp,
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .navigationBarsPadding()
+                    .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
                     .padding(start = 10.dp, bottom = 10.dp)
             ) {
                 Row(
@@ -981,233 +944,251 @@ fun HandwritingCanvas(
 
         // Transparent Floating Handwriting Controls Overlay (hidden in Fullscreen so selector buttons take zero space)
         if (!isReadOnly && !isFullscreenFocus) {
-            val isEraserSelected = !isPanModeActive && (selectedTool == StrokeTool.ERASER || isHardwareEraserActive)
-            val isPenSelected = !isPanModeActive && selectedTool == StrokeTool.PEN && !isHardwareEraserActive
-            val floatingPillBg = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
-            val floatingPillBorder = MaterialTheme.colorScheme.outline.copy(alpha = 0.58f)
-            val adaptiveBrushColor = if (isDarkTheme) Color.White else Color(0xFF1E1A24)
-            val triggerDotSize = (selectedWidthPx * 1.15f).coerceIn(4f, 15f).dp
-
-            fun toggleMenu(menu: HandwritingRollableMenu) {
-                if (mountedRollableMenu == menu && isRollableMenuOpen) {
-                    isRollableMenuOpen = false
-                } else {
-                    mountedRollableMenu = menu
-                    isRollableMenuOpen = true
-                }
-            }
-
-            fun closeMenu() {
-                isRollableMenuOpen = false
-            }
-
-            val paperOptions = remember {
-                listOf(
-                    Triple(PageBackground.BLANK, "Blank", Icons.Default.LayersClear),
-                    Triple(PageBackground.RULED, "Ruled", Icons.Default.HorizontalRule),
-                    Triple(PageBackground.GRID, "Grid", Icons.Default.GridOn)
-                )
-            }
-            val currentPaperOption = paperOptions.firstOrNull { it.first == pageBackground } ?: paperOptions[1]
-            val paperChevronRotation by animateFloatAsState(
-                targetValue = if (mountedRollableMenu == HandwritingRollableMenu.PAPER && isRollableMenuOpen) 180f else 0f,
-                animationSpec = tween(durationMillis = 190),
-                label = "paperMenuChevron"
+            val clearPanMode = remember { { isPanModeActive = false } }
+            HandwritingControlsOverlay(
+                menuController = menuController,
+                pageBackground = pageBackground,
+                selectedTool = selectedTool,
+                selectedColorArgb = selectedColorArgb,
+                selectedWidthPx = selectedWidthPx,
+                isHardwareEraserActive = isHardwareEraserActive,
+                isPanModeActive = isPanModeActive,
+                isDarkTheme = isDarkTheme,
+                showIntegratedHeader = showIntegratedHeader,
+                topBarOverlayPadding = topBarOverlayPadding,
+                noteTitle = noteTitle,
+                canUndo = canUndo,
+                canRedo = canRedo,
+                isSavedClean = isSavedClean,
+                showSavedIndicator = showSavedIndicator,
+                onBackClick = onBackClick,
+                onTitleClick = onTitleClick,
+                onUndoClick = onUndoClick,
+                onRedoClick = onRedoClick,
+                onSaveClick = onSaveClick,
+                onShareClick = onShareClick,
+                onToggleFullscreen = onToggleFullscreen,
+                onSelectTool = onSelectTool,
+                onClearPanMode = clearPanMode
             )
 
-            @Composable
-            fun PenButtonChip(compact: Boolean) {
-                Surface(
-                    shape = RoundedCornerShape(9.dp),
-                    color = if (isPenSelected) AuroraRoyalViolet else floatingPillBg,
-                    border = BorderStroke(
-                        1.dp,
-                        if (isPenSelected) AuroraRoyalViolet else floatingPillBorder
-                    ),
-                    shadowElevation = 3.dp,
-                    modifier = Modifier.clickable {
-                        isPanModeActive = false
-                        closeMenu()
-                        onSelectTool(StrokeTool.PEN)
-                    }
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(
-                            horizontal = if (compact) 7.dp else 10.dp,
-                            vertical = if (compact) 5.dp else 6.dp
-                        )
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Edit,
-                            contentDescription = "Handwriting Pen",
-                            tint = if (isPenSelected) Color.White else MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(13.dp)
-                        )
-                        Spacer(modifier = Modifier.width(3.dp))
-                        Text(
-                            text = "Pen",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (isPenSelected) Color.White else MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            softWrap = false
+            // Rollable overlay host (reads controller without triggering Canvas recomposition)
+            HandwritingRollableMenuOverlay(
+                controller = menuController,
+                isDarkTheme = isDarkTheme,
+                selectedTool = selectedTool,
+                selectedColorArgb = selectedColorArgb,
+                selectedWidthPx = selectedWidthPx,
+                selectedEraserRadiusDp = selectedEraserRadiusDp,
+                pageBackground = pageBackground,
+                onSelectTool = onSelectTool,
+                onSelectColor = onSelectColor,
+                onSelectWidth = onSelectWidth,
+                onSelectEraserRadius = onSelectEraserRadius,
+                onSelectBackground = onSelectBackground,
+                onClearPanMode = clearPanMode
+            )
+        }
+    }
+}
+
+@Composable
+private fun HandwritingInkPaperCanvas(
+    strokes: List<InkStroke>,
+    pageBackground: PageBackground,
+    activeStrokeIdState: State<String?>,
+    activeRawPoints: List<InkPoint>,
+    predictedPreviewPoints: List<InkPoint>,
+    pendingCommittedStrokes: Map<String, PendingStrokeOverlay>,
+    eraserHoverNormState: State<Offset?>,
+    selectedColorArgbState: State<Int>,
+    selectedWidthPxState: State<Float>,
+    selectedEraserRadiusDpState: State<Float>,
+    canvasZoomScaleState: State<Float>,
+    canvasPanXNormState: State<Float>,
+    canvasPanYNormState: State<Float>,
+    decodeCachedPoints: (InkStroke) -> List<InkPoint>,
+    getCachedUnitSamples: (InkStroke, List<InkPoint>) -> List<SmoothedRenderSample>,
+    modifier: Modifier = Modifier
+) {
+    val visibleStrokes by remember(strokes) {
+        derivedStateOf {
+            val currentLiveId = activeStrokeIdState.value
+            strokes
+                .filter { !it.isErased && it.id != currentLiveId }
+                .sortedBy { it.zOrder }
+        }
+    }
+
+    Canvas(modifier = modifier) {
+        clipRect {
+            val zoomNow = canvasZoomScaleState.value
+            val panXNow = canvasPanXNormState.value
+            val panYNow = canvasPanYNormState.value
+            val safeZoom = InkStrokeRenderer.clampContinuousCanvasZoom(zoomNow)
+            val pixelsPerUnit = max(1f, size.width * safeZoom)
+            val widthScale = (size.width / 800f).coerceIn(0.45f, 2.2f)
+            val offsetXPx = -panXNow * pixelsPerUnit
+            val offsetYPx = -panYNow * pixelsPerUnit
+
+            drawPaperBackground(
+                background = pageBackground,
+                zoomScale = safeZoom,
+                panXNorm = panXNow,
+                panYNorm = panYNow
+            )
+
+            val currentVisible = visibleStrokes
+            val drawnStrokeIds = HashSet<String>(currentVisible.size)
+            for (stroke in currentVisible) {
+                val pts = decodeCachedPoints(stroke)
+                val pendingOverlay = pendingCommittedStrokes[stroke.id]
+                if (pendingOverlay != null && pts.size < pendingOverlay.minPointCount) {
+                    // Wait for pending full stroke overlay below instead of drawing partial earlier snapshot
+                    continue
+                }
+                drawnStrokeIds.add(stroke.id)
+                val unitSamples = getCachedUnitSamples(stroke, pts)
+                if (unitSamples.isEmpty()) continue
+                val strokeColor = Color(stroke.colorArgb)
+                val widthScaleMul = widthScale * safeZoom
+                if (unitSamples.size == 1) {
+                    val s = unitSamples[0]
+                    drawCircle(
+                        color = strokeColor,
+                        radius = max(0.8f, s.widthPx * widthScaleMul) * 0.5f,
+                        center = Offset(s.xPx * pixelsPerUnit + offsetXPx, s.yPx * pixelsPerUnit + offsetYPx)
+                    )
+                } else {
+                    for (i in 0 until unitSamples.size - 1) {
+                        val a = unitSamples[i]
+                        val b = unitSamples[i + 1]
+                        drawLine(
+                            color = strokeColor,
+                            start = Offset(a.xPx * pixelsPerUnit + offsetXPx, a.yPx * pixelsPerUnit + offsetYPx),
+                            end = Offset(b.xPx * pixelsPerUnit + offsetXPx, b.yPx * pixelsPerUnit + offsetYPx),
+                            strokeWidth = max(0.8f, ((a.widthPx + b.widthPx) * 0.5f) * widthScaleMul),
+                            cap = StrokeCap.Round
                         )
                     }
                 }
             }
 
-            @Composable
-            fun EraserButtonChip(buttonSize: Dp) {
-                val isMenuActive = mountedRollableMenu == HandwritingRollableMenu.ERASER && isRollableMenuOpen
-                Surface(
-                    shape = CircleShape,
-                    color = if (isEraserSelected) AuroraRoyalViolet else floatingPillBg,
-                    border = BorderStroke(
-                        1.4.dp,
-                        if (isEraserSelected || isMenuActive) AuroraRoyalViolet else floatingPillBorder
-                    ),
-                    shadowElevation = 3.dp,
-                    modifier = Modifier
-                        .size(buttonSize)
-                        .onGloballyPositioned { coords ->
-                            menuAnchorRects[HandwritingRollableMenu.ERASER] = coords.boundsInRoot()
-                        }
-                        .semantics { contentDescription = "Circular Area Eraser" }
-                        .clickable {
-                            isPanModeActive = false
-                            if (selectedTool != StrokeTool.ERASER) {
-                                onSelectTool(StrokeTool.ERASER)
-                            }
-                            toggleMenu(HandwritingRollableMenu.ERASER)
-                        }
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Default.AutoFixNormal,
-                            contentDescription = null,
-                            tint = if (isEraserSelected) Color.White else MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(14.dp)
-                        )
-                    }
-                }
-            }
-
-            @Composable
-            fun ColorPickerButtonChip(buttonSize: Dp) {
-                val rainbowBrush = remember {
-                    Brush.sweepGradient(
-                        listOf(
-                            Color(0xFFEF4444),
-                            Color(0xFFF59E0B),
-                            Color(0xFF10B981),
-                            Color(0xFF3B82F6),
-                            Color(0xFF8B5CF6),
-                            Color(0xFFEC4899),
-                            Color(0xFFEF4444)
-                        )
+            // Draw any recently-finished strokes until parent state catches up (prevents disappearing lines)
+            for ((pendingId, overlay) in pendingCommittedStrokes) {
+                if (!drawnStrokeIds.contains(pendingId)) {
+                    drawInkStroke(
+                        rawPoints = overlay.points,
+                        colorArgb = overlay.colorArgb,
+                        baseWidthPx = overlay.baseWidthPx,
+                        zoomScale = safeZoom,
+                        panXNorm = panXNow,
+                        panYNorm = panYNow
                     )
                 }
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(buttonSize)
-                        .onGloballyPositioned { coords ->
-                            menuAnchorRects[HandwritingRollableMenu.COLOR] = coords.boundsInRoot()
-                        }
-                        .shadow(3.dp, CircleShape)
-                        .clip(CircleShape)
-                        .background(rainbowBrush)
-                        .padding(2.5.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surface)
-                        .padding(1.5.dp)
-                        .clip(CircleShape)
-                        .background(Color(selectedColorArgb))
-                        .semantics { contentDescription = "Choose ink color" }
-                        .clickable { toggleMenu(HandwritingRollableMenu.COLOR) }
-                ) {}
             }
 
-            @Composable
-            fun BrushSizeButtonChip(buttonSize: Dp) {
-                val isMenuActive = mountedRollableMenu == HandwritingRollableMenu.WIDTH && isRollableMenuOpen
-                Surface(
-                    shape = CircleShape,
-                    color = floatingPillBg,
-                    border = BorderStroke(
-                        1.4.dp,
-                        if (isPenSelected || isMenuActive) AuroraRoyalViolet else floatingPillBorder
-                    ),
-                    shadowElevation = 3.dp,
-                    modifier = Modifier
-                        .size(buttonSize)
-                        .onGloballyPositioned { coords ->
-                            menuAnchorRects[HandwritingRollableMenu.WIDTH] = coords.boundsInRoot()
-                        }
-                        .semantics { contentDescription = "Choose brush size" }
-                        .clickable { toggleMenu(HandwritingRollableMenu.WIDTH) }
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Box(
-                            modifier = Modifier
-                                .size(triggerDotSize)
-                                .clip(CircleShape)
-                                .background(adaptiveBrushColor)
-                        )
-                    }
+            // Draw active live stroke + ephemeral predicted tip
+            if (activeRawPoints.isNotEmpty()) {
+                val combinedPreview = if (predictedPreviewPoints.isNotEmpty()) {
+                    activeRawPoints + predictedPreviewPoints
+                } else {
+                    activeRawPoints
                 }
+                drawInkStroke(
+                    rawPoints = combinedPreview,
+                    colorArgb = selectedColorArgbState.value,
+                    baseWidthPx = selectedWidthPxState.value,
+                    zoomScale = safeZoom,
+                    panXNorm = panXNow,
+                    panYNorm = panYNow
+                )
             }
 
-            @Composable
-            fun PaperBackgroundButtonChip() {
-                val isMenuActive = mountedRollableMenu == HandwritingRollableMenu.PAPER && isRollableMenuOpen
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = floatingPillBg,
-                    border = BorderStroke(
-                        1.dp,
-                        if (isMenuActive) AuroraRoyalViolet else floatingPillBorder
-                    ),
-                    shadowElevation = 3.dp,
-                    modifier = Modifier
-                        .onGloballyPositioned { coords ->
-                            menuAnchorRects[HandwritingRollableMenu.PAPER] = coords.boundsInRoot()
-                        }
-                        .semantics { contentDescription = "Choose paper style" }
-                        .clickable { toggleMenu(HandwritingRollableMenu.PAPER) }
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
-                    ) {
-                        Icon(
-                            imageVector = currentPaperOption.third,
-                            contentDescription = null,
-                            tint = AuroraRoyalViolet,
-                            modifier = Modifier.size(13.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = currentPaperOption.second,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                        Spacer(modifier = Modifier.width(2.dp))
-                        Icon(
-                            imageVector = Icons.Default.KeyboardArrowDown,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
-                            modifier = Modifier
-                                .size(14.dp)
-                                .rotate(paperChevronRotation)
-                        )
-                    }
-                }
+            // Accurate circular eraser area reticle matching selected size
+            eraserHoverNormState.value?.let { normPos ->
+                val eraserRadiusPx = selectedEraserRadiusDpState.value.dp.toPx()
+                val eraserRingStrokePx = 2.dp.toPx()
+                val center = Offset(
+                    normPos.x * pixelsPerUnit + offsetXPx,
+                    normPos.y * pixelsPerUnit + offsetYPx
+                )
+                drawCircle(
+                    color = AuroraRoyalViolet.copy(alpha = 0.12f),
+                    radius = eraserRadiusPx,
+                    center = center
+                )
+                drawCircle(
+                    color = AuroraRoyalViolet.copy(alpha = 0.78f),
+                    radius = eraserRadiusPx,
+                    center = center,
+                    style = Stroke(width = eraserRingStrokePx)
+                )
             }
+        }
+    }
+}
+
+@Composable
+private fun BoxScope.HandwritingControlsOverlay(
+    menuController: HandwritingRollableMenuController,
+    pageBackground: PageBackground,
+    selectedTool: StrokeTool,
+    selectedColorArgb: Int,
+    selectedWidthPx: Float,
+    isHardwareEraserActive: Boolean,
+    isPanModeActive: Boolean,
+    isDarkTheme: Boolean,
+    showIntegratedHeader: Boolean,
+    topBarOverlayPadding: Dp,
+    noteTitle: String,
+    canUndo: Boolean,
+    canRedo: Boolean,
+    isSavedClean: Boolean,
+    showSavedIndicator: Boolean,
+    onBackClick: () -> Unit,
+    onTitleClick: () -> Unit,
+    onUndoClick: () -> Unit,
+    onRedoClick: () -> Unit,
+    onSaveClick: () -> Unit,
+    onShareClick: () -> Unit,
+    onToggleFullscreen: () -> Unit,
+    onSelectTool: (StrokeTool) -> Unit,
+    onClearPanMode: () -> Unit
+) {
+    val isEraserSelected = !isPanModeActive && (selectedTool == StrokeTool.ERASER || isHardwareEraserActive)
+    val isPenSelected = !isPanModeActive && selectedTool == StrokeTool.PEN && !isHardwareEraserActive
+    val floatingPillBg = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f)
+    val floatingPillBorder = MaterialTheme.colorScheme.outline.copy(alpha = 0.58f)
+    val adaptiveBrushColor = if (isDarkTheme) Color.White else Color(0xFF1E1A24)
+    val triggerDotSize = (selectedWidthPx * 1.15f).coerceIn(4f, 15f).dp
+    val currentPaperOption = PAPER_MENU_OPTIONS.firstOrNull { it.first == pageBackground } ?: PAPER_MENU_OPTIONS[1]
+
+    val handlePenClick = remember(onClearPanMode, menuController, onSelectTool) {
+        {
+            onClearPanMode()
+            menuController.close()
+            onSelectTool(StrokeTool.PEN)
+        }
+    }
+    val handleEraserClick = remember(onClearPanMode, menuController, onSelectTool, selectedTool) {
+        {
+            onClearPanMode()
+            if (selectedTool != StrokeTool.ERASER) {
+                onSelectTool(StrokeTool.ERASER)
+            }
+            menuController.toggle(HandwritingRollableMenu.ERASER)
+        }
+    }
+    val handleColorClick = remember(menuController) {
+        { menuController.toggle(HandwritingRollableMenu.COLOR) }
+    }
+    val handleBrushClick = remember(menuController) {
+        { menuController.toggle(HandwritingRollableMenu.WIDTH) }
+    }
+    val handlePaperClick = remember(menuController) {
+        { menuController.toggle(HandwritingRollableMenu.PAPER) }
+    }
 
             if (showIntegratedHeader) {
                 BoxWithConstraints(
@@ -1242,7 +1223,7 @@ fun HandwritingCanvas(
                                     shape = RoundedCornerShape(8.dp),
                                     color = floatingPillBg,
                                     border = BorderStroke(1.dp, floatingPillBorder),
-                                    shadowElevation = 3.dp,
+                                    shadowElevation = 0.dp,
                                     modifier = Modifier
                                         .size(if (isWide) 30.dp else 28.dp)
                                         .clickable { onBackClick() }
@@ -1261,7 +1242,7 @@ fun HandwritingCanvas(
                                     shape = RoundedCornerShape(8.dp),
                                     color = floatingPillBg,
                                     border = BorderStroke(1.dp, floatingPillBorder),
-                                    shadowElevation = 3.dp,
+                                    shadowElevation = 0.dp,
                                     modifier = Modifier
                                         .weight(1f, fill = false)
                                         .widthIn(max = if (isWide) 185.dp else 118.dp)
@@ -1296,12 +1277,45 @@ fun HandwritingCanvas(
 
                                 // Integrated Handwriting Tools in the transparent Topbar
                                 Spacer(modifier = Modifier.width(if (isWide) 6.dp else 2.dp))
-                                PenButtonChip(compact = !isWide)
-                                EraserButtonChip(buttonSize = toolChipSize)
-                                ColorPickerButtonChip(buttonSize = toolChipSize)
-                                BrushSizeButtonChip(buttonSize = toolChipSize)
+                                PenButtonChip(
+                                    isSelected = isPenSelected,
+                                    floatingPillBg = floatingPillBg,
+                                    floatingPillBorder = floatingPillBorder,
+                                    compact = !isWide,
+                                    onClick = handlePenClick
+                                )
+                                EraserButtonChip(
+                                    menuController = menuController,
+                                    isSelected = isEraserSelected,
+                                    floatingPillBg = floatingPillBg,
+                                    floatingPillBorder = floatingPillBorder,
+                                    buttonSize = toolChipSize,
+                                    onClick = handleEraserClick
+                                )
+                                ColorPickerButtonChip(
+                                    menuController = menuController,
+                                    selectedColorArgb = selectedColorArgb,
+                                    buttonSize = toolChipSize,
+                                    onClick = handleColorClick
+                                )
+                                BrushSizeButtonChip(
+                                    menuController = menuController,
+                                    isPenSelected = isPenSelected,
+                                    triggerDotSize = triggerDotSize,
+                                    adaptiveBrushColor = adaptiveBrushColor,
+                                    floatingPillBg = floatingPillBg,
+                                    floatingPillBorder = floatingPillBorder,
+                                    buttonSize = toolChipSize,
+                                    onClick = handleBrushClick
+                                )
                                 if (isWide) {
-                                    PaperBackgroundButtonChip()
+                                    PaperBackgroundButtonChip(
+                                        menuController = menuController,
+                                        currentPaperOption = currentPaperOption,
+                                        floatingPillBg = floatingPillBg,
+                                        floatingPillBorder = floatingPillBorder,
+                                        onClick = handlePaperClick
+                                    )
                                 }
                             }
 
@@ -1315,7 +1329,7 @@ fun HandwritingCanvas(
                                         shape = RoundedCornerShape(8.dp),
                                         color = floatingPillBg,
                                         border = BorderStroke(1.dp, floatingPillBorder),
-                                        shadowElevation = 3.dp
+                                        shadowElevation = 0.dp
                                     ) {
                                         Row(
                                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
@@ -1349,7 +1363,7 @@ fun HandwritingCanvas(
                                         1.dp,
                                         MaterialTheme.colorScheme.outline.copy(alpha = if (canUndo) 0.58f else 0.30f)
                                     ),
-                                    shadowElevation = 3.dp,
+                                    shadowElevation = 0.dp,
                                     modifier = Modifier
                                         .size(26.dp)
                                         .clickable(enabled = canUndo) { onUndoClick() }
@@ -1371,7 +1385,7 @@ fun HandwritingCanvas(
                                         1.dp,
                                         MaterialTheme.colorScheme.outline.copy(alpha = if (canRedo) 0.58f else 0.30f)
                                     ),
-                                    shadowElevation = 3.dp,
+                                    shadowElevation = 0.dp,
                                     modifier = Modifier
                                         .size(26.dp)
                                         .clickable(enabled = canRedo) { onRedoClick() }
@@ -1390,7 +1404,7 @@ fun HandwritingCanvas(
                                     shape = RoundedCornerShape(8.dp),
                                     color = if (isSavedClean) floatingPillBg else AuroraRoyalViolet,
                                     border = if (isSavedClean) BorderStroke(1.dp, floatingPillBorder) else null,
-                                    shadowElevation = 3.dp,
+                                    shadowElevation = 0.dp,
                                     modifier = Modifier
                                         .size(28.dp)
                                         .clickable(enabled = !isSavedClean) { onSaveClick() }
@@ -1415,7 +1429,13 @@ fun HandwritingCanvas(
                                     .padding(end = 8.dp, top = 2.dp),
                                 contentAlignment = Alignment.CenterEnd
                             ) {
-                                PaperBackgroundButtonChip()
+                                PaperBackgroundButtonChip(
+                                    menuController = menuController,
+                                    currentPaperOption = currentPaperOption,
+                                    floatingPillBg = floatingPillBg,
+                                    floatingPillBorder = floatingPillBorder,
+                                    onClick = handlePaperClick
+                                )
                             }
                         }
                     }
@@ -1426,7 +1446,7 @@ fun HandwritingCanvas(
                     shape = RoundedCornerShape(18.dp),
                     color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
-                    shadowElevation = 4.dp,
+                    shadowElevation = 0.dp,
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .navigationBarsPadding()
@@ -1490,422 +1510,724 @@ fun HandwritingCanvas(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            PenButtonChip(compact = !isWide)
-                            EraserButtonChip(buttonSize = 28.dp)
-                            ColorPickerButtonChip(buttonSize = 28.dp)
-                            BrushSizeButtonChip(buttonSize = 28.dp)
+                            PenButtonChip(
+                                isSelected = isPenSelected,
+                                floatingPillBg = floatingPillBg,
+                                floatingPillBorder = floatingPillBorder,
+                                compact = !isWide,
+                                onClick = handlePenClick
+                            )
+                            EraserButtonChip(
+                                menuController = menuController,
+                                isSelected = isEraserSelected,
+                                floatingPillBg = floatingPillBg,
+                                floatingPillBorder = floatingPillBorder,
+                                buttonSize = 28.dp,
+                                onClick = handleEraserClick
+                            )
+                            ColorPickerButtonChip(
+                                menuController = menuController,
+                                selectedColorArgb = selectedColorArgb,
+                                buttonSize = 28.dp,
+                                onClick = handleColorClick
+                            )
+                            BrushSizeButtonChip(
+                                menuController = menuController,
+                                isPenSelected = isPenSelected,
+                                triggerDotSize = triggerDotSize,
+                                adaptiveBrushColor = adaptiveBrushColor,
+                                floatingPillBg = floatingPillBg,
+                                floatingPillBorder = floatingPillBorder,
+                                buttonSize = 28.dp,
+                                onClick = handleBrushClick
+                            )
                         }
-                        PaperBackgroundButtonChip()
+                        PaperBackgroundButtonChip(
+                            menuController = menuController,
+                            currentPaperOption = currentPaperOption,
+                            floatingPillBg = floatingPillBg,
+                            floatingPillBorder = floatingPillBorder,
+                            onClick = handlePaperClick
+                        )
                     }
                 }
             }
+}
 
-            // Smooth GPU-Composited Rollable Window Overlay Host (zero layout/shadow re-tessellation jank)
-            val activeMenu = mountedRollableMenu
-            if (activeMenu != null) {
-                val rollOpenEasing = remember { CubicBezierEasing(0.16f, 1f, 0.3f, 1f) }
-                val rollCloseEasing = remember { CubicBezierEasing(0.4f, 0f, 1f, 1f) }
-                val rollProgress = remember(activeMenu) { Animatable(0f) }
-                LaunchedEffect(isRollableMenuOpen, activeMenu) {
-                    if (isRollableMenuOpen) {
-                        rollProgress.animateTo(
-                            targetValue = 1f,
-                            animationSpec = tween(durationMillis = 230, easing = rollOpenEasing)
-                        )
-                    } else {
-                        rollProgress.animateTo(
-                            targetValue = 0f,
-                            animationSpec = tween(durationMillis = 175, easing = rollCloseEasing)
-                        )
-                        if (!isRollableMenuOpen) {
-                            mountedRollableMenu = null
-                        }
-                    }
+@Composable
+private fun PenButtonChip(
+    isSelected: Boolean,
+    floatingPillBg: Color,
+    floatingPillBorder: Color,
+    compact: Boolean,
+    onClick: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(9.dp),
+        color = if (isSelected) AuroraRoyalViolet else floatingPillBg,
+        border = BorderStroke(
+            1.dp,
+            if (isSelected) AuroraRoyalViolet else floatingPillBorder
+        ),
+        shadowElevation = 0.dp,
+        modifier = Modifier.clickable(onClick = onClick)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(
+                horizontal = if (compact) 7.dp else 10.dp,
+                vertical = if (compact) 5.dp else 6.dp
+            )
+        ) {
+            Icon(
+                imageVector = Icons.Default.Edit,
+                contentDescription = "Handwriting Pen",
+                tint = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(13.dp)
+            )
+            Spacer(modifier = Modifier.width(3.dp))
+            Text(
+                text = "Pen",
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                softWrap = false
+            )
+        }
+    }
+}
+
+@Composable
+private fun EraserButtonChip(
+    menuController: HandwritingRollableMenuController,
+    isSelected: Boolean,
+    floatingPillBg: Color,
+    floatingPillBorder: Color,
+    buttonSize: Dp,
+    onClick: () -> Unit
+) {
+    val isMenuActive = menuController.mountedMenu == HandwritingRollableMenu.ERASER && menuController.isOpen
+    Surface(
+        shape = CircleShape,
+        color = if (isSelected) AuroraRoyalViolet else floatingPillBg,
+        border = BorderStroke(
+            1.4.dp,
+            if (isSelected || isMenuActive) AuroraRoyalViolet else floatingPillBorder
+        ),
+        shadowElevation = 0.dp,
+        modifier = Modifier
+            .size(buttonSize)
+            .onGloballyPositioned { coords ->
+                val rect = coords.boundsInRoot()
+                if (menuController.anchorRects[HandwritingRollableMenu.ERASER] != rect) {
+                    menuController.anchorRects[HandwritingRollableMenu.ERASER] = rect
                 }
+            }
+            .semantics { contentDescription = "Circular Area Eraser" }
+            .clickable(onClick = onClick)
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = Icons.Default.AutoFixNormal,
+                contentDescription = null,
+                tint = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(14.dp)
+            )
+        }
+    }
+}
 
-                val purpleAccent = if (isDarkTheme) Color(0xFFC296FD) else AuroraRoyalViolet
-                val cardBackground = if (isDarkTheme) Color(0xFF211B2B) else Color(0xFFFFFFFF)
-                val cardBorder = if (isDarkTheme) Color(0xFF392E4D) else Color(0xFFEADBFC)
-                val primaryText = if (isDarkTheme) Color(0xFFF7EEFC) else Color(0xFF1E1A24)
-                val secondaryText = if (isDarkTheme) Color(0xFFA39BAC) else Color(0xFF797487)
-                val dividerColor = if (isDarkTheme) Color(0xFF342A45) else Color(0xFFEDE4FA)
-                val selectedRowTint = if (isDarkTheme) Color(0x732B1E3E) else Color(0x99F8F3FF)
-
-                val menuWidthDp = when (activeMenu) {
-                    HandwritingRollableMenu.ERASER -> 176.dp
-                    HandwritingRollableMenu.COLOR -> 192.dp
-                    HandwritingRollableMenu.WIDTH -> 164.dp
-                    HandwritingRollableMenu.PAPER -> 168.dp
+@Composable
+private fun ColorPickerButtonChip(
+    menuController: HandwritingRollableMenuController,
+    selectedColorArgb: Int,
+    buttonSize: Dp,
+    onClick: () -> Unit
+) {
+    val rainbowBrush = remember {
+        Brush.sweepGradient(
+            listOf(
+                Color(0xFFEF4444),
+                Color(0xFFF59E0B),
+                Color(0xFF10B981),
+                Color(0xFF3B82F6),
+                Color(0xFF8B5CF6),
+                Color(0xFFEC4899),
+                Color(0xFFEF4444)
+            )
+        )
+    }
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(buttonSize)
+            .onGloballyPositioned { coords ->
+                val rect = coords.boundsInRoot()
+                if (menuController.anchorRects[HandwritingRollableMenu.COLOR] != rect) {
+                    menuController.anchorRects[HandwritingRollableMenu.COLOR] = rect
                 }
+            }
+            .clip(CircleShape)
+            .background(rainbowBrush)
+            .padding(2.5.dp)
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.surface)
+            .padding(1.5.dp)
+            .clip(CircleShape)
+            .background(Color(selectedColorArgb))
+            .semantics { contentDescription = "Choose ink color" }
+            .clickable(onClick = onClick)
+    ) {}
+}
 
-                val anchorRect = menuAnchorRects[activeMenu]
-                val rootBounds = rootBoxBoundsInRoot
-                val marginPx = with(density) { 8.dp.toPx() }
-                val verticalGapPx = with(density) { 8.dp.toPx() }
-                val dropDistancePx = with(density) { 8.dp.toPx() }
-                val menuWidthPx = with(density) { menuWidthDp.toPx() }
-                val rootW = max(1f, rootBoxSize.width.toFloat())
-                val anchorX = if (anchorRect != null && rootBounds != null) {
-                    val localLeft = anchorRect.left - rootBounds.left
-                    val localRight = anchorRect.right - rootBounds.left
-                    val preferRight = activeMenu == HandwritingRollableMenu.PAPER || localLeft > rootW * 0.55f
-                    val rawX = if (preferRight) localRight - menuWidthPx else localLeft
-                    rawX.coerceIn(marginPx, max(marginPx, rootW - menuWidthPx - marginPx))
-                } else {
-                    marginPx
+@Composable
+private fun BrushSizeButtonChip(
+    menuController: HandwritingRollableMenuController,
+    isPenSelected: Boolean,
+    triggerDotSize: Dp,
+    adaptiveBrushColor: Color,
+    floatingPillBg: Color,
+    floatingPillBorder: Color,
+    buttonSize: Dp,
+    onClick: () -> Unit
+) {
+    val isMenuActive = menuController.mountedMenu == HandwritingRollableMenu.WIDTH && menuController.isOpen
+    Surface(
+        shape = CircleShape,
+        color = floatingPillBg,
+        border = BorderStroke(
+            1.4.dp,
+            if (isPenSelected || isMenuActive) AuroraRoyalViolet else floatingPillBorder
+        ),
+        shadowElevation = 0.dp,
+        modifier = Modifier
+            .size(buttonSize)
+            .onGloballyPositioned { coords ->
+                val rect = coords.boundsInRoot()
+                if (menuController.anchorRects[HandwritingRollableMenu.WIDTH] != rect) {
+                    menuController.anchorRects[HandwritingRollableMenu.WIDTH] = rect
                 }
-                val anchorY = if (anchorRect != null && rootBounds != null) {
-                    (anchorRect.bottom - rootBounds.top + verticalGapPx).coerceAtLeast(marginPx)
-                } else {
-                    with(density) { 64.dp.toPx() }
-                }
-                val pivotXFraction = if (activeMenu == HandwritingRollableMenu.PAPER) 0.85f else 0.5f
+            }
+            .semantics { contentDescription = "Choose brush size" }
+            .clickable(onClick = onClick)
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Box(
+                modifier = Modifier
+                    .size(triggerDotSize)
+                    .clip(CircleShape)
+                    .background(adaptiveBrushColor)
+            )
+        }
+    }
+}
 
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .zIndex(20f)
+@Composable
+private fun PaperBackgroundButtonChip(
+    menuController: HandwritingRollableMenuController,
+    currentPaperOption: Triple<PageBackground, String, ImageVector>,
+    floatingPillBg: Color,
+    floatingPillBorder: Color,
+    onClick: () -> Unit
+) {
+    val isMenuActive = menuController.mountedMenu == HandwritingRollableMenu.PAPER && menuController.isOpen
+    val chevronAnim = remember { Animatable(if (isMenuActive) 180f else 0f) }
+    LaunchedEffect(isMenuActive) {
+        chevronAnim.animateTo(
+            targetValue = if (isMenuActive) 180f else 0f,
+            animationSpec = tween(durationMillis = 155)
+        )
+    }
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = floatingPillBg,
+        border = BorderStroke(
+            1.dp,
+            if (isMenuActive) AuroraRoyalViolet else floatingPillBorder
+        ),
+        shadowElevation = 0.dp,
+        modifier = Modifier
+            .onGloballyPositioned { coords ->
+                val rect = coords.boundsInRoot()
+                if (menuController.anchorRects[HandwritingRollableMenu.PAPER] != rect) {
+                    menuController.anchorRects[HandwritingRollableMenu.PAPER] = rect
+                }
+            }
+            .semantics { contentDescription = "Choose paper style" }
+            .clickable(onClick = onClick)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+        ) {
+            Icon(
+                imageVector = currentPaperOption.third,
+                contentDescription = null,
+                tint = AuroraRoyalViolet,
+                modifier = Modifier.size(13.dp)
+            )
+            Spacer(modifier = Modifier.width(4.dp))
+            Text(
+                text = currentPaperOption.second,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                softWrap = false
+            )
+            Spacer(modifier = Modifier.width(2.dp))
+            Icon(
+                imageVector = Icons.Default.KeyboardArrowDown,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
+                modifier = Modifier
+                    .size(14.dp)
+                    .graphicsLayer { rotationZ = chevronAnim.value }
+            )
+        }
+    }
+}
+
+@Composable
+private fun HandwritingRollableMenuOverlay(
+    controller: HandwritingRollableMenuController,
+    isDarkTheme: Boolean,
+    selectedTool: StrokeTool,
+    selectedColorArgb: Int,
+    selectedWidthPx: Float,
+    selectedEraserRadiusDp: Float,
+    pageBackground: PageBackground,
+    onSelectTool: (StrokeTool) -> Unit,
+    onSelectColor: (Int) -> Unit,
+    onSelectWidth: (Float) -> Unit,
+    onSelectEraserRadius: (Float) -> Unit,
+    onSelectBackground: (PageBackground) -> Unit,
+    onClearPanMode: () -> Unit
+) {
+    val activeMenu = controller.mountedMenu ?: return
+    val isMenuOpen = controller.isOpen
+    val density = LocalDensity.current
+    val adaptiveBrushColor = if (isDarkTheme) Color.White else Color(0xFF1E1A24)
+    val currentPaperOption = PAPER_MENU_OPTIONS.firstOrNull { it.first == pageBackground } ?: PAPER_MENU_OPTIONS[1]
+
+    val rollOpenEasing = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
+    val rollCloseEasing = remember { CubicBezierEasing(0.4f, 0f, 1f, 1f) }
+    val rollProgress = remember(activeMenu) { Animatable(0f) }
+
+    LaunchedEffect(isMenuOpen, activeMenu) {
+        if (isMenuOpen) {
+            rollProgress.snapTo(0f)
+            rollProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 160, easing = rollOpenEasing)
+            )
+        } else {
+            rollProgress.animateTo(
+                targetValue = 0f,
+                animationSpec = tween(durationMillis = 130, easing = rollCloseEasing)
+            )
+            if (!controller.isOpen) {
+                controller.mountedMenu = null
+            }
+        }
+    }
+
+    val purpleAccent = if (isDarkTheme) Color(0xFFC296FD) else AuroraRoyalViolet
+    val cardBackground = if (isDarkTheme) Color(0xFF211B2B) else Color(0xFFFFFFFF)
+    val cardBorder = if (isDarkTheme) Color(0xFF3E3254) else Color(0xFFE3CFF9)
+    val primaryText = if (isDarkTheme) Color(0xFFF7EEFC) else Color(0xFF1E1A24)
+    val secondaryText = if (isDarkTheme) Color(0xFFA39BAC) else Color(0xFF797487)
+    val dividerColor = if (isDarkTheme) Color(0xFF342A45) else Color(0xFFEDE4FA)
+    val selectedRowTint = if (isDarkTheme) Color(0x732B1E3E) else Color(0x99F8F3FF)
+
+    val menuWidthDp = when (activeMenu) {
+        HandwritingRollableMenu.ERASER -> 176.dp
+        HandwritingRollableMenu.COLOR -> 192.dp
+        HandwritingRollableMenu.WIDTH -> 164.dp
+        HandwritingRollableMenu.PAPER -> 168.dp
+    }
+
+    val anchorRect = controller.anchorRects[activeMenu]
+    val rootBounds = controller.rootBoxBoundsInRoot
+    val rootSize = controller.rootBoxSize
+    val marginPx = with(density) { 10.dp.toPx() }
+    val verticalGapPx = with(density) { 8.dp.toPx() }
+    val dropDistancePx = with(density) { 6.dp.toPx() }
+    val menuWidthPx = with(density) { menuWidthDp.toPx() }
+    val rootW = max(1f, rootSize.width.toFloat())
+    val rootH = max(1f, rootSize.height.toFloat())
+    val computedAnchorY = if (anchorRect != null && rootBounds != null) {
+        (anchorRect.bottom - rootBounds.top + verticalGapPx).coerceAtLeast(marginPx)
+    } else {
+        with(density) { 64.dp.toPx() }
+    }
+    val navBottomReservePx = with(density) { 14.dp.toPx() }
+    val availableBelowPx = (rootH - computedAnchorY - navBottomReservePx).coerceAtLeast(with(density) { 140.dp.toPx() })
+    val maxMenuHeightDp = with(density) { availableBelowPx.toDp() }
+    val isCompactMenuHeight = availableBelowPx < with(density) { 295.dp.toPx() }
+    val rowVerticalPad = if (isCompactMenuHeight) 7.dp else 9.5.dp
+    val pivotXFraction = if (activeMenu == HandwritingRollableMenu.PAPER) 0.85f else 0.5f
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .zIndex(20f)
+    ) {
+        // Outside tap scrim
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
                 ) {
-                    // Outside tap scrim
-                    Box(
+                    controller.close()
+                }
+        )
+
+        Box(
+            modifier = Modifier
+                .offset {
+                    val liveAnchorRect = controller.anchorRects[activeMenu]
+                    val liveRootBounds = controller.rootBoxBoundsInRoot
+                    val liveRootW = max(1f, controller.rootBoxSize.width.toFloat())
+                    val anchorX = if (liveAnchorRect != null && liveRootBounds != null) {
+                        val localLeft = liveAnchorRect.left - liveRootBounds.left
+                        val localRight = liveAnchorRect.right - liveRootBounds.left
+                        val preferRight = activeMenu == HandwritingRollableMenu.PAPER || localLeft > liveRootW * 0.55f
+                        val rawX = if (preferRight) localRight - menuWidthPx else localLeft
+                        rawX.coerceIn(marginPx, max(marginPx, liveRootW - menuWidthPx - marginPx))
+                    } else {
+                        marginPx
+                    }
+                    val anchorY = if (liveAnchorRect != null && liveRootBounds != null) {
+                        (liveAnchorRect.bottom - liveRootBounds.top + verticalGapPx).coerceAtLeast(marginPx)
+                    } else {
+                        computedAnchorY
+                    }
+                    IntOffset(anchorX.roundToInt(), anchorY.roundToInt())
+                }
+                .width(menuWidthDp)
+                .heightIn(max = maxMenuHeightDp)
+                .graphicsLayer {
+                    val p = rollProgress.value
+                    alpha = p
+                    scaleY = 0.80f + 0.20f * p
+                    translationY = -dropDistancePx * (1f - p)
+                    transformOrigin = TransformOrigin(pivotXFraction, 0f)
+                }
+        ) {
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = cardBackground,
+                border = BorderStroke(1.2.dp, cardBorder),
+                shadowElevation = 0.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) {}
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = if (isCompactMenuHeight) 5.dp else 8.dp)
+                ) {
+                    // Rollable Window Header Row (always visible above scrollable options)
+                    Row(
                         modifier = Modifier
-                            .fillMaxSize()
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null
-                            ) {
-                                closeMenu()
-                            }
+                            .fillMaxWidth()
+                            .clickable { controller.close() }
+                            .padding(
+                                horizontal = 14.dp,
+                                vertical = if (isCompactMenuHeight) 6.dp else 8.dp
+                            ),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        val (headerTitle, headerSub) = when (activeMenu) {
+                            HandwritingRollableMenu.ERASER -> "Eraser" to (
+                                InkStrokeRenderer.ERASER_SIZE_PRESETS.firstOrNull {
+                                    kotlin.math.abs(selectedEraserRadiusDp - it.radiusDp) < 1f
+                                }?.label ?: "Medium"
+                            )
+                            HandwritingRollableMenu.COLOR -> "Ink color" to (
+                                InkStrokeRenderer.COLOR_PRESETS.firstOrNull {
+                                    it.argb == selectedColorArgb
+                                }?.label ?: "Custom"
+                            )
+                            HandwritingRollableMenu.WIDTH -> "Brush size" to (
+                                InkStrokeRenderer.WIDTH_PRESETS.firstOrNull {
+                                    kotlin.math.abs(selectedWidthPx - it.widthPx) < 0.2f
+                                }?.label ?: "Medium"
+                            )
+                            HandwritingRollableMenu.PAPER -> "Paper style" to currentPaperOption.second
+                        }
+
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = headerTitle,
+                                color = primaryText,
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                lineHeight = 17.sp
+                            )
+                            Text(
+                                text = headerSub,
+                                color = secondaryText,
+                                fontSize = 11.sp,
+                                lineHeight = 14.sp
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.Default.KeyboardArrowUp,
+                            contentDescription = "Collapse menu",
+                            tint = secondaryText,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 3.dp),
+                        thickness = 1.dp,
+                        color = dividerColor
                     )
 
-                    Box(
+                    Column(
                         modifier = Modifier
-                            .offset { IntOffset(anchorX.roundToInt(), anchorY.roundToInt()) }
-                            .width(menuWidthDp)
-                            .graphicsLayer {
-                                val p = rollProgress.value
-                                alpha = p
-                                scaleY = 0.78f + 0.22f * p
-                                scaleX = 0.96f + 0.04f * p
-                                translationY = -dropDistancePx * (1f - p)
-                                transformOrigin = TransformOrigin(pivotXFraction, 0f)
-                            }
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
                     ) {
-                        Surface(
-                            shape = RoundedCornerShape(22.dp),
-                            color = cardBackground,
-                            border = BorderStroke(1.dp, cardBorder),
-                            shadowElevation = 10.dp,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null
-                                ) {}
-                        ) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 8.dp)
-                                ) {
-                                    // Rollable Window Header Row
+                        when (activeMenu) {
+                            HandwritingRollableMenu.ERASER -> {
+                                InkStrokeRenderer.ERASER_SIZE_PRESETS.forEachIndexed { idx, preset ->
+                                    val isSizeSelected = kotlin.math.abs(selectedEraserRadiusDp - preset.radiusDp) < 1f
+                                    val circleDiameter = when (idx) {
+                                        0 -> 8.dp
+                                        1 -> 13.dp
+                                        else -> 18.dp
+                                    }
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .clickable { closeMenu() }
-                                            .padding(horizontal = 14.dp, vertical = 8.dp),
-                                        verticalAlignment = Alignment.CenterVertically
+                                            .background(if (isSizeSelected) selectedRowTint else Color.Transparent)
+                                            .semantics { contentDescription = "${preset.label} eraser circle" }
+                                            .clickable {
+                                                onClearPanMode()
+                                                onSelectEraserRadius(preset.radiusDp)
+                                                if (selectedTool != StrokeTool.ERASER) {
+                                                    onSelectTool(StrokeTool.ERASER)
+                                                }
+                                                controller.close()
+                                            }
+                                            .padding(horizontal = 14.dp, vertical = rowVerticalPad),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
-                                        val (headerTitle, headerSub) = when (activeMenu) {
-                                            HandwritingRollableMenu.ERASER -> "Eraser" to (
-                                                InkStrokeRenderer.ERASER_SIZE_PRESETS.firstOrNull {
-                                                    kotlin.math.abs(selectedEraserRadiusDp - it.radiusDp) < 1f
-                                                }?.label ?: "Medium"
-                                            )
-                                            HandwritingRollableMenu.COLOR -> "Ink color" to (
-                                                InkStrokeRenderer.COLOR_PRESETS.firstOrNull {
-                                                    it.argb == selectedColorArgb
-                                                }?.label ?: "Custom"
-                                            )
-                                            HandwritingRollableMenu.WIDTH -> "Brush size" to (
-                                                InkStrokeRenderer.WIDTH_PRESETS.firstOrNull {
-                                                    kotlin.math.abs(selectedWidthPx - it.widthPx) < 0.2f
-                                                }?.label ?: "Medium"
-                                            )
-                                            HandwritingRollableMenu.PAPER -> "Paper style" to currentPaperOption.second
-                                        }
-
-                                        Column(modifier = Modifier.weight(1f)) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            Box(
+                                                contentAlignment = Alignment.Center,
+                                                modifier = Modifier.size(20.dp)
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(circleDiameter)
+                                                        .clip(CircleShape)
+                                                        .background(
+                                                            if (isSizeSelected) purpleAccent.copy(alpha = 0.22f) else Color.Transparent
+                                                        )
+                                                        .border(
+                                                            width = 1.6.dp,
+                                                            color = if (isSizeSelected) purpleAccent else primaryText.copy(alpha = 0.7f),
+                                                            shape = CircleShape
+                                                        )
+                                                )
+                                            }
                                             Text(
-                                                text = headerTitle,
-                                                color = primaryText,
+                                                text = preset.label,
                                                 fontSize = 13.5.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                lineHeight = 17.sp
+                                                fontWeight = if (isSizeSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                                color = if (isSizeSelected) purpleAccent else primaryText
+                                            )
+                                        }
+                                        if (isSizeSelected) {
+                                            Icon(
+                                                imageVector = Icons.Default.Check,
+                                                contentDescription = "Selected eraser size",
+                                                tint = purpleAccent,
+                                                modifier = Modifier.size(17.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            HandwritingRollableMenu.COLOR -> {
+                                InkStrokeRenderer.COLOR_PRESETS.forEach { preset ->
+                                    val isSelected = selectedColorArgb == preset.argb
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .background(if (isSelected) selectedRowTint else Color.Transparent)
+                                            .clickable {
+                                                onSelectColor(preset.argb)
+                                                onClearPanMode()
+                                                if (selectedTool != StrokeTool.PEN) {
+                                                    onSelectTool(StrokeTool.PEN)
+                                                }
+                                                controller.close()
+                                            }
+                                            .padding(horizontal = 14.dp, vertical = rowVerticalPad),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(18.dp)
+                                                    .clip(CircleShape)
+                                                    .background(Color(preset.argb))
+                                                    .border(
+                                                        width = if (isSelected) 2.dp else 1.dp,
+                                                        color = if (isSelected) purpleAccent else primaryText.copy(alpha = 0.22f),
+                                                        shape = CircleShape
+                                                    )
                                             )
                                             Text(
-                                                text = headerSub,
-                                                color = secondaryText,
-                                                fontSize = 11.sp,
-                                                lineHeight = 14.sp
+                                                text = preset.label,
+                                                fontSize = 13.5.sp,
+                                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                                color = if (isSelected) purpleAccent else primaryText
                                             )
                                         }
-                                        Icon(
-                                            imageVector = Icons.Default.KeyboardArrowUp,
-                                            contentDescription = "Collapse menu",
-                                            tint = secondaryText,
-                                            modifier = Modifier.size(18.dp)
-                                        )
+                                        if (isSelected) {
+                                            Icon(
+                                                imageVector = Icons.Default.Check,
+                                                contentDescription = "Selected color",
+                                                tint = purpleAccent,
+                                                modifier = Modifier.size(17.dp)
+                                            )
+                                        }
                                     }
+                                }
+                            }
 
-                                    HorizontalDivider(
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                                        thickness = 1.dp,
-                                        color = dividerColor
-                                    )
-
-                                    when (activeMenu) {
-                                        HandwritingRollableMenu.ERASER -> {
-                                            InkStrokeRenderer.ERASER_SIZE_PRESETS.forEachIndexed { idx, preset ->
-                                                val isSizeSelected = kotlin.math.abs(selectedEraserRadiusDp - preset.radiusDp) < 1f
-                                                val circleDiameter = when (idx) {
-                                                    0 -> 8.dp
-                                                    1 -> 13.dp
-                                                    else -> 18.dp
+                            HandwritingRollableMenu.WIDTH -> {
+                                InkStrokeRenderer.WIDTH_PRESETS.forEach { preset ->
+                                    val isSelected = kotlin.math.abs(selectedWidthPx - preset.widthPx) < 0.2f
+                                    val strokeStrokePx = preset.widthPx
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .background(if (isSelected) selectedRowTint else Color.Transparent)
+                                            .semantics { contentDescription = "${preset.label} brush size" }
+                                            .clickable {
+                                                onSelectWidth(preset.widthPx)
+                                                onClearPanMode()
+                                                if (selectedTool != StrokeTool.PEN) {
+                                                    onSelectTool(StrokeTool.PEN)
                                                 }
-                                                Row(
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .background(if (isSizeSelected) selectedRowTint else Color.Transparent)
-                                                        .semantics { contentDescription = "${preset.label} eraser circle" }
-                                                        .clickable {
-                                                            isPanModeActive = false
-                                                            onSelectEraserRadius(preset.radiusDp)
-                                                            if (selectedTool != StrokeTool.ERASER) {
-                                                                onSelectTool(StrokeTool.ERASER)
-                                                            }
-                                                            closeMenu()
-                                                        }
-                                                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.SpaceBetween
-                                                ) {
-                                                    Row(
-                                                        verticalAlignment = Alignment.CenterVertically,
-                                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                                    ) {
-                                                        Box(
-                                                            contentAlignment = Alignment.Center,
-                                                            modifier = Modifier.size(20.dp)
-                                                        ) {
-                                                            Box(
-                                                                modifier = Modifier
-                                                                    .size(circleDiameter)
-                                                                    .clip(CircleShape)
-                                                                    .background(
-                                                                        if (isSizeSelected) purpleAccent.copy(alpha = 0.22f) else Color.Transparent
-                                                                    )
-                                                                    .border(
-                                                                        width = 1.6.dp,
-                                                                        color = if (isSizeSelected) purpleAccent else primaryText.copy(alpha = 0.7f),
-                                                                        shape = CircleShape
-                                                                    )
-                                                            )
-                                                        }
-                                                        Text(
-                                                            text = preset.label,
-                                                            fontSize = 13.5.sp,
-                                                            fontWeight = if (isSizeSelected) FontWeight.SemiBold else FontWeight.Medium,
-                                                            color = if (isSizeSelected) purpleAccent else primaryText
-                                                        )
-                                                    }
-                                                    AnimatedVisibility(
-                                                        visible = isSizeSelected,
-                                                        enter = scaleIn(initialScale = 0.45f, animationSpec = tween(140)) + fadeIn(tween(110)),
-                                                        exit = fadeOut(tween(90))
-                                                    ) {
-                                                        Icon(
-                                                            imageVector = Icons.Default.Check,
-                                                            contentDescription = "Selected eraser size",
-                                                            tint = purpleAccent,
-                                                            modifier = Modifier.size(17.dp)
-                                                        )
-                                                    }
-                                                }
+                                                controller.close()
+                                            }
+                                            .padding(horizontal = 14.dp, vertical = rowVerticalPad),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier
+                                                .width(84.dp)
+                                                .height(22.dp)
+                                        ) {
+                                            val strokeCurvePath = remember { Path() }
+                                            val strokeWidthPx = with(density) {
+                                                strokeStrokePx.dp.toPx().coerceIn(2f, 15.dp.toPx())
+                                            }
+                                            val strokeStyle = remember(strokeWidthPx) {
+                                                Stroke(
+                                                    width = strokeWidthPx,
+                                                    cap = StrokeCap.Round,
+                                                    join = StrokeJoin.Round
+                                                )
+                                            }
+                                            Canvas(modifier = Modifier.fillMaxSize()) {
+                                                val w = size.width
+                                                val h = size.height
+                                                strokeCurvePath.reset()
+                                                strokeCurvePath.moveTo(w * 0.08f, h * 0.66f)
+                                                strokeCurvePath.cubicTo(
+                                                    w * 0.30f, h * 0.14f,
+                                                    w * 0.68f, h * 0.90f,
+                                                    w * 0.92f, h * 0.34f
+                                                )
+                                                drawPath(
+                                                    path = strokeCurvePath,
+                                                    color = adaptiveBrushColor,
+                                                    style = strokeStyle
+                                                )
                                             }
                                         }
-
-                                        HandwritingRollableMenu.COLOR -> {
-                                            InkStrokeRenderer.COLOR_PRESETS.forEach { preset ->
-                                                val isSelected = selectedColorArgb == preset.argb
-                                                Row(
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .background(if (isSelected) selectedRowTint else Color.Transparent)
-                                                        .clickable {
-                                                            onSelectColor(preset.argb)
-                                                            isPanModeActive = false
-                                                            if (selectedTool != StrokeTool.PEN) {
-                                                                onSelectTool(StrokeTool.PEN)
-                                                            }
-                                                            closeMenu()
-                                                        }
-                                                        .padding(horizontal = 14.dp, vertical = 9.5.dp),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.SpaceBetween
-                                                ) {
-                                                    Row(
-                                                        verticalAlignment = Alignment.CenterVertically,
-                                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                                    ) {
-                                                        Box(
-                                                            modifier = Modifier
-                                                                .size(18.dp)
-                                                                .clip(CircleShape)
-                                                                .background(Color(preset.argb))
-                                                                .border(
-                                                                    width = if (isSelected) 2.dp else 1.dp,
-                                                                    color = if (isSelected) purpleAccent else primaryText.copy(alpha = 0.22f),
-                                                                    shape = CircleShape
-                                                                )
-                                                        )
-                                                        Text(
-                                                            text = preset.label,
-                                                            fontSize = 13.5.sp,
-                                                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                                                            color = if (isSelected) purpleAccent else primaryText
-                                                        )
-                                                    }
-                                                    AnimatedVisibility(
-                                                        visible = isSelected,
-                                                        enter = scaleIn(initialScale = 0.45f, animationSpec = tween(140)) + fadeIn(tween(110)),
-                                                        exit = fadeOut(tween(90))
-                                                    ) {
-                                                        Icon(
-                                                            imageVector = Icons.Default.Check,
-                                                            contentDescription = "Selected color",
-                                                            tint = purpleAccent,
-                                                            modifier = Modifier.size(17.dp)
-                                                        )
-                                                    }
-                                                }
-                                            }
+                                        if (isSelected) {
+                                            Icon(
+                                                imageVector = Icons.Default.Check,
+                                                contentDescription = "Selected brush size",
+                                                tint = purpleAccent,
+                                                modifier = Modifier.size(17.dp)
+                                            )
                                         }
+                                    }
+                                }
+                            }
 
-                                        HandwritingRollableMenu.WIDTH -> {
-                                            InkStrokeRenderer.WIDTH_PRESETS.forEach { preset ->
-                                                val isSelected = kotlin.math.abs(selectedWidthPx - preset.widthPx) < 0.2f
-                                                val strokeStrokePx = preset.widthPx
-                                                Row(
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .background(if (isSelected) selectedRowTint else Color.Transparent)
-                                                        .semantics { contentDescription = "${preset.label} brush size" }
-                                                        .clickable {
-                                                            onSelectWidth(preset.widthPx)
-                                                            isPanModeActive = false
-                                                            if (selectedTool != StrokeTool.PEN) {
-                                                                onSelectTool(StrokeTool.PEN)
-                                                            }
-                                                            closeMenu()
-                                                        }
-                                                        .padding(horizontal = 14.dp, vertical = 9.dp),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.SpaceBetween
-                                                ) {
-                                                    // Little brushstroke illustration adapting to Dark/Light/System theme
-                                                    Box(
-                                                        contentAlignment = Alignment.Center,
-                                                        modifier = Modifier
-                                                            .width(84.dp)
-                                                            .height(24.dp)
-                                                    ) {
-                                                        Canvas(modifier = Modifier.fillMaxSize()) {
-                                                            val w = size.width
-                                                            val h = size.height
-                                                            val path = Path().apply {
-                                                                moveTo(w * 0.08f, h * 0.66f)
-                                                                cubicTo(
-                                                                    w * 0.30f, h * 0.14f,
-                                                                    w * 0.68f, h * 0.90f,
-                                                                    w * 0.92f, h * 0.34f
-                                                                )
-                                                            }
-                                                            drawPath(
-                                                                path = path,
-                                                                color = adaptiveBrushColor,
-                                                                style = Stroke(
-                                                                    width = strokeStrokePx.dp.toPx().coerceIn(2f, 15.dp.toPx()),
-                                                                    cap = StrokeCap.Round,
-                                                                    join = StrokeJoin.Round
-                                                                )
-                                                            )
-                                                        }
-                                                    }
-                                                    AnimatedVisibility(
-                                                        visible = isSelected,
-                                                        enter = scaleIn(initialScale = 0.45f, animationSpec = tween(140)) + fadeIn(tween(110)),
-                                                        exit = fadeOut(tween(90))
-                                                    ) {
-                                                        Icon(
-                                                            imageVector = Icons.Default.Check,
-                                                            contentDescription = "Selected brush size",
-                                                            tint = purpleAccent,
-                                                            modifier = Modifier.size(17.dp)
-                                                        )
-                                                    }
-                                                }
+                            HandwritingRollableMenu.PAPER -> {
+                                PAPER_MENU_OPTIONS.forEach { (bg, label, icon) ->
+                                    val isSelected = pageBackground == bg
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .background(if (isSelected) selectedRowTint else Color.Transparent)
+                                            .semantics { contentDescription = "$label paper" }
+                                            .clickable {
+                                                onSelectBackground(bg)
+                                                controller.close()
                                             }
+                                            .padding(horizontal = 14.dp, vertical = rowVerticalPad),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = icon,
+                                                contentDescription = null,
+                                                tint = if (isSelected) purpleAccent else primaryText.copy(alpha = 0.72f),
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Text(
+                                                text = label,
+                                                fontSize = 13.5.sp,
+                                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                                color = if (isSelected) purpleAccent else primaryText
+                                            )
                                         }
-
-                                        HandwritingRollableMenu.PAPER -> {
-                                            paperOptions.forEach { (bg, label, icon) ->
-                                                val isSelected = pageBackground == bg
-                                                Row(
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .background(if (isSelected) selectedRowTint else Color.Transparent)
-                                                        .semantics { contentDescription = "$label paper" }
-                                                        .clickable {
-                                                            onSelectBackground(bg)
-                                                            closeMenu()
-                                                        }
-                                                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.SpaceBetween
-                                                ) {
-                                                    Row(
-                                                        verticalAlignment = Alignment.CenterVertically,
-                                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                                    ) {
-                                                        Icon(
-                                                            imageVector = icon,
-                                                            contentDescription = null,
-                                                            tint = if (isSelected) purpleAccent else primaryText.copy(alpha = 0.72f),
-                                                            modifier = Modifier.size(16.dp)
-                                                        )
-                                                        Text(
-                                                            text = label,
-                                                            fontSize = 13.5.sp,
-                                                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                                                            color = if (isSelected) purpleAccent else primaryText
-                                                        )
-                                                    }
-                                                    AnimatedVisibility(
-                                                        visible = isSelected,
-                                                        enter = scaleIn(initialScale = 0.45f, animationSpec = tween(140)) + fadeIn(tween(110)),
-                                                        exit = fadeOut(tween(90))
-                                                    ) {
-                                                        Icon(
-                                                            imageVector = Icons.Default.Check,
-                                                            contentDescription = "Selected paper style",
-                                                            tint = purpleAccent,
-                                                            modifier = Modifier.size(17.dp)
-                                                        )
-                                                    }
-                                                }
-                                            }
+                                        if (isSelected) {
+                                            Icon(
+                                                imageVector = Icons.Default.Check,
+                                                contentDescription = "Selected paper style",
+                                                tint = purpleAccent,
+                                                modifier = Modifier.size(17.dp)
+                                            )
                                         }
+                                    }
                                 }
                             }
                         }

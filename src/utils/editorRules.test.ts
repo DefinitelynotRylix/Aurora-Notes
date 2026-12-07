@@ -1062,4 +1062,61 @@ test('handwritten title-tag editor helpers normalize, toggle, add, and format ta
   assert.equal(formatHandwrittenHeaderTagSummary(['Design', 'Work', 'Ideas']), '#Design +2');
 });
 
+import {
+  computeViewportLayoutMode,
+  computeDropdownMaxHeightPx,
+} from './editorRules';
+
+test('computeViewportLayoutMode activates tablet left-tag rail and compact bars ONLY in tablet mode or horizontal mode', () => {
+  // Portrait phones (390x844, 412x915, 480x854) -> NEVER activate horizontal/tablet layout
+  for (const [w, h] of [
+    [390, 844],
+    [412, 915],
+    [480, 854],
+    [360, 800],
+  ]) {
+    const portrait = computeViewportLayoutMode(w, h);
+    assert.equal(portrait.isTabletOrHorizontal, false, `${w}x${h} portrait phone must not use tablet/horizontal mode`);
+    assert.equal(portrait.isCompactHeightLandscape, false);
+    assert.equal(portrait.useLeftTagRail, false);
+    assert.equal(portrait.useCompactHeader, false);
+    assert.equal(portrait.useCompactNavbar, false);
+  }
+
+  // Narrow & standard Horizontal Phones (568x320, 844x390, 915x412) -> tablet left-side tags + compact header/navbar
+  for (const [w, h] of [
+    [568, 320],
+    [667, 375],
+    [844, 390],
+    [915, 412],
+  ]) {
+    const phoneLandscape = computeViewportLayoutMode(w, h);
+    assert.equal(phoneLandscape.isTabletOrHorizontal, true, `${w}x${h} horizontal phone must activate tablet/horizontal mode`);
+    assert.equal(phoneLandscape.isCompactHeightLandscape, true);
+    assert.equal(phoneLandscape.useLeftTagRail, true);
+    assert.equal(phoneLandscape.useCompactHeader, true);
+    assert.equal(phoneLandscape.useCompactNavbar, true);
+  }
+
+  // Portrait Tablet (768x1024) & Full Tablet Landscape (1280x800) -> tablet left-side tags without compact-height squeezing
+  for (const [w, h] of [
+    [768, 1024],
+    [1280, 800],
+  ]) {
+    const tablet = computeViewportLayoutMode(w, h);
+    assert.equal(tablet.isTabletOrHorizontal, true);
+    assert.equal(tablet.isCompactHeightLandscape, false);
+    assert.equal(tablet.useLeftTagRail, true);
+    assert.equal(tablet.useCompactHeader, false);
+    assert.equal(tablet.useCompactNavbar, false);
+  }
+});
+
+test('computeDropdownMaxHeightPx clamps rollable menus inside short landscape viewports', () => {
+  assert.equal(computeDropdownMaxHeightPx(390, 56, 12, 120), 322);
+  assert.equal(computeDropdownMaxHeightPx(390, 340, 12, 120), 120);
+  assert.equal(computeDropdownMaxHeightPx(900, 64, 16, 120), 820);
+});
+
+
 
