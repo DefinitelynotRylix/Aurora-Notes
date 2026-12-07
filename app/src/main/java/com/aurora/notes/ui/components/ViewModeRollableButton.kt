@@ -35,6 +35,9 @@ import com.aurora.notes.ui.theme.AuroraRoyalViolet
 import com.aurora.notes.ui.theme.LocalAuroraDarkTheme
 import kotlinx.coroutines.launch
 
+private val VIEW_MODE_POPUP_SHAPE = RoundedCornerShape(22.dp)
+private val VIEW_MODE_BUTTON_SHAPE = RoundedCornerShape(13.dp)
+
 /**
  * Rollable / expandable view-mode window button replacing the direct Grid/Column toggle.
  * Uses pure GPU-layer scaling from TransformOrigin(1f, 0f) with zero per-frame shadow caster
@@ -57,10 +60,12 @@ fun ViewModeRollableButton(
     var highlightedIsGrid by remember(isGridView) { mutableStateOf(isGridView) }
     val rollProgress = remember { Animatable(0f) }
 
-    val smoothRollEasing = remember { CubicBezierEasing(0.16f, 1f, 0.3f, 1f) }
+    val smoothRollOpenEasing = remember { CubicBezierEasing(0.22f, 0.86f, 0.30f, 1.0f) }
+    val smoothRollCloseEasing = remember { CubicBezierEasing(0.32f, 0.0f, 0.68f, 1.0f) }
     val purpleAccent = if (isDarkTheme) Color(0xFFC296FD) else AuroraRoyalViolet
     val cardBackground = if (isDarkTheme) Color(0xFF211B2B) else Color(0xFFFFFFFF)
     val cardBorder = if (isDarkTheme) Color(0xFF3E3254) else Color(0xFFE3CFF9)
+    val cardBorderStroke = remember(cardBorder) { BorderStroke(1.2.dp, cardBorder) }
     val primaryText = if (isDarkTheme) Color(0xFFF7EEFC) else Color(0xFF1E1A24)
     val secondaryText = if (isDarkTheme) Color(0xFFA39BAC) else Color(0xFF797487)
     val dividerColor = if (isDarkTheme) Color(0xFF342A45) else Color(0xFFEDE4FA)
@@ -76,7 +81,7 @@ fun ViewModeRollableButton(
         coroutineScope.launch {
             rollProgress.animateTo(
                 targetValue = 0f,
-                animationSpec = tween(durationMillis = 125, easing = smoothRollEasing)
+                animationSpec = tween(durationMillis = 150, easing = smoothRollCloseEasing)
             )
             isPopupMounted = false
             isCommittingSelection = false
@@ -91,7 +96,7 @@ fun ViewModeRollableButton(
         coroutineScope.launch {
             rollProgress.animateTo(
                 targetValue = 0f,
-                animationSpec = tween(durationMillis = 135, easing = smoothRollEasing)
+                animationSpec = tween(durationMillis = 150, easing = smoothRollCloseEasing)
             )
             isPopupMounted = false
             isCommittingSelection = false
@@ -105,16 +110,17 @@ fun ViewModeRollableButton(
     LaunchedEffect(isPopupMounted) {
         if (isPopupMounted) {
             rollProgress.snapTo(0f)
+            withFrameNanos { }
             rollProgress.animateTo(
                 targetValue = 1f,
-                animationSpec = tween(durationMillis = 160, easing = smoothRollEasing)
+                animationSpec = tween(durationMillis = 200, easing = smoothRollOpenEasing)
             )
         }
     }
 
     Box(modifier = modifier) {
         Surface(
-            shape = RoundedCornerShape(13.dp),
+            shape = VIEW_MODE_BUTTON_SHAPE,
             color = if (isPopupMounted) {
                 purpleAccent.copy(alpha = if (isDarkTheme) 0.2f else 0.12f)
             } else {
@@ -126,7 +132,7 @@ fun ViewModeRollableButton(
             ),
             modifier = Modifier
                 .size(buttonSize)
-                .clip(RoundedCornerShape(13.dp))
+                .clip(VIEW_MODE_BUTTON_SHAPE)
                 .clickable(enabled = !isCommittingSelection) {
                     if (isPopupMounted) {
                         closeMenuGracefully()
@@ -160,9 +166,9 @@ fun ViewModeRollableButton(
                 properties = PopupProperties(focusable = true)
             ) {
                 Surface(
-                    shape = RoundedCornerShape(22.dp),
+                    shape = VIEW_MODE_POPUP_SHAPE,
                     color = cardBackground,
-                    border = BorderStroke(1.2.dp, cardBorder),
+                    border = cardBorderStroke,
                     shadowElevation = 0.dp,
                     modifier = Modifier
                         .width(232.dp)
@@ -170,7 +176,8 @@ fun ViewModeRollableButton(
                         .graphicsLayer {
                             val p = rollProgress.value.coerceIn(0f, 1f)
                             transformOrigin = TransformOrigin(1f, 0f)
-                            scaleY = 0.80f + (0.20f * p)
+                            scaleX = 0.96f + (0.04f * p)
+                            scaleY = 0.86f + (0.14f * p)
                             translationY = -slideLiftPx * (1f - p)
                             alpha = p
                         }
