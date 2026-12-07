@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color as AndroidColor
 import android.graphics.Paint
+import android.graphics.Path as AndroidPath
 import android.graphics.RectF
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -47,6 +48,13 @@ data class InkEraserPreset(
 data class CircleEraseResult(
     val removedStrokeIds: List<String>,
     val addedStrokes: List<InkStroke>
+)
+
+data class InkStrokeBounds(
+    val minX: Float,
+    val minY: Float,
+    val maxX: Float,
+    val maxY: Float
 )
 
 object InkStrokeRenderer {
@@ -252,6 +260,218 @@ object InkStrokeRenderer {
             }
         }
         return samples
+    }
+
+    fun computeInkPointsBounds(points: List<InkPoint>): InkStrokeBounds? {
+        if (points.isEmpty()) return null
+        var minX = Float.POSITIVE_INFINITY
+        var maxX = Float.NEGATIVE_INFINITY
+        var minY = Float.POSITIVE_INFINITY
+        var maxY = Float.NEGATIVE_INFINITY
+        for (i in points.indices) {
+            val p = points[i]
+            if (p.x < minX) minX = p.x
+            if (p.x > maxX) maxX = p.x
+            if (p.y < minY) minY = p.y
+            if (p.y > maxY) maxY = p.y
+        }
+        return InkStrokeBounds(minX = minX, minY = minY, maxX = maxX, maxY = maxY)
+    }
+
+    fun isStrokeBoundsVisible(
+        bounds: InkStrokeBounds?,
+        viewMinX: Float,
+        viewMinY: Float,
+        viewMaxX: Float,
+        viewMaxY: Float,
+        paddingNorm: Float = 0.02f
+    ): Boolean {
+        if (bounds == null) return false
+        return !(
+            bounds.maxX + paddingNorm < viewMinX ||
+                bounds.minX - paddingNorm > viewMaxX ||
+                bounds.maxY + paddingNorm < viewMinY ||
+                bounds.minY - paddingNorm > viewMaxY
+            )
+    }
+
+    /**
+     * Draws smoothed unit-space stroke samples onto a native Android Canvas using
+     * sub-pixel chord skipping + quantized-width Path batching so dense strokes draw
+     * in a handful of GPU paths instead of hundreds of overlapping drawLine calls.
+     */
+    fun drawUnitSamplesToAndroidCanvas(
+        canvas: Canvas,
+        unitSamples: List<SmoothedRenderSample>,
+        colorArgb: Int,
+        pixelsPerUnit: Float,
+        offsetXPx: Float,
+        offsetYPx: Float,
+        widthScaleMul: Float,
+        strokePaint: Paint,
+        dotPaint: Paint,
+        pathBuffer: AndroidPath,
+        minSegmentStepPx: Float = 1.2f
+    ) {
+        if (unitSamples.isEmpty()) return
+        if (unitSamples.size == 1) {
+            val s = unitSamples[0]
+            dotPaint.color = colorArgb
+            canvas.drawCircle(
+                s.xPx * pixelsPerUnit + offsetXPx,
+                s.yPx * pixelsPerUnit + offsetYPx,
+                max(0.8f, s.widthPx * widthScaleMul) * 0.5f,
+                dotPaint
+            )
+            return
+        }
+
+        strokePaint.color = colorArgb
+        val minStepSq = minSegmentStepPx * minSegmentStepPx
+
+        fun quantizeBucket(wPx: Float): Float = (max(0.8f, wPx) * 2f).roundToInt() * 0.5f
+
+        val first = unitSamples[0]
+        var lastDrawnX = first.xPx * pixelsPerUnit + offsetXPx
+        var lastDrawnY = first.yPx * pixelsPerUnit + offsetYPx
+        var activeBucketW = quantizeBucket(((first.widthPx + unitSamples[1].widthPx) * 0.5f) * widthScaleMul)
+        pathBuffer.rewind()
+        pathBuffer.moveTo(lastDrawnX, lastDrawnY)
+        var segmentCountInPath = 0
+
+        val lastIdx = unitSamples.lastIndex
+        for (i in 1..lastIdx) {
+            val cur = unitSamples[i]
+            val cx = cur.xPx * pixelsPerUnit + offsetXPx
+            val cy = cur.yPx * pixelsPerUnit + offsetYPx
+            val dx = cx - lastDrawnX
+            val dy = cy - lastDrawnY
+            val distSq = dx * dx + dy * dy
+            val segW = quantizeBucket(cur.widthPx * widthScaleMul)
+
+            // Skip redundant micro-points on zoomed-out scribbles unless endpoint or width changed
+            if (i < lastIdx && distSq < minStepSq && segW == activeBucketW) {
+                continue
+            }
+
+            if (segW != activeBucketW && segmentCountInPath > 0) {
+                // Connect smoothly across width transition, flush current path, start next width bucket
+                pathBuffer.lineTo(cx, cy)
+                strokePaint.strokeWidth = activeBucketW
+                canvas.drawPath(pathBuffer, strokePaint)
+                pathBuffer.rewind()
+                pathBuffer.moveTo(cx, cy)
+                activeBucketW = segW
+                segmentCountInPath = 0
+            } else {
+                pathBuffer.lineTo(cx, cy)
+                segmentCountInPath++
+            }
+            lastDrawnX = cx
+            lastDrawnY = cy
+        }
+
+        if (segmentCountInPath > 0) {
+            strokePaint.strokeWidth = activeBucketW
+            canvas.drawPath(pathBuffer, strokePaint)
+        }
+    }
+
+    fun drawPaperBackgroundToAndroidCanvas(
+        canvas: Canvas,
+        width: Float,
+        height: Float,
+        background: PageBackground,
+        zoomScale: Float = 1f,
+        panXNorm: Float = 0f,
+        panYNorm: Float = 0f,
+        bgPaint: Paint,
+        grainPaint: Paint,
+        marginPaint: Paint,
+        rulePaint: Paint,
+        gridPaint: Paint
+    ) {
+        if (width <= 0f || height <= 0f) return
+        bgPaint.color = 0xFFFBF9F5.toInt()
+        canvas.drawRect(0f, 0f, width, height, bgPaint)
+
+        val safeZoom = clampContinuousCanvasZoom(zoomScale)
+        val pixelsPerUnit = max(1f, width * safeZoom)
+        val originXPx = -panXNorm * pixelsPerUnit
+        val originYPx = -panYNorm * pixelsPerUnit
+
+        // Subtle world-locked grain dots
+        grainPaint.color = 0x146C5FA0
+        val step = max(18f, 42f * safeZoom)
+        val startCol = kotlin.math.floor((panXNorm * pixelsPerUnit) / step).toInt()
+        val endCol = kotlin.math.ceil((panXNorm * pixelsPerUnit + width) / step).toInt()
+        val startRow = kotlin.math.floor((panYNorm * pixelsPerUnit) / step).toInt()
+        val endRow = kotlin.math.ceil((panYNorm * pixelsPerUnit + height) / step).toInt()
+        val grainR = max(0.5f, 0.7f * safeZoom)
+        for (col in startCol..endCol) {
+            val gx = originXPx + col * step + 16f * safeZoom
+            if (gx < 0f || gx > width) continue
+            val colOffset = (((col % 3) + 3) % 3) * 11f * safeZoom
+            for (r in startRow..endRow) {
+                val gy = originYPx + r * step + 18f * safeZoom + colOffset
+                if (gy in 0f..height) {
+                    canvas.drawCircle(gx, gy, grainR, grainPaint)
+                }
+            }
+        }
+
+        when (background) {
+            PageBackground.BLANK -> Unit
+            PageBackground.RULED -> {
+                val worldSpacing = max(0.044f, 30f / max(1f, width))
+                val screenSpacing = max(12f, worldSpacing * pixelsPerUnit)
+                val marginX = originXPx + 0.11f * pixelsPerUnit
+                if (marginX in -4f..(width + 4f)) {
+                    marginPaint.color = 0xFFE7B8C8.toInt()
+                    marginPaint.strokeWidth = max(0.8f, 1.4f * safeZoom)
+                    canvas.drawLine(marginX, 0f, marginX, height, marginPaint)
+                }
+                rulePaint.color = 0xFFD7D3EC.toInt()
+                rulePaint.strokeWidth = max(0.7f, 1.1f * safeZoom)
+                val firstIdx = max(0, kotlin.math.floor((panYNorm - worldSpacing * 1.4f) / worldSpacing).toInt())
+                var idx = firstIdx
+                while (true) {
+                    val wy = worldSpacing * 1.4f + idx * worldSpacing
+                    val sy = (wy - panYNorm) * pixelsPerUnit
+                    if (sy > height + screenSpacing) break
+                    if (sy >= -2f) {
+                        canvas.drawLine(0f, sy, width, sy, rulePaint)
+                    }
+                    idx++
+                }
+            }
+            PageBackground.GRID -> {
+                val worldCell = max(0.036f, 24f / max(1f, width))
+                val screenCell = max(10f, worldCell * pixelsPerUnit)
+                gridPaint.color = 0xFFDFDCF0.toInt()
+                gridPaint.strokeWidth = max(0.6f, 1f * safeZoom)
+                var colIdx = max(1, kotlin.math.floor(panXNorm / worldCell).toInt())
+                while (true) {
+                    val wx = colIdx * worldCell
+                    val sx = (wx - panXNorm) * pixelsPerUnit
+                    if (sx > width + screenCell) break
+                    if (sx >= -2f) {
+                        canvas.drawLine(sx, 0f, sx, height, gridPaint)
+                    }
+                    colIdx++
+                }
+                var rowIdx = max(1, kotlin.math.floor(panYNorm / worldCell).toInt())
+                while (true) {
+                    val wy = rowIdx * worldCell
+                    val sy = (wy - panYNorm) * pixelsPerUnit
+                    if (sy > height + screenCell) break
+                    if (sy >= -2f) {
+                        canvas.drawLine(0f, sy, width, sy, gridPaint)
+                    }
+                    rowIdx++
+                }
+            }
+        }
     }
 
     fun DrawScope.drawPaperBackground(
@@ -576,7 +796,8 @@ object InkStrokeRenderer {
         toXNorm: Float,
         toYNorm: Float,
         eraserRadiusNorm: Float,
-        canvasWidthPx: Float
+        canvasWidthPx: Float,
+        boundsLookup: ((InkStroke) -> InkStrokeBounds?)? = null
     ): CircleEraseResult {
         if (
             !fromXNorm.isFinite() ||
@@ -614,29 +835,33 @@ object InkStrokeRenderer {
 
         for (stroke in strokes) {
             if (stroke.isErased) continue
+            val halfStrokeNorm = (stroke.baseWidthPx * 0.25f) / safeW
+            val cachedBounds = boundsLookup?.invoke(stroke)
+            if (cachedBounds != null) {
+                if (
+                    cachedBounds.maxX < sweepMinX - halfStrokeNorm ||
+                    cachedBounds.minX > sweepMaxX + halfStrokeNorm ||
+                    cachedBounds.maxY < sweepMinY - halfStrokeNorm ||
+                    cachedBounds.minY > sweepMaxY + halfStrokeNorm
+                ) {
+                    continue
+                }
+            }
             val pts = decodedLookup(stroke)
             if (pts.isEmpty()) continue
 
-            val halfStrokeNorm = (stroke.baseWidthPx * 0.25f) / safeW
             val effectiveRadius = safeRadius + halfStrokeNorm
 
-            var minX = Float.POSITIVE_INFINITY
-            var maxX = Float.NEGATIVE_INFINITY
-            var minY = Float.POSITIVE_INFINITY
-            var maxY = Float.NEGATIVE_INFINITY
-            for (p in pts) {
-                if (p.x < minX) minX = p.x
-                if (p.x > maxX) maxX = p.x
-                if (p.y < minY) minY = p.y
-                if (p.y > maxY) maxY = p.y
-            }
-            if (
-                maxX < sweepMinX - halfStrokeNorm ||
-                minX > sweepMaxX + halfStrokeNorm ||
-                maxY < sweepMinY - halfStrokeNorm ||
-                minY > sweepMaxY + halfStrokeNorm
-            ) {
-                continue
+            if (cachedBounds == null) {
+                val computedBounds = computeInkPointsBounds(pts) ?: continue
+                if (
+                    computedBounds.maxX < sweepMinX - halfStrokeNorm ||
+                    computedBounds.minX > sweepMaxX + halfStrokeNorm ||
+                    computedBounds.maxY < sweepMinY - halfStrokeNorm ||
+                    computedBounds.minY > sweepMaxY + halfStrokeNorm
+                ) {
+                    continue
+                }
             }
 
             var pieces: List<List<InkPoint>> = listOf(pts)
@@ -690,7 +915,9 @@ object InkStrokeRenderer {
         canvas: Canvas,
         rect: RectF,
         background: PageBackground,
-        strokes: List<InkStroke>
+        strokes: List<InkStroke>,
+        subdivisionsPerSegment: Int = 4,
+        minSegmentStepPx: Float = 1.0f
     ) {
         val width = rect.width()
         val height = rect.height()
@@ -768,27 +995,29 @@ object InkStrokeRenderer {
         val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.FILL
         }
+        val pathBuffer = AndroidPath()
 
         for ((stroke, pts) in decodedPairs) {
-            val samples = buildCatmullRomRenderSamples(
+            val unitSamples = buildCatmullRomRenderSamples(
                 rawPoints = pts,
-                canvasWidthPx = exportWidthPx,
-                baseWidthPx = stroke.baseWidthPx * widthScale,
-                subdivisionsPerSegment = 4
+                canvasWidthPx = 1f,
+                baseWidthPx = stroke.baseWidthPx,
+                subdivisionsPerSegment = subdivisionsPerSegment
             )
-            if (samples.isEmpty()) continue
-            if (samples.size == 1) {
-                dotPaint.color = stroke.colorArgb
-                canvas.drawCircle(samples[0].xPx, samples[0].yPx, samples[0].widthPx * 0.5f, dotPaint)
-                continue
-            }
-            strokePaint.color = stroke.colorArgb
-            for (i in 0 until samples.size - 1) {
-                val a = samples[i]
-                val b = samples[i + 1]
-                strokePaint.strokeWidth = (a.widthPx + b.widthPx) * 0.5f
-                canvas.drawLine(a.xPx, a.yPx, b.xPx, b.yPx, strokePaint)
-            }
+            if (unitSamples.isEmpty()) continue
+            drawUnitSamplesToAndroidCanvas(
+                canvas = canvas,
+                unitSamples = unitSamples,
+                colorArgb = stroke.colorArgb,
+                pixelsPerUnit = exportWidthPx,
+                offsetXPx = 0f,
+                offsetYPx = 0f,
+                widthScaleMul = widthScale,
+                strokePaint = strokePaint,
+                dotPaint = dotPaint,
+                pathBuffer = pathBuffer,
+                minSegmentStepPx = minSegmentStepPx
+            )
         }
         canvas.restore()
     }
@@ -811,7 +1040,9 @@ object InkStrokeRenderer {
                 canvas = canvas,
                 rect = RectF(0f, 0f, widthPx.toFloat(), heightPx.toFloat()),
                 background = background,
-                strokes = visible
+                strokes = visible,
+                subdivisionsPerSegment = 1,
+                minSegmentStepPx = 1.4f
             )
             val out = ByteArrayOutputStream()
             bmp.compress(Bitmap.CompressFormat.PNG, 90, out)

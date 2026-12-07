@@ -1,5 +1,9 @@
 package com.aurora.notes.ui.components
 
+import android.graphics.Bitmap
+import android.graphics.Canvas as AndroidCanvas
+import android.graphics.Paint as AndroidPaint
+import android.graphics.Path as AndroidPath
 import android.view.MotionEvent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
@@ -47,10 +51,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
@@ -82,6 +88,7 @@ import com.aurora.notes.model.PageBackground
 import com.aurora.notes.model.StrokeTool
 import com.aurora.notes.ui.theme.AuroraRoyalViolet
 import com.aurora.notes.ui.theme.LocalAuroraDarkTheme
+import com.aurora.notes.util.InkStrokeBounds
 import com.aurora.notes.util.InkStrokeRenderer
 import com.aurora.notes.util.InkStrokeRenderer.drawInkStroke
 import com.aurora.notes.util.InkStrokeRenderer.drawPaperBackground
@@ -92,6 +99,64 @@ import java.util.UUID
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.roundToInt
+
+private class InkStaticBackingCache {
+    var bitmap: Bitmap? = null
+    var androidCanvas: AndroidCanvas? = null
+    var imageBitmap: ImageBitmap? = null
+    var widthPx: Int = 0
+    var heightPx: Int = 0
+    var background: PageBackground? = null
+    var zoomScale: Float = -1f
+    var panXNorm: Float = -1f
+    var panYNorm: Float = -1f
+    val renderedEntries: MutableList<Pair<String, ByteArray>> = ArrayList()
+    val renderedIdSet: HashSet<String> = HashSet()
+
+    val bgPaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG)
+    val grainPaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG)
+    val marginPaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG)
+    val rulePaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG)
+    val gridPaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG)
+    val strokePaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
+        style = AndroidPaint.Style.STROKE
+        strokeCap = AndroidPaint.Cap.ROUND
+        strokeJoin = AndroidPaint.Join.ROUND
+    }
+    val dotPaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
+        style = AndroidPaint.Style.FILL
+    }
+    val pathBuffer = AndroidPath()
+
+    fun ensureBitmap(w: Int, h: Int): Bitmap? {
+        if (w <= 0 || h <= 0) return null
+        val cur = bitmap
+        if (cur != null && !cur.isRecycled && widthPx == w && heightPx == h) {
+            return cur
+        }
+        cur?.recycle()
+        val created = runCatching { Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888) }.getOrNull()
+        bitmap = created
+        androidCanvas = created?.let { AndroidCanvas(it) }
+        imageBitmap = null
+        widthPx = if (created != null) w else 0
+        heightPx = if (created != null) h else 0
+        renderedEntries.clear()
+        renderedIdSet.clear()
+        return created
+    }
+
+    fun recycle() {
+        bitmap?.recycle()
+        bitmap = null
+        androidCanvas = null
+        imageBitmap = null
+        widthPx = 0
+        heightPx = 0
+        renderedEntries.clear()
+        renderedIdSet.clear()
+    }
+}
 
 private data class PendingStrokeOverlay(
     val points: List<InkPoint>,
@@ -280,8 +345,9 @@ fun HandwritingCanvas(
         }
     }
 
-    // Incremental decode & normalized spline sample caches immune to SnapshotStateList identity reuse
+    // Incremental decode, bounding box, & normalized spline sample caches immune to SnapshotStateList identity reuse
     val decodedStrokeCache = remember { mutableMapOf<String, Pair<ByteArray, List<InkPoint>>>() }
+    val strokeBoundsCache = remember { mutableMapOf<String, Pair<ByteArray, InkStrokeBounds?>>() }
     val smoothedUnitSampleCache = remember { mutableMapOf<String, Triple<ByteArray, Float, List<SmoothedRenderSample>>>() }
 
     fun decodeCachedPoints(stroke: InkStroke): List<InkPoint> {
@@ -291,7 +357,19 @@ fun HandwritingCanvas(
         }
         val decoded = InkPointBlobCodec.decode(stroke.points)
         decodedStrokeCache[stroke.id] = stroke.points to decoded
+        strokeBoundsCache[stroke.id] = stroke.points to InkStrokeRenderer.computeInkPointsBounds(decoded)
         return decoded
+    }
+
+    fun getCachedStrokeBounds(stroke: InkStroke): InkStrokeBounds? {
+        val existing = strokeBoundsCache[stroke.id]
+        if (existing != null && (existing.first === stroke.points || existing.first.contentEquals(stroke.points))) {
+            return existing.second
+        }
+        val pts = decodeCachedPoints(stroke)
+        val bounds = InkStrokeRenderer.computeInkPointsBounds(pts)
+        strokeBoundsCache[stroke.id] = stroke.points to bounds
+        return bounds
     }
 
     fun getCachedUnitSamples(stroke: InkStroke, pts: List<InkPoint>): List<SmoothedRenderSample> {
@@ -553,7 +631,8 @@ fun HandwritingCanvas(
                                         toXNorm = toX,
                                         toYNorm = toY,
                                         eraserRadiusNorm = eraserRadiusNorm,
-                                        canvasWidthPx = pixelsPerUnit
+                                        canvasWidthPx = pixelsPerUnit,
+                                        boundsLookup = { s -> getCachedStrokeBounds(s) }
                                     )
                                     if (result.removedStrokeIds.isNotEmpty() || result.addedStrokes.isNotEmpty()) {
                                         val removedSet = result.removedStrokeIds.toSet()
@@ -569,7 +648,9 @@ fun HandwritingCanvas(
                                         for (added in result.addedStrokes) {
                                             pool.add(added)
                                             pendingAddedStrokes.add(added)
-                                            decodedStrokeCache[added.id] = added.points to InkPointBlobCodec.decode(added.points)
+                                            val decodedAdded = InkPointBlobCodec.decode(added.points)
+                                            decodedStrokeCache[added.id] = added.points to decodedAdded
+                                            strokeBoundsCache[added.id] = added.points to InkStrokeRenderer.computeInkPointsBounds(decodedAdded)
                                         }
                                     }
                                 }
@@ -852,6 +933,7 @@ fun HandwritingCanvas(
             }
 
             val decodePointsStable = remember { { s: InkStroke -> decodeCachedPoints(s) } }
+            val getBoundsStable = remember { { s: InkStroke -> getCachedStrokeBounds(s) } }
             val getUnitSamplesStable = remember {
                 { s: InkStroke, pts: List<InkPoint> -> getCachedUnitSamples(s, pts) }
             }
@@ -869,6 +951,7 @@ fun HandwritingCanvas(
                 canvasPanXNormState = canvasPanXNormState,
                 canvasPanYNormState = canvasPanYNormState,
                 decodeCachedPoints = decodePointsStable,
+                getCachedBounds = getBoundsStable,
                 getCachedUnitSamples = getUnitSamplesStable,
                 modifier = pointerModifier
             )
@@ -1046,75 +1129,198 @@ private fun HandwritingInkPaperCanvas(
     canvasPanXNormState: State<Float>,
     canvasPanYNormState: State<Float>,
     decodeCachedPoints: (InkStroke) -> List<InkPoint>,
+    getCachedBounds: (InkStroke) -> InkStrokeBounds?,
     getCachedUnitSamples: (InkStroke, List<InkPoint>) -> List<SmoothedRenderSample>,
     modifier: Modifier = Modifier
 ) {
-    val visibleStrokes by remember(strokes) {
+    // Only filter !isErased and preserve zOrder without re-sorting when already monotonic;
+    // do not read activeStrokeIdState here so pointer down/up never triggers an O(N log N) sort.
+    val visibleCommittedStrokes by remember(strokes) {
         derivedStateOf {
-            val currentLiveId = activeStrokeIdState.value
-            strokes
-                .filter { !it.isErased && it.id != currentLiveId }
-                .sortedBy { it.zOrder }
+            var isAscending = true
+            var prevZ = Int.MIN_VALUE
+            val out = ArrayList<InkStroke>(strokes.size)
+            for (i in strokes.indices) {
+                val s = strokes[i]
+                if (!s.isErased) {
+                    if (s.zOrder < prevZ) {
+                        isAscending = false
+                    }
+                    prevZ = s.zOrder
+                    out.add(s)
+                }
+            }
+            if (!isAscending) {
+                out.sortBy { it.zOrder }
+            }
+            out
         }
+    }
+
+    val staticCache = remember { InkStaticBackingCache() }
+    val liveStrokePath = remember { Path() }
+    DisposableEffect(Unit) {
+        onDispose { staticCache.recycle() }
     }
 
     Canvas(modifier = modifier) {
         clipRect {
+            val wPx = size.width.roundToInt().coerceAtLeast(1)
+            val hPx = size.height.roundToInt().coerceAtLeast(1)
             val zoomNow = canvasZoomScaleState.value
             val panXNow = canvasPanXNormState.value
             val panYNow = canvasPanYNormState.value
             val safeZoom = InkStrokeRenderer.clampContinuousCanvasZoom(zoomNow)
             val pixelsPerUnit = max(1f, size.width * safeZoom)
             val widthScale = (size.width / 800f).coerceIn(0.45f, 2.2f)
+            val widthScaleMul = widthScale * safeZoom
             val offsetXPx = -panXNow * pixelsPerUnit
             val offsetYPx = -panYNow * pixelsPerUnit
+            val viewMinX = panXNow
+            val viewMaxX = panXNow + (size.width / pixelsPerUnit)
+            val viewMinY = panYNow
+            val viewMaxY = panYNow + (size.height / pixelsPerUnit)
 
-            drawPaperBackground(
-                background = pageBackground,
-                zoomScale = safeZoom,
-                panXNorm = panXNow,
-                panYNorm = panYNow
-            )
+            val currentLiveId = activeStrokeIdState.value
+            val allVisible = visibleCommittedStrokes
 
-            val currentVisible = visibleStrokes
-            val drawnStrokeIds = HashSet<String>(currentVisible.size)
-            for (stroke in currentVisible) {
-                val pts = decodeCachedPoints(stroke)
-                val pendingOverlay = pendingCommittedStrokes[stroke.id]
-                if (pendingOverlay != null && pts.size < pendingOverlay.minPointCount) {
-                    // Wait for pending full stroke overlay below instead of drawing partial earlier snapshot
+            // Exclude the in-progress stroke (and any stroke still shadowed by a richer pending overlay)
+            // so mid-stroke saves never invalidate the static backing bitmap of previous strokes.
+            val staticStrokes = ArrayList<InkStroke>(allVisible.size)
+            for (i in allVisible.indices) {
+                val s = allVisible[i]
+                if (s.id == currentLiveId) continue
+                val pending = pendingCommittedStrokes[s.id]
+                if (pending != null && decodeCachedPoints(s).size < pending.minPointCount) {
                     continue
                 }
-                drawnStrokeIds.add(stroke.id)
-                val unitSamples = getCachedUnitSamples(stroke, pts)
-                if (unitSamples.isEmpty()) continue
-                val strokeColor = Color(stroke.colorArgb)
-                val widthScaleMul = widthScale * safeZoom
-                if (unitSamples.size == 1) {
-                    val s = unitSamples[0]
-                    drawCircle(
-                        color = strokeColor,
-                        radius = max(0.8f, s.widthPx * widthScaleMul) * 0.5f,
-                        center = Offset(s.xPx * pixelsPerUnit + offsetXPx, s.yPx * pixelsPerUnit + offsetYPx)
-                    )
-                } else {
-                    for (i in 0 until unitSamples.size - 1) {
-                        val a = unitSamples[i]
-                        val b = unitSamples[i + 1]
-                        drawLine(
-                            color = strokeColor,
-                            start = Offset(a.xPx * pixelsPerUnit + offsetXPx, a.yPx * pixelsPerUnit + offsetYPx),
-                            end = Offset(b.xPx * pixelsPerUnit + offsetXPx, b.yPx * pixelsPerUnit + offsetYPx),
-                            strokeWidth = max(0.8f, ((a.widthPx + b.widthPx) * 0.5f) * widthScaleMul),
-                            cap = StrokeCap.Round
-                        )
+                staticStrokes.add(s)
+            }
+
+            val bmp = staticCache.ensureBitmap(wPx, hPx)
+            val backingCanvas = staticCache.androidCanvas
+            if (bmp != null && backingCanvas != null) {
+                val sameTransformAndBg = staticCache.imageBitmap != null &&
+                    staticCache.background == pageBackground &&
+                    staticCache.zoomScale == safeZoom &&
+                    staticCache.panXNorm == panXNow &&
+                    staticCache.panYNorm == panYNow
+
+                var needsFullRedraw = !sameTransformAndBg
+                var appendStartIdx = 0
+
+                if (sameTransformAndBg) {
+                    val prevCount = staticCache.renderedEntries.size
+                    val currCount = staticStrokes.size
+                    if (currCount == prevCount) {
+                        var exactMatch = true
+                        for (i in 0 until prevCount) {
+                            val prevEntry = staticCache.renderedEntries[i]
+                            val curStroke = staticStrokes[i]
+                            if (prevEntry.first != curStroke.id ||
+                                (prevEntry.second !== curStroke.points && !prevEntry.second.contentEquals(curStroke.points))
+                            ) {
+                                exactMatch = false
+                                break
+                            }
+                        }
+                        if (exactMatch) {
+                            appendStartIdx = currCount
+                        } else {
+                            needsFullRedraw = true
+                        }
+                    } else if (currCount > prevCount) {
+                        var prefixMatch = true
+                        for (i in 0 until prevCount) {
+                            val prevEntry = staticCache.renderedEntries[i]
+                            val curStroke = staticStrokes[i]
+                            if (prevEntry.first != curStroke.id ||
+                                (prevEntry.second !== curStroke.points && !prevEntry.second.contentEquals(curStroke.points))
+                            ) {
+                                prefixMatch = false
+                                break
+                            }
+                        }
+                        if (prefixMatch) {
+                            // Incremental O(1) append: draw ONLY the newly finished stroke(s) onto existing bitmap
+                            appendStartIdx = prevCount
+                        } else {
+                            needsFullRedraw = true
+                        }
+                    } else {
+                        needsFullRedraw = true
                     }
                 }
+
+                if (needsFullRedraw) {
+                    InkStrokeRenderer.drawPaperBackgroundToAndroidCanvas(
+                        canvas = backingCanvas,
+                        width = wPx.toFloat(),
+                        height = hPx.toFloat(),
+                        background = pageBackground,
+                        zoomScale = safeZoom,
+                        panXNorm = panXNow,
+                        panYNorm = panYNow,
+                        bgPaint = staticCache.bgPaint,
+                        grainPaint = staticCache.grainPaint,
+                        marginPaint = staticCache.marginPaint,
+                        rulePaint = staticCache.rulePaint,
+                        gridPaint = staticCache.gridPaint
+                    )
+                    staticCache.renderedEntries.clear()
+                    staticCache.renderedIdSet.clear()
+                    appendStartIdx = 0
+                }
+
+                if (needsFullRedraw || appendStartIdx < staticStrokes.size) {
+                    for (i in appendStartIdx until staticStrokes.size) {
+                        val stroke = staticStrokes[i]
+                        staticCache.renderedEntries.add(stroke.id to stroke.points)
+                        staticCache.renderedIdSet.add(stroke.id)
+                        val bounds = getCachedBounds(stroke)
+                        val padNorm = max(0.02f, (stroke.baseWidthPx * widthScaleMul) / pixelsPerUnit)
+                        if (!InkStrokeRenderer.isStrokeBoundsVisible(bounds, viewMinX, viewMinY, viewMaxX, viewMaxY, padNorm)) {
+                            continue
+                        }
+                        val pts = decodeCachedPoints(stroke)
+                        val unitSamples = getCachedUnitSamples(stroke, pts)
+                        InkStrokeRenderer.drawUnitSamplesToAndroidCanvas(
+                            canvas = backingCanvas,
+                            unitSamples = unitSamples,
+                            colorArgb = stroke.colorArgb,
+                            pixelsPerUnit = pixelsPerUnit,
+                            offsetXPx = offsetXPx,
+                            offsetYPx = offsetYPx,
+                            widthScaleMul = widthScaleMul,
+                            strokePaint = staticCache.strokePaint,
+                            dotPaint = staticCache.dotPaint,
+                            pathBuffer = staticCache.pathBuffer,
+                            minSegmentStepPx = 1.2f
+                        )
+                    }
+                    staticCache.background = pageBackground
+                    staticCache.zoomScale = safeZoom
+                    staticCache.panXNorm = panXNow
+                    staticCache.panYNorm = panYNow
+                    bmp.prepareToDraw()
+                    staticCache.imageBitmap = bmp.asImageBitmap()
+                }
+
+                staticCache.imageBitmap?.let { cachedImg ->
+                    drawImage(image = cachedImg)
+                }
+            } else {
+                drawPaperBackground(
+                    background = pageBackground,
+                    zoomScale = safeZoom,
+                    panXNorm = panXNow,
+                    panYNorm = panYNow
+                )
             }
 
             // Draw any recently-finished strokes until parent state catches up (prevents disappearing lines)
             for ((pendingId, overlay) in pendingCommittedStrokes) {
-                if (!drawnStrokeIds.contains(pendingId)) {
+                if (!staticCache.renderedIdSet.contains(pendingId)) {
                     drawInkStroke(
                         rawPoints = overlay.points,
                         colorArgb = overlay.colorArgb,
@@ -1126,21 +1332,72 @@ private fun HandwritingInkPaperCanvas(
                 }
             }
 
-            // Draw active live stroke + ephemeral predicted tip
+            // Draw active live stroke + ephemeral predicted tip using batched Paths (fast even for 1000+ point scribbles)
             if (activeRawPoints.isNotEmpty()) {
                 val combinedPreview = if (predictedPreviewPoints.isNotEmpty()) {
                     activeRawPoints + predictedPreviewPoints
                 } else {
                     activeRawPoints
                 }
-                drawInkStroke(
+                val liveColor = Color(toolState.selectedColorArgb)
+                val samples = InkStrokeRenderer.buildCatmullRomRenderSamples(
                     rawPoints = combinedPreview,
-                    colorArgb = toolState.selectedColorArgb,
-                    baseWidthPx = toolState.selectedWidthPx,
-                    zoomScale = safeZoom,
-                    panXNorm = panXNow,
-                    panYNorm = panYNow
+                    canvasWidthPx = pixelsPerUnit,
+                    baseWidthPx = toolState.selectedWidthPx * widthScale * safeZoom,
+                    subdivisionsPerSegment = 2
                 )
+                if (samples.size == 1) {
+                    val s = samples[0]
+                    drawCircle(
+                        color = liveColor,
+                        radius = s.widthPx * 0.5f,
+                        center = Offset(s.xPx + offsetXPx, s.yPx + offsetYPx)
+                    )
+                } else if (samples.size >= 2) {
+                    fun qWidth(w: Float): Float = (max(0.8f, w) * 2f).roundToInt() * 0.5f
+                    var lastX = samples[0].xPx + offsetXPx
+                    var lastY = samples[0].yPx + offsetYPx
+                    var bucketW = qWidth((samples[0].widthPx + samples[1].widthPx) * 0.5f)
+                    liveStrokePath.reset()
+                    liveStrokePath.moveTo(lastX, lastY)
+                    var segs = 0
+                    val lastIdx = samples.lastIndex
+                    for (i in 1..lastIdx) {
+                        val cur = samples[i]
+                        val cx = cur.xPx + offsetXPx
+                        val cy = cur.yPx + offsetYPx
+                        val dx = cx - lastX
+                        val dy = cy - lastY
+                        val segW = qWidth(cur.widthPx)
+                        if (i < lastIdx && dx * dx + dy * dy < 1.44f && segW == bucketW) {
+                            continue
+                        }
+                        if (segW != bucketW && segs > 0) {
+                            liveStrokePath.lineTo(cx, cy)
+                            drawPath(
+                                path = liveStrokePath,
+                                color = liveColor,
+                                style = Stroke(width = bucketW, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                            )
+                            liveStrokePath.reset()
+                            liveStrokePath.moveTo(cx, cy)
+                            bucketW = segW
+                            segs = 0
+                        } else {
+                            liveStrokePath.lineTo(cx, cy)
+                            segs++
+                        }
+                        lastX = cx
+                        lastY = cy
+                    }
+                    if (segs > 0) {
+                        drawPath(
+                            path = liveStrokePath,
+                            color = liveColor,
+                            style = Stroke(width = bucketW, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                        )
+                    }
+                }
             }
 
             // Accurate circular eraser area reticle matching selected size

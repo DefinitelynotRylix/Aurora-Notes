@@ -9,6 +9,7 @@ import {
   buildCatmullRomRenderSamples,
   clipPolylineOutsideCircle,
   computeDynamicStrokeWidthPx,
+  computeInkPointsBounds,
   decodeBase64ToUint8Array,
   decodeInkPointsBlob,
   encodeInkPointsBlob,
@@ -17,6 +18,8 @@ import {
   findStrokesHitByEraser,
   getAllowedShareFormats,
   getPaintbrushToggleState,
+  isStrokeBoundsVisible,
+  quantizeStrokeWidthPx,
   resolveCanvasPointerAction,
   resolveNoteTypeOnSave,
   setStrokesErasedState,
@@ -521,6 +524,7 @@ import {
   HANDWRITING_WIDTH_PRESETS,
   LATEST_HANDWRITING_OPTIONS_STORAGE_KEY,
   loadLatestHandwritingOptions,
+  resolveInitialHandwritingTool,
   sanitizeHandwritingToolOptions,
   saveLatestHandwritingOptions,
 } from './handwriting';
@@ -581,5 +585,54 @@ test('latest handwriting options persist across updates and sanitize corrupt/inv
       background: 'GRID',
     }
   );
+  assert.equal(resolveInitialHandwritingTool(), 'PEN');
 });
+
+test('computeInkPointsBounds, isStrokeBoundsVisible, and quantizeStrokeWidthPx support fast spatial culling', () => {
+  assert.equal(computeInkPointsBounds([]), null);
+
+  const bounds = computeInkPointsBounds([
+    { x: 0.2, y: 0.8, t: 0, pressure: 0.5 },
+    { x: 0.55, y: 0.3, t: 10, pressure: 0.5 },
+    { x: 0.4, y: 0.9, t: 20, pressure: 0.5 },
+  ]);
+  assert.deepEqual(bounds, { minX: 0.2, minY: 0.3, maxX: 0.55, maxY: 0.9 });
+
+  assert.equal(isStrokeBoundsVisible(bounds, 0.0, 0.0, 1.0, 1.0), true);
+  assert.equal(isStrokeBoundsVisible(bounds, 0.65, 0.0, 1.5, 1.0, 0.02), false);
+  assert.equal(isStrokeBoundsVisible(bounds, 0.0, 1.0, 1.0, 2.0, 0.02), false);
+  assert.equal(isStrokeBoundsVisible(null, 0, 0, 1, 1), false);
+
+  assert.equal(quantizeStrokeWidthPx(4.12, 0.5), 4.0);
+  assert.equal(quantizeStrokeWidthPx(4.38, 0.5), 4.5);
+  assert.equal(quantizeStrokeWidthPx(0.1, 0.5), 0.5);
+
+  const eraseRes = eraseStrokesInCircle({
+    strokes: [
+      {
+        id: 'far',
+        pageId: 'p1',
+        zOrder: 1,
+        tool: 'PEN',
+        colorArgb: -1,
+        baseWidthPx: 4,
+        isErased: false,
+        points: [
+          { x: 2.0, y: 2.0, t: 0, pressure: 0.5 },
+          { x: 2.2, y: 2.2, t: 10, pressure: 0.5 },
+        ],
+      },
+    ],
+    fromXNorm: 0.2,
+    fromYNorm: 0.2,
+    toXNorm: 0.3,
+    toYNorm: 0.3,
+    eraserRadiusNorm: 0.05,
+    canvasWidthPx: 800,
+    createStrokeId: () => 'new',
+    boundsLookup: () => ({ minX: 2.0, minY: 2.0, maxX: 2.2, maxY: 2.2 }),
+  });
+  assert.deepEqual(eraseRes, { removedIds: [], addedStrokes: [] });
+});
+
 

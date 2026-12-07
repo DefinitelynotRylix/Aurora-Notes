@@ -60,6 +60,7 @@ import {
   applyStrokeReplacement,
   getPaintbrushToggleState,
   loadLatestHandwritingOptions,
+  resolveInitialHandwritingTool,
   resolveNoteTypeOnSave,
   saveLatestHandwritingOptions,
   setStrokesErasedState,
@@ -265,7 +266,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
     initialLatestInkOptions.eraserRadiusPx
   );
   const [inkSelectedTool, setInkSelectedTool] = useState<StrokeTool>(
-    initialLatestInkOptions.tool
+    () => resolveInitialHandwritingTool()
   );
   const [inkUndoStack, setInkUndoStack] = useState<SerializedInkUndoAction[]>([]);
   const [inkRedoStack, setInkRedoStack] = useState<SerializedInkUndoAction[]>([]);
@@ -275,9 +276,21 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
   const isHandwritingModeRef = useRef<boolean>(isHandwritingMode);
   const inkPageBackgroundRef = useRef<PageBackground>(inkPageBackground);
   const inkStrokesRef = useRef<SerializedInkStroke[]>(inkStrokes);
+  const cachedInkPreviewRef = useRef<string | null | undefined>(note.inkPages?.[0]?.previewPng);
+  const inkPreviewDirtyRef = useRef<boolean>(false);
+  const inkPreviewTimerRef = useRef<number | null>(null);
   isHandwritingModeRef.current = isHandwritingMode;
   inkPageBackgroundRef.current = inkPageBackground;
   inkStrokesRef.current = inkStrokes;
+
+  useEffect(() => {
+    return () => {
+      if (inkPreviewTimerRef.current !== null) {
+        window.clearTimeout(inkPreviewTimerRef.current);
+        inkPreviewTimerRef.current = null;
+      }
+    };
+  }, []);
 
   // Word-aware, delimiter-boundary & paste-isolated Undo & Redo history engine:
   // Typing a whole word continuously groups into one step; spaces, dots, question marks,
@@ -591,6 +604,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
 
   // Populate editor initial content on mount & sync checkboxes, clickable links, and Undo/Redo baseline
   useEffect(() => {
+    setInkSelectedTool(resolveInitialHandwritingTool());
     let initialHtml = note.content || '';
     let initialPlainText = '';
     if (editorRef.current) {
@@ -675,7 +689,11 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
   }, [isReadOnly, syncHistoryFlags, applyHistorySnapshot]);
 
   const persistLiveInkSnapshot = useCallback(
-    (nextStrokes: SerializedInkStroke[], nextBg: PageBackground = inkPageBackgroundRef.current) => {
+    (
+      nextStrokes: SerializedInkStroke[],
+      nextBg: PageBackground = inkPageBackgroundRef.current,
+      options?: { deferPreview?: boolean }
+    ) => {
       if (isReadOnly) return;
       inkStrokesRef.current = nextStrokes;
       inkPageBackgroundRef.current = nextBg;
@@ -707,6 +725,14 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
           (activeInkCount > 0 || nextBg !== 'BLANK' || note.noteType === 'HANDWRITING'),
       });
       const hasInkData = nextStrokes.length > 0 || computedNoteType !== 'TEXT';
+
+      let previewPng: string | null = cachedInkPreviewRef.current ?? null;
+      if (hasInkData && !options?.deferPreview) {
+        previewPng = generateInkPreviewDataUrl(nextBg, nextStrokes);
+        cachedInkPreviewRef.current = previewPng;
+        inkPreviewDirtyRef.current = false;
+      }
+
       const now = Date.now();
       const currentTags = tagsRef.current;
       const derivedCategory =
@@ -726,7 +752,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
                 pageIndex: 0,
                 background: nextBg,
                 createdAt: note.inkPages?.[0]?.createdAt || note.createdAt || now,
-                previewPng: generateInkPreviewDataUrl(nextBg, nextStrokes),
+                previewPng,
               },
             ]
           : undefined,
@@ -741,6 +767,20 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
     [inkPageId, isReadOnly, note, onSave, title]
   );
 
+  const scheduleDebouncedInkPreviewRefresh = useCallback(() => {
+    inkPreviewDirtyRef.current = true;
+    if (inkPreviewTimerRef.current !== null) {
+      window.clearTimeout(inkPreviewTimerRef.current);
+    }
+    inkPreviewTimerRef.current = window.setTimeout(() => {
+      inkPreviewTimerRef.current = null;
+      if (!inkPreviewDirtyRef.current || hasSavedRef.current || isReadOnly) return;
+      persistLiveInkSnapshot(inkStrokesRef.current, inkPageBackgroundRef.current, {
+        deferPreview: false,
+      });
+    }, 850);
+  }, [isReadOnly, persistLiveInkSnapshot]);
+
   const handleInkUndo = useCallback(() => {
     if (isReadOnly || inkUndoStack.length === 0) return;
     const action = inkUndoStack[inkUndoStack.length - 1];
@@ -749,11 +789,11 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
     if (action.type === 'addStroke') {
       const nextStrokes = setStrokesErasedState(inkStrokesRef.current, [action.strokeId], true);
       setInkStrokes(nextStrokes);
-      persistLiveInkSnapshot(nextStrokes);
+      persistLiveInkSnapshot(nextStrokes, inkPageBackgroundRef.current, { deferPreview: true });
     } else if (action.type === 'eraseStrokes') {
       const nextStrokes = setStrokesErasedState(inkStrokesRef.current, action.strokeIds, false);
       setInkStrokes(nextStrokes);
-      persistLiveInkSnapshot(nextStrokes);
+      persistLiveInkSnapshot(nextStrokes, inkPageBackgroundRef.current, { deferPreview: true });
     } else if (action.type === 'replaceStrokes') {
       const restoredOriginals = inkStrokesRef.current.filter((s) => action.removedIds.includes(s.id));
       const nextStrokes = applyStrokeReplacement(
@@ -763,13 +803,14 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
         action.addedStrokes.map((s) => s.id)
       );
       setInkStrokes(nextStrokes);
-      persistLiveInkSnapshot(nextStrokes);
+      persistLiveInkSnapshot(nextStrokes, inkPageBackgroundRef.current, { deferPreview: true });
     } else if (action.type === 'changeBackground') {
       setInkPageBackground(action.prevBackground);
-      persistLiveInkSnapshot(inkStrokesRef.current, action.prevBackground);
+      persistLiveInkSnapshot(inkStrokesRef.current, action.prevBackground, { deferPreview: true });
     }
+    scheduleDebouncedInkPreviewRefresh();
     markNoteDirty();
-  }, [isReadOnly, inkUndoStack, markNoteDirty, persistLiveInkSnapshot]);
+  }, [isReadOnly, inkUndoStack, markNoteDirty, persistLiveInkSnapshot, scheduleDebouncedInkPreviewRefresh]);
 
   const handleInkRedo = useCallback(() => {
     if (isReadOnly || inkRedoStack.length === 0) return;
@@ -779,11 +820,11 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
     if (action.type === 'addStroke') {
       const nextStrokes = setStrokesErasedState(inkStrokesRef.current, [action.strokeId], false);
       setInkStrokes(nextStrokes);
-      persistLiveInkSnapshot(nextStrokes);
+      persistLiveInkSnapshot(nextStrokes, inkPageBackgroundRef.current, { deferPreview: true });
     } else if (action.type === 'eraseStrokes') {
       const nextStrokes = setStrokesErasedState(inkStrokesRef.current, action.strokeIds, true);
       setInkStrokes(nextStrokes);
-      persistLiveInkSnapshot(nextStrokes);
+      persistLiveInkSnapshot(nextStrokes, inkPageBackgroundRef.current, { deferPreview: true });
     } else if (action.type === 'replaceStrokes') {
       const nextStrokes = applyStrokeReplacement(
         inkStrokesRef.current,
@@ -791,44 +832,69 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
         action.addedStrokes
       );
       setInkStrokes(nextStrokes);
-      persistLiveInkSnapshot(nextStrokes);
+      persistLiveInkSnapshot(nextStrokes, inkPageBackgroundRef.current, { deferPreview: true });
     } else if (action.type === 'changeBackground') {
       setInkPageBackground(action.nextBackground);
-      persistLiveInkSnapshot(inkStrokesRef.current, action.nextBackground);
+      persistLiveInkSnapshot(inkStrokesRef.current, action.nextBackground, { deferPreview: true });
     }
+    scheduleDebouncedInkPreviewRefresh();
     markNoteDirty();
-  }, [isReadOnly, inkRedoStack, markNoteDirty, persistLiveInkSnapshot]);
+  }, [isReadOnly, inkRedoStack, markNoteDirty, persistLiveInkSnapshot, scheduleDebouncedInkPreviewRefresh]);
 
   const upsertInkStrokeImmediate = useCallback(
-    (stroke: SerializedInkStroke) => {
+    (stroke: SerializedInkStroke, isFinalized = false) => {
       const prev = inkStrokesRef.current;
-      const idx = prev.findIndex((s) => s.id === stroke.id);
-      const nextStrokes =
-        idx >= 0 ? prev.map((s, i) => (i === idx ? stroke : s)) : [...prev, stroke];
+      let idx = -1;
+      if (prev.length > 0 && prev[prev.length - 1].id === stroke.id) {
+        idx = prev.length - 1;
+      } else {
+        for (let i = prev.length - 1; i >= 0; i--) {
+          if (prev[i].id === stroke.id) {
+            idx = i;
+            break;
+          }
+        }
+      }
+      let nextStrokes: SerializedInkStroke[];
+      if (idx >= 0) {
+        nextStrokes = prev.slice();
+        nextStrokes[idx] = stroke;
+      } else {
+        nextStrokes = [...prev, stroke];
+      }
       setInkStrokes(nextStrokes);
-      persistLiveInkSnapshot(nextStrokes);
+      persistLiveInkSnapshot(nextStrokes, inkPageBackgroundRef.current, { deferPreview: true });
+      if (isFinalized) {
+        scheduleDebouncedInkPreviewRefresh();
+      } else {
+        inkPreviewDirtyRef.current = true;
+      }
       markNoteDirty();
     },
-    [markNoteDirty, persistLiveInkSnapshot]
+    [markNoteDirty, persistLiveInkSnapshot, scheduleDebouncedInkPreviewRefresh]
   );
 
   const handleInkStrokeStarted = useCallback(
     (stroke: SerializedInkStroke) => {
-      upsertInkStrokeImmediate(stroke);
+      if (inkPreviewTimerRef.current !== null) {
+        window.clearTimeout(inkPreviewTimerRef.current);
+        inkPreviewTimerRef.current = null;
+      }
+      upsertInkStrokeImmediate(stroke, false);
     },
     [upsertInkStrokeImmediate]
   );
 
   const handleInkStrokeUpdated = useCallback(
     (stroke: SerializedInkStroke) => {
-      upsertInkStrokeImmediate(stroke);
+      upsertInkStrokeImmediate(stroke, false);
     },
     [upsertInkStrokeImmediate]
   );
 
   const handleInkCommitStroke = useCallback(
     (stroke: SerializedInkStroke) => {
-      upsertInkStrokeImmediate(stroke);
+      upsertInkStrokeImmediate(stroke, true);
       setInkUndoStack((prev) => [...prev, { type: 'addStroke', strokeId: stroke.id }]);
       setInkRedoStack([]);
     },
@@ -849,10 +915,11 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
         { type: 'replaceStrokes', removedIds, addedStrokes },
       ]);
       setInkRedoStack([]);
-      persistLiveInkSnapshot(nextStrokes);
+      persistLiveInkSnapshot(nextStrokes, inkPageBackgroundRef.current, { deferPreview: true });
+      scheduleDebouncedInkPreviewRefresh();
       markNoteDirty();
     },
-    [markNoteDirty, persistLiveInkSnapshot]
+    [markNoteDirty, persistLiveInkSnapshot, scheduleDebouncedInkPreviewRefresh]
   );
 
   const handleInkChangeBackground = useCallback(
@@ -869,10 +936,11 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
         { type: 'changeBackground', prevBackground: prevBg, nextBackground: nextBg },
       ]);
       setInkRedoStack([]);
-      persistLiveInkSnapshot(inkStrokesRef.current, nextBg);
+      persistLiveInkSnapshot(inkStrokesRef.current, nextBg, { deferPreview: true });
+      scheduleDebouncedInkPreviewRefresh();
       markNoteDirty();
     },
-    [inkPageBackground, markNoteDirty, persistLiveInkSnapshot]
+    [inkPageBackground, markNoteDirty, persistLiveInkSnapshot, scheduleDebouncedInkPreviewRefresh]
   );
 
   const handleTogglePaintbrush = useCallback(() => {
@@ -889,6 +957,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
       }
       window.getSelection()?.removeAllRanges();
       setActiveImagePopover(null);
+      setInkSelectedTool(resolveInitialHandwritingTool());
       setIsHandwritingMode(true);
     } else {
       const cleanHtml = (latestBodyHtmlRef.current || '')
@@ -1053,8 +1122,14 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
 
     const hasInkData = currentStrokes.length > 0 || computedNoteType !== 'TEXT';
     const previewPng = hasInkData
-      ? generateInkPreviewDataUrl(currentBg, currentStrokes)
+      ? inkPreviewDirtyRef.current || !cachedInkPreviewRef.current
+        ? generateInkPreviewDataUrl(currentBg, currentStrokes)
+        : cachedInkPreviewRef.current
       : null;
+    if (hasInkData) {
+      cachedInkPreviewRef.current = previewPng;
+      inkPreviewDirtyRef.current = false;
+    }
     const nextInkPages: SerializedInkPage[] | undefined = hasInkData
       ? [
           {
@@ -3282,10 +3357,6 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
             }}
             onSelectTool={(tool) => {
               setInkSelectedTool(tool);
-              saveLatestHandwritingOptions(
-                { tool },
-                typeof window !== 'undefined' ? window.localStorage : null
-              );
             }}
             onChangeBackground={handleInkChangeBackground}
             onStrokeStarted={handleInkStrokeStarted}

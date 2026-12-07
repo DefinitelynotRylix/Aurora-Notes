@@ -453,6 +453,51 @@ export interface SmoothedInkSample {
   widthPx: number;
 }
 
+export interface InkStrokeBounds {
+  minX: number;
+  minY: number;
+  maxX: number;
+  maxY: number;
+}
+
+export function computeInkPointsBounds(points: ReadonlyArray<InkPoint>): InkStrokeBounds | null {
+  if (points.length === 0) return null;
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  for (let i = 0; i < points.length; i++) {
+    const p = points[i];
+    if (p.x < minX) minX = p.x;
+    if (p.x > maxX) maxX = p.x;
+    if (p.y < minY) minY = p.y;
+    if (p.y > maxY) maxY = p.y;
+  }
+  return { minX, minY, maxX, maxY };
+}
+
+export function isStrokeBoundsVisible(
+  bounds: InkStrokeBounds | null | undefined,
+  viewMinX: number,
+  viewMinY: number,
+  viewMaxX: number,
+  viewMaxY: number,
+  paddingNorm = 0.02
+): boolean {
+  if (!bounds) return false;
+  return !(
+    bounds.maxX + paddingNorm < viewMinX ||
+    bounds.minX - paddingNorm > viewMaxX ||
+    bounds.maxY + paddingNorm < viewMinY ||
+    bounds.minY - paddingNorm > viewMaxY
+  );
+}
+
+export function quantizeStrokeWidthPx(widthPx: number, stepPx = 0.5): number {
+  const safe = Math.max(0.65, Number.isFinite(widthPx) ? widthPx : 1);
+  return Math.round(safe / stepPx) * stepPx;
+}
+
 /**
  * Expands raw captured normalized InkPoints into smooth Catmull-Rom interpolated samples
  * in pixel coordinates purely at render time (never mutating stored raw points).
@@ -854,6 +899,7 @@ export function eraseStrokesInCircle(params: {
   eraserRadiusNorm: number;
   canvasWidthPx: number;
   createStrokeId: () => string;
+  boundsLookup?: (stroke: CircleEraseStrokeInput) => InkStrokeBounds | null | undefined;
 }): CircleEraseStrokeResult {
   const {
     strokes,
@@ -864,6 +910,7 @@ export function eraseStrokesInCircle(params: {
     eraserRadiusNorm,
     canvasWidthPx,
     createStrokeId,
+    boundsLookup,
   } = params;
 
   if (
@@ -905,23 +952,13 @@ export function eraseStrokesInCircle(params: {
     const halfStrokeNorm = (stroke.baseWidthPx * 0.25) / safeW;
     const effectiveRadius = safeRadius + halfStrokeNorm;
 
-    // Fast AABB reject against swept eraser bounding box
-    let minX = Infinity;
-    let maxX = -Infinity;
-    let minY = Infinity;
-    let maxY = -Infinity;
-    for (let i = 0; i < stroke.points.length; i++) {
-      const p = stroke.points[i];
-      if (p.x < minX) minX = p.x;
-      if (p.x > maxX) maxX = p.x;
-      if (p.y < minY) minY = p.y;
-      if (p.y > maxY) maxY = p.y;
-    }
+    const bounds = boundsLookup?.(stroke) ?? computeInkPointsBounds(stroke.points);
     if (
-      maxX < sweepMinX - halfStrokeNorm ||
-      minX > sweepMaxX + halfStrokeNorm ||
-      maxY < sweepMinY - halfStrokeNorm ||
-      minY > sweepMaxY + halfStrokeNorm
+      !bounds ||
+      bounds.maxX < sweepMinX - halfStrokeNorm ||
+      bounds.minX > sweepMaxX + halfStrokeNorm ||
+      bounds.maxY < sweepMinY - halfStrokeNorm ||
+      bounds.minY > sweepMaxY + halfStrokeNorm
     ) {
       continue;
     }
@@ -1146,4 +1183,9 @@ export function saveLatestHandwritingOptions(
   }
   return merged;
 }
+
+export function resolveInitialHandwritingTool(): StrokeTool {
+  return 'PEN';
+}
+
 

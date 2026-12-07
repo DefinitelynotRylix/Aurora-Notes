@@ -32,6 +32,7 @@ import {
   HANDWRITING_ERASER_PRESETS,
   HANDWRITING_INK_PALETTE,
   HANDWRITING_WIDTH_PRESETS,
+  InkStrokeBounds,
   MAX_CANVAS_ZOOM,
   MIN_CANVAS_ZOOM,
   argbToCssHex,
@@ -39,12 +40,15 @@ import {
   clampCanvasPan,
   clampCanvasZoom,
   clampPinchCanvasZoom,
+  computeInkPointsBounds,
   computePinchZoomAndPan,
   decodeBase64ToUint8Array,
   decodeInkPointsBlob,
   encodeInkPointsBlob,
   encodeUint8ArrayToBase64,
   eraseStrokesInCircle,
+  isStrokeBoundsVisible,
+  quantizeStrokeWidthPx,
   resolveCanvasPointerAction,
   screenPxToWorldNorm,
   stepCanvasZoom,
@@ -196,14 +200,16 @@ function drawDecodedStroke(
   widthPx: number,
   zoomScale = 1,
   panXNorm = 0,
-  panYNorm = 0
+  panYNorm = 0,
+  subdivisionsPerSegment = 4,
+  minSegmentStepPx = 1.2
 ): void {
   if (points.length === 0) return;
   const safeZoom = clampPinchCanvasZoom(zoomScale);
   const pixelsPerUnit = Math.max(1, widthPx * safeZoom);
   const widthScale = widthPx / 720;
   const scaledBase = Math.max(0.65, baseWidthPx * Math.max(0.32, widthScale) * safeZoom);
-  const samples = buildCatmullRomRenderSamples(points, pixelsPerUnit, scaledBase, 4);
+  const samples = buildCatmullRomRenderSamples(points, pixelsPerUnit, scaledBase, subdivisionsPerSegment);
   if (samples.length === 0) return;
 
   const offsetXPx = -panXNorm * pixelsPerUnit;
@@ -223,15 +229,72 @@ function drawDecodedStroke(
     return;
   }
 
-  for (let i = 0; i < samples.length - 1; i++) {
-    const a = samples[i];
-    const b = samples[i + 1];
-    ctx.lineWidth = Math.max(0.65, (a.widthPx + b.widthPx) * 0.5);
-    ctx.beginPath();
-    ctx.moveTo(a.xPx + offsetXPx, a.yPx + offsetYPx);
-    ctx.lineTo(b.xPx + offsetXPx, b.yPx + offsetYPx);
+  const minStepSq = minSegmentStepPx * minSegmentStepPx;
+  let lastX = samples[0].xPx + offsetXPx;
+  let lastY = samples[0].yPx + offsetYPx;
+  let lastWidth = samples[0].widthPx;
+  let activeWidth = -1;
+  let pathOpen = false;
+
+  for (let i = 1; i < samples.length; i++) {
+    const s = samples[i];
+    const x = s.xPx + offsetXPx;
+    const y = s.yPx + offsetYPx;
+    const isLast = i === samples.length - 1;
+    const dx = x - lastX;
+    const dy = y - lastY;
+    if (!isLast && dx * dx + dy * dy < minStepSq) {
+      continue;
+    }
+
+    const bucketWidth = quantizeStrokeWidthPx(
+      Math.max(0.65, (lastWidth + s.widthPx) * 0.5),
+      0.5
+    );
+    if (!pathOpen || Math.abs(bucketWidth - activeWidth) > 0.01) {
+      if (pathOpen) {
+        ctx.lineWidth = activeWidth;
+        ctx.stroke();
+      }
+      ctx.beginPath();
+      ctx.moveTo(lastX, lastY);
+      activeWidth = bucketWidth;
+      pathOpen = true;
+    }
+    ctx.lineTo(x, y);
+    lastX = x;
+    lastY = y;
+    lastWidth = s.widthPx;
+  }
+
+  if (pathOpen) {
+    ctx.lineWidth = activeWidth;
     ctx.stroke();
   }
+}
+
+export interface CachedInkPointsEntry {
+  b64: string;
+  points: InkPoint[];
+  bounds: InkStrokeBounds | null;
+}
+
+function getOrDecodeStrokeEntry(
+  stroke: SerializedInkStroke,
+  decodedPointsCache?: Map<string, CachedInkPointsEntry>
+): CachedInkPointsEntry {
+  const cached = decodedPointsCache?.get(stroke.id);
+  if (cached && cached.b64 === stroke.pointsBase64) {
+    return cached;
+  }
+  const points = decodeInkPointsBlob(decodeBase64ToUint8Array(stroke.pointsBase64));
+  const entry: CachedInkPointsEntry = {
+    b64: stroke.pointsBase64,
+    points,
+    bounds: computeInkPointsBounds(points),
+  };
+  decodedPointsCache?.set(stroke.id, entry);
+  return entry;
 }
 
 export function renderInkPageToCanvasContext(params: {
@@ -240,8 +303,8 @@ export function renderInkPageToCanvasContext(params: {
   heightPx: number;
   background: PageBackground;
   strokes: ReadonlyArray<SerializedInkStroke>;
-  decodedPointsCache?: Map<string, { b64: string; points: InkPoint[] }>;
-  pendingStrokesMap?: Map<string, { stroke: SerializedInkStroke; points: InkPoint[] }>;
+  decodedPointsCache?: Map<string, CachedInkPointsEntry>;
+  pendingStrokesMap?: Map<string, { stroke: SerializedInkStroke; points: InkPoint[]; bounds?: InkStrokeBounds | null }>;
   skipStrokeId?: string | null;
   inProgressPoints?: ReadonlyArray<InkPoint>;
   inProgressColorArgb?: number;
@@ -250,6 +313,7 @@ export function renderInkPageToCanvasContext(params: {
   zoomScale?: number;
   panXNorm?: number;
   panYNorm?: number;
+  subdivisionsPerSegment?: number;
 }): void {
   const {
     ctx,
@@ -267,39 +331,60 @@ export function renderInkPageToCanvasContext(params: {
     zoomScale = 1,
     panXNorm = 0,
     panYNorm = 0,
+    subdivisionsPerSegment,
   } = params;
 
   const safeZoom = clampPinchCanvasZoom(zoomScale);
   drawPaperSurface(ctx, widthPx, heightPx, background, safeZoom, panXNorm, panYNorm);
 
-  const ordered = [...strokes]
+  const ordered = strokes
     .filter((s) => !s.isErased && s.id !== skipStrokeId)
     .sort((a, b) => a.zOrder - b.zOrder);
 
+  const pixelsPerUnit = Math.max(1, widthPx * safeZoom);
+  const viewMinXNorm = panXNorm;
+  const viewMinYNorm = panYNorm;
+  const viewMaxXNorm = panXNorm + widthPx / pixelsPerUnit;
+  const viewMaxYNorm = panYNorm + heightPx / pixelsPerUnit;
+  const baseSubdiv =
+    typeof subdivisionsPerSegment === 'number'
+      ? subdivisionsPerSegment
+      : ordered.length > 60 || safeZoom < 0.75
+      ? 2
+      : 3;
+
   const renderedIds = new Set<string>();
   for (const stroke of ordered) {
-    let pts: InkPoint[];
-    const cached = decodedPointsCache?.get(stroke.id);
-    if (cached && cached.b64 === stroke.pointsBase64) {
-      pts = cached.points;
-    } else {
-      pts = decodeInkPointsBlob(decodeBase64ToUint8Array(stroke.pointsBase64));
-      decodedPointsCache?.set(stroke.id, { b64: stroke.pointsBase64, points: pts });
-    }
+    const entry = getOrDecodeStrokeEntry(stroke, decodedPointsCache);
     const pending = pendingStrokesMap?.get(stroke.id);
-    if (pending && pts.length < pending.points.length) {
+    if (pending && entry.points.length < pending.points.length) {
+      continue;
+    }
+    const padNorm = Math.max(0.015, stroke.baseWidthPx / pixelsPerUnit);
+    if (
+      !isStrokeBoundsVisible(
+        entry.bounds,
+        viewMinXNorm,
+        viewMinYNorm,
+        viewMaxXNorm,
+        viewMaxYNorm,
+        padNorm
+      )
+    ) {
+      renderedIds.add(stroke.id);
       continue;
     }
     renderedIds.add(stroke.id);
     drawDecodedStroke(
       ctx,
-      pts,
+      entry.points,
       stroke.colorArgb,
       stroke.baseWidthPx,
       widthPx,
       safeZoom,
       panXNorm,
-      panYNorm
+      panYNorm,
+      baseSubdiv
     );
   }
 
@@ -320,7 +405,8 @@ export function renderInkPageToCanvasContext(params: {
         widthPx,
         safeZoom,
         panXNorm,
-        panYNorm
+        panYNorm,
+        baseSubdiv
       );
     }
   }
@@ -339,12 +425,12 @@ export function renderInkPageToCanvasContext(params: {
       widthPx,
       safeZoom,
       panXNorm,
-      panYNorm
+      panYNorm,
+      2
     );
   }
 
   if (eraserCursor) {
-    const pixelsPerUnit = widthPx * safeZoom;
     const cx = (eraserCursor.xNorm - panXNorm) * pixelsPerUnit;
     const cy = (eraserCursor.yNorm - panYNorm) * pixelsPerUnit;
     ctx.save();
@@ -395,6 +481,7 @@ export function generateInkPreviewDataUrl(
     zoomScale: previewZoom,
     panXNorm: 0,
     panYNorm: 0,
+    subdivisionsPerSegment: 1,
   });
 
   return canvas.toDataURL('image/png');
@@ -442,10 +529,22 @@ export const HandwritingCanvas: React.FC<HandwritingCanvasProps> = ({
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const decodedCacheRef = useRef<Map<string, { b64: string; points: InkPoint[] }>>(new Map());
-  const pendingCommittedRef = useRef<Map<string, { stroke: SerializedInkStroke; points: InkPoint[] }>>(
+  const decodedCacheRef = useRef<Map<string, CachedInkPointsEntry>>(new Map());
+  const pendingCommittedRef = useRef<Map<string, { stroke: SerializedInkStroke; points: InkPoint[]; bounds?: InkStrokeBounds }>>(
     new Map()
   );
+  const staticCacheCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const staticCacheMetaRef = useRef<{
+    widthPx: number;
+    heightPx: number;
+    dpr: number;
+    background: PageBackground;
+    zoomScale: number;
+    panXNorm: number;
+    panYNorm: number;
+    isOpeningTransitionActive: boolean;
+    committedSigs: Array<{ id: string; b64: string }>;
+  } | null>(null);
 
   const isStylusInRangeRef = useRef<boolean>(false);
   const activePointerIdRef = useRef<number | null>(null);
@@ -628,49 +727,252 @@ export const HandwritingCanvas: React.FC<HandwritingCanvasProps> = ({
     if (!ctx) return;
 
     const dpr = Math.min(2.5, Math.max(1, window.devicePixelRatio || 1));
-    const targetW = Math.round(canvasCssSize.width * dpr);
-    const targetH = Math.round(canvasCssSize.height * dpr);
+    const widthPx = canvasCssSize.width;
+    const heightPx = canvasCssSize.height;
+    const targetW = Math.round(widthPx * dpr);
+    const targetH = Math.round(heightPx * dpr);
     if (canvas.width !== targetW || canvas.height !== targetH) {
       canvas.width = targetW;
       canvas.height = targetH;
     }
 
-    ctx.save();
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
+    const safeZoom = clampPinchCanvasZoom(canvasZoomRef.current);
+    const panXNorm = canvasPanRef.current.x;
+    const panYNorm = canvasPanRef.current.y;
+    const skipId = activeModeRef.current === 'PEN' ? activeStrokeIdRef.current : null;
     const activePool = workingErasePoolRef.current ?? strokes;
-    const pageStrokes = activePool.filter((s) => s.pageId === pageId);
 
-    const showEraserCircle =
-      eraserCursorNormRef.current !== null &&
-      (selectedToolRef.current === 'ERASER' || activeModeRef.current === 'ERASER');
+    // Filter active committed strokes on this page (excluding in-progress stroke & superseded pending)
+    const committedStrokes: SerializedInkStroke[] = [];
+    if (!isOpeningTransitionActive) {
+      let prevZ = Number.NEGATIVE_INFINITY;
+      let isSorted = true;
+      for (let i = 0; i < activePool.length; i++) {
+        const s = activePool[i];
+        if (s.pageId !== pageId || s.isErased || s.id === skipId) continue;
+        const pending = pendingCommittedRef.current.get(s.id);
+        if (pending) {
+          const entry = getOrDecodeStrokeEntry(s, decodedCacheRef.current);
+          if (entry.points.length < pending.points.length) continue;
+        }
+        if (s.zOrder < prevZ) isSorted = false;
+        prevZ = s.zOrder;
+        committedStrokes.push(s);
+      }
+      if (!isSorted) {
+        committedStrokes.sort((a, b) => a.zOrder - b.zOrder);
+      }
+    }
 
-    renderInkPageToCanvasContext({
-      ctx,
-      widthPx: canvasCssSize.width,
-      heightPx: canvasCssSize.height,
-      background,
-      strokes: isOpeningTransitionActive ? [] : pageStrokes,
-      decodedPointsCache: decodedCacheRef.current,
-      pendingStrokesMap: isOpeningTransitionActive ? undefined : pendingCommittedRef.current,
-      skipStrokeId: activeModeRef.current === 'PEN' ? activeStrokeIdRef.current : null,
-      inProgressPoints:
-        activeModeRef.current === 'PEN' ? activePointsRef.current : undefined,
-      inProgressColorArgb: selectedColorRef.current,
-      inProgressWidthPx: selectedWidthRef.current,
-      zoomScale: canvasZoomRef.current,
-      panXNorm: canvasPanRef.current.x,
-      panYNorm: canvasPanRef.current.y,
-      eraserCursor: showEraserCircle
-        ? {
-            xNorm: eraserCursorNormRef.current!.xNorm,
-            yNorm: eraserCursorNormRef.current!.yNorm,
-            radiusPx: selectedEraserRadiusRef.current,
+    if (!staticCacheCanvasRef.current && typeof document !== 'undefined') {
+      staticCacheCanvasRef.current = document.createElement('canvas');
+    }
+    const cacheCanvas = staticCacheCanvasRef.current;
+    const cacheCtx = cacheCanvas?.getContext('2d') ?? null;
+
+    if (cacheCanvas && cacheCtx) {
+      if (cacheCanvas.width !== targetW || cacheCanvas.height !== targetH) {
+        cacheCanvas.width = targetW;
+        cacheCanvas.height = targetH;
+        staticCacheMetaRef.current = null;
+      }
+
+      const prevMeta = staticCacheMetaRef.current;
+      const transformUnchanged =
+        prevMeta !== null &&
+        prevMeta.widthPx === widthPx &&
+        prevMeta.heightPx === heightPx &&
+        prevMeta.dpr === dpr &&
+        prevMeta.background === background &&
+        prevMeta.zoomScale === safeZoom &&
+        prevMeta.panXNorm === panXNorm &&
+        prevMeta.panYNorm === panYNorm &&
+        prevMeta.isOpeningTransitionActive === isOpeningTransitionActive;
+
+      let exactHit = false;
+      let canIncrementalAppend = false;
+      let appendFromIndex = 0;
+
+      if (transformUnchanged && prevMeta) {
+        const prevSigs = prevMeta.committedSigs;
+        if (prevSigs.length === committedStrokes.length) {
+          exactHit = true;
+          for (let i = 0; i < committedStrokes.length; i++) {
+            if (
+              prevSigs[i].id !== committedStrokes[i].id ||
+              prevSigs[i].b64 !== committedStrokes[i].pointsBase64
+            ) {
+              exactHit = false;
+              break;
+            }
           }
-        : null,
-    });
+        } else if (prevSigs.length > 0 && prevSigs.length < committedStrokes.length) {
+          canIncrementalAppend = true;
+          for (let i = 0; i < prevSigs.length; i++) {
+            if (
+              prevSigs[i].id !== committedStrokes[i].id ||
+              prevSigs[i].b64 !== committedStrokes[i].pointsBase64
+            ) {
+              canIncrementalAppend = false;
+              break;
+            }
+          }
+          if (canIncrementalAppend) {
+            appendFromIndex = prevSigs.length;
+          }
+        }
+      }
 
-    ctx.restore();
+      if (!exactHit) {
+        const pixelsPerUnit = Math.max(1, widthPx * safeZoom);
+        const viewMinXNorm = panXNorm;
+        const viewMinYNorm = panYNorm;
+        const viewMaxXNorm = panXNorm + widthPx / pixelsPerUnit;
+        const viewMaxYNorm = panYNorm + heightPx / pixelsPerUnit;
+        const baseSubdiv = committedStrokes.length > 60 || safeZoom < 0.75 ? 2 : 3;
+
+        cacheCtx.save();
+        cacheCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        if (!canIncrementalAppend) {
+          drawPaperSurface(cacheCtx, widthPx, heightPx, background, safeZoom, panXNorm, panYNorm);
+          appendFromIndex = 0;
+        }
+
+        for (let i = appendFromIndex; i < committedStrokes.length; i++) {
+          const stroke = committedStrokes[i];
+          const entry = getOrDecodeStrokeEntry(stroke, decodedCacheRef.current);
+          const padNorm = Math.max(0.015, stroke.baseWidthPx / pixelsPerUnit);
+          if (
+            isStrokeBoundsVisible(
+              entry.bounds,
+              viewMinXNorm,
+              viewMinYNorm,
+              viewMaxXNorm,
+              viewMaxYNorm,
+              padNorm
+            )
+          ) {
+            drawDecodedStroke(
+              cacheCtx,
+              entry.points,
+              stroke.colorArgb,
+              stroke.baseWidthPx,
+              widthPx,
+              safeZoom,
+              panXNorm,
+              panYNorm,
+              baseSubdiv
+            );
+          }
+        }
+        cacheCtx.restore();
+
+        staticCacheMetaRef.current = {
+          widthPx,
+          heightPx,
+          dpr,
+          background,
+          zoomScale: safeZoom,
+          panXNorm,
+          panYNorm,
+          isOpeningTransitionActive,
+          committedSigs: committedStrokes.map((s) => ({ id: s.id, b64: s.pointsBase64 })),
+        };
+      }
+
+      ctx.save();
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.drawImage(cacheCanvas, 0, 0, widthPx, heightPx);
+
+      // Draw any pending strokes not yet reflected in committedStrokes
+      if (!isOpeningTransitionActive && pendingCommittedRef.current.size > 0) {
+        const committedIds = new Set(committedStrokes.map((s) => s.id));
+        const sortedPending = Array.from(pendingCommittedRef.current.values()).sort(
+          (a, b) => a.stroke.zOrder - b.stroke.zOrder
+        );
+        for (const item of sortedPending) {
+          if (committedIds.has(item.stroke.id) || item.stroke.id === skipId || item.stroke.isErased) {
+            continue;
+          }
+          drawDecodedStroke(
+            ctx,
+            item.points,
+            item.stroke.colorArgb,
+            item.stroke.baseWidthPx,
+            widthPx,
+            safeZoom,
+            panXNorm,
+            panYNorm,
+            2
+          );
+        }
+      }
+
+      // Draw the active in-progress stroke directly on top
+      if (activeModeRef.current === 'PEN' && activePointsRef.current.length > 0) {
+        drawDecodedStroke(
+          ctx,
+          activePointsRef.current,
+          selectedColorRef.current,
+          selectedWidthRef.current,
+          widthPx,
+          safeZoom,
+          panXNorm,
+          panYNorm,
+          2
+        );
+      }
+
+      const showEraserCircle =
+        eraserCursorNormRef.current !== null &&
+        (selectedToolRef.current === 'ERASER' || activeModeRef.current === 'ERASER');
+      if (showEraserCircle) {
+        const pixelsPerUnit = widthPx * safeZoom;
+        const cx = (eraserCursorNormRef.current!.xNorm - panXNorm) * pixelsPerUnit;
+        const cy = (eraserCursorNormRef.current!.yNorm - panYNorm) * pixelsPerUnit;
+        ctx.beginPath();
+        ctx.arc(cx, cy, selectedEraserRadiusRef.current, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(89, 37, 220, 0.12)';
+        ctx.fill();
+        ctx.lineWidth = 1.8;
+        ctx.strokeStyle = 'rgba(89, 37, 220, 0.8)';
+        ctx.stroke();
+      }
+
+      ctx.restore();
+    } else {
+      ctx.save();
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const showEraserCircle =
+        eraserCursorNormRef.current !== null &&
+        (selectedToolRef.current === 'ERASER' || activeModeRef.current === 'ERASER');
+      renderInkPageToCanvasContext({
+        ctx,
+        widthPx,
+        heightPx,
+        background,
+        strokes: isOpeningTransitionActive ? [] : committedStrokes,
+        decodedPointsCache: decodedCacheRef.current,
+        pendingStrokesMap: isOpeningTransitionActive ? undefined : pendingCommittedRef.current,
+        skipStrokeId: skipId,
+        inProgressPoints:
+          activeModeRef.current === 'PEN' ? activePointsRef.current : undefined,
+        inProgressColorArgb: selectedColorRef.current,
+        inProgressWidthPx: selectedWidthRef.current,
+        zoomScale: safeZoom,
+        panXNorm,
+        panYNorm,
+        eraserCursor: showEraserCircle
+          ? {
+              xNorm: eraserCursorNormRef.current!.xNorm,
+              yNorm: eraserCursorNormRef.current!.yNorm,
+              radiusPx: selectedEraserRadiusRef.current,
+            }
+          : null,
+      });
+      ctx.restore();
+    }
   }, [
     background,
     canvasCssSize.height,
@@ -833,14 +1135,8 @@ export const HandwritingCanvas: React.FC<HandwritingCanvasProps> = ({
     };
   };
 
-  const getDecodedPointsForStroke = (stroke: SerializedInkStroke): InkPoint[] => {
-    const cached = decodedCacheRef.current.get(stroke.id);
-    if (cached && cached.b64 === stroke.pointsBase64) {
-      return cached.points;
-    }
-    const decoded = decodeInkPointsBlob(decodeBase64ToUint8Array(stroke.pointsBase64));
-    decodedCacheRef.current.set(stroke.id, { b64: stroke.pointsBase64, points: decoded });
-    return decoded;
+  const getDecodedEntryForStroke = (stroke: SerializedInkStroke): CachedInkPointsEntry => {
+    return getOrDecodeStrokeEntry(stroke, decodedCacheRef.current);
   };
 
   const applySweptCircleErase = (fromPt: { x: number; y: number }, toPt: { x: number; y: number }) => {
@@ -849,18 +1145,23 @@ export const HandwritingCanvas: React.FC<HandwritingCanvasProps> = ({
     const canvasW = Math.max(1, canvasRef.current?.getBoundingClientRect().width || canvasCssSize.width);
     const eraserRadiusNorm = selectedEraserRadiusPx / (canvasW * canvasZoomRef.current);
 
+    const boundsByStrokeId = new Map<string, InkStrokeBounds | null>();
     const pageInputs = pool
       .filter((s) => s.pageId === pageId && !s.isErased)
-      .map((s) => ({
-        id: s.id,
-        pageId: s.pageId,
-        zOrder: s.zOrder,
-        tool: s.tool,
-        colorArgb: s.colorArgb,
-        baseWidthPx: s.baseWidthPx,
-        isErased: s.isErased,
-        points: getDecodedPointsForStroke(s),
-      }));
+      .map((s) => {
+        const entry = getDecodedEntryForStroke(s);
+        boundsByStrokeId.set(s.id, entry.bounds);
+        return {
+          id: s.id,
+          pageId: s.pageId,
+          zOrder: s.zOrder,
+          tool: s.tool,
+          colorArgb: s.colorArgb,
+          baseWidthPx: s.baseWidthPx,
+          isErased: s.isErased,
+          points: entry.points,
+        };
+      });
 
     const result = eraseStrokesInCircle({
       strokes: pageInputs,
@@ -871,6 +1172,7 @@ export const HandwritingCanvas: React.FC<HandwritingCanvasProps> = ({
       eraserRadiusNorm,
       canvasWidthPx: canvasW,
       createStrokeId: () => `stk-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      boundsLookup: (stroke) => boundsByStrokeId.get(stroke.id),
     });
 
     if (result.removedIds.length === 0 && result.addedStrokes.length === 0) {
@@ -909,6 +1211,7 @@ export const HandwritingCanvas: React.FC<HandwritingCanvasProps> = ({
       decodedCacheRef.current.set(serialized.id, {
         b64: serialized.pointsBase64,
         points: added.points,
+        bounds: computeInkPointsBounds(added.points),
       });
       eraseCreatedIdsRef.current.add(serialized.id);
       nextPool.push(serialized);
@@ -1056,6 +1359,7 @@ export const HandwritingCanvas: React.FC<HandwritingCanvasProps> = ({
       decodedCacheRef.current.set(strokeId, {
         b64: initialStroke.pointsBase64,
         points: [firstPt],
+        bounds: computeInkPointsBounds([firstPt]),
       });
       pendingCommittedRef.current.set(strokeId, {
         stroke: initialStroke,
@@ -1280,7 +1584,7 @@ export const HandwritingCanvas: React.FC<HandwritingCanvasProps> = ({
 
       if (removedIds.length > 0 || addedStrokes.length > 0) {
         for (const added of addedStrokes) {
-          const pts = getDecodedPointsForStroke(added);
+          const pts = getDecodedEntryForStroke(added).points;
           pendingCommittedRef.current.set(added.id, { stroke: added, points: pts });
         }
         onEraseSplitCommitted(removedIds, addedStrokes);
@@ -1305,13 +1609,15 @@ export const HandwritingCanvas: React.FC<HandwritingCanvasProps> = ({
         isErased: false,
         pointsBase64: encodeUint8ArrayToBase64(packed),
       };
+      const ptsCopy = [...rawPoints];
       decodedCacheRef.current.set(stroke.id, {
         b64: stroke.pointsBase64,
-        points: [...rawPoints],
+        points: ptsCopy,
+        bounds: computeInkPointsBounds(ptsCopy),
       });
       pendingCommittedRef.current.set(stroke.id, {
         stroke,
-        points: [...rawPoints],
+        points: ptsCopy,
       });
       drawFrame();
       onCommitStroke(stroke);
