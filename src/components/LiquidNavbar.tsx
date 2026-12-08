@@ -93,7 +93,6 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
   const [swipeHighlightIndex, setSwipeHighlightIndex] = useState<number | null>(null);
   const externalSwipePosRef = useRef<number | null>(null);
   const dragTabPosRef = useRef<number>(targetIndex);
-  dragTabPosRef.current = dragTabPos;
 
   useEffect(() => {
     if (!isPillPressed) return;
@@ -271,25 +270,16 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
     };
   }, [swipeSyncRef, isHoldingPill, items.length]);
 
-  // Follow finger smoothly when holding and sliding across buttons (pure rAF DOM transform, zero setState)
+  // Sync immediately with finger when hold-drag begins (zero smoothing lag)
   useEffect(() => {
     if (!isHoldingPill) return;
     cancelAnimationFrame(animRef.current.rafId);
-
-    let raf = 0;
-    const step = () => {
-      const state = animRef.current;
-      const targetLeft = dragTabPosRef.current;
-      const targetRight = targetLeft + 1;
-      const nextLeft = state.currentLeft + (targetLeft - state.currentLeft) * 0.42;
-      const nextRight = state.currentRight + (targetRight - state.currentRight) * 0.42;
-      state.currentLeft = nextLeft;
-      state.currentRight = nextRight;
-      applyPillTransform(nextLeft, nextRight);
-      raf = requestAnimationFrame(step);
-    };
-    raf = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(raf);
+    const pos = dragTabPosRef.current;
+    animRef.current.currentLeft = pos;
+    animRef.current.currentRight = pos + 1;
+    animRef.current.targetLeft = pos;
+    animRef.current.targetRight = pos + 1;
+    applyPillTransform(pos, pos + 1);
   }, [isHoldingPill]);
 
   // Single solid GPU-composited pill travels smoothly at 60/120fps with interruptible retargeting
@@ -335,8 +325,16 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
     const holdTimer = window.setTimeout(() => {
       if (gestureRef.current.pointerId === e.pointerId) {
         gestureRef.current.holdModeActive = true;
+        const pos = computeDragPosFromClientX(gestureRef.current.currentX);
+        dragTabPosRef.current = pos;
+        cancelAnimationFrame(animRef.current.rafId);
+        animRef.current.currentLeft = pos;
+        animRef.current.currentRight = pos + 1;
+        animRef.current.targetLeft = pos;
+        animRef.current.targetRight = pos + 1;
+        applyPillTransform(pos, pos + 1);
+        setDragTabPos(Math.round(pos));
         setIsHoldingPill(true);
-        setDragTabPos(computeDragPosFromClientX(gestureRef.current.currentX));
       }
     }, 150);
 
@@ -361,18 +359,29 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
         gestureRef.current.holdTimer = null;
       }
       gestureRef.current.holdModeActive = true;
+      const startDragPos = computeDragPosFromClientX(e.clientX);
+      dragTabPosRef.current = startDragPos;
+      setDragTabPos(Math.min(items.length - 1, Math.max(0, Math.round(startDragPos))));
       setIsHoldingPill(true);
     }
 
     if (gestureRef.current.holdModeActive) {
       const nextDragPos = computeDragPosFromClientX(e.clientX);
-      setDragTabPos(nextDragPos);
+      dragTabPosRef.current = nextDragPos;
+      cancelAnimationFrame(animRef.current.rafId);
+      animRef.current.currentLeft = nextDragPos;
+      animRef.current.currentRight = nextDragPos + 1;
+      animRef.current.targetLeft = nextDragPos;
+      animRef.current.targetRight = nextDragPos + 1;
+      applyPillTransform(nextDragPos, nextDragPos + 1);
+
       const hoveredIndex = Math.min(
         items.length - 1,
         Math.max(0, Math.round(nextDragPos))
       );
       if (hoveredIndex !== gestureRef.current.tappedIndex) {
         gestureRef.current.tappedIndex = hoveredIndex;
+        setDragTabPos(hoveredIndex);
         triggerWebHaptic(isHapticsEnabled);
         onChangeTab(items[hoveredIndex].id);
       }

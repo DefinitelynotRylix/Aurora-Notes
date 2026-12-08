@@ -11,4 +11,15 @@
             android:targetPackage="com.aurora.notes"
             android:targetClass="com.aurora.notes.MainActivity" />
     </shortcut>
+    <shortcut
+        android:shortcutId="create_handwriting_note"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_create_handwriting"
+        android:shortcutShortLabel="@string/shortcut_create_handwriting_short"
+        android:shortcutLongLabel="@string/shortcut_create_handwriting_long">
+        <intent
+            android:action="com.aurora.notes.action.CREATE_HANDWRITING_NOTE"
+            android:targetPackage="com.aurora.notes"
+            android:targetClass="com.aurora.notes.MainActivity" />
+    </shortcut>
 </shortcuts>

@@ -103,6 +103,7 @@ class MainActivity : FragmentActivity() {
 
     companion object {
         const val ACTION_CREATE_NOTE = "com.aurora.notes.action.CREATE_NOTE"
+        const val ACTION_CREATE_HANDWRITING_NOTE = "com.aurora.notes.action.CREATE_HANDWRITING_NOTE"
     }
 
     private val viewModel: NotesViewModel by viewModels()
@@ -156,6 +157,10 @@ class MainActivity : FragmentActivity() {
             ACTION_CREATE_NOTE -> {
                 incoming.action = null
                 viewModel.requestCreateNoteFromShortcut()
+            }
+            ACTION_CREATE_HANDWRITING_NOTE -> {
+                incoming.action = null
+                viewModel.requestCreateHandwritingNoteFromShortcut()
             }
             Intent.ACTION_VIEW, Intent.ACTION_EDIT -> {
                 val fileUri = incoming.data

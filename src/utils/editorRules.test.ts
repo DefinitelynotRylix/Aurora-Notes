@@ -686,9 +686,12 @@ test('parseMarkdownToNoteDraft parses Aurora-exported and generic .md files accu
   assert.equal(generic.content, 'Just some raw markdown text\n• Item A');
 });
 
-test('parseAppLaunchAction recognizes create_note shortcut deep link', () => {
+test('parseAppLaunchAction recognizes create_note and create_handwriting_note shortcut deep links', () => {
   assert.equal(parseAppLaunchAction('?action=create_note'), 'create_note');
   assert.equal(parseAppLaunchAction('?action=new_note'), 'create_note');
+  assert.equal(parseAppLaunchAction('?action=create_handwriting_note'), 'create_handwriting_note');
+  assert.equal(parseAppLaunchAction('?action=new_handwriting_note'), 'create_handwriting_note');
+  assert.equal(parseAppLaunchAction('?action=create_handwriting'), 'create_handwriting_note');
   assert.equal(parseAppLaunchAction('?foo=bar'), null);
   assert.equal(parseAppLaunchAction(''), null);
 });

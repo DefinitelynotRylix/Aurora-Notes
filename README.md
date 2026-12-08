@@ -19,10 +19,10 @@ Open a dedicated paper canvas from the editor's **Paintbrush** button on any pho
 
 ## Visual Showcase
 
-| 📝 Note Details & Tags | 🗑️ Local Trash | ⚙️ Settings & Updates | ✨ What's New |
+| 📝 Note Details & Tags | 🗑️ Local Trash | ⚙️ Settings & Updates | ✍️ Handwriting Mode |
 | :---: | :---: | :---: | :---: |
-| <a href="./docs/screenshots/NoteDetails.jpg"><img src="./docs/screenshots/NoteDetails.jpg" width="195" alt="Save Note Details and Tag Management" /></a> | <a href="./docs/screenshots/Trash.jpg"><img src="./docs/screenshots/Trash.jpg" width="195" alt="Local Trash and Note Recovery" /></a> | <a href="./docs/screenshots/Settings.jpg"><img src="./docs/screenshots/Settings.jpg" width="195" alt="Settings & Appearance Theme Selector" /></a> | <a href="./docs/screenshots/WhatsNew.jpg"><img src="./docs/screenshots/WhatsNew.jpg" width="195" alt="What's New In-App Release Notes" /></a> |
-| **Custom Tags & Pinning** | **Search & One-Tap Restore** | **Self-Update & Themes** | **In-App Release Notes** |
+| <a href="./docs/screenshots/NoteDetails.jpg"><img src="./docs/screenshots/NoteDetails.jpg" width="195" alt="Save Note Details and Tag Management" /></a> | <a href="./docs/screenshots/Trash.jpg"><img src="./docs/screenshots/Trash.jpg" width="195" alt="Local Trash and Note Recovery" /></a> | <a href="./docs/screenshots/Settings.jpg"><img src="./docs/screenshots/Settings.jpg" width="195" alt="Settings & Appearance Theme Selector" /></a> | <a href="./docs/screenshots/Handwriting.jpg"><img src="./docs/screenshots/Handwriting.jpg" width="195" alt="Handwriting Mode Paper Canvas" /></a> |
+| **Custom Tags & Pinning** | **Search & One-Tap Restore** | **Self-Update & Themes** | **Finger & Stylus Ink Canvas** |
 
 ---
 

@@ -12,6 +12,12 @@
       "short_name": "Create Note",
       "description": "Instantly open Aurora Notes with a fresh blank note",
       "url": "/?action=create_note"
+    },
+    {
+      "name": "Handwritten Note",
+      "short_name": "Handwritten Note",
+      "description": "Instantly open Aurora Notes with a fresh empty handwritten note",
+      "url": "/?action=create_handwriting_note"
     }
   ],
   "file_handlers": [

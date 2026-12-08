@@ -121,6 +121,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
 
     private sealed class PendingLaunchAction {
         data object CreateNote : PendingLaunchAction()
+        data object CreateHandwritingNote : PendingLaunchAction()
         data class OpenMarkdownUri(val uri: Uri, val onResult: (Boolean, String) -> Unit) : PendingLaunchAction()
     }
 
@@ -333,6 +334,32 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         _activeEditingNote.value = Note(
             title = "",
             noteType = NoteType.TEXT,
+            content = "",
+            tags = emptyList(),
+            category = ""
+        )
+    }
+
+    /**
+     * Triggered when the user taps "Handwritten Note" from the Android Home Screen app icon long-press menu.
+     * Instantly switches to Notes and opens a fresh empty handwritten note (or queues until unlocked).
+     */
+    fun requestCreateHandwritingNoteFromShortcut() {
+        if (_isAppLocked.value) {
+            pendingLaunchAction = PendingLaunchAction.CreateHandwritingNote
+            return
+        }
+        executeCreateHandwritingNoteFromShortcut()
+    }
+
+    private fun executeCreateHandwritingNoteFromShortcut() {
+        _isWelcomeOpen.value = false
+        _isWhatsNewOpen.value = false
+        setSelectedTab(0)
+        _isActiveNoteTypeLocked.value = true
+        _activeEditingNote.value = Note(
+            title = "",
+            noteType = NoteType.HANDWRITING,
             content = "",
             tags = emptyList(),
             category = ""
@@ -720,6 +747,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         pendingLaunchAction = null
         when (queued) {
             is PendingLaunchAction.CreateNote -> executeCreateNoteFromShortcut()
+            is PendingLaunchAction.CreateHandwritingNote -> executeCreateHandwritingNoteFromShortcut()
             is PendingLaunchAction.OpenMarkdownUri -> importAndOpenMarkdownUri(queued.uri, queued.onResult)
             null -> Unit
         }

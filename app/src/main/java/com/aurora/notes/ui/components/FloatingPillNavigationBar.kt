@@ -440,6 +440,7 @@ fun FloatingPillNavigationBar(
 
     LaunchedEffect(items.size) {
         val maxIdxFloat = (items.size - 1).coerceAtLeast(0).toFloat()
+        var wasHolding = false
         snapshotFlow {
             val ext = swipeProviderState.value()?.coerceIn(0f, maxIdxFloat)
             val holding = isHoldingPill
@@ -447,34 +448,26 @@ fun FloatingPillNavigationBar(
             Triple(ext, holding, target)
         }.collect { (extPos, holding, target) ->
             if (!holding && extPos != null) {
+                wasHolding = false
                 dropAnimJob?.cancel()
                 bodyAnimJob?.cancel()
                 dropAnim.snapTo(extPos)
                 bodyAnim.snapTo(extPos)
             } else if (holding) {
+                wasHolding = true
                 dropAnimJob?.cancel()
                 bodyAnimJob?.cancel()
-                dropAnimJob = launch {
-                    dropAnim.animateTo(
-                        targetValue = target,
-                        animationSpec = spring(
-                            dampingRatio = Spring.DampingRatioNoBouncy,
-                            stiffness = 680f
-                        )
-                    )
-                }
-                bodyAnimJob = launch {
-                    bodyAnim.animateTo(
-                        targetValue = target,
-                        animationSpec = spring(
-                            dampingRatio = Spring.DampingRatioNoBouncy,
-                            stiffness = 440f
-                        )
-                    )
-                }
+                dropAnim.snapTo(target)
+                bodyAnim.snapTo(target)
             } else {
                 dropAnimJob?.cancel()
                 bodyAnimJob?.cancel()
+                if (wasHolding) {
+                    wasHolding = false
+                    val releasePos = dragTabPos.coerceIn(0f, maxIdxFloat)
+                    dropAnim.snapTo(releasePos)
+                    bodyAnim.snapTo(releasePos)
+                }
                 dropAnimJob = launch {
                     dropAnim.animateTo(
                         targetValue = target,
@@ -684,8 +677,13 @@ fun FloatingPillNavigationBar(
                                 } else {
                                     null
                                 }
-                                val drawDropPos = clampedExternal ?: dropAnim.value
-                                val drawBodyPos = clampedExternal ?: bodyAnim.value
+                                val holdingPos = if (isHoldingPill) {
+                                    dragTabPos.coerceIn(0f, (tabCount - 1).toFloat())
+                                } else {
+                                    null
+                                }
+                                val drawDropPos = holdingPos ?: clampedExternal ?: dropAnim.value
+                                val drawBodyPos = holdingPos ?: clampedExternal ?: bodyAnim.value
                                 FluidDropPathBuilder.computeCapsuleBounds(
                                     dropPos = drawDropPos,
                                     bodyPos = drawBodyPos,

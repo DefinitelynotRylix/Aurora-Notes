@@ -1,0 +1,14 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <!-- Circular Aurora Royal Violet badge -->
+    <path
+        android:fillColor="#5925DC"
+        android:pathData="M24,2A22,22 0 1,1 2,24A22,22 0 0,1 24,2Z" />
+    <!-- Crisp white pen/stylus nib -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M15,28.75V33h4.25l12.53,-12.53 -4.25,-4.25L15,28.75zM34.67,17.58c0.44,-0.44 0.44,-1.15 0,-1.59l-2.66,-2.66c-0.44,-0.44 -1.15,-0.44 -1.59,0l-2.08,2.08 4.25,4.25 2.08,-2.08z" />
+</vector>

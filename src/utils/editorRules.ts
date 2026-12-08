@@ -1396,10 +1396,10 @@ export function parseMarkdownToNoteDraft(
   };
 }
 
-export type AppLaunchShortcutAction = 'create_note' | null;
+export type AppLaunchShortcutAction = 'create_note' | 'create_handwriting_note' | null;
 
 /**
- * Parses URL search parameters for launcher shortcut deep links (e.g. `/?action=create_note`).
+ * Parses URL search parameters for launcher shortcut deep links (e.g. `/?action=create_note` or `/?action=create_handwriting_note`).
  */
 export function parseAppLaunchAction(search: string): AppLaunchShortcutAction {
   if (!search) return null;
@@ -1407,6 +1407,13 @@ export function parseAppLaunchAction(search: string): AppLaunchShortcutAction {
   const action = (params.get('action') || '').trim().toLowerCase();
   if (action === 'create_note' || action === 'new_note') {
     return 'create_note';
+  }
+  if (
+    action === 'create_handwriting_note' ||
+    action === 'new_handwriting_note' ||
+    action === 'create_handwriting'
+  ) {
+    return 'create_handwriting_note';
   }
   return null;
 }

@@ -618,8 +618,8 @@ export default function App() {
     }
   }, [theme]);
 
-  // Pending launcher shortcut (`/?action=create_note`) or `.md` file open request
-  const pendingLaunchCreateNoteRef = useRef<boolean>(false);
+  // Pending launcher shortcut (`/?action=create_note` / `/?action=create_handwriting_note`) or `.md` file open request
+  const pendingLaunchActionRef = useRef<'create_note' | 'create_handwriting_note' | null>(null);
 
   const importMarkdownContent = (rawMarkdown: string, fileName?: string) => {
     const draft = parseMarkdownToNoteDraft(rawMarkdown, fileName);
@@ -646,10 +646,10 @@ export default function App() {
     setActiveNote(importedNote);
   };
 
-  // Handle `/?action=create_note` launcher shortcut and Web File Handling API (`launchQueue`) for `.md` files
+  // Handle `/?action=create_note` / `/?action=create_handwriting_note` launcher shortcuts and Web File Handling API (`launchQueue`)
   useEffect(() => {
     const launchAction = parseAppLaunchAction(window.location.search);
-    if (launchAction === 'create_note') {
+    if (launchAction === 'create_note' || launchAction === 'create_handwriting_note') {
       try {
         const cleanUrl = window.location.pathname + window.location.hash;
         window.history.replaceState({}, '', cleanUrl || '/');
@@ -657,13 +657,17 @@ export default function App() {
         // ignore history errors
       }
       if (isNativeLocked) {
-        pendingLaunchCreateNoteRef.current = true;
+        pendingLaunchActionRef.current = launchAction;
       } else {
         setIsWelcomeOpen(false);
         setIsWhatsNewOpen(false);
         setActiveTab('notes');
         setSelectedNoteIds([]);
-        handleCreateNote();
+        if (launchAction === 'create_handwriting_note') {
+          handleCreateHandwritingNote();
+        } else {
+          handleCreateNote();
+        }
       }
     }
 
@@ -704,12 +708,17 @@ export default function App() {
     const result = await verifyWithAndroidNativeLock();
     if (result.success) {
       setIsNativeLocked(false);
-      if (pendingLaunchCreateNoteRef.current) {
-        pendingLaunchCreateNoteRef.current = false;
+      if (pendingLaunchActionRef.current) {
+        const queuedAction = pendingLaunchActionRef.current;
+        pendingLaunchActionRef.current = null;
         setIsWelcomeOpen(false);
         setIsWhatsNewOpen(false);
         setActiveTab('notes');
-        handleCreateNote();
+        if (queuedAction === 'create_handwriting_note') {
+          handleCreateHandwritingNote();
+        } else {
+          handleCreateNote();
+        }
       }
     } else {
       setNativeAuthError(result.error || 'Android native authentication required.');
@@ -960,6 +969,29 @@ export default function App() {
       isArchived: false,
       createdAt: Date.now(),
       updatedAt: Date.now(),
+    };
+
+    setActiveNote(newNote);
+  };
+
+  const handleCreateHandwritingNote = (e?: React.MouseEvent) => {
+    captureFabOrigin(e);
+    const initialTag = selectedCategory !== 'All' ? selectedCategory : '';
+    const now = Date.now();
+    const newNote: Note = {
+      id: 'note-' + now + '-' + Math.random().toString(36).substring(2, 6),
+      title: '',
+      content: '',
+      checklist: [],
+      tags: initialTag ? [initialTag] : [],
+      category: initialTag,
+      isPinned: false,
+      isArchived: false,
+      noteType: 'HANDWRITING',
+      inkPages: [],
+      inkStrokes: [],
+      createdAt: now,
+      updatedAt: now,
     };
 
     setActiveNote(newNote);
