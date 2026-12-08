@@ -758,25 +758,18 @@ export const ShareNoteModal: React.FC<ShareNoteModalProps> = ({ notes, onClose }
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md rounded-3xl bg-white dark:bg-[#1B1524] border border-[#EADBFC] dark:border-[#322742] shadow-[0_24px_60px_rgba(0,0,0,0.4)] p-5 space-y-4"
+        className="w-full max-w-md max-h-[calc(100vh-24px)] overflow-y-auto rounded-3xl bg-white dark:bg-[#1B1524] border border-[#EADBFC] dark:border-[#322742] shadow-[0_24px_60px_rgba(0,0,0,0.4)] p-4 sm:p-5 space-y-3.5 sm:space-y-4"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-[#F4EBFF] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD] flex items-center justify-center">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0 flex-1">
+            <div className="w-9 h-9 shrink-0 rounded-xl bg-[#F4EBFF] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD] flex items-center justify-center">
               <Share2 className="w-4 h-4" />
             </div>
-            <div>
-              <h3 className="text-sm sm:text-base font-bold text-[#1E1A24] dark:text-[#F7EEFC]">
-                Share & Export Note
-              </h3>
-              <p className="text-[11px] text-[#797487] dark:text-[#A39BAC]">
-                {isPngOnlyNote
-                  ? 'Handwritten ink notes export as .png images only'
-                  : 'Text-only Markdown (.md) or full-length Gallery image'}
-              </p>
-            </div>
+            <h3 className="text-sm sm:text-base font-bold text-[#1E1A24] dark:text-[#F7EEFC] truncate">
+              Share & Export Note
+            </h3>
           </div>
 
           <button
@@ -784,7 +777,7 @@ export const ShareNoteModal: React.FC<ShareNoteModalProps> = ({ notes, onClose }
             data-testid="share-modal-close-btn"
             aria-label="Close share modal"
             onClick={onClose}
-            className="w-8 h-8 rounded-xl bg-[#FAF8FB] dark:bg-[#120E17] text-[#797487] dark:text-[#A39BAC] hover:text-[#1E1A24] dark:hover:text-white flex items-center justify-center cursor-pointer"
+            className="w-8 h-8 shrink-0 rounded-xl bg-[#FAF8FB] dark:bg-[#120E17] border border-[#EADBFC] dark:border-[#322742] text-[#797487] dark:text-[#A39BAC] hover:text-[#1E1A24] dark:hover:text-white flex items-center justify-center cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -793,7 +786,7 @@ export const ShareNoteModal: React.FC<ShareNoteModalProps> = ({ notes, onClose }
         {/* Format Selection: Markdown (.md) vs Note Image (.png) */}
         <div className="space-y-1.5">
           <span className="text-[10px] font-bold uppercase tracking-wider text-[#5925DC] dark:text-[#C296FD]">
-            {isPngOnlyNote ? 'Export Format (PNG Only)' : 'Choose Export Format'}
+            {isPngOnlyNote ? 'Export Format (.PNG)' : 'Export Format'}
           </span>
           <div className={`grid gap-2.5 ${isPngOnlyNote ? 'grid-cols-1' : 'grid-cols-2'}`}>
             {allowedFormats.includes('md') && (
@@ -801,16 +794,13 @@ export const ShareNoteModal: React.FC<ShareNoteModalProps> = ({ notes, onClose }
                 type="button"
                 data-testid="share-format-md"
                 onClick={() => setFormat('md')}
-                className={`p-3 rounded-2xl border text-left transition-all cursor-pointer flex items-center justify-between ${
+                className={`p-3 rounded-2xl border text-left transition-all cursor-pointer flex items-center justify-between gap-2 ${
                   format === 'md'
                     ? 'bg-[#F4EBFF] dark:bg-[#2B1E3E] border-[#5925DC] dark:border-[#9D5AF5] text-[#5925DC] dark:text-[#C296FD]'
                     : 'bg-[#FAF8FB] dark:bg-[#120E17] border-[#EADBFC] dark:border-[#322742] text-[#484455] dark:text-[#A39BAC]'
                 }`}
               >
-                <div>
-                  <div className="text-xs font-bold">Markdown (.md)</div>
-                  <div className="text-[10px] opacity-75">Note text only (no images)</div>
-                </div>
+                <span className="text-xs font-bold truncate">Markdown (.md)</span>
                 {format === 'md' && <Check className="w-4 h-4 shrink-0" />}
               </button>
             )}
@@ -819,16 +809,13 @@ export const ShareNoteModal: React.FC<ShareNoteModalProps> = ({ notes, onClose }
               type="button"
               data-testid="share-format-png"
               onClick={() => setFormat('png')}
-              className={`p-3 rounded-2xl border text-left transition-all cursor-pointer flex items-center justify-between ${
+              className={`p-3 rounded-2xl border text-left transition-all cursor-pointer flex items-center justify-between gap-2 ${
                 format === 'png'
                   ? 'bg-[#F4EBFF] dark:bg-[#2B1E3E] border-[#5925DC] dark:border-[#9D5AF5] text-[#5925DC] dark:text-[#C296FD]'
                   : 'bg-[#FAF8FB] dark:bg-[#120E17] border-[#EADBFC] dark:border-[#322742] text-[#484455] dark:text-[#A39BAC]'
               }`}
             >
-              <div>
-                <div className="text-xs font-bold">Note Image (.png)</div>
-                <div className="text-[10px] opacity-75">Full-length Gallery image</div>
-              </div>
+              <span className="text-xs font-bold truncate">Note Image (.png)</span>
               {format === 'png' && <Check className="w-4 h-4 shrink-0" />}
             </button>
           </div>
@@ -836,18 +823,20 @@ export const ShareNoteModal: React.FC<ShareNoteModalProps> = ({ notes, onClose }
 
         {/* File Preview */}
         <div className="space-y-1.5">
-          <div className="flex items-center justify-between text-xs">
-            <span className="font-semibold text-[#1E1A24] dark:text-[#F7EEFC] flex items-center gap-1.5 truncate">
+          <div className="flex items-center justify-between gap-2 text-xs">
+            <span className="font-semibold text-[#1E1A24] dark:text-[#F7EEFC] flex items-center gap-1.5 truncate min-w-0">
               {format === 'png' ? (
-                <ImageIcon className="w-3.5 h-3.5 text-[#5925DC] dark:text-[#C296FD]" />
+                <ImageIcon className="w-3.5 h-3.5 shrink-0 text-[#5925DC] dark:text-[#C296FD]" />
               ) : (
-                <FileText className="w-3.5 h-3.5 text-[#5925DC] dark:text-[#C296FD]" />
+                <FileText className="w-3.5 h-3.5 shrink-0 text-[#5925DC] dark:text-[#C296FD]" />
               )}
               <span className="truncate">{suggestedFileName}</span>
             </span>
-            <span className="text-[10px] text-[#797487] dark:text-[#A39BAC]">
-              {format === 'png' ? 'Full-length PNG' : `${formattedPreview.length} chars`}
-            </span>
+            {format !== 'png' && (
+              <span className="text-[10px] text-[#797487] dark:text-[#A39BAC] shrink-0">
+                {`${formattedPreview.length} chars`}
+              </span>
+            )}
           </div>
 
           <div className="p-3 rounded-2xl bg-[#FAF8FB] dark:bg-[#120E17] border border-[#EADBFC] dark:border-[#322742] max-h-52 overflow-y-auto space-y-2.5">
@@ -855,12 +844,12 @@ export const ShareNoteModal: React.FC<ShareNoteModalProps> = ({ notes, onClose }
               fullLengthImageDataUrl ? (
                 <img
                   src={fullLengthImageDataUrl}
-                  alt="Full-length note image preview"
+                  alt="Note image preview"
                   className="w-full rounded-xl border border-[#EADBFC] dark:border-[#322742] object-contain"
                 />
               ) : (
                 <div className="text-xs text-center py-6 text-[#797487] dark:text-[#A39BAC]">
-                  Rendering full-length note image...
+                  Rendering note image...
                 </div>
               )
             ) : (

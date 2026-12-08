@@ -1,5 +1,5 @@
 import React, { useState, useRef } from 'react';
-import { Plus, X } from 'lucide-react';
+import { Plus, X, ChevronLeft } from 'lucide-react';
 
 interface CategoryFilterBarProps {
   currentCategory: string;
@@ -9,6 +9,7 @@ interface CategoryFilterBarProps {
   onRemoveCategory: (category: string) => void;
   counts: Record<string, number>;
   orientation?: 'horizontal' | 'vertical';
+  onCollapseRail?: () => void;
 }
 
 export const CategoryFilterBar: React.FC<CategoryFilterBarProps> = ({
@@ -19,6 +20,7 @@ export const CategoryFilterBar: React.FC<CategoryFilterBarProps> = ({
   onRemoveCategory,
   counts,
   orientation = 'horizontal',
+  onCollapseRail,
 }) => {
   const [isAdding, setIsAdding] = useState(false);
   const [newTagName, setNewTagName] = useState('');
@@ -102,9 +104,24 @@ export const CategoryFilterBar: React.FC<CategoryFilterBarProps> = ({
 
       {orientation === 'vertical' ? (
         <div className="flex flex-col gap-1.5 w-full select-none" data-testid="category-filter-rail">
-          <div className="px-2 pt-1 pb-1 flex items-center justify-between text-[10px] font-bold tracking-wider uppercase text-[#797487] dark:text-[#A39BAC]">
-            <span>Tags</span>
-            <span className="text-[10px] opacity-75">{customCategories.length + 1}</span>
+          <div className="px-1.5 pt-0.5 pb-1 flex items-center justify-between text-[10px] font-bold tracking-wider uppercase text-[#797487] dark:text-[#A39BAC]">
+            <div className="flex items-center gap-1.5">
+              <span>Tags</span>
+              <span className="text-[10px] opacity-75">{customCategories.length + 1}</span>
+            </div>
+            {onCollapseRail && (
+              <button
+                type="button"
+                data-testid="tags-rail-collapse-btn"
+                aria-label="Hide tags"
+                aria-expanded="true"
+                onClick={onCollapseRail}
+                className="w-6 h-6 rounded-lg bg-white/95 dark:bg-[#1B1524] border border-[#EADBFC] dark:border-[#322742] text-[#797487] dark:text-[#A39BAC] hover:text-[#5925DC] dark:hover:text-[#C296FD] flex items-center justify-center cursor-pointer transition-colors"
+                title="Hide tags"
+              >
+                <ChevronLeft className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
 
           {/* 1. "All" Button (full-width stacked) */}

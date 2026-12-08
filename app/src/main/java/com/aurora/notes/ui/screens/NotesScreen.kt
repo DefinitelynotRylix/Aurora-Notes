@@ -2,11 +2,14 @@ package com.aurora.notes.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -20,12 +23,15 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -584,7 +590,7 @@ fun NotesScreen(
             onDismissRequest = { showBatchDeleteConfirm = false },
             title = {
                 Text(
-                    text = "Delete ${selectedNoteIds.size} Selected ${if (selectedNoteIds.size == 1) "Note" else "Notes"}?",
+                    text = "Move ${selectedNoteIds.size} Selected ${if (selectedNoteIds.size == 1) "Note" else "Notes"} to Trash?",
                     fontWeight = FontWeight.Bold,
                     fontSize = 16.sp
                 )
@@ -605,7 +611,7 @@ fun NotesScreen(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = AuroraDangerRed)
                 ) {
-                    Text("Delete (${selectedNoteIds.size})", color = Color.White, fontWeight = FontWeight.Bold)
+                    Text("Move to Trash (${selectedNoteIds.size})", color = Color.White, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
@@ -729,13 +735,9 @@ fun NotesScreen(
                             fontSize = if (adaptive.isCompactHeightLandscape) 17.sp else 24.sp
                         )
                     )
-                    if (!adaptive.isCompactHeightLandscape) {
+                    if (!adaptive.isCompactHeightLandscape && isArchiveTab) {
                         Text(
-                            text = if (isArchiveTab) {
-                                "Archived notes are read-only. Restore a note anytime to edit it again."
-                            } else {
-                                "Local Only Privacy Focused Note Taking App."
-                            },
+                            text = "Archived notes are read-only. Restore a note anytime to edit it again.",
                             style = MaterialTheme.typography.bodySmall.copy(
                                 color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
                                 fontSize = 12.sp
@@ -850,17 +852,15 @@ fun NotesScreen(
                     fontSize = 22.sp
                 )
             )
-            Text(
-                text = if (isArchiveTab) {
-                    "Archived notes are read-only. Restore a note anytime to edit it again."
-                } else {
-                    "Local Only Privacy Focused Note Taking App."
-                },
-                style = MaterialTheme.typography.bodySmall.copy(
-                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
-                    fontSize = 11.sp
+            if (isArchiveTab) {
+                Text(
+                    text = "Archived notes are read-only. Restore a note anytime to edit it again.",
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
+                        fontSize = 11.sp
+                    )
                 )
-            )
+            }
 
             Spacer(modifier = Modifier.height(10.dp))
 
@@ -1006,119 +1006,203 @@ fun NotesScreen(
         }
 
         if (adaptive.isTablet) {
-            // Tablet & Horizontal Phone layout: Left-side Vertical Tag Rail beside Notes Grid
+            // Tablet & Horizontal Phone layout: Collapsible Left-side Vertical Tag Rail beside Notes Grid
+            var isTagsRailOpen by rememberSaveable { mutableStateOf(true) }
+            val railWidth = if (adaptive.isCompactHeightLandscape) 136.dp else 164.dp
+
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
             ) {
-                val railWidth = if (adaptive.isCompactHeightLandscape) 136.dp else 164.dp
-                Column(
-                    modifier = Modifier
-                        .width(railWidth)
-                        .fillMaxHeight()
-                        .verticalScroll(rememberScrollState())
-                        .padding(
-                            end = if (adaptive.isCompactHeightLandscape) 8.dp else 12.dp,
-                            bottom = if (adaptive.isCompactHeightLandscape) 56.dp else 84.dp
-                        ),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                AnimatedVisibility(
+                    visible = isTagsRailOpen,
+                    enter = expandHorizontally(expandFrom = Alignment.Start) + fadeIn(),
+                    exit = shrinkHorizontally(shrinkTowards = Alignment.Start) + fadeOut()
                 ) {
-                    // "All" Button
-                    val isAllSelected = selectedCategory.equals("All", ignoreCase = true)
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = if (isAllSelected) AuroraRoyalViolet else MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(
-                            1.dp,
-                            if (isAllSelected) AuroraRoyalViolet else MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
-                        ),
+                    Column(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onSelectCategory("All") }
+                            .width(railWidth)
+                            .fillMaxHeight()
+                            .verticalScroll(rememberScrollState())
+                            .padding(
+                                end = if (adaptive.isCompactHeightLandscape) 8.dp else 12.dp,
+                                bottom = if (adaptive.isCompactHeightLandscape) 56.dp else 84.dp
+                            ),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Text(
-                            text = "All",
-                            fontSize = 12.sp,
-                            fontWeight = if (isAllSelected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (isAllSelected) Color.White else MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = if (adaptive.isCompactHeightLandscape) 6.dp else 8.dp)
-                        )
-                    }
-
-                    // "+ Create Tag" Button (shown on main Notes tab)
-                    if (!isArchiveTab) {
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = AuroraRoyalViolet.copy(alpha = 0.10f),
-                            border = BorderStroke(1.dp, AuroraRoyalViolet.copy(alpha = 0.45f)),
+                        // Open/Close button above TAGS rail
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { showCreateTagDialog = true }
+                                .padding(horizontal = 2.dp, vertical = 2.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = if (adaptive.isCompactHeightLandscape) 6.dp else 8.dp)
+                            Text(
+                                text = "TAGS",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 0.8.sp,
+                                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
+                                modifier = Modifier
+                                    .size(24.dp)
+                                    .clickable { isTagsRailOpen = false }
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.Add,
-                                    contentDescription = "Create Tag",
-                                    tint = AuroraRoyalViolet,
-                                    modifier = Modifier.size(13.dp)
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Default.ChevronLeft,
+                                        contentDescription = "Hide tags",
+                                        tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f),
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        // "All" Button
+                        val isAllSelected = selectedCategory.equals("All", ignoreCase = true)
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (isAllSelected) AuroraRoyalViolet else MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(
+                                1.dp,
+                                if (isAllSelected) AuroraRoyalViolet else MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onSelectCategory("All") }
+                        ) {
+                            Text(
+                                text = "All",
+                                fontSize = 12.sp,
+                                fontWeight = if (isAllSelected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (isAllSelected) Color.White else MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = if (adaptive.isCompactHeightLandscape) 6.dp else 8.dp)
+                            )
+                        }
+
+                        // "+ Create Tag" Button (shown on main Notes tab)
+                        if (!isArchiveTab) {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = AuroraRoyalViolet.copy(alpha = 0.10f),
+                                border = BorderStroke(1.dp, AuroraRoyalViolet.copy(alpha = 0.45f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { showCreateTagDialog = true }
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = if (adaptive.isCompactHeightLandscape) 6.dp else 8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Add,
+                                        contentDescription = "Create Tag",
+                                        tint = AuroraRoyalViolet,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = "Create Tag",
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = AuroraRoyalViolet,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+
+                        // User Tags
+                        createdTags.forEach { tag ->
+                            val isTagSelected = selectedCategory.equals(tag, ignoreCase = true)
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (isTagSelected) AuroraRoyalViolet else AuroraRoyalViolet.copy(alpha = 0.10f),
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (isTagSelected) AuroraRoyalViolet else AuroraRoyalViolet.copy(alpha = 0.35f)
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .combinedClickable(
+                                        onClick = {
+                                            if (isTagSelected) onSelectCategory("All") else onSelectCategory(tag)
+                                        },
+                                        onLongClick = {
+                                            if (!isArchiveTab) pendingDeleteTag = tag
+                                        }
+                                    )
+                            ) {
                                 Text(
-                                    text = "Create Tag",
+                                    text = "#$tag",
                                     fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = AuroraRoyalViolet,
+                                    fontWeight = if (isTagSelected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (isTagSelected) Color.White else AuroraRoyalViolet,
                                     maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = if (adaptive.isCompactHeightLandscape) 6.dp else 8.dp)
                                 )
                             }
                         }
                     }
-
-                    // User Tags
-                    createdTags.forEach { tag ->
-                        val isTagSelected = selectedCategory.equals(tag, ignoreCase = true)
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = if (isTagSelected) AuroraRoyalViolet else AuroraRoyalViolet.copy(alpha = 0.10f),
-                            border = BorderStroke(
-                                1.dp,
-                                if (isTagSelected) AuroraRoyalViolet else AuroraRoyalViolet.copy(alpha = 0.35f)
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .combinedClickable(
-                                    onClick = {
-                                        if (isTagSelected) onSelectCategory("All") else onSelectCategory(tag)
-                                    },
-                                    onLongClick = {
-                                        if (!isArchiveTab) pendingDeleteTag = tag
-                                    }
-                                )
-                        ) {
-                            Text(
-                                text = "#$tag",
-                                fontSize = 11.5.sp,
-                                fontWeight = if (isTagSelected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (isTagSelected) Color.White else AuroraRoyalViolet,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = if (adaptive.isCompactHeightLandscape) 6.dp else 8.dp)
-                            )
-                        }
-                    }
                 }
 
-                RenderNotesGridOrEmpty(
-                    contentBottomPadding = if (adaptive.isCompactHeightLandscape) 56.dp else 88.dp,
+                Column(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
-                )
+                ) {
+                    if (!isTagsRailOpen) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(1.dp, AuroraRoyalViolet.copy(alpha = 0.4f)),
+                                modifier = Modifier.clickable { isTagsRailOpen = true }
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                ) {
+                                    Text(
+                                        text = if (selectedCategory.equals("All", ignoreCase = true)) "TAGS" else "#$selectedCategory",
+                                        fontSize = 10.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        letterSpacing = 0.5.sp,
+                                        color = AuroraRoyalViolet
+                                    )
+                                    Spacer(modifier = Modifier.width(3.dp))
+                                    Icon(
+                                        imageVector = Icons.Default.ChevronRight,
+                                        contentDescription = "Open tags",
+                                        tint = AuroraRoyalViolet,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    RenderNotesGridOrEmpty(
+                        contentBottomPadding = if (adaptive.isCompactHeightLandscape) 56.dp else 88.dp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                    )
+                }
             }
         } else {
             // Portrait Phone Tag Filter Bar (horizontal scroll)

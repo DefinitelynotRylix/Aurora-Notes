@@ -1118,5 +1118,58 @@ test('computeDropdownMaxHeightPx clamps rollable menus inside short landscape vi
   assert.equal(computeDropdownMaxHeightPx(900, 64, 16, 120), 820);
 });
 
+import {
+  computeTagRailVisibility,
+  computeSyncedPillStep,
+} from './editorRules';
+
+test('computeTagRailVisibility enables collapsible left TAGS rail only in tablet or horizontal modes', () => {
+  const portrait = computeViewportLayoutMode(390, 844);
+  assert.deepEqual(computeTagRailVisibility(portrait, false), {
+    showTopHorizontalTags: true,
+    showLeftTagRailToggle: false,
+    showLeftTagRailPanel: false,
+  });
+
+  const phoneLandscape = computeViewportLayoutMode(844, 390);
+  assert.deepEqual(computeTagRailVisibility(phoneLandscape, true), {
+    showTopHorizontalTags: false,
+    showLeftTagRailToggle: true,
+    showLeftTagRailPanel: true,
+  });
+  assert.deepEqual(computeTagRailVisibility(phoneLandscape, false), {
+    showTopHorizontalTags: false,
+    showLeftTagRailToggle: true,
+    showLeftTagRailPanel: false,
+  });
+
+  const tablet = computeViewportLayoutMode(1280, 800);
+  assert.deepEqual(computeTagRailVisibility(tablet, false), {
+    showTopHorizontalTags: false,
+    showLeftTagRailToggle: true,
+    showLeftTagRailPanel: false,
+  });
+});
+
+test('computeSyncedPillStep smoothly starts from hand-swipe release with zero backward jump and subtle bounce settle', () => {
+  const atStart = computeSyncedPillStep(0.35, 1, 0);
+  assert.equal(atStart.leadPos, 0.35, 'must start directly at release position without jumping back');
+  assert.equal(atStart.trailPos, 0.35);
+
+  const early = computeSyncedPillStep(0.35, 1, 0.15);
+  assert.ok(early.leadPos > 0.35, 'must move strictly forward at start with zero backward pull');
+  assert.ok(early.trailPos >= 0.35 && early.trailPos <= early.leadPos);
+
+  const peakWindow = computeSyncedPillStep(0.35, 1, 0.64);
+  assert.ok(peakWindow.leadPos > 1.0 && peakWindow.leadPos <= 1.06, 'subtle overshoot bounce past target');
+
+  const atEnd = computeSyncedPillStep(0.35, 1, 1);
+  assert.equal(atEnd.leadPos, 1);
+  assert.equal(atEnd.trailPos, 1);
+
+  const revPeak = computeSyncedPillStep(1.6, 1, 0.64);
+  assert.ok(revPeak.leadPos < 1 && revPeak.leadPos >= 0.94, 'reverse swipe subtly bounces past 1 then settles');
+});
+
 
 

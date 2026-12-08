@@ -3,11 +3,14 @@ package com.aurora.notes.ui.components
 import android.content.Context
 import android.view.View
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -317,9 +320,9 @@ fun FloatingSelectionActionBar(
                     )
                 }
 
-                // Delete Button
+                // Trash Button
                 SelectionPillActionItem(
-                    label = "Delete",
+                    label = "Trash",
                     icon = Icons.Default.Delete,
                     tint = AuroraDangerRed,
                     onClick = {
@@ -427,26 +430,71 @@ fun FloatingPillNavigationBar(
 
     val targetPillPos = if (isHoldingPill) dragTabPos else activeTargetTab.toFloat()
 
-    // Keep animated pill positions as State<Float> (NOT delegated with `by`) so reading `.value`
-    // inside `drawWithCache { onDrawBehind { ... } }` skips Compose recomposition completely
-    // on every frame, running the pill animation purely on the render/draw thread at 60/120fps.
-    val dropTabPosState = animateFloatAsState(
-        targetValue = targetPillPos,
-        animationSpec = spring(
-            dampingRatio = if (isHoldingPill) Spring.DampingRatioNoBouncy else 0.70f,
-            stiffness = if (isHoldingPill) 680f else 480f
-        ),
-        label = "pill_lead_pos"
-    )
+    // Synced Animatable pill positions (lead drop & trailing body) with bouncy liquid settle.
+    // During hand swiping (`swipeTabPositionProvider != null`), both snap immediately to the finger position;
+    // on release they spring smoothly forward from that exact position with zero backward jump.
+    val dropAnim = remember { Animatable(activeTargetTab.toFloat()) }
+    val bodyAnim = remember { Animatable(activeTargetTab.toFloat()) }
+    val currentSwipeProvider by rememberUpdatedState(swipeTabPositionProvider)
+    var dropAnimJob by remember { mutableStateOf<Job?>(null) }
+    var bodyAnimJob by remember { mutableStateOf<Job?>(null) }
 
-    val bodyTabPosState = animateFloatAsState(
-        targetValue = targetPillPos,
-        animationSpec = spring(
-            dampingRatio = if (isHoldingPill) Spring.DampingRatioNoBouncy else 0.76f,
-            stiffness = if (isHoldingPill) 440f else 310f
-        ),
-        label = "pill_trail_pos"
-    )
+    LaunchedEffect(items.size) {
+        val maxIdxFloat = (items.size - 1).coerceAtLeast(0).toFloat()
+        snapshotFlow {
+            val ext = currentSwipeProvider()?.coerceIn(0f, maxIdxFloat)
+            Triple(ext, isHoldingPill, targetPillPos)
+        }.collect { (extPos, holding, target) ->
+            if (!holding && extPos != null) {
+                dropAnimJob?.cancel()
+                bodyAnimJob?.cancel()
+                dropAnim.snapTo(extPos)
+                bodyAnim.snapTo(extPos)
+            } else if (holding) {
+                dropAnimJob?.cancel()
+                bodyAnimJob?.cancel()
+                dropAnimJob = launch {
+                    dropAnim.animateTo(
+                        targetValue = target,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioNoBouncy,
+                            stiffness = 680f
+                        )
+                    )
+                }
+                bodyAnimJob = launch {
+                    bodyAnim.animateTo(
+                        targetValue = target,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioNoBouncy,
+                            stiffness = 440f
+                        )
+                    )
+                }
+            } else {
+                dropAnimJob?.cancel()
+                bodyAnimJob?.cancel()
+                dropAnimJob = launch {
+                    dropAnim.animateTo(
+                        targetValue = target,
+                        animationSpec = spring(
+                            dampingRatio = 0.68f,
+                            stiffness = 480f
+                        )
+                    )
+                }
+                bodyAnimJob = launch {
+                    bodyAnim.animateTo(
+                        targetValue = target,
+                        animationSpec = spring(
+                            dampingRatio = 0.74f,
+                            stiffness = 280f
+                        )
+                    )
+                }
+            }
+        }
+    }
 
     // Highlight the hovered, swiped, or selected menu immediately
     val visualSelectedTab by remember(items.size, activeTargetTab) {
@@ -630,17 +678,13 @@ fun FloatingPillNavigationBar(
 
                             onDrawBehind {
                                 val externalSwipePos = swipeTabPositionProvider()
-                                val clampedExternal = externalSwipePos?.coerceIn(0f, (tabCount - 1).toFloat())
-                                val drawDropPos = if (!isHoldingPill && clampedExternal != null) {
-                                    clampedExternal
+                                val clampedExternal = if (!isHoldingPill) {
+                                    externalSwipePos?.coerceIn(0f, (tabCount - 1).toFloat())
                                 } else {
-                                    dropTabPosState.value
+                                    null
                                 }
-                                val drawBodyPos = if (!isHoldingPill && clampedExternal != null) {
-                                    clampedExternal
-                                } else {
-                                    bodyTabPosState.value
-                                }
+                                val drawDropPos = clampedExternal ?: dropAnim.value
+                                val drawBodyPos = clampedExternal ?: bodyAnim.value
                                 FluidDropPathBuilder.computeCapsuleBounds(
                                     dropPos = drawDropPos,
                                     bodyPos = drawBodyPos,

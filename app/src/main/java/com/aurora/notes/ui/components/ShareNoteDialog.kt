@@ -180,7 +180,7 @@ fun ShareNoteDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .padding(20.dp)
+                .padding(if (adaptive.isCompactHeightLandscape) 16.dp else 20.dp)
             ) {
                 // Header
                 Row(
@@ -188,7 +188,12 @@ fun ShareNoteDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 8.dp)
+                    ) {
                         Icon(
                             imageVector = Icons.Default.Share,
                             contentDescription = null,
@@ -196,45 +201,42 @@ fun ShareNoteDialog(
                             modifier = Modifier.size(20.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
-                        Column {
-                            Text(
-                                text = "Share & Export Note",
-                                style = MaterialTheme.typography.titleMedium.copy(
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 17.sp
-                                )
-                            )
-                            Text(
-                                text = if (isPngOnlyHandwriting) {
-                                    "Handwritten ink notes export as .png images only"
-                                } else {
-                                    "Text-only Markdown (.md) or full-length Gallery image"
-                                },
-                                style = MaterialTheme.typography.bodySmall.copy(
-                                    fontSize = 11.sp,
-                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
-                                )
+                        Text(
+                            text = "Share & Export Note",
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 17.sp
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.background,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
+                        modifier = Modifier.size(34.dp)
+                    ) {
+                        IconButton(
+                            onClick = onDismiss,
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Close",
+                                tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f),
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                     }
-
-                    IconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier.size(32.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = "Close",
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
                 }
 
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(if (adaptive.isCompactHeightLandscape) 10.dp else 14.dp))
 
                 // Format Selector: Markdown (.md) vs Note Image (.png) — PNG only for HANDWRITING notes
                 Text(
-                    text = if (isPngOnlyHandwriting) "EXPORT FORMAT (.PNG ONLY)" else "CHOOSE EXPORT FORMAT",
+                    text = if (isPngOnlyHandwriting) "EXPORT FORMAT (.PNG)" else "EXPORT FORMAT",
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
                     color = AuroraRoyalViolet
@@ -264,28 +266,17 @@ fun ShareNoteDialog(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = format.label,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (isSelected) AuroraRoyalViolet else MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Text(
-                                        text = if (format == ShareNoteFormat.MARKDOWN) {
-                                            "Note text only (no images)"
-                                        } else if (isPngOnlyHandwriting) {
-                                            "High-res paper & strokes (.png)"
-                                        } else {
-                                            "Full-length Gallery image"
-                                        },
-                                        fontSize = 10.sp,
-                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
+                                Text(
+                                    text = format.label,
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isSelected) AuroraRoyalViolet else MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
                                 if (isSelected) {
+                                    Spacer(modifier = Modifier.width(6.dp))
                                     Icon(
                                         imageVector = Icons.Default.CheckCircle,
                                         contentDescription = null,
@@ -298,7 +289,7 @@ fun ShareNoteDialog(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(if (adaptive.isCompactHeightLandscape) 10.dp else 14.dp))
 
                 // File Name & Live Preview Box
                 Row(
@@ -306,7 +297,10 @@ fun ShareNoteDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
                         Icon(
                             imageVector = if (effectiveFormat == ShareNoteFormat.NOTE_IMAGE) {
                                 Icons.Default.Image
@@ -327,15 +321,14 @@ fun ShareNoteDialog(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Text(
-                        text = if (effectiveFormat == ShareNoteFormat.NOTE_IMAGE) {
-                            "Full-length PNG"
-                        } else {
-                            "${formattedPreview.length} chars"
-                        },
-                        fontSize = 10.sp,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
-                    )
+                    if (effectiveFormat != ShareNoteFormat.NOTE_IMAGE) {
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "${formattedPreview.length} chars",
+                            fontSize = 10.sp,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
+                        )
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(6.dp))
@@ -354,7 +347,7 @@ fun ShareNoteDialog(
                     if (effectiveFormat == ShareNoteFormat.NOTE_IMAGE && fullLengthNoteBitmap != null) {
                         Image(
                             bitmap = fullLengthNoteBitmap,
-                            contentDescription = "Full-length note image preview",
+                            contentDescription = "Note image preview",
                             contentScale = ContentScale.FillWidth,
                             modifier = Modifier
                                 .fillMaxWidth()

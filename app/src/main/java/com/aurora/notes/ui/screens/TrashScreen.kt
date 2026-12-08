@@ -68,6 +68,7 @@ fun TrashScreen(
 ) {
     val adaptive = rememberAuroraAdaptiveLayout()
     var showEmptyConfirmDialog by remember { mutableStateOf(false) }
+    var pendingDeleteNote by remember { mutableStateOf<Note?>(null) }
 
     if (showEmptyConfirmDialog) {
         AlertDialog(
@@ -94,6 +95,38 @@ fun TrashScreen(
             },
             dismissButton = {
                 OutlinedButton(onClick = { showEmptyConfirmDialog = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
+    val targetDeleteNote = pendingDeleteNote
+    if (targetDeleteNote != null) {
+        AlertDialog(
+            modifier = Modifier.widthIn(max = adaptive.dialogMaxWidth),
+            onDismissRequest = { pendingDeleteNote = null },
+            icon = { Icon(Icons.Default.DeleteForever, contentDescription = null, tint = AuroraDangerRed) },
+            title = { Text("Permanently Delete Note?") },
+            text = {
+                Text(
+                    "Are you sure you want to permanently delete \"${targetDeleteNote.title.ifBlank { "Untitled Note" }}\" from your local device storage? This action cannot be undone.",
+                    fontSize = 13.sp
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onDeletePermanently(targetDeleteNote.id)
+                        pendingDeleteNote = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = AuroraDangerRed)
+                ) {
+                    Text("Yes, Delete")
+                }
+            },
+            dismissButton = {
+                OutlinedButton(onClick = { pendingDeleteNote = null }) {
                     Text("Cancel")
                 }
             }
@@ -286,7 +319,7 @@ fun TrashScreen(
                             inkPreview = inkPreviews[note.id],
                             onClick = { onSelectNote(note) },
                             onRestore = { onRestoreNote(note.id) },
-                            onDeletePermanent = { onDeletePermanently(note.id) },
+                            onDeletePermanent = { pendingDeleteNote = note },
                             modifier = Modifier.fillMaxWidth()
                         )
                     }

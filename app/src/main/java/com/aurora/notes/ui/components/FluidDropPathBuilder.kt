@@ -41,8 +41,8 @@ object FluidDropPathBuilder {
         val h = containerHeightPx
 
         val maxTabIndex = (safeTabCount - 1).toFloat()
-        val leadPos = dropPos.coerceIn(0f, maxTabIndex)
-        val trailPos = bodyPos.coerceIn(0f, maxTabIndex)
+        val leadPos = dropPos.coerceIn(-0.08f, maxTabIndex + 0.08f)
+        val trailPos = bodyPos.coerceIn(-0.08f, maxTabIndex + 0.08f)
 
         val minSlot = min(leadPos, trailPos)
         val maxSlot = max(leadPos, trailPos)
@@ -54,19 +54,20 @@ object FluidDropPathBuilder {
         val leftSlot: Float
         val rightSlot: Float
         if (leadPos >= trailPos) {
-            val right = (minSlot + clampedSpan).coerceAtMost(maxTabIndex + 1f)
-            val left = (right - clampedSpan).coerceAtLeast(0f)
+            val right = minSlot + clampedSpan
+            val left = right - clampedSpan
             leftSlot = left
             rightSlot = right
         } else {
-            val left = (maxSlot + 1f - clampedSpan).coerceAtLeast(0f)
-            val right = (left + clampedSpan).coerceAtMost(maxTabIndex + 1f)
+            val left = maxSlot + 1f - clampedSpan
+            val right = left + clampedSpan
             leftSlot = left
             rightSlot = right
         }
 
-        val leftPx = (leftSlot * tabWidthPx).coerceIn(0f, (containerWidthPx - h).coerceAtLeast(0f))
-        val rightPx = (rightSlot * tabWidthPx).coerceIn(leftPx + h, containerWidthPx)
+        val minWidthPx = max(h, tabWidthPx * 0.92f).coerceAtMost(containerWidthPx)
+        val leftPx = (leftSlot * tabWidthPx).coerceIn(0f, (containerWidthPx - minWidthPx).coerceAtLeast(0f))
+        val rightPx = (rightSlot * tabWidthPx).coerceIn(leftPx + minWidthPx, containerWidthPx)
         outBounds[0] = leftPx
         outBounds[1] = rightPx
     }

@@ -11,6 +11,7 @@ import {
   Edit3,
   X,
 } from 'lucide-react';
+import { computeSyncedPillStep } from '../utils/editorRules';
 
 interface LiquidNavbarProps {
   activeTab: ActiveTab;
@@ -28,7 +29,7 @@ interface LiquidNavbarProps {
   onEditSelected?: () => void;
   onDeleteSelected?: () => void;
   onClearSelection?: () => void;
-  swipeSyncRef?: React.MutableRefObject<((pos: number | null) => void) | null>;
+  swipeSyncRef?: React.MutableRefObject<((pos: number | null, releaseTargetIndex?: number) => void) | null>;
   compactLandscape?: boolean;
 }
 
@@ -48,12 +49,6 @@ function triggerWebHaptic(enabled: boolean) {
     navigator.vibrate(30);
   }
 }
-
-const easeSmoothOvershoot = (t: number, overshoot: number = 1.65): number => {
-  const clamped = Math.min(1, Math.max(0, t));
-  const inv = clamped - 1;
-  return 1 + (overshoot + 1) * Math.pow(inv, 3) + overshoot * Math.pow(inv, 2);
-};
 
 export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
   activeTab,
@@ -154,10 +149,10 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
     const tabCount = Math.max(1, items.length);
     const width = Math.max(1, trackWidthRef.current);
     const slotWidth = width / tabCount;
-    const clampedLeft = Math.max(0, Math.min(tabCount - 1, leftSlot));
-    const clampedRight = Math.max(clampedLeft + 1, Math.min(tabCount, rightSlot));
+    const clampedLeft = Math.max(0, Math.min(tabCount - 0.92, leftSlot));
+    const clampedRight = Math.max(clampedLeft + 0.92, Math.min(tabCount, rightSlot));
     const leftPx = clampedLeft * slotWidth;
-    const scaleX = Math.max(1, clampedRight - clampedLeft);
+    const scaleX = Math.max(0.92, clampedRight - clampedLeft);
     el.style.transform = `translate3d(${leftPx.toFixed(2)}px, 0, 0) scaleX(${scaleX.toFixed(4)})`;
   };
 
@@ -176,16 +171,82 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
     return () => window.removeEventListener('resize', updateMeasure);
   }, []);
 
+  // Unified bouncy pill animation (used identically by pill taps AND hand-swipe release without jumping back)
+  const animatePillToIndex = (destinationIndex: number) => {
+    const state = animRef.current;
+    const clampedDest = Math.max(0, Math.min(items.length - 1, destinationIndex));
+    if (
+      state.targetLeft === clampedDest &&
+      Math.abs(state.currentLeft - clampedDest) < 0.004 &&
+      Math.abs(state.currentRight - (clampedDest + 1)) < 0.004
+    ) {
+      applyPillTransform(clampedDest, clampedDest + 1);
+      return;
+    }
+
+    cancelAnimationFrame(state.rafId);
+    state.startLeft = state.currentLeft;
+    state.startRight = state.currentRight;
+    state.targetLeft = clampedDest;
+    state.targetRight = clampedDest + 1;
+    state.startTime = performance.now();
+
+    const remaining = Math.min(1, Math.abs(clampedDest - state.startLeft));
+    const DURATION = Math.round(180 + remaining * 130);
+
+    const tick = (now: number) => {
+      const elapsed = Math.max(0, now - state.startTime);
+      const progress = Math.min(1, elapsed / DURATION);
+      const { leadPos, trailPos } = computeSyncedPillStep(state.startLeft, state.targetLeft, progress);
+      const movingRight = state.targetLeft >= state.startLeft;
+
+      let nextLeft = state.currentLeft;
+      let nextRight = state.currentRight;
+
+      if (movingRight) {
+        nextRight = leadPos + 1;
+        nextLeft = trailPos;
+        if (nextRight - nextLeft > 1.24) {
+          nextLeft = nextRight - 1.24;
+        }
+      } else {
+        nextLeft = leadPos;
+        nextRight = trailPos + 1;
+        if (nextRight - nextLeft > 1.24) {
+          nextRight = nextLeft + 1.24;
+        }
+      }
+
+      if (progress >= 1) {
+        nextLeft = state.targetLeft;
+        nextRight = state.targetRight;
+      }
+
+      state.currentLeft = nextLeft;
+      state.currentRight = nextRight;
+      applyPillTransform(nextLeft, nextRight);
+
+      if (progress < 1) {
+        state.rafId = requestAnimationFrame(tick);
+      }
+    };
+
+    state.rafId = requestAnimationFrame(tick);
+  };
+
   // Imperative 60/120fps bridge so horizontal page swiping moves the bottom purple pill in lockstep
   useEffect(() => {
     if (!swipeSyncRef) return;
-    swipeSyncRef.current = (pos: number | null) => {
+    swipeSyncRef.current = (pos: number | null, releaseTargetIndex?: number) => {
       if (pos === null) {
         externalSwipePosRef.current = null;
         if (pillRef.current) {
           delete pillRef.current.dataset.swipePos;
         }
         setSwipeHighlightIndex((prev) => (prev !== null ? null : prev));
+        if (typeof releaseTargetIndex === 'number' && !isHoldingPill) {
+          animatePillToIndex(releaseTargetIndex);
+        }
         return;
       }
       if (isHoldingPill) return;
@@ -234,70 +295,8 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
   // Single solid GPU-composited pill travels smoothly at 60/120fps with interruptible retargeting
   useEffect(() => {
     if (isHoldingPill || externalSwipePosRef.current !== null) return;
-    const state = animRef.current;
-    if (
-      state.targetLeft === targetIndex &&
-      Math.abs(state.currentLeft - targetIndex) < 0.004 &&
-      Math.abs(state.currentRight - (targetIndex + 1)) < 0.004
-    ) {
-      applyPillTransform(targetIndex, targetIndex + 1);
-      return;
-    }
-
-    cancelAnimationFrame(state.rafId);
-    state.startLeft = state.currentLeft;
-    state.startRight = state.currentRight;
-    state.targetLeft = targetIndex;
-    state.targetRight = targetIndex + 1;
-    state.startTime = performance.now();
-
-    const DURATION = 260;
-
-    const tick = (now: number) => {
-      const elapsed = Math.max(0, now - state.startTime);
-      const progress = Math.min(1, elapsed / DURATION);
-
-      const movingRight = state.targetLeft >= state.startLeft;
-
-      const leadProgress = easeSmoothOvershoot(progress, 1.45);
-      const trailProgress =
-        progress < 0.05
-          ? 0
-          : easeSmoothOvershoot((progress - 0.05) / 0.95, 1.05);
-
-      let nextLeft = state.currentLeft;
-      let nextRight = state.currentRight;
-
-      if (movingRight) {
-        nextRight = state.startRight + (state.targetRight - state.startRight) * leadProgress;
-        nextLeft = state.startLeft + (state.targetLeft - state.startLeft) * trailProgress;
-        if (nextRight - nextLeft > 1.24) {
-          nextLeft = nextRight - 1.24;
-        }
-      } else {
-        nextLeft = state.startLeft + (state.targetLeft - state.startLeft) * leadProgress;
-        nextRight = state.startRight + (state.targetRight - state.startRight) * trailProgress;
-        if (nextRight - nextLeft > 1.24) {
-          nextRight = nextLeft + 1.24;
-        }
-      }
-
-      if (progress >= 1) {
-        nextLeft = state.targetLeft;
-        nextRight = state.targetRight;
-      }
-
-      state.currentLeft = nextLeft;
-      state.currentRight = nextRight;
-      applyPillTransform(nextLeft, nextRight);
-
-      if (progress < 1) {
-        state.rafId = requestAnimationFrame(tick);
-      }
-    };
-
-    state.rafId = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(state.rafId);
+    animatePillToIndex(targetIndex);
+    return () => cancelAnimationFrame(animRef.current.rafId);
   }, [targetIndex, isHoldingPill]);
 
   const computeDragPosFromClientX = (clientX: number): number => {
@@ -643,10 +642,10 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
                 </button>
               )}
 
-              {/* Delete Button */}
+              {/* Trash Button */}
               <button
                 type="button"
-                aria-label="Delete selected notes"
+                aria-label="Move selected notes to trash"
                 data-testid="selection-navbar-delete-btn"
                 onClick={() => {
                   triggerWebHaptic(isHapticsEnabled);
@@ -657,7 +656,7 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
                 }`}
               >
                 <Trash2 className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate">Delete</span>
+                <span className="truncate">Trash</span>
               </button>
             </div>
           </div>

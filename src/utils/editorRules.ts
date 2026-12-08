@@ -1820,4 +1820,68 @@ export function computeDropdownMaxHeightPx(
   return Math.max(minHeightPx, Math.round(available));
 }
 
+export interface TagRailVisibilityState {
+  showTopHorizontalTags: boolean;
+  showLeftTagRailToggle: boolean;
+  showLeftTagRailPanel: boolean;
+}
 
+/**
+ * Resolves collapsible TAGS rail visibility.
+ * Collapsing/expanding is only available when Tablet / Horizontal mode (`useLeftTagRail`) is active;
+ * portrait phone mode always renders the horizontal tag strip unaffected.
+ */
+export function computeTagRailVisibility(
+  layoutMode: Pick<ViewportLayoutMode, 'useLeftTagRail'>,
+  isTagsRailExpanded: boolean
+): TagRailVisibilityState {
+  if (!layoutMode.useLeftTagRail) {
+    return {
+      showTopHorizontalTags: true,
+      showLeftTagRailToggle: false,
+      showLeftTagRailPanel: false,
+    };
+  }
+  return {
+    showTopHorizontalTags: false,
+    showLeftTagRailToggle: true,
+    showLeftTagRailPanel: isTagsRailExpanded,
+  };
+}
+
+/**
+ * Evaluates a forward-starting overshoot ease-out (`easeOutBack`, ~4.9% gentle bounce settle
+ * with zero initial backward pull) and computes lead/trail slot positions for the bottom
+ * navigation pill from any start position (including a live hand-swipe release) to `targetPos`.
+ */
+export function computeSyncedPillStep(
+  startPos: number,
+  targetPos: number,
+  progress: number
+): {
+  leadPos: number;
+  trailPos: number;
+} {
+  const t = Math.max(0, Math.min(1, Number.isFinite(progress) ? progress : 1));
+  const easeOutBounceSettle = (x: number) => {
+    const c = Math.max(0, Math.min(1, x));
+    if (c === 0) return 0;
+    if (c === 1) return 1;
+    const c1 = 1.15;
+    const c3 = c1 + 1;
+    const u = c - 1;
+    return 1 + c3 * u * u * u + c1 * u * u;
+  };
+
+  const leadT = easeOutBounceSettle(t);
+  const trailT = t <= 0.04 ? 0 : easeOutBounceSettle((t - 0.04) / 0.96);
+
+  const delta = targetPos - startPos;
+  const leadPos = startPos + delta * leadT;
+  const trailPos = startPos + delta * trailT;
+
+  return {
+    leadPos,
+    trailPos,
+  };
+}

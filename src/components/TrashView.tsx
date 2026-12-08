@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import { Note } from '../types';
 import {
@@ -166,131 +167,141 @@ export const TrashView: React.FC<TrashViewProps> = ({
       </div>
 
       {/* Confirmation Modal for Empty Trash */}
-      <AnimatePresence>
-        {confirmEmptyOpen && (
-          <motion.div
-            key="confirm-empty-trash-backdrop"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.15 }}
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
-            onClick={(e) => {
-              if (e.target === e.currentTarget) {
-                e.stopPropagation();
-                setConfirmEmptyOpen(false);
-              }
-            }}
-          >
-            <motion.div
-              key="confirm-empty-trash-card"
-              initial={{ scale: 0.92, opacity: 0, y: 12 }}
-              animate={{ scale: 1, opacity: 1, y: 0 }}
-              exit={{ scale: 0.92, opacity: 0, y: 12 }}
-              transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-              onClick={(e) => e.stopPropagation()}
-              className="glass-panel p-6 rounded-3xl max-w-sm w-full border border-rose-200 dark:border-rose-900/60 shadow-2xl bg-white dark:bg-[#1B1524] text-center relative z-10"
-            >
-              <div className="w-12 h-12 rounded-2xl bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 mx-auto mb-4 flex items-center justify-center border border-rose-300 dark:border-rose-800">
-                <AlertTriangle className="w-6 h-6" />
-              </div>
-              <h3 className="text-base font-bold text-[#1E1926] dark:text-[#F3EFF8] mb-1">
-                Permanently empty trash?
-              </h3>
-              <p className="text-xs text-[#797487] dark:text-[#A39BAC] mb-5 leading-relaxed">
-                This will irreversibly delete all {trashedNotes.length} notes from your local device storage. This action cannot be undone.
-              </p>
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={(e) => {
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <AnimatePresence>
+            {confirmEmptyOpen && (
+              <motion.div
+                key="confirm-empty-trash-backdrop"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.15 }}
+                className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
+                onClick={(e) => {
+                  if (e.target === e.currentTarget) {
                     e.stopPropagation();
                     setConfirmEmptyOpen(false);
-                  }}
-                  className="flex-1 py-2.5 rounded-xl border border-gray-200 dark:border-gray-700 text-xs font-semibold text-[#484455] dark:text-[#A39BAC] hover:bg-gray-100 dark:hover:bg-gray-800 transition cursor-pointer"
+                  }
+                }}
+              >
+                <motion.div
+                  key="confirm-empty-trash-card"
+                  initial={{ scale: 0.92, opacity: 0, y: 12 }}
+                  animate={{ scale: 1, opacity: 1, y: 0 }}
+                  exit={{ scale: 0.92, opacity: 0, y: 12 }}
+                  transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+                  onClick={(e) => e.stopPropagation()}
+                  className="p-6 rounded-3xl max-w-sm w-full border border-rose-200 dark:border-rose-900/60 shadow-2xl bg-white dark:bg-[#1B1524] text-center relative z-10"
                 >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onEmptyTrash();
-                    setConfirmEmptyOpen(false);
-                  }}
-                  className="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold shadow-md transition cursor-pointer"
-                >
-                  Yes, Empty All
-                </button>
-              </div>
-            </motion.div>
-          </motion.div>
+                  <div className="w-12 h-12 rounded-2xl bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 mx-auto mb-4 flex items-center justify-center border border-rose-300 dark:border-rose-800">
+                    <AlertTriangle className="w-6 h-6" />
+                  </div>
+                  <h3 className="text-base font-bold text-[#1E1926] dark:text-[#F3EFF8] mb-1">
+                    Permanently empty trash?
+                  </h3>
+                  <p className="text-xs text-[#797487] dark:text-[#A39BAC] mb-5 leading-relaxed">
+                    This will irreversibly delete all {trashedNotes.length} notes from your local device storage. This action cannot be undone.
+                  </p>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setConfirmEmptyOpen(false);
+                      }}
+                      className="flex-1 py-2.5 rounded-xl border border-gray-200 dark:border-gray-700 text-xs font-semibold text-[#484455] dark:text-[#A39BAC] hover:bg-gray-100 dark:hover:bg-gray-800 transition cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onEmptyTrash();
+                        setConfirmEmptyOpen(false);
+                      }}
+                      className="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold shadow-md transition cursor-pointer"
+                    >
+                      Yes, Empty All
+                    </button>
+                  </div>
+                </motion.div>
+              </motion.div>
+            )}
+          </AnimatePresence>,
+          document.body
         )}
-      </AnimatePresence>
 
       {/* Confirmation Modal for Single Permanent Delete */}
-      <AnimatePresence>
-        {itemToDeleteConfirm && (
-          <motion.div
-            key="confirm-single-delete-backdrop"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.15 }}
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
-            onClick={(e) => {
-              if (e.target === e.currentTarget) {
-                e.stopPropagation();
-                setItemToDeleteConfirm(null);
-              }
-            }}
-          >
-            <motion.div
-              key="confirm-single-delete-card"
-              initial={{ scale: 0.92, opacity: 0, y: 12 }}
-              animate={{ scale: 1, opacity: 1, y: 0 }}
-              exit={{ scale: 0.92, opacity: 0, y: 0 }}
-              transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-              onClick={(e) => e.stopPropagation()}
-              className="glass-panel p-6 rounded-3xl max-w-sm w-full border border-rose-200 dark:border-rose-900/60 shadow-2xl bg-white dark:bg-[#1B1524] text-center relative z-10"
-            >
-              <div className="w-12 h-12 rounded-2xl bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 mx-auto mb-4 flex items-center justify-center border border-rose-300 dark:border-rose-800">
-                <Trash2 className="w-6 h-6" />
-              </div>
-              <h3 className="text-base font-bold text-[#1E1926] dark:text-[#F3EFF8] mb-1">
-                Permanently delete note?
-              </h3>
-              <p className="text-xs text-[#797487] dark:text-[#A39BAC] mb-5 leading-relaxed">
-                This note will be permanently purged from local storage.
-              </p>
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={(e) => {
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <AnimatePresence>
+            {itemToDeleteConfirm && (
+              <motion.div
+                key="confirm-single-delete-backdrop"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.15 }}
+                className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
+                onClick={(e) => {
+                  if (e.target === e.currentTarget) {
                     e.stopPropagation();
                     setItemToDeleteConfirm(null);
-                  }}
-                  className="flex-1 py-2.5 rounded-xl border border-gray-200 dark:border-gray-700 text-xs font-semibold text-[#484455] dark:text-[#A39BAC] hover:bg-gray-100 dark:hover:bg-gray-800 transition cursor-pointer"
+                  }
+                }}
+              >
+                <motion.div
+                  key="confirm-single-delete-card"
+                  data-testid="trash-confirm-delete-modal"
+                  initial={{ scale: 0.92, opacity: 0, y: 12 }}
+                  animate={{ scale: 1, opacity: 1, y: 0 }}
+                  exit={{ scale: 0.92, opacity: 0, y: 0 }}
+                  transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+                  onClick={(e) => e.stopPropagation()}
+                  className="p-6 rounded-3xl max-w-sm w-full border border-rose-200 dark:border-rose-900/60 shadow-2xl bg-white dark:bg-[#1B1524] text-center relative z-10"
                 >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    const id = itemToDeleteConfirm;
-                    onPermanentDelete(id);
-                    setItemToDeleteConfirm(null);
-                  }}
-                  className="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold shadow-md transition cursor-pointer"
-                >
-                  Delete
-                </button>
-              </div>
-            </motion.div>
-          </motion.div>
+                  <div className="w-12 h-12 rounded-2xl bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 mx-auto mb-4 flex items-center justify-center border border-rose-300 dark:border-rose-800">
+                    <Trash2 className="w-6 h-6" />
+                  </div>
+                  <h3 className="text-base font-bold text-[#1E1926] dark:text-[#F3EFF8] mb-1">
+                    Permanently delete note?
+                  </h3>
+                  <p className="text-xs text-[#797487] dark:text-[#A39BAC] mb-5 leading-relaxed">
+                    Are you sure you want to permanently delete this note from local storage? This action cannot be undone.
+                  </p>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setItemToDeleteConfirm(null);
+                      }}
+                      className="flex-1 py-2.5 rounded-xl border border-gray-200 dark:border-gray-700 text-xs font-semibold text-[#484455] dark:text-[#A39BAC] hover:bg-gray-100 dark:hover:bg-gray-800 transition cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="trash-confirm-delete-yes-btn"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        const id = itemToDeleteConfirm;
+                        onPermanentDelete(id);
+                        setItemToDeleteConfirm(null);
+                      }}
+                      className="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold shadow-md transition cursor-pointer"
+                    >
+                      Yes, Delete
+                    </button>
+                  </div>
+                </motion.div>
+              </motion.div>
+            )}
+          </AnimatePresence>,
+          document.body
         )}
-      </AnimatePresence>
 
       {/* Trashed Items List */}
       {filteredNotes.length === 0 ? (

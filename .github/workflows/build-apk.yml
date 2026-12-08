@@ -123,8 +123,9 @@ jobs:
               "Automated signed release build (#${{ github.run_number }}) of **Aurora Notes.apk** (v1.3.${{ github.run_number }})." \
               '' \
               '### What'\''s New' \
-              '- **Signed Release Builds & Reliable In-App Updates**: APKs now build as non-debuggable Release packages signed with a persistent release certificate, and in-app updates launch the Android system installer directly.' \
-              '- **Handwritten Editor Compact Dropdowns**: Ink colors and brush sizes are merged into single circular dropdown buttons, with one Fullscreen button cleanly placed next to Undo & Redo.' \
+              '- **Cleaner UI & Confirmations**: Removed extra subtitles from the header, Share dialog, and Read-Only archive badges; fixed the landscape Share close button; renamed selection delete to Trash; and added confirmation dialogs before permanently deleting individual notes in Trash.' \
+              '- **Collapsible TAGS Sidebar & Synced Bouncy Pill**: Added a toggle to collapse or expand the left TAGS rail in tablet and horizontal modes, and synced the bouncy navigation pill smoothly with hand-swipe gestures.' \
+              '- **Signed Release Builds & Reliable In-App Updates**: Release APKs are signed with the persistent release certificate so in-app updates install seamlessly.' \
               '' \
               'If upgrading from an older debug build for the first time, uninstall the old debug build once before installing this signed release. All future release updates install seamlessly in-app.' > /tmp/release_notes.md
             gh release create "$VERSION_TAG" "$APK_PATH#Aurora Notes.apk" \

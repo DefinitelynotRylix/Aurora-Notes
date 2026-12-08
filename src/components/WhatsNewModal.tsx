@@ -10,7 +10,7 @@ import {
   Paintbrush
 } from 'lucide-react';
 
-export const CURRENT_WHATS_NEW_VERSION = '1.5.0';
+export const CURRENT_WHATS_NEW_VERSION = '1.6.0';
 
 interface WhatsNewModalProps {
   isOpen: boolean;
@@ -24,6 +24,20 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({
   if (!isOpen) return null;
 
   const highlights = [
+    {
+      icon: <Sparkles className="w-5 h-5 text-[#5925DC] dark:text-[#C296FD]" />,
+      title: 'Cleaner Interface & Confirmations',
+      badge: 'UI UPDATE',
+      description:
+        'Streamlined header, Share window, Read-Only archive badges, and selection bar ("Trash"), fixed the horizontal Share close button, and added a confirmation dialog before permanently deleting individual notes in Trash.',
+    },
+    {
+      icon: <Tablet className="w-5 h-5 text-[#5925DC] dark:text-[#C296FD]" />,
+      title: 'Collapsible TAGS Sidebar & Synced Pill',
+      badge: 'NAVIGATION',
+      description:
+        'Collapse or expand the left TAGS rail anytime in tablet and landscape mode, and enjoy the bouncy floating navigation pill smoothly synced with hand-swipe gestures.',
+    },
     {
       icon: <Paintbrush className="w-5 h-5 text-[#5925DC] dark:text-[#C296FD]" />,
       title: 'Handwriting Mode (Phone & Tablet)',
@@ -44,20 +58,6 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({
       badge: 'PERFORMANCE',
       description:
         'Eliminated multi-second cold-start lag by caching the encryption key in memory, skipping redundant startup storage rewrites, and warming up secondary menus right after the first frame draws.',
-    },
-    {
-      icon: <Tablet className="w-5 h-5 text-[#5925DC] dark:text-[#C296FD]" />,
-      title: 'Adaptive Tablet Layout & Android SDK 37',
-      badge: 'TABLET & SDK',
-      description:
-        'Scales cleanly across phones, portrait tablets (3 columns), and landscape tablets (4 columns) with comfortable centered reading widths, upgraded to Android SDK 37 and Gradle 9.9.3.',
-    },
-    {
-      icon: <Sparkles className="w-5 h-5 text-[#8B3DFF] dark:text-[#C296FD]" />,
-      title: 'Zero-Lag View Morphing for 30K+ Notes',
-      badge: 'MOTION',
-      description:
-        'Toggling rapidly between Grid and Column views stays silky smooth even with 30,000+ character notes thanks to bounded previews and GPU-accelerated card morphing.',
     },
     {
       icon: <FileText className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />,

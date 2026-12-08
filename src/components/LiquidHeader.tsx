@@ -45,11 +45,6 @@ export const LiquidHeader: React.FC<LiquidHeaderProps> = ({
                 Aurora Notes
               </h1>
             </div>
-            {!compactLandscape && (
-              <p className="text-[11px] sm:text-xs text-[#797487] dark:text-[#A39BAC] font-medium tracking-tight">
-                Local Only Privacy Focused Note Taking App.
-              </p>
-            )}
           </div>
         </div>
 

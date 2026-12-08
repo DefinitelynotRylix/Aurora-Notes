@@ -981,6 +981,18 @@ private fun WhatsNewDialog(
     val features = remember {
         listOf(
             WhatsNewFeatureItem(
+                title = "Cleaner Interface & Trash Confirmations",
+                badge = "UI UPDATE",
+                description = "Removed extra subtitles from the header, Share window, and Read-Only archive badges, fixed the horizontal Share close button, renamed selection delete to Trash, and added per-note delete confirmations in Trash.",
+                icon = Icons.Default.CheckCircle
+            ),
+            WhatsNewFeatureItem(
+                title = "Collapsible TAGS Rail & Synced Bouncy Pill",
+                badge = "NAVIGATION",
+                description = "Collapse or expand the left TAGS sidebar anytime in tablet and landscape mode, and swipe smoothly across menus with the bouncy navigation pill synced right to your finger.",
+                icon = Icons.Default.Tag
+            ),
+            WhatsNewFeatureItem(
                 title = "Handwriting Mode (Phone & Tablet)",
                 badge = "INK & ERASER",
                 description = "Tap the Paintbrush button on any phone or tablet to write naturally with your finger or stylus on blank, ruled, or grid paper—with instant canvas saving, a 3-size circular area eraser, and .png-only export.",
@@ -997,18 +1009,6 @@ private fun WhatsNewDialog(
                 badge = "PERFORMANCE",
                 description = "Eliminated multi-second cold-start lag by caching the hardware KeyStore key in memory, skipping redundant startup storage rewrites, and warming up secondary menus right after the first frame draws.",
                 icon = Icons.Default.AutoAwesome
-            ),
-            WhatsNewFeatureItem(
-                title = "Adaptive Tablet Layout & Android SDK 37",
-                badge = "TABLET & SDK",
-                description = "Scales cleanly across phones, portrait tablets (3 columns), and landscape tablets (4 columns) with comfortable centered reading widths, upgraded to Android SDK 37 and Gradle 9.9.3.",
-                icon = Icons.Default.CheckCircle
-            ),
-            WhatsNewFeatureItem(
-                title = "Zero-Lag View Morphing for 30K+ Notes",
-                badge = "MOTION",
-                description = "Toggling rapidly between Grid and Column views stays silky smooth even with 30,000+ character notes thanks to bounded previews and GPU-accelerated card morphing.",
-                icon = Icons.Default.Edit
             ),
             WhatsNewFeatureItem(
                 title = "Open .md Files & Quick Create Shortcut",
@@ -1645,16 +1645,19 @@ private fun PreloadedTabViewport(
                                 }
                             }
 
-                            val releasePos = liveDragPos
+                            val releasePos = liveDragPos.coerceIn(0f, 3f)
+                            currentOnLiveSwipePos(releasePos)
+                            skipNextFlowSlideForTab = targetTab
+                            if (targetTab != selectedTabFlow.value) {
+                                currentOnSwipeToTab(targetTab)
+                            }
                             swipeSettleJob?.cancel()
                             swipeSettleJob = swipeScope.launch {
-                                swipeSettleAnim.snapTo(releasePos)
+                                swipeSettleAnim.snapTo(liveDragPos)
                                 isSettlingSwipe = true
                                 isDraggingTabs = false
-                                if (targetTab != selectedTabFlow.value) {
-                                    skipNextFlowSlideForTab = targetTab
-                                    currentOnSwipeToTab(targetTab)
-                                }
+                                withFrameNanos { }
+                                currentOnLiveSwipePos(null)
                                 val remaining = abs(targetTab.toFloat() - releasePos).coerceIn(0f, 1f)
                                 val settleMs = (110f + remaining * 150f).toInt().coerceIn(110, 260)
                                 swipeSettleAnim.animateTo(
@@ -1663,14 +1666,11 @@ private fun PreloadedTabViewport(
                                         durationMillis = settleMs,
                                         easing = smoothMenuEasing
                                     )
-                                ) {
-                                    currentOnLiveSwipePos(value.coerceIn(0f, 3f))
-                                }
+                                )
                                 fromTab = targetTab
                                 toTab = targetTab
                                 slideProgress.snapTo(1f)
                                 isSettlingSwipe = false
-                                currentOnLiveSwipePos(null)
                             }
                         } else if (isDraggingTabs) {
                             isDraggingTabs = false

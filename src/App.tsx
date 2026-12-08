@@ -27,8 +27,9 @@ import {
   computeInteractiveTabSwipeProgress,
   resolveInteractiveSwipeTarget,
   computeViewportLayoutMode,
+  computeTagRailVisibility,
 } from './utils/editorRules';
-import { FileText, Plus, Fingerprint, Smartphone, X, Archive, Tag, Pin, Check } from 'lucide-react';
+import { FileText, Plus, Fingerprint, Smartphone, X, Archive, Tag, Pin, Check, ChevronRight } from 'lucide-react';
 
 const STORAGE_NOTES_KEY = 'aurora_local_notes_v1';
 const STORAGE_CATEGORIES_KEY = 'aurora_custom_categories_v1';
@@ -112,7 +113,7 @@ export default function App() {
   // Interactive finger-tracking horizontal swiping across menus (Notes <-> Archive <-> Trash <-> Settings)
   // Reveals the adjacent preloaded page side-by-side in real time and moves the bottom purple pill in lockstep.
   const tabPanelRefs = useRef<Array<HTMLElement | null>>([null, null, null, null]);
-  const liquidNavbarSwipeSyncRef = useRef<((pos: number | null) => void) | null>(null);
+  const liquidNavbarSwipeSyncRef = useRef<((pos: number | null, releaseTargetIndex?: number) => void) | null>(null);
   const swipeSettleRafRef = useRef<number | null>(null);
   const mainSwipeRef = useRef<{
     pointerId: number;
@@ -346,11 +347,17 @@ export default function App() {
     const remaining = Math.min(1, Math.abs(endPos - startPos));
     const durationMs = Math.round(115 + remaining * 145);
     const startTime = performance.now();
-    const maxTabIdx = tabOrder.length - 1;
 
     if (swipeSettleRafRef.current !== null) {
       cancelAnimationFrame(swipeSettleRafRef.current);
     }
+
+    if (targetIdx !== swipe.lastLiveHoveredIndex) {
+      setSelectedNoteIds([]);
+      setOutgoingTab(null);
+      setActiveTab(tabOrder[targetIdx]);
+    }
+    liquidNavbarSwipeSyncRef.current?.(null, targetIdx);
 
     const tickSettle = (now: number) => {
       const t = Math.min(1, (now - startTime) / durationMs);
@@ -358,20 +365,13 @@ export default function App() {
       const eased = 1 - Math.pow(1 - t, 3);
       const pos = startPos + (endPos - startPos) * eased;
       applyInteractivePanelTransforms(pos, swipe.viewportWidth);
-      liquidNavbarSwipeSyncRef.current?.(Math.max(0, Math.min(maxTabIdx, pos)));
 
       if (t < 1) {
         swipeSettleRafRef.current = requestAnimationFrame(tickSettle);
       } else {
         swipeSettleRafRef.current = null;
-        if (targetIdx !== swipe.lastLiveHoveredIndex) {
-          setSelectedNoteIds([]);
-          setOutgoingTab(null);
-          setActiveTab(tabOrder[targetIdx]);
-        }
         requestAnimationFrame(() => {
           clearInlinePanelSwipeStyles();
-          liquidNavbarSwipeSyncRef.current?.(null);
         });
       }
     };
@@ -468,6 +468,11 @@ export default function App() {
   );
 
   // UI States
+  const [isTagsRailExpanded, setIsTagsRailExpanded] = useState(true);
+  const tagRailVisibility = useMemo(
+    () => computeTagRailVisibility(layoutMode, isTagsRailExpanded),
+    [layoutMode, isTagsRailExpanded]
+  );
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [isGridView, setIsGridView] = useState(true);
@@ -1471,29 +1476,32 @@ export default function App() {
         >
           <div
             className={
-              layoutMode.useLeftTagRail
+              tagRailVisibility.showLeftTagRailPanel
                 ? `flex items-start ${layoutMode.isCompactHeightLandscape ? 'gap-2.5' : 'gap-4'}`
                 : 'block'
             }
           >
-            {layoutMode.useLeftTagRail ? (
-              <aside
-                className={`shrink-0 sticky overflow-y-auto no-scrollbar ${
-                  layoutMode.isCompactHeightLandscape
-                    ? 'top-12 w-36 max-h-[calc(100vh-88px)]'
-                    : 'top-20 w-44 max-h-[calc(100vh-120px)]'
-                }`}
-              >
-                <CategoryFilterBar
-                  orientation="vertical"
-                  currentCategory={selectedCategory}
-                  onSelectCategory={setSelectedCategory}
-                  customCategories={customCategories}
-                  onAddCategory={handleAddCategory}
-                  onRemoveCategory={handleRemoveCategory}
-                  counts={categoryCounts}
-                />
-              </aside>
+            {tagRailVisibility.showLeftTagRailToggle ? (
+              tagRailVisibility.showLeftTagRailPanel ? (
+                <aside
+                  className={`shrink-0 sticky overflow-y-auto no-scrollbar ${
+                    layoutMode.isCompactHeightLandscape
+                      ? 'top-12 w-36 max-h-[calc(100vh-88px)]'
+                      : 'top-20 w-44 max-h-[calc(100vh-120px)]'
+                  }`}
+                >
+                  <CategoryFilterBar
+                    orientation="vertical"
+                    currentCategory={selectedCategory}
+                    onSelectCategory={setSelectedCategory}
+                    customCategories={customCategories}
+                    onAddCategory={handleAddCategory}
+                    onRemoveCategory={handleRemoveCategory}
+                    counts={categoryCounts}
+                    onCollapseRail={() => setIsTagsRailExpanded(false)}
+                  />
+                </aside>
+              ) : null
             ) : (
               <div className="mb-2.5">
                 <CategoryFilterBar
@@ -1509,6 +1517,21 @@ export default function App() {
             )}
 
             <div className="flex-1 min-w-0">
+              {tagRailVisibility.showLeftTagRailToggle && !tagRailVisibility.showLeftTagRailPanel && (
+                <div className="mb-2 flex items-center">
+                  <button
+                    type="button"
+                    data-testid="tags-rail-expand-btn"
+                    aria-label="Show tags"
+                    aria-expanded="false"
+                    onClick={() => setIsTagsRailExpanded(true)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white/95 dark:bg-[#1B1524] border border-[#D6BBFB] dark:border-[#7D49D4] text-[10.5px] font-bold tracking-wider uppercase text-[#5925DC] dark:text-[#C296FD] hover:bg-[#F4EBFF] dark:hover:bg-[#2B1E3E] shadow-xs cursor-pointer transition-colors"
+                  >
+                    <span>{selectedCategory === 'All' ? 'Tags' : `#${selectedCategory}`}</span>
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
               {allFilteredNotes.length === 0 ? (
                 <div className={`${layoutMode.isCompactHeightLandscape ? 'py-8' : 'py-16'} text-center flex flex-col items-center justify-center`}>
                   <div className="w-14 h-14 rounded-2xl bg-[#F4EBFF] dark:bg-[#2B1E3E] border border-[#EADBFC] dark:border-[#322742] flex items-center justify-center text-[#5925DC] dark:text-[#C296FD] mb-3 shadow-sm">
@@ -1577,29 +1600,32 @@ export default function App() {
           {(secondaryTabsReady || activeTab === 'archive') && (
             <div
               className={
-                layoutMode.useLeftTagRail
+                tagRailVisibility.showLeftTagRailPanel
                   ? `flex items-start ${layoutMode.isCompactHeightLandscape ? 'gap-2.5' : 'gap-4'}`
                   : 'block'
               }
             >
-              {layoutMode.useLeftTagRail ? (
-                <aside
-                  className={`shrink-0 sticky overflow-y-auto no-scrollbar ${
-                    layoutMode.isCompactHeightLandscape
-                      ? 'top-12 w-36 max-h-[calc(100vh-88px)]'
-                      : 'top-20 w-44 max-h-[calc(100vh-120px)]'
-                  }`}
-                >
-                  <CategoryFilterBar
-                    orientation="vertical"
-                    currentCategory={selectedCategory}
-                    onSelectCategory={setSelectedCategory}
-                    customCategories={customCategories}
-                    onAddCategory={handleAddCategory}
-                    onRemoveCategory={handleRemoveCategory}
-                    counts={categoryCounts}
-                  />
-                </aside>
+              {tagRailVisibility.showLeftTagRailToggle ? (
+                tagRailVisibility.showLeftTagRailPanel ? (
+                  <aside
+                    className={`shrink-0 sticky overflow-y-auto no-scrollbar ${
+                      layoutMode.isCompactHeightLandscape
+                        ? 'top-12 w-36 max-h-[calc(100vh-88px)]'
+                        : 'top-20 w-44 max-h-[calc(100vh-120px)]'
+                    }`}
+                  >
+                    <CategoryFilterBar
+                      orientation="vertical"
+                      currentCategory={selectedCategory}
+                      onSelectCategory={setSelectedCategory}
+                      customCategories={customCategories}
+                      onAddCategory={handleAddCategory}
+                      onRemoveCategory={handleRemoveCategory}
+                      counts={categoryCounts}
+                      onCollapseRail={() => setIsTagsRailExpanded(false)}
+                    />
+                  </aside>
+                ) : null
               ) : (
                 <div className="mb-2.5">
                   <CategoryFilterBar
@@ -1615,6 +1641,21 @@ export default function App() {
               )}
 
               <div className="flex-1 min-w-0">
+                {tagRailVisibility.showLeftTagRailToggle && !tagRailVisibility.showLeftTagRailPanel && (
+                  <div className="mb-2 flex items-center">
+                    <button
+                      type="button"
+                      data-testid="tags-rail-expand-btn"
+                      aria-label="Show tags"
+                      aria-expanded="false"
+                      onClick={() => setIsTagsRailExpanded(true)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white/95 dark:bg-[#1B1524] border border-[#D6BBFB] dark:border-[#7D49D4] text-[10.5px] font-bold tracking-wider uppercase text-[#5925DC] dark:text-[#C296FD] hover:bg-[#F4EBFF] dark:hover:bg-[#2B1E3E] shadow-xs cursor-pointer transition-colors"
+                    >
+                      <span>{selectedCategory === 'All' ? 'Tags' : `#${selectedCategory}`}</span>
+                      <ChevronRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                )}
                 {archivedFilteredNotes.length === 0 ? (
                   <div className={`${layoutMode.isCompactHeightLandscape ? 'py-8' : 'py-16'} text-center flex flex-col items-center justify-center`}>
                     <div className="w-14 h-14 rounded-2xl bg-[#F4EBFF] dark:bg-[#2B1E3E] border border-[#EADBFC] dark:border-[#322742] flex items-center justify-center text-[#5925DC] dark:text-[#C296FD] mb-3 shadow-sm">
@@ -1751,7 +1792,7 @@ export default function App() {
             onClick={(e) => e.stopPropagation()}
           >
             <h3 className="font-bold text-sm text-[#1E1A24] dark:text-[#F7EEFC]">
-              Delete {selectedNoteIds.length} Selected {selectedNoteIds.length === 1 ? 'Note' : 'Notes'}?
+              Move {selectedNoteIds.length} Selected {selectedNoteIds.length === 1 ? 'Note' : 'Notes'} to Trash?
             </h3>
             <p className="text-xs text-[#484455] dark:text-[#A39BAC] leading-relaxed">
               Move {selectedNoteIds.length} selected {selectedNoteIds.length === 1 ? 'note' : 'notes'} to Trash? You can restore them anytime from the Trash tab.
@@ -1772,7 +1813,7 @@ export default function App() {
                 }}
                 className="px-4 py-2 rounded-xl text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 cursor-pointer"
               >
-                Delete ({selectedNoteIds.length})
+                Move to Trash ({selectedNoteIds.length})
               </button>
             </div>
           </div>
