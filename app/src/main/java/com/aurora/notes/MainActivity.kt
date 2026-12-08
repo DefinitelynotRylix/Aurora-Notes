@@ -1647,8 +1647,8 @@ private fun PreloadedTabViewport(
 
                             val releasePos = liveDragPos.coerceIn(0f, 3f)
                             currentOnLiveSwipePos(releasePos)
-                            skipNextFlowSlideForTab = targetTab
                             if (targetTab != selectedTabFlow.value) {
+                                skipNextFlowSlideForTab = targetTab
                                 currentOnSwipeToTab(targetTab)
                             }
                             swipeSettleJob?.cancel()

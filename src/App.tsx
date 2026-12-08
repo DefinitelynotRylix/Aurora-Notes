@@ -97,6 +97,12 @@ export default function App() {
   }, []);
 
   const handleSelectNavTab = (nextTab: ActiveTab) => {
+    if (swipeSettleRafRef.current !== null) {
+      cancelAnimationFrame(swipeSettleRafRef.current);
+      swipeSettleRafRef.current = null;
+      clearInlinePanelSwipeStyles();
+      liquidNavbarSwipeSyncRef.current?.(null);
+    }
     if (nextTab === activeTab) return;
     setSelectedNoteIds([]);
     setOutgoingTab(activeTab);

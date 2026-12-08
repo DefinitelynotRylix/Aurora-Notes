@@ -428,22 +428,23 @@ fun FloatingPillNavigationBar(
         }
     }
 
-    val targetPillPos = if (isHoldingPill) dragTabPos else activeTargetTab.toFloat()
-
     // Synced Animatable pill positions (lead drop & trailing body) with bouncy liquid settle.
     // During hand swiping (`swipeTabPositionProvider != null`), both snap immediately to the finger position;
     // on release they spring smoothly forward from that exact position with zero backward jump.
+    val activeTabState = rememberUpdatedState(activeTargetTab)
     val dropAnim = remember { Animatable(activeTargetTab.toFloat()) }
     val bodyAnim = remember { Animatable(activeTargetTab.toFloat()) }
-    val currentSwipeProvider by rememberUpdatedState(swipeTabPositionProvider)
+    val swipeProviderState = rememberUpdatedState(swipeTabPositionProvider)
     var dropAnimJob by remember { mutableStateOf<Job?>(null) }
     var bodyAnimJob by remember { mutableStateOf<Job?>(null) }
 
     LaunchedEffect(items.size) {
         val maxIdxFloat = (items.size - 1).coerceAtLeast(0).toFloat()
         snapshotFlow {
-            val ext = currentSwipeProvider()?.coerceIn(0f, maxIdxFloat)
-            Triple(ext, isHoldingPill, targetPillPos)
+            val ext = swipeProviderState.value()?.coerceIn(0f, maxIdxFloat)
+            val holding = isHoldingPill
+            val target = if (holding) dragTabPos else activeTabState.value.toFloat()
+            Triple(ext, holding, target)
         }.collect { (extPos, holding, target) ->
             if (!holding && extPos != null) {
                 dropAnimJob?.cancel()
