@@ -163,11 +163,12 @@ test('compareReleaseVersions detects newer GitHub Releases across standard semve
   assert.equal(compareReleaseVersions('v1.2.29', '1.3.28', runNum, 128), 1);
 });
 
-test('computeWordAndLetterCounts accurately counts words and letters while ignoring HTML and checkbox prefixes', () => {
+test('computeWordAndLetterCounts excludes title and accurately counts body words and letters while ignoring HTML and checkbox prefixes', () => {
   assert.deepEqual(computeWordAndLetterCounts('', ''), { words: 0, letters: 0 });
-  assert.deepEqual(computeWordAndLetterCounts('Hello', '<div>☐ World test</div>'), {
-    words: 3,
-    letters: 14, // "Hello" (5) + "World" (5) + "test" (4) = 14
+  assert.deepEqual(computeWordAndLetterCounts('Ignored Title Words', ''), { words: 0, letters: 0 });
+  assert.deepEqual(computeWordAndLetterCounts('Hello Title', '<div>☐ World test</div>'), {
+    words: 2,
+    letters: 9, // "World" (5) + "test" (4) = 9, title excluded
   });
 });
 
@@ -1214,4 +1215,69 @@ test('loadTagsRailExpandedState and saveTagsRailExpandedState persist collapsed 
   assert.equal(loadTagsRailExpandedState(brokenStorage), true);
   assert.equal(saveTagsRailExpandedState(false, brokenStorage), false);
 });
+
+import {
+  computeArchiveTagSummary,
+  resolveActiveCategoryAfterChange,
+  NOTE_IMAGE_SIZE_BOUNDS,
+  getNoteImageClassName,
+} from './editorRules';
+
+test('computeArchiveTagSummary removes tags when archived notes are restored or moved to Trash unless another archived note shares the tag', () => {
+  const notes = [
+    { id: '1', tags: ['Wallpaper', 'Shared'], category: 'Wallpaper', isArchived: true, isDeleted: false },
+    { id: '2', tags: ['Shared'], category: 'Shared', isArchived: true, isDeleted: false },
+    { id: '3', tags: ['ActiveOnly'], category: 'ActiveOnly', isArchived: false, isDeleted: false },
+    { id: '4', tags: ['TrashedOnly'], category: 'TrashedOnly', isArchived: true, isDeleted: true },
+  ];
+
+  // Initial archive shows only tags present on non-deleted archived notes
+  const initial = computeArchiveTagSummary(notes);
+  assert.deepEqual(initial.tags, ['Wallpaper', 'Shared']);
+  assert.deepEqual(initial.counts, { All: 2, Wallpaper: 1, Shared: 2 });
+
+  // Restore note 1 (unarchive): #Wallpaper has no other archived note -> removed; #Shared still has note 2 -> kept
+  const afterRestoreOne = computeArchiveTagSummary(
+    notes.map((n) => (n.id === '1' ? { ...n, isArchived: false } : n))
+  );
+  assert.deepEqual(afterRestoreOne.tags, ['Shared']);
+  assert.deepEqual(afterRestoreOne.counts, { All: 1, Shared: 1 });
+
+  // Move note 2 to Trash: now no archived notes have #Shared -> removed from Archive
+  const afterTrashTwo = computeArchiveTagSummary(
+    notes.map((n) =>
+      n.id === '1'
+        ? { ...n, isArchived: false }
+        : n.id === '2'
+        ? { ...n, isDeleted: true }
+        : n
+    )
+  );
+  assert.deepEqual(afterTrashTwo.tags, []);
+  assert.deepEqual(afterTrashTwo.counts, { All: 0 });
+});
+
+test('resolveActiveCategoryAfterChange resets active filter to All when tag is removed from Archive', () => {
+  assert.equal(resolveActiveCategoryAfterChange('Wallpaper', ['Wallpaper', 'Shared']), 'Wallpaper');
+  assert.equal(resolveActiveCategoryAfterChange('wallpaper', ['Wallpaper', 'Shared']), 'Wallpaper');
+  assert.equal(resolveActiveCategoryAfterChange('Wallpaper', ['Shared']), 'All');
+  assert.equal(resolveActiveCategoryAfterChange('All', []), 'All');
+});
+
+test('inserted image small preset adopts previous big footprint and expanded big preset grows noticeably larger', () => {
+  assert.equal(NOTE_IMAGE_SIZE_BOUNDS.small.maxHeightPx, 320);
+  assert.equal(NOTE_IMAGE_SIZE_BOUNDS.small.androidMaxWidthDp, 260);
+  assert.equal(NOTE_IMAGE_SIZE_BOUNDS.small.androidMaxHeightDp, 280);
+
+  assert.ok(NOTE_IMAGE_SIZE_BOUNDS.large.maxHeightPx > NOTE_IMAGE_SIZE_BOUNDS.small.maxHeightPx);
+  assert.ok(NOTE_IMAGE_SIZE_BOUNDS.large.desktopMaxWidthPx > NOTE_IMAGE_SIZE_BOUNDS.small.desktopMaxWidthPx);
+  assert.ok(NOTE_IMAGE_SIZE_BOUNDS.large.androidMaxWidthDp > NOTE_IMAGE_SIZE_BOUNDS.small.androidMaxWidthDp);
+  assert.ok(NOTE_IMAGE_SIZE_BOUNDS.large.androidMaxHeightDp > NOTE_IMAGE_SIZE_BOUNDS.small.androidMaxHeightDp);
+
+  const smallCls = getNoteImageClassName(false, false);
+  const bigCls = getNoteImageClassName(true, true);
+  assert.ok(smallCls.includes('max-h-80') && smallCls.includes('max-w-[260px]'));
+  assert.ok(bigCls.includes('max-w-full') && bigCls.includes('max-h-[560px]') && bigCls.includes('ring-2'));
+});
+
 

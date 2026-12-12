@@ -735,6 +735,15 @@ export const NoteCard = React.memo(NoteCardInner, (prev, next) => {
     prev.isSelectionMode === next.isSelectionMode &&
     prev.isSelected === next.isSelected &&
     prev.animateMovement === next.animateMovement &&
-    prev.disableInternalLongPress === next.disableInternalLongPress
+    prev.disableInternalLongPress === next.disableInternalLongPress &&
+    prev.isGridView === next.isGridView &&
+    prev.onArchive === next.onArchive &&
+    prev.onUnarchive === next.onUnarchive &&
+    prev.onDelete === next.onDelete &&
+    prev.onTogglePin === next.onTogglePin &&
+    prev.onToggleCheckItem === next.onToggleCheckItem &&
+    prev.onShare === next.onShare &&
+    prev.onEditDetails === next.onEditDetails &&
+    prev.onDeleteTag === next.onDeleteTag
   );
 });

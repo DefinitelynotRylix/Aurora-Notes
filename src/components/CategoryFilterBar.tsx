@@ -10,6 +10,8 @@ interface CategoryFilterBarProps {
   counts: Record<string, number>;
   orientation?: 'horizontal' | 'vertical';
   onCollapseRail?: () => void;
+  allowCreateTag?: boolean;
+  allowDeleteTag?: boolean;
 }
 
 export const CategoryFilterBar: React.FC<CategoryFilterBarProps> = ({
@@ -21,6 +23,8 @@ export const CategoryFilterBar: React.FC<CategoryFilterBarProps> = ({
   counts,
   orientation = 'horizontal',
   onCollapseRail,
+  allowCreateTag = true,
+  allowDeleteTag = true,
 }) => {
   const [isAdding, setIsAdding] = useState(false);
   const [newTagName, setNewTagName] = useState('');
@@ -39,6 +43,7 @@ export const CategoryFilterBar: React.FC<CategoryFilterBarProps> = ({
   };
 
   const startLongPress = (tag: string) => {
+    if (!allowDeleteTag) return;
     if (longPressTimerRef.current) {
       window.clearTimeout(longPressTimerRef.current);
     }
@@ -149,7 +154,7 @@ export const CategoryFilterBar: React.FC<CategoryFilterBarProps> = ({
           </button>
 
           {/* 2. "+ Create Tag" Button / Form */}
-          {isAdding ? (
+          {allowCreateTag && (isAdding ? (
             <form onSubmit={handleAddSubmit} className="flex flex-col gap-1.5 p-2 rounded-xl bg-white/95 dark:bg-[#1B1524] border border-[#5925DC] dark:border-[#9D5AF5]">
               <input
                 type="text"
@@ -186,7 +191,7 @@ export const CategoryFilterBar: React.FC<CategoryFilterBarProps> = ({
               <Plus className="w-3.5 h-3.5 shrink-0" />
               <span>Create Tag</span>
             </button>
-          )}
+          ))}
 
           {/* 3. User-Created Tags */}
           <div className="flex flex-col gap-1.5 w-full">
@@ -201,6 +206,7 @@ export const CategoryFilterBar: React.FC<CategoryFilterBarProps> = ({
                   data-testid={`category-rail-item-${tag}`}
                   onClick={() => onSelectCategory(isActive ? 'All' : tag)}
                   onContextMenu={(e) => {
+                    if (!allowDeleteTag) return;
                     e.preventDefault();
                     setPendingDeleteTag(tag);
                   }}
@@ -211,7 +217,7 @@ export const CategoryFilterBar: React.FC<CategoryFilterBarProps> = ({
                   onMouseUp={clearLongPress}
                   onMouseLeave={clearLongPress}
                   aria-pressed={isActive}
-                  title="Tap to filter, long-press to delete tag"
+                  title={allowDeleteTag ? 'Tap to filter, long-press to delete tag' : 'Tap to filter archived notes'}
                   className={`w-full px-3 py-2 rounded-xl text-xs font-semibold tracking-wide transition-all flex items-center justify-between gap-1.5 cursor-pointer ${
                     isActive
                       ? 'bg-[#5925DC] dark:bg-[#9D5AF5] text-white shadow-xs'
@@ -260,7 +266,7 @@ export const CategoryFilterBar: React.FC<CategoryFilterBarProps> = ({
           </button>
 
           {/* 2. "+ Create Tag" Button anchored right next to "All" */}
-          {isAdding ? (
+          {allowCreateTag && (isAdding ? (
             <form onSubmit={handleAddSubmit} className="flex items-center gap-1">
               <input
                 type="text"
@@ -295,7 +301,7 @@ export const CategoryFilterBar: React.FC<CategoryFilterBarProps> = ({
               <Plus className="w-3.5 h-3.5" />
               <span>Create Tag</span>
             </button>
-          )}
+          ))}
 
           {/* 3. User-Created Tags appear to the right of All and Create Tag */}
           {customCategories.map((tag) => {
@@ -309,6 +315,7 @@ export const CategoryFilterBar: React.FC<CategoryFilterBarProps> = ({
                   data-testid={`category-filter-item-${tag}`}
                   onClick={() => onSelectCategory(isActive ? 'All' : tag)}
                   onContextMenu={(e) => {
+                    if (!allowDeleteTag) return;
                     e.preventDefault();
                     setPendingDeleteTag(tag);
                   }}
@@ -319,7 +326,7 @@ export const CategoryFilterBar: React.FC<CategoryFilterBarProps> = ({
                   onMouseUp={clearLongPress}
                   onMouseLeave={clearLongPress}
                   aria-pressed={isActive}
-                  title="Tap to filter, long-press to delete tag"
+                  title={allowDeleteTag ? 'Tap to filter, long-press to delete tag' : 'Tap to filter archived notes'}
                   className={`px-3.5 py-1.5 rounded-full text-xs font-semibold tracking-wide transition-all flex items-center gap-1.5 cursor-pointer ${
                     isActive
                       ? 'bg-[#5925DC] dark:bg-[#9D5AF5] text-white shadow-[0_4px_14px_rgba(89,37,220,0.28)]'

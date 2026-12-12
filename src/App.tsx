@@ -30,6 +30,8 @@ import {
   computeTagRailVisibility,
   loadTagsRailExpandedState,
   saveTagsRailExpandedState,
+  computeArchiveTagSummary,
+  resolveActiveCategoryAfterChange,
 } from './utils/editorRules';
 import { FileText, Plus, Fingerprint, Smartphone, X, Archive, Tag, Pin, Check, ChevronRight } from 'lucide-react';
 
@@ -492,6 +494,7 @@ export default function App() {
   );
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
+  const [selectedArchiveCategory, setSelectedArchiveCategory] = useState<string>('All');
   const [isGridView, setIsGridView] = useState(true);
   const [activeNote, setActiveNote] = useState<Note | null>(null);
   const [selectedNoteIds, setSelectedNoteIds] = useState<string[]>([]);
@@ -917,22 +920,23 @@ export default function App() {
       setSelectedCategory('All');
     }
     // Return any notes under the deleted tag back to All
-    const updatedNotes = notes.map((n) => {
-      const hadTag = n.tags?.some((t) => t.toLowerCase() === catToRemove.toLowerCase());
-      const hadCat = n.category?.toLowerCase() === catToRemove.toLowerCase();
-      if (hadTag || hadCat) {
-        const remainingTags = (n.tags || []).filter(
-          (t) => t.toLowerCase() !== catToRemove.toLowerCase()
-        );
-        return {
-          ...n,
-          tags: remainingTags,
-          category: hadCat ? remainingTags[0] || '' : n.category,
-        };
-      }
-      return n;
-    });
-    persistNotes(updatedNotes);
+    setNotes((prevNotes) =>
+      prevNotes.map((n) => {
+        const hadTag = n.tags?.some((t) => t.toLowerCase() === catToRemove.toLowerCase());
+        const hadCat = n.category?.toLowerCase() === catToRemove.toLowerCase();
+        if (hadTag || hadCat) {
+          const remainingTags = (n.tags || []).filter(
+            (t) => t.toLowerCase() !== catToRemove.toLowerCase()
+          );
+          return {
+            ...n,
+            tags: remainingTags,
+            category: hadCat ? remainingTags[0] || '' : n.category,
+          };
+        }
+        return n;
+      })
+    );
   };
 
   const captureFabOrigin = (e?: React.MouseEvent) => {
@@ -1010,28 +1014,6 @@ export default function App() {
 
   const handleSaveActiveNote = (savedNote: Note) => {
     if (savedNote.isArchived || savedNote.isDeleted) return;
-    const existing = notes.find((n) => n.id === savedNote.id);
-    if (
-      existing &&
-      existing.title === savedNote.title &&
-      existing.content === savedNote.content &&
-      existing.category === savedNote.category &&
-      existing.isPinned === savedNote.isPinned &&
-      (existing.noteType || 'TEXT') === (savedNote.noteType || 'TEXT') &&
-      JSON.stringify(existing.tags || []) === JSON.stringify(savedNote.tags || []) &&
-      JSON.stringify(existing.checklist || []) === JSON.stringify(savedNote.checklist || []) &&
-      JSON.stringify(existing.images || []) === JSON.stringify(savedNote.images || []) &&
-      JSON.stringify(existing.inkPages || []) === JSON.stringify(savedNote.inkPages || []) &&
-      JSON.stringify(existing.inkStrokes || []) === JSON.stringify(savedNote.inkStrokes || [])
-    ) {
-      return;
-    }
-    let updatedNotes: Note[];
-    if (existing) {
-      updatedNotes = notes.map((n) => (n.id === savedNote.id ? savedNote : n));
-    } else {
-      updatedNotes = [savedNote, ...notes];
-    }
     if (savedNote.tags && savedNote.tags.length > 0) {
       const mergedCategories = [...customCategories];
       let categoriesChanged = false;
@@ -1055,7 +1037,28 @@ export default function App() {
         }
       }
     }
-    persistNotes(updatedNotes);
+    setNotes((prevNotes) => {
+      const existing = prevNotes.find((n) => n.id === savedNote.id);
+      if (
+        existing &&
+        existing.title === savedNote.title &&
+        existing.content === savedNote.content &&
+        existing.category === savedNote.category &&
+        existing.isPinned === savedNote.isPinned &&
+        (existing.noteType || 'TEXT') === (savedNote.noteType || 'TEXT') &&
+        JSON.stringify(existing.tags || []) === JSON.stringify(savedNote.tags || []) &&
+        JSON.stringify(existing.checklist || []) === JSON.stringify(savedNote.checklist || []) &&
+        JSON.stringify(existing.images || []) === JSON.stringify(savedNote.images || []) &&
+        JSON.stringify(existing.inkPages || []) === JSON.stringify(savedNote.inkPages || []) &&
+        JSON.stringify(existing.inkStrokes || []) === JSON.stringify(savedNote.inkStrokes || [])
+      ) {
+        return prevNotes;
+      }
+      if (existing) {
+        return prevNotes.map((n) => (n.id === savedNote.id ? savedNote : n));
+      }
+      return [savedNote, ...prevNotes];
+    });
   };
 
   // Archive single note (makes it read-only and preserves pin state for when it is restored)
@@ -1063,15 +1066,13 @@ export default function App() {
     if (e && typeof e.stopPropagation === 'function') {
       e.stopPropagation();
     }
-    const updated = applyArchivePreservingPin(notes, [id]);
-    persistNotes(updated);
+    setNotes((prevNotes) => applyArchivePreservingPin(prevNotes, [id]));
     setSelectedNoteIds((prev) => prev.filter((item) => item !== id));
   };
 
   // Batch Archive selected notes (preserves each note's pin state for restoration)
   const handleArchiveNotesBatch = (ids: string[]) => {
-    const updated = applyArchivePreservingPin(notes, ids);
-    persistNotes(updated);
+    setNotes((prevNotes) => applyArchivePreservingPin(prevNotes, ids));
     setSelectedNoteIds([]);
   };
 
@@ -1080,15 +1081,13 @@ export default function App() {
     if (e && typeof e.stopPropagation === 'function') {
       e.stopPropagation();
     }
-    const updated = applyUnarchivePreservingPin(notes, [id]);
-    persistNotes(updated);
+    setNotes((prevNotes) => applyUnarchivePreservingPin(prevNotes, [id]));
     setSelectedNoteIds((prev) => prev.filter((item) => item !== id));
   };
 
   // Batch Restore (Unarchive) selected notes back to Notes menu keeping pins intact
   const handleUnarchiveNotesBatch = (ids: string[]) => {
-    const updated = applyUnarchivePreservingPin(notes, ids);
-    persistNotes(updated);
+    setNotes((prevNotes) => applyUnarchivePreservingPin(prevNotes, ids));
     setSelectedNoteIds([]);
   };
 
@@ -1097,10 +1096,12 @@ export default function App() {
     if (e && 'stopPropagation' in e && typeof e.stopPropagation === 'function') {
       e.stopPropagation();
     }
-    const updated = notes.map((n) =>
-      n.id === id ? { ...n, isDeleted: true, deletedAt: Date.now() } : n
+    const now = Date.now();
+    setNotes((prevNotes) =>
+      prevNotes.map((n) =>
+        n.id === id ? { ...n, isDeleted: true, deletedAt: now } : n
+      )
     );
-    persistNotes(updated);
     setSelectedNoteIds((prev) => prev.filter((item) => item !== id));
   };
 
@@ -1108,10 +1109,11 @@ export default function App() {
   const handleDeleteNotesBatch = (ids: string[]) => {
     const idSet = new Set(ids);
     const now = Date.now();
-    const updated = notes.map((n) =>
-      idSet.has(n.id) ? { ...n, isDeleted: true, deletedAt: now } : n
+    setNotes((prevNotes) =>
+      prevNotes.map((n) =>
+        idSet.has(n.id) ? { ...n, isDeleted: true, deletedAt: now } : n
+      )
     );
-    persistNotes(updated);
     setSelectedNoteIds([]);
   };
 
@@ -1132,48 +1134,49 @@ export default function App() {
 
   const handleReorderNotes = (orderedVisibleIds: string[]) => {
     setSelectedNoteIds([]);
-    const byId = new Map<string, Note>(notes.map((n) => [n.id, n]));
+    setNotes((prevNotes) => {
+      const byId = new Map<string, Note>(prevNotes.map((n) => [n.id, n]));
 
-    // Pinned notes reorder among pinned notes; unpinned notes reorder among unpinned notes
-    const pinnedOrderedIds = orderedVisibleIds.filter((id) => {
-      const note = byId.get(id);
-      return Boolean(note && note.isPinned);
-    });
-    const unpinnedOrderedIds = orderedVisibleIds.filter((id) => {
-      const note = byId.get(id);
-      return Boolean(note && !note.isPinned);
-    });
+      // Pinned notes reorder among pinned notes; unpinned notes reorder among unpinned notes
+      const pinnedOrderedIds = orderedVisibleIds.filter((id) => {
+        const note = byId.get(id);
+        return Boolean(note && note.isPinned);
+      });
+      const unpinnedOrderedIds = orderedVisibleIds.filter((id) => {
+        const note = byId.get(id);
+        return Boolean(note && !note.isPinned);
+      });
 
-    const visiblePinnedSet = new Set(pinnedOrderedIds);
-    const visibleUnpinnedSet = new Set(unpinnedOrderedIds);
+      const visiblePinnedSet = new Set(pinnedOrderedIds);
+      const visibleUnpinnedSet = new Set(unpinnedOrderedIds);
 
-    const pinnedQueue: Note[] = [];
-    pinnedOrderedIds.forEach((id) => {
-      const existing = byId.get(id);
-      if (existing && existing.isPinned) pinnedQueue.push(existing);
-    });
+      const pinnedQueue: Note[] = [];
+      pinnedOrderedIds.forEach((id) => {
+        const existing = byId.get(id);
+        if (existing && existing.isPinned) pinnedQueue.push(existing);
+      });
 
-    const unpinnedQueue: Note[] = [];
-    unpinnedOrderedIds.forEach((id) => {
-      const existing = byId.get(id);
-      if (existing && !existing.isPinned) unpinnedQueue.push(existing);
-    });
+      const unpinnedQueue: Note[] = [];
+      unpinnedOrderedIds.forEach((id) => {
+        const existing = byId.get(id);
+        if (existing && !existing.isPinned) unpinnedQueue.push(existing);
+      });
 
-    let pinnedIdx = 0;
-    let unpinnedIdx = 0;
-    const updated = notes.map((n, idx) => {
-      let replaced = n;
-      if (n.isPinned && visiblePinnedSet.has(n.id) && pinnedIdx < pinnedQueue.length) {
-        replaced = pinnedQueue[pinnedIdx++];
-      } else if (!n.isPinned && visibleUnpinnedSet.has(n.id) && unpinnedIdx < unpinnedQueue.length) {
-        replaced = unpinnedQueue[unpinnedIdx++];
-      }
-      return {
-        ...replaced,
-        sortOrder: idx + 1,
-      };
+      let pinnedIdx = 0;
+      let unpinnedIdx = 0;
+      return prevNotes.map((n, idx) => {
+        let replaced = n;
+        if (n.isPinned && visiblePinnedSet.has(n.id) && pinnedIdx < pinnedQueue.length) {
+          replaced = pinnedQueue[pinnedIdx++];
+        } else if (!n.isPinned && visibleUnpinnedSet.has(n.id) && unpinnedIdx < unpinnedQueue.length) {
+          replaced = unpinnedQueue[unpinnedIdx++];
+        }
+        return {
+          ...replaced,
+          sortOrder: idx + 1,
+        };
+      });
     });
-    persistNotes(updated);
   };
 
   const handleOpenBatchTagModal = () => {
@@ -1218,23 +1221,24 @@ export default function App() {
 
     const idSet = new Set(selectedNoteIds);
     const now = Date.now();
-    const updated = notes.map((n) => {
-      if (!idSet.has(n.id)) return n;
-      const existingTags = n.tags || [];
-      const merged = [...existingTags];
-      finalTags.forEach((tag) => {
-        if (!merged.some((t) => t.toLowerCase() === tag.toLowerCase())) {
-          merged.push(tag);
-        }
-      });
-      return {
-        ...n,
-        tags: merged,
-        category: merged[0] || n.category || '',
-        updatedAt: now,
-      };
-    });
-    persistNotes(updated);
+    setNotes((prevNotes) =>
+      prevNotes.map((n) => {
+        if (!idSet.has(n.id)) return n;
+        const existingTags = n.tags || [];
+        const merged = [...existingTags];
+        finalTags.forEach((tag) => {
+          if (!merged.some((t) => t.toLowerCase() === tag.toLowerCase())) {
+            merged.push(tag);
+          }
+        });
+        return {
+          ...n,
+          tags: merged,
+          category: merged[0] || n.category || '',
+          updatedAt: now,
+        };
+      })
+    );
     setShowBatchTagModal(false);
     setBatchTagInput('');
     setSelectedNoteIds([]);
@@ -1242,22 +1246,21 @@ export default function App() {
 
   // Restore Note from Trash
   const handleRestoreNote = (id: string) => {
-    const updated = notes.map((n) =>
-      n.id === id ? { ...n, isDeleted: false, deletedAt: undefined } : n
+    setNotes((prevNotes) =>
+      prevNotes.map((n) =>
+        n.id === id ? { ...n, isDeleted: false, deletedAt: undefined } : n
+      )
     );
-    persistNotes(updated);
   };
 
   // Permanent Delete for single note in Trash
   const handlePermanentDelete = (id: string) => {
-    const updated = notes.filter((n) => n.id !== id);
-    persistNotes(updated);
+    setNotes((prevNotes) => prevNotes.filter((n) => n.id !== id));
   };
 
   // Empty all trashed notes
   const handleEmptyTrash = () => {
-    const updated = notes.filter((n) => !n.isDeleted);
-    persistNotes(updated);
+    setNotes((prevNotes) => prevNotes.filter((n) => !n.isDeleted));
   };
 
   /**
@@ -1268,87 +1271,88 @@ export default function App() {
   const handleTogglePin = (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
 
-    const targetIndex = notes.findIndex((n) => n.id === id);
-    if (targetIndex === -1) return;
-
-    const target = notes[targetIndex];
-    const willBePinned = !target.isPinned;
-    const remaining = notes.filter((n) => n.id !== id);
-
-    let updated: Note[];
-
-    if (willBePinned) {
-      setLastPinnedId(id);
-      // Place at index 0 (top of the pinned notes), followed by other pinned notes, followed by unpinned
-      const otherPinned = remaining.filter((n) => n.isPinned);
-      const unpinned = remaining.filter((n) => !n.isPinned);
-      updated = [{ ...target, isPinned: true }, ...otherPinned, ...unpinned];
-    } else {
-      setLastPinnedId(null);
-      // Unpinning: place at top of unpinned list
-      const pinned = remaining.filter((n) => n.isPinned);
-      const unpinned = remaining.filter((n) => !n.isPinned);
-      updated = [...pinned, { ...target, isPinned: false }, ...unpinned];
+    const targetSnapshot = notes.find((n) => n.id === id);
+    if (targetSnapshot) {
+      setLastPinnedId(!targetSnapshot.isPinned ? id : null);
     }
 
-    persistNotes(updated);
+    setNotes((prevNotes) => {
+      const targetIndex = prevNotes.findIndex((n) => n.id === id);
+      if (targetIndex === -1) return prevNotes;
+
+      const target = prevNotes[targetIndex];
+      const willBePinned = !target.isPinned;
+      const remaining = prevNotes.filter((n) => n.id !== id);
+
+      if (willBePinned) {
+        const otherPinned = remaining.filter((n) => n.isPinned);
+        const unpinned = remaining.filter((n) => !n.isPinned);
+        return [{ ...target, isPinned: true }, ...otherPinned, ...unpinned];
+      } else {
+        const pinned = remaining.filter((n) => n.isPinned);
+        const unpinned = remaining.filter((n) => !n.isPinned);
+        return [...pinned, { ...target, isPinned: false }, ...unpinned];
+      }
+    });
   };
 
   const handleToggleCheckItem = (noteId: string, itemId: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    const updated = notes.map((n) => {
-      if (n.id === noteId && n.checklist) {
-        let toggledIndex = -1;
-        let nextCompleted = false;
-        const updatedChecklist = n.checklist.map((item, idx) => {
-          if (item.id === itemId) {
-            toggledIndex = idx;
-            nextCompleted = !item.completed;
-            return { ...item, completed: nextCompleted };
-          }
-          return item;
-        });
-
-        let updatedContent = n.content;
-        if (toggledIndex >= 0 && n.content) {
-          try {
-            const doc = new DOMParser().parseFromString(n.content, 'text/html');
-            const lines = doc.body.querySelectorAll('.aurora-checklist-line');
-            const targetLine = lines[toggledIndex];
-            if (targetLine) {
-              const cb = targetLine.querySelector('input[type="checkbox"]') as HTMLInputElement | null;
-              const txt = targetLine.querySelector('.aurora-checklist-text') as HTMLElement | null;
-              if (cb) {
-                if (nextCompleted) {
-                  cb.setAttribute('checked', 'true');
-                } else {
-                  cb.removeAttribute('checked');
-                }
-              }
-              if (txt) {
-                if (nextCompleted) {
-                  txt.classList.add('line-through', 'opacity-60', 'text-[#797487]', 'dark:text-[#7A7185]');
-                } else {
-                  txt.classList.remove('line-through', 'opacity-60', 'text-[#797487]', 'dark:text-[#7A7185]');
-                }
-              }
-              updatedContent = doc.body.innerHTML;
+    const now = Date.now();
+    setNotes((prevNotes) =>
+      prevNotes.map((n) => {
+        if (n.id === noteId && n.checklist) {
+          let toggledIndex = -1;
+          let nextCompleted = false;
+          const updatedChecklist = n.checklist.map((item, idx) => {
+            if (item.id === itemId) {
+              toggledIndex = idx;
+              nextCompleted = !item.completed;
+              return { ...item, completed: nextCompleted };
             }
-          } catch {
-            // ignore DOMParser errors
-          }
-        }
+            return item;
+          });
 
-        return {
-          ...n,
-          content: updatedContent,
-          checklist: updatedChecklist,
-          updatedAt: Date.now(),
-        };
-      }
-      return n;
-    });
-    persistNotes(updated);
+          let updatedContent = n.content;
+          if (toggledIndex >= 0 && n.content) {
+            try {
+              const doc = new DOMParser().parseFromString(n.content, 'text/html');
+              const lines = doc.body.querySelectorAll('.aurora-checklist-line');
+              const targetLine = lines[toggledIndex];
+              if (targetLine) {
+                const cb = targetLine.querySelector('input[type="checkbox"]') as HTMLInputElement | null;
+                const txt = targetLine.querySelector('.aurora-checklist-text') as HTMLElement | null;
+                if (cb) {
+                  if (nextCompleted) {
+                    cb.setAttribute('checked', 'true');
+                  } else {
+                    cb.removeAttribute('checked');
+                  }
+                }
+                if (txt) {
+                  if (nextCompleted) {
+                    txt.classList.add('line-through', 'opacity-60', 'text-[#797487]', 'dark:text-[#7A7185]');
+                  } else {
+                    txt.classList.remove('line-through', 'opacity-60', 'text-[#797487]', 'dark:text-[#7A7185]');
+                  }
+                }
+                updatedContent = doc.body.innerHTML;
+              }
+            } catch {
+              // ignore DOMParser errors
+            }
+          }
+
+          return {
+            ...n,
+            content: updatedContent,
+            checklist: updatedChecklist,
+            updatedAt: now,
+          };
+        }
+        return n;
+      })
+    );
   };
 
   // Filter & Search Logic across active notes (independent of activeTab to prevent any transition flash)
@@ -1383,6 +1387,21 @@ export default function App() {
     return [...pinned, ...unpinned];
   }, [activeNotes, searchQuery, selectedCategory]);
 
+  const archiveTagSummary = useMemo(
+    () => computeArchiveTagSummary(archivedNotes),
+    [archivedNotes]
+  );
+
+  useEffect(() => {
+    const resolved = resolveActiveCategoryAfterChange(
+      selectedArchiveCategory,
+      archiveTagSummary.tags
+    );
+    if (resolved !== selectedArchiveCategory) {
+      setSelectedArchiveCategory(resolved);
+    }
+  }, [selectedArchiveCategory, archiveTagSummary.tags]);
+
   const archivedFilteredNotes = useMemo(() => {
     let result = [...archivedNotes];
 
@@ -1397,8 +1416,8 @@ export default function App() {
       );
     }
 
-    if (selectedCategory !== 'All') {
-      const target = selectedCategory.toLowerCase();
+    if (selectedArchiveCategory !== 'All') {
+      const target = selectedArchiveCategory.toLowerCase();
       result = result.filter(
         (n) =>
           n.tags?.some((t) => t.toLowerCase() === target) ||
@@ -1407,7 +1426,7 @@ export default function App() {
     }
 
     return result;
-  }, [archivedNotes, searchQuery, selectedCategory]);
+  }, [archivedNotes, searchQuery, selectedArchiveCategory]);
 
   const currentTabNotes = activeTab === 'archive' ? archivedFilteredNotes : allFilteredNotes;
 
@@ -1665,12 +1684,14 @@ export default function App() {
                   >
                     <CategoryFilterBar
                       orientation="vertical"
-                      currentCategory={selectedCategory}
-                      onSelectCategory={setSelectedCategory}
-                      customCategories={customCategories}
+                      currentCategory={selectedArchiveCategory}
+                      onSelectCategory={setSelectedArchiveCategory}
+                      customCategories={archiveTagSummary.tags}
                       onAddCategory={handleAddCategory}
                       onRemoveCategory={handleRemoveCategory}
-                      counts={categoryCounts}
+                      counts={archiveTagSummary.counts}
+                      allowCreateTag={false}
+                      allowDeleteTag={false}
                       onCollapseRail={() => handleSetTagsRailExpanded(false)}
                     />
                   </aside>
@@ -1679,12 +1700,14 @@ export default function App() {
                 <div className="mb-2.5">
                   <CategoryFilterBar
                     orientation="horizontal"
-                    currentCategory={selectedCategory}
-                    onSelectCategory={setSelectedCategory}
-                    customCategories={customCategories}
+                    currentCategory={selectedArchiveCategory}
+                    onSelectCategory={setSelectedArchiveCategory}
+                    customCategories={archiveTagSummary.tags}
                     onAddCategory={handleAddCategory}
                     onRemoveCategory={handleRemoveCategory}
-                    counts={categoryCounts}
+                    counts={archiveTagSummary.counts}
+                    allowCreateTag={false}
+                    allowDeleteTag={false}
                   />
                 </div>
               )}
@@ -1700,7 +1723,7 @@ export default function App() {
                       onClick={() => handleSetTagsRailExpanded(true)}
                       className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white/95 dark:bg-[#1B1524] border border-[#D6BBFB] dark:border-[#7D49D4] text-[10.5px] font-bold tracking-wider uppercase text-[#5925DC] dark:text-[#C296FD] hover:bg-[#F4EBFF] dark:hover:bg-[#2B1E3E] shadow-xs cursor-pointer transition-colors"
                     >
-                      <span>{selectedCategory === 'All' ? 'Tags' : `#${selectedCategory}`}</span>
+                      <span>{selectedArchiveCategory === 'All' ? 'Tags' : `#${selectedArchiveCategory}`}</span>
                       <ChevronRight className="w-3.5 h-3.5" />
                     </button>
                   </div>
@@ -1750,7 +1773,6 @@ export default function App() {
                           onShare={(noteToShare) => setNotesToShare([noteToShare])}
                           onEditDetails={openEditNoteDetailsModal}
                           onToggleCheckItem={handleToggleCheckItem}
-                          onDeleteTag={handleRemoveCategory}
                         />
                       </div>
                     ))}

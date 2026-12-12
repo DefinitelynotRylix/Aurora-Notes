@@ -736,11 +736,12 @@ object PrivateStorageManager {
     private val IMG_MARKER_CLEAN_REGEX = Regex("\\[\\[AURORA_IMG:[^\\]]+\\]\\]")
 
     /**
-     * Computes live word and letter counts for the Note Editor header in a single fast pass.
+     * Computes live word and letter counts for the Note Editor header strictly from the note body
+     * (excluding the note title) in a single fast pass.
      * Strips inline checkbox (`☐ `, `☑ `), bullet (`• `), and image block (`[[AURORA_IMG:...]]`) markers
      * so formatting markers are not counted as words or letters.
      */
-    fun computeWordAndLetterCounts(title: String, body: String): WordLetterCount {
+    fun computeWordAndLetterCounts(title: String = "", body: String): WordLetterCount {
         val cleanBody = if (body.contains("[[AURORA_IMG:")) {
             IMG_MARKER_CLEAN_REGEX.replace(body, " ")
         } else {
@@ -776,11 +777,6 @@ object PrivateStorageManager {
             }
         }
 
-        val trimmedTitle = title.trim()
-        for (i in 0 until trimmedTitle.length) {
-            processChar(trimmedTitle[i])
-        }
-        processChar(' ')
         for (i in 0 until cleanBody.length) {
             processChar(cleanBody[i])
         }

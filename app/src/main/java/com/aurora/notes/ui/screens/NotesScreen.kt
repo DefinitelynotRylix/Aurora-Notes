@@ -107,10 +107,10 @@ fun NotesScreen(
             ordered + remaining
         }
     }
-    // Combine persisted user-created tags + any tags present on notes
-    val createdTags = remember(userTags, notes) {
-        val fromNotes = notes.flatMap { it.tags }
-        (userTags + fromNotes)
+    // Combine persisted user-created tags + any tags present on notes (Archive uses strictly archived-note tags)
+    val createdTags = remember(userTags, notes, isArchiveTab) {
+        val raw = if (isArchiveTab) userTags else (userTags + notes.flatMap { it.tags })
+        raw
             .map { it.trim().removePrefix("#").trim() }
             .filter { it.isNotBlank() && !it.equals("All", ignoreCase = true) }
             .distinctBy { it.lowercase() }

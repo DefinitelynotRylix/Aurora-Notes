@@ -61,6 +61,9 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
     private val _selectedCategory = MutableStateFlow("All")
     val selectedCategory = _selectedCategory.asStateFlow()
 
+    private val _selectedArchiveCategory = MutableStateFlow("All")
+    val selectedArchiveCategory = _selectedArchiveCategory.asStateFlow()
+
     private val _selectedTab = MutableStateFlow(0) // 0: Notes, 1: Archive, 2: Trash, 3: Settings
     val selectedTab = _selectedTab.asStateFlow()
 
@@ -244,6 +247,10 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setSelectedCategory(category: String) {
         _selectedCategory.value = category
+    }
+
+    fun setSelectedArchiveCategory(category: String) {
+        _selectedArchiveCategory.value = category
     }
 
     fun setSelectedTab(tab: Int) {
@@ -737,6 +744,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
     fun wipeAllData() {
         persistUserTags(emptyList())
         _selectedCategory.value = "All"
+        _selectedArchiveCategory.value = "All"
         viewModelScope.launch(Dispatchers.IO) {
             repository.wipeAllNotes()
             _storageStats.value = repository.getStorageStats()
@@ -776,6 +784,9 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
 
         if (_selectedCategory.value.equals(tagToDelete, ignoreCase = true)) {
             _selectedCategory.value = "All"
+        }
+        if (_selectedArchiveCategory.value.equals(tagToDelete, ignoreCase = true)) {
+            _selectedArchiveCategory.value = "All"
         }
 
         viewModelScope.launch {

@@ -1609,8 +1609,8 @@ fun NoteEditorScreen(
         LinkHelper.extractLinks(bodyValue.text)
     }
 
-    val wordLetterStats = remember(title, bodyValue.text) {
-        PrivateStorageManager.computeWordAndLetterCounts(title, bodyValue.text)
+    val wordLetterStats = remember(bodyValue.text) {
+        PrivateStorageManager.computeWordAndLetterCounts("", bodyValue.text)
     }
 
     // Value-based VisualTransformation keeps IME typing 100% lag-free and immediately reflects charSpans updates
@@ -4013,67 +4013,72 @@ fun NoteEditorScreen(
                                     }
                                 }
 
-                                Row(
+                                BoxWithConstraints(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(vertical = 4.dp),
-                                    verticalAlignment = Alignment.Top,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        .padding(vertical = 4.dp)
                                 ) {
-                                    // Image stays anchored at its first reserved top line and hugs its natural aspect ratio without grey side bars
+                                    // Image stays anchored at its first reserved top line and hugs its natural aspect ratio without grey side bars.
+                                    // Default small uses the previous big size (260x280dp); big expands further up to available width / 460dp.
+                                    val availableWidthDp = maxWidth.value.coerceAtLeast(260f)
                                     val loadedBmp = bitmap
                                     val imageBoxSize = if (loadedBmp != null) {
                                         val bmpW = loadedBmp.width.coerceAtLeast(1).toFloat()
                                         val bmpH = loadedBmp.height.coerceAtLeast(1).toFloat()
-                                        val maxW = if (imgItem.isExpanded) 260f else 132f
-                                        val maxH = if (imgItem.isExpanded) 280f else 132f
+                                        val maxW = if (imgItem.isExpanded) minOf(availableWidthDp, 540f) else minOf(availableWidthDp, 260f)
+                                        val maxH = if (imgItem.isExpanded) 460f else 280f
                                         val scale = minOf(maxW / bmpW, maxH / bmpH)
-                                        (bmpW * scale).coerceAtLeast(36f).dp to (bmpH * scale).coerceAtLeast(36f).dp
+                                        (bmpW * scale).coerceAtLeast(48f).dp to (bmpH * scale).coerceAtLeast(48f).dp
                                     } else {
                                         null
                                     }
-                                    Surface(
-                                        shape = RoundedCornerShape(12.dp),
-                                        border = if (isMenuOpen) BorderStroke(2.dp, AuroraRoyalViolet) else null,
-                                        color = if (loadedBmp != null) Color.Transparent else MaterialTheme.colorScheme.surface,
-                                        modifier = Modifier
-                                            .let { mod ->
-                                                if (imageBoxSize != null) {
-                                                    mod.size(width = imageBoxSize.first, height = imageBoxSize.second)
-                                                } else {
-                                                    mod.size(120.dp)
+                                    val fitsSideMenu = imageBoxSize == null || (imageBoxSize.first.value + 118f <= availableWidthDp)
+
+                                    @Composable
+                                    fun ImageThumbnailSurface() {
+                                        Surface(
+                                            shape = RoundedCornerShape(12.dp),
+                                            border = if (isMenuOpen) BorderStroke(2.dp, AuroraRoyalViolet) else null,
+                                            color = if (loadedBmp != null) Color.Transparent else MaterialTheme.colorScheme.surface,
+                                            modifier = Modifier
+                                                .let { mod ->
+                                                    if (imageBoxSize != null) {
+                                                        mod.size(width = imageBoxSize.first, height = imageBoxSize.second)
+                                                    } else {
+                                                        mod.size(if (imgItem.isExpanded) 320.dp else 240.dp)
+                                                    }
                                                 }
-                                            }
-                                            .clip(RoundedCornerShape(12.dp))
-                                            .clickable(enabled = !isReadOnly) {
-                                                activeImageMenuId = if (isMenuOpen) null else imgItem.id
-                                            }
-                                    ) {
-                                        if (loadedBmp != null) {
-                                            Image(
-                                                bitmap = loadedBmp,
-                                                contentDescription = "Inserted note image",
-                                                contentScale = ContentScale.Crop,
-                                                modifier = Modifier.fillMaxSize()
-                                            )
-                                        } else {
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxSize()
-                                                    .background(AuroraRoyalViolet.copy(alpha = 0.08f)),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Icon(
-                                                    Icons.Default.Image,
-                                                    contentDescription = null,
-                                                    tint = AuroraRoyalViolet
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .clickable(enabled = !isReadOnly) {
+                                                    activeImageMenuId = if (isMenuOpen) null else imgItem.id
+                                                }
+                                        ) {
+                                            if (loadedBmp != null) {
+                                                Image(
+                                                    bitmap = loadedBmp,
+                                                    contentDescription = "Inserted note image",
+                                                    contentScale = ContentScale.Crop,
+                                                    modifier = Modifier.fillMaxSize()
                                                 )
+                                            } else {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .fillMaxSize()
+                                                        .background(AuroraRoyalViolet.copy(alpha = 0.08f)),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Icon(
+                                                        Icons.Default.Image,
+                                                        contentDescription = null,
+                                                        tint = AuroraRoyalViolet
+                                                    )
+                                                }
                                             }
                                         }
                                     }
 
-                                    // Small floating window right next to the clicked image (Resize downward/smaller + Delete)
-                                    if (isMenuOpen && !isReadOnly) {
+                                    @Composable
+                                    fun ImageFloatingActionMenu() {
                                         Surface(
                                             shape = RoundedCornerShape(12.dp),
                                             color = MaterialTheme.colorScheme.surface,
@@ -4157,6 +4162,34 @@ fun NoteEditorScreen(
                                                             color = AuroraDangerRed
                                                         )
                                                     }
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    if (fitsSideMenu) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.Top,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            ImageThumbnailSurface()
+                                            if (isMenuOpen && !isReadOnly) {
+                                                ImageFloatingActionMenu()
+                                            }
+                                        }
+                                    } else {
+                                        Box(
+                                            modifier = Modifier.wrapContentSize()
+                                        ) {
+                                            ImageThumbnailSurface()
+                                            if (isMenuOpen && !isReadOnly) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .align(Alignment.TopEnd)
+                                                        .padding(8.dp)
+                                                ) {
+                                                    ImageFloatingActionMenu()
                                                 }
                                             }
                                         }

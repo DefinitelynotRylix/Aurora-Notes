@@ -241,6 +241,7 @@ fun AuroraApp(
     val activeEditingNote by viewModel.activeEditingNote.collectAsState()
     val searchQuery by viewModel.searchQuery.collectAsState()
     val selectedCategory by viewModel.selectedCategory.collectAsState()
+    val selectedArchiveCategory by viewModel.selectedArchiveCategory.collectAsState()
     val isGridView by viewModel.isGridView.collectAsState()
     val filteredTrashedNotes by viewModel.filteredTrashedNotes.collectAsState()
     val allActiveNotes by viewModel.allActiveNotes.collectAsState()
@@ -277,12 +278,39 @@ fun AuroraApp(
         list
     }
 
-    val archivedFilteredNotes = remember(allArchivedNotes, searchQuery, selectedCategory) {
+    val archiveAvailableTags = remember(allArchivedNotes) {
+        allArchivedNotes
+            .flatMap { note ->
+                val cat = note.category.trim().removePrefix("#").trim()
+                val catTag = if (cat.isNotBlank() &&
+                    !cat.equals("All", ignoreCase = true) &&
+                    !cat.equals("General", ignoreCase = true)
+                ) {
+                    listOf(cat)
+                } else {
+                    emptyList()
+                }
+                note.tags + catTag
+            }
+            .map { it.trim().removePrefix("#").trim() }
+            .filter { it.isNotBlank() && !it.equals("All", ignoreCase = true) }
+            .distinctBy { it.lowercase() }
+    }
+
+    LaunchedEffect(archiveAvailableTags, selectedArchiveCategory) {
+        if (!selectedArchiveCategory.equals("All", ignoreCase = true) &&
+            archiveAvailableTags.none { it.equals(selectedArchiveCategory, ignoreCase = true) }
+        ) {
+            viewModel.setSelectedArchiveCategory("All")
+        }
+    }
+
+    val archivedFilteredNotes = remember(allArchivedNotes, searchQuery, selectedArchiveCategory) {
         var list = allArchivedNotes
-        if (selectedCategory != "All") {
+        if (selectedArchiveCategory != "All") {
             list = list.filter { note ->
-                note.tags.any { it.equals(selectedCategory, ignoreCase = true) } ||
-                    note.category.equals(selectedCategory, ignoreCase = true)
+                note.tags.any { it.equals(selectedArchiveCategory, ignoreCase = true) } ||
+                    note.category.equals(selectedArchiveCategory, ignoreCase = true)
             }
         }
         if (searchQuery.isNotBlank()) {
@@ -548,11 +576,11 @@ fun AuroraApp(
                     tab1 = {
                         NotesScreen(
                             notes = archivedFilteredNotes,
-                            userTags = userTags,
+                            userTags = archiveAvailableTags,
                             searchQuery = searchQuery,
                             onSearchChange = { viewModel.setSearchQuery(it) },
-                            selectedCategory = selectedCategory,
-                            onSelectCategory = { viewModel.setSelectedCategory(it) },
+                            selectedCategory = selectedArchiveCategory,
+                            onSelectCategory = { viewModel.setSelectedArchiveCategory(it) },
                             isGridView = isGridView,
                             onSelectGridView = { viewModel.setGridView(it) },
                             onSelectNote = { viewModel.openEditNote(it) },
@@ -567,7 +595,7 @@ fun AuroraApp(
                             onReorderNotes = { orderedIds -> viewModel.reorderNotes(orderedIds, isArchive = true) },
                             onTagNotesBatch = { ids, tags -> viewModel.tagNotesBatch(ids, tags, isArchive = true) },
                             onCreateTag = { newTag -> viewModel.addUserTag(newTag) },
-                            onDeleteTag = { tag -> viewModel.deleteTagAndDetachFromNotes(tag) },
+                            onDeleteTag = null,
                             isArchiveTab = true,
                             selectedTabFlow = viewModel.selectedTab,
                             tabIndex = 1,

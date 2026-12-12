@@ -417,11 +417,12 @@ export const ENC_STORAGE_PREFIX = 'ENCv1:';
 const STORAGE_CIPHER_KEY = 'aurora-keystore-aes256-gcm-v1';
 
 /**
- * Computes live word and letter counts from the note's title and body (plain text or HTML).
+ * Computes live word and letter counts strictly from the note body (plain text or HTML),
+ * excluding the note title.
  * Strips HTML tags, zero-width spaces, and inline checkbox/bullet prefixes (`☐ `, `☑ `, `• `).
  */
 export function computeWordAndLetterCounts(
-  title: string,
+  _title: string,
   bodyTextOrHtml: string
 ): { words: number; letters: number } {
   const cleanBody = (bodyTextOrHtml || '')
@@ -429,18 +430,16 @@ export function computeWordAndLetterCounts(
     .replace(/<[^>]*>/g, ' ')
     .replace(/&nbsp;/gi, ' ')
     .replace(/\u200B/g, '')
-    .replace(/[☐☑•]/g, ' ');
+    .replace(/[☐☑•]/g, ' ')
+    .trim();
 
-  const cleanTitle = (title || '').replace(/\u200B/g, '').trim();
-  const combined = `${cleanTitle} ${cleanBody}`.trim();
-
-  if (!combined) {
+  if (!cleanBody) {
     return { words: 0, letters: 0 };
   }
 
-  const tokens = combined.split(/\s+/).filter(Boolean);
+  const tokens = cleanBody.split(/\s+/).filter(Boolean);
   const words = tokens.filter((tok) => /[\p{L}\p{N}]/u.test(tok)).length;
-  const letters = Array.from(combined).filter((ch) => !/\s/.test(ch)).length;
+  const letters = Array.from(cleanBody).filter((ch) => !/\s/.test(ch)).length;
 
   return { words, letters };
 }
@@ -1927,4 +1926,115 @@ export function saveTagsRailExpandedState(
   }
   return expanded;
 }
+
+export interface ArchiveTagNoteCandidate {
+  tags?: string[];
+  category?: string;
+  isArchived?: boolean;
+  isDeleted?: boolean;
+}
+
+export interface ArchiveTagSummary {
+  tags: string[];
+  counts: Record<string, number>;
+}
+
+/**
+ * Computes the tags and per-tag counts that should appear in the Archive menu.
+ * Only tags present on at least one currently archived (non-deleted) note are kept;
+ * when the last archived note with a tag is restored or moved to Trash, that tag is
+ * removed from Archive automatically.
+ */
+export function computeArchiveTagSummary(
+  notes: ArchiveTagNoteCandidate[]
+): ArchiveTagSummary {
+  const archived = notes.filter((n) => Boolean(n.isArchived) && !n.isDeleted);
+  const canonicalByLower = new Map<string, string>();
+  const countsByLower = new Map<string, number>();
+
+  for (const note of archived) {
+    const rawCat = normalizeTagInput(note.category || '');
+    const catList =
+      rawCat && rawCat.toLowerCase() !== 'general' ? [rawCat] : [];
+    const rawTags = [...(note.tags || []), ...catList];
+
+    const seenInNote = new Set<string>();
+    for (const raw of rawTags) {
+      const clean = normalizeTagInput(raw);
+      if (!clean) continue;
+      const lower = clean.toLowerCase();
+      if (!canonicalByLower.has(lower)) {
+        canonicalByLower.set(lower, clean);
+      }
+      if (!seenInNote.has(lower)) {
+        seenInNote.add(lower);
+        countsByLower.set(lower, (countsByLower.get(lower) || 0) + 1);
+      }
+    }
+  }
+
+  const tags = Array.from(canonicalByLower.values());
+  const counts: Record<string, number> = { All: archived.length };
+  for (const tag of tags) {
+    counts[tag] = countsByLower.get(tag.toLowerCase()) || 0;
+  }
+
+  return { tags, counts };
+}
+
+/**
+ * Ensures an active category filter resets back to `'All'` if that tag no longer exists
+ * in the current screen's available tags list (e.g. after restoring or trashing the last
+ * archived note under a tag).
+ */
+export function resolveActiveCategoryAfterChange(
+  currentCategory: string,
+  availableTags: string[]
+): string {
+  const cleanCurrent = (currentCategory || '').trim();
+  if (!cleanCurrent || cleanCurrent.toLowerCase() === 'all') {
+    return 'All';
+  }
+  const match = availableTags.find(
+    (t) => normalizeTagInput(t).toLowerCase() === cleanCurrent.toLowerCase()
+  );
+  return match || 'All';
+}
+
+export const NOTE_IMAGE_SIZE_BOUNDS = {
+  // New small matches the previous big image footprint
+  small: {
+    mobileMaxWidthPx: 260,
+    desktopMaxWidthPx: 340,
+    maxHeightPx: 320,
+    androidMaxWidthDp: 260,
+    androidMaxHeightDp: 280,
+  },
+  // New big scales larger than the new small size while hugging natural aspect ratio
+  large: {
+    mobileMaxWidthPx: 380,
+    desktopMaxWidthPx: 720,
+    maxHeightPx: 560,
+    androidMaxWidthDp: 540,
+    androidMaxHeightDp: 460,
+  },
+} as const;
+
+/**
+ * Resolves Tailwind classes for inserted images in the Web editor:
+ * default (`isExpanded = false`) uses the previous big size as the new small size,
+ * while expanded (`isExpanded = true`) grows noticeably larger without grey side bars.
+ */
+export function getNoteImageClassName(
+  isExpanded: boolean,
+  isSelected: boolean = false
+): string {
+  const selectionRing = isSelected
+    ? 'ring-2 ring-[#5925DC] dark:ring-[#9D5AF5] '
+    : '';
+  return isExpanded
+    ? `aurora-note-img rounded-xl ${selectionRing}object-contain transition-all duration-200 cursor-pointer w-auto h-auto max-w-full max-h-[560px] block shadow-md`
+    : `aurora-note-img rounded-xl ${selectionRing}object-contain transition-all duration-200 cursor-pointer w-auto h-auto max-w-[260px] sm:max-w-[340px] max-h-80 block shadow-xs`;
+}
+
 

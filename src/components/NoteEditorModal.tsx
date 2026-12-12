@@ -54,6 +54,7 @@ import {
   addTagToNoteList,
   toggleTagMembership,
   normalizeTagInput,
+  getNoteImageClassName,
   EditorHistoryState,
 } from '../utils/editorRules';
 import {
@@ -508,8 +509,8 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
     setBodyContentSnapshot(target.innerText || target.textContent || '');
   }, []);
   const wordLetterStats = React.useMemo(
-    () => computeWordAndLetterCounts(title, bodyContentSnapshot),
-    [title, bodyContentSnapshot]
+    () => computeWordAndLetterCounts('', bodyContentSnapshot),
+    [bodyContentSnapshot]
   );
 
   const formattedLastEdited = React.useMemo(() => {
@@ -647,9 +648,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
       noteImgs.forEach((im) => {
         const block = im.closest('.aurora-image-block');
         const isExpanded = block?.getAttribute('data-expanded') === 'true';
-        im.className = isExpanded
-          ? 'aurora-note-img rounded-xl object-contain transition-all duration-200 cursor-pointer w-auto h-auto max-w-full max-h-80 block shadow-md'
-          : 'aurora-note-img rounded-xl object-contain transition-all duration-200 cursor-pointer w-auto h-auto max-w-[144px] sm:max-w-[176px] max-h-44 block shadow-xs';
+        im.className = getNoteImageClassName(isExpanded, false);
       });
       initialHtml = editorRef.current.innerHTML;
       initialPlainText = extractEditorPlainText(editorRef.current);
@@ -2119,8 +2118,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
     const imgEl = document.createElement('img');
     imgEl.src = dataUrl;
     imgEl.alt = 'Inserted note image';
-    imgEl.className =
-      'aurora-note-img rounded-xl object-contain transition-all duration-200 cursor-pointer w-auto h-auto max-w-[144px] sm:max-w-[176px] max-h-44 block shadow-xs';
+    imgEl.className = getNoteImageClassName(false, false);
     imageBlock.appendChild(imgEl);
 
     const selection = window.getSelection();
@@ -2189,9 +2187,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
     block.setAttribute('data-expanded', nextExpanded ? 'true' : 'false');
     const img = block.querySelector('img') as HTMLImageElement | null;
     if (img) {
-      img.className = nextExpanded
-        ? 'aurora-note-img rounded-xl ring-2 ring-[#5925DC] dark:ring-[#9D5AF5] object-contain transition-all duration-200 cursor-pointer w-auto h-auto max-w-full max-h-80 block shadow-md'
-        : 'aurora-note-img rounded-xl ring-2 ring-[#5925DC] dark:ring-[#9D5AF5] object-contain transition-all duration-200 cursor-pointer w-auto h-auto max-w-[144px] sm:max-w-[176px] max-h-44 block shadow-xs';
+      img.className = getNoteImageClassName(nextExpanded, true);
     }
 
     markNoteDirty();
