@@ -41,6 +41,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         private const val KEY_THEME_MODE = "key_theme_mode_v1"
         private const val KEY_HAPTICS_ENABLED = "key_haptics_enabled_v1"
         private const val KEY_DB_ENCRYPTION_ENABLED = "key_room_db_encryption_enabled_v1"
+        private const val KEY_TAGS_RAIL_EXPANDED = "key_tags_rail_expanded_v1"
         private val HTML_TAG_REGEX = Regex("<[^>]*>")
     }
 
@@ -101,6 +102,9 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _isDbEncryptionEnabled = MutableStateFlow(true)
     val isDbEncryptionEnabled: StateFlow<Boolean> = _isDbEncryptionEnabled.asStateFlow()
+
+    private val _isTagsRailExpanded = MutableStateFlow(prefs.getBoolean(KEY_TAGS_RAIL_EXPANDED, true))
+    val isTagsRailExpanded: StateFlow<Boolean> = _isTagsRailExpanded.asStateFlow()
 
     private val _storageStats = MutableStateFlow(
         PrivateStorageStats(
@@ -257,6 +261,13 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         if (_isGridView.value != isGrid) {
             _isGridView.value = isGrid
         }
+    }
+
+    fun setTagsRailExpanded(expanded: Boolean) {
+        if (_isTagsRailExpanded.value != expanded) {
+            _isTagsRailExpanded.value = expanded
+        }
+        prefs.edit().putBoolean(KEY_TAGS_RAIL_EXPANDED, expanded).apply()
     }
 
     private fun checkAndConsumeWhatsNewOnce(): Boolean {

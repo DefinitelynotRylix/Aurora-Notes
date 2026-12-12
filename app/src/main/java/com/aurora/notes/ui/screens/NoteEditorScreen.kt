@@ -3939,15 +3939,6 @@ fun NoteEditorScreen(
                                             .fillMaxWidth()
                                             .defaultMinSize(minHeight = if (segIdx == noteImages.size) 160.dp else 32.dp)
                                     ) {
-                                        if (segFieldValue.text.isEmpty() && !isReadOnly) {
-                                            Text(
-                                                text = if (segIdx == 0) "Write above image..." else "Write under image...",
-                                                style = TextStyle(
-                                                    fontSize = 14.sp,
-                                                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.32f)
-                                                )
-                                            )
-                                        }
                                         innerTextField()
                                     }
                                 },
@@ -4029,24 +4020,28 @@ fun NoteEditorScreen(
                                     verticalAlignment = Alignment.Top,
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    // Image stays anchored at its first reserved top line and only expands downward
+                                    // Image stays anchored at its first reserved top line and hugs its natural aspect ratio without grey side bars
+                                    val loadedBmp = bitmap
+                                    val imageBoxSize = if (loadedBmp != null) {
+                                        val bmpW = loadedBmp.width.coerceAtLeast(1).toFloat()
+                                        val bmpH = loadedBmp.height.coerceAtLeast(1).toFloat()
+                                        val maxW = if (imgItem.isExpanded) 260f else 132f
+                                        val maxH = if (imgItem.isExpanded) 280f else 132f
+                                        val scale = minOf(maxW / bmpW, maxH / bmpH)
+                                        (bmpW * scale).coerceAtLeast(36f).dp to (bmpH * scale).coerceAtLeast(36f).dp
+                                    } else {
+                                        null
+                                    }
                                     Surface(
                                         shape = RoundedCornerShape(12.dp),
-                                        border = BorderStroke(
-                                            if (isMenuOpen) 2.dp else 1.dp,
-                                            if (isMenuOpen) AuroraRoyalViolet else MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
-                                        ),
-                                        color = MaterialTheme.colorScheme.surface,
+                                        border = if (isMenuOpen) BorderStroke(2.dp, AuroraRoyalViolet) else null,
+                                        color = if (loadedBmp != null) Color.Transparent else MaterialTheme.colorScheme.surface,
                                         modifier = Modifier
                                             .let { mod ->
-                                                if (imgItem.isExpanded) {
-                                                    mod
-                                                        .widthIn(min = 180.dp, max = 260.dp)
-                                                        .heightIn(min = 160.dp, max = 280.dp)
+                                                if (imageBoxSize != null) {
+                                                    mod.size(width = imageBoxSize.first, height = imageBoxSize.second)
                                                 } else {
-                                                    mod
-                                                        .width(132.dp)
-                                                        .heightIn(max = 132.dp)
+                                                    mod.size(120.dp)
                                                 }
                                             }
                                             .clip(RoundedCornerShape(12.dp))
@@ -4054,18 +4049,17 @@ fun NoteEditorScreen(
                                                 activeImageMenuId = if (isMenuOpen) null else imgItem.id
                                             }
                                     ) {
-                                        val loadedBmp = bitmap
                                         if (loadedBmp != null) {
                                             Image(
                                                 bitmap = loadedBmp,
                                                 contentDescription = "Inserted note image",
-                                                contentScale = ContentScale.Fit,
-                                                modifier = Modifier.fillMaxWidth()
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier.fillMaxSize()
                                             )
                                         } else {
                                             Box(
                                                 modifier = Modifier
-                                                    .size(120.dp)
+                                                    .fillMaxSize()
                                                     .background(AuroraRoyalViolet.copy(alpha = 0.08f)),
                                                 contentAlignment = Alignment.Center
                                             ) {

@@ -28,6 +28,8 @@ import {
   resolveInteractiveSwipeTarget,
   computeViewportLayoutMode,
   computeTagRailVisibility,
+  loadTagsRailExpandedState,
+  saveTagsRailExpandedState,
 } from './utils/editorRules';
 import { FileText, Plus, Fingerprint, Smartphone, X, Archive, Tag, Pin, Check, ChevronRight } from 'lucide-react';
 
@@ -474,7 +476,16 @@ export default function App() {
   );
 
   // UI States
-  const [isTagsRailExpanded, setIsTagsRailExpanded] = useState(true);
+  const [isTagsRailExpanded, setIsTagsRailExpanded] = useState<boolean>(() =>
+    loadTagsRailExpandedState(typeof localStorage !== 'undefined' ? localStorage : null)
+  );
+  const handleSetTagsRailExpanded = (expanded: boolean) => {
+    setIsTagsRailExpanded(expanded);
+    saveTagsRailExpandedState(
+      expanded,
+      typeof localStorage !== 'undefined' ? localStorage : null
+    );
+  };
   const tagRailVisibility = useMemo(
     () => computeTagRailVisibility(layoutMode, isTagsRailExpanded),
     [layoutMode, isTagsRailExpanded]
@@ -1536,7 +1547,7 @@ export default function App() {
                     onAddCategory={handleAddCategory}
                     onRemoveCategory={handleRemoveCategory}
                     counts={categoryCounts}
-                    onCollapseRail={() => setIsTagsRailExpanded(false)}
+                    onCollapseRail={() => handleSetTagsRailExpanded(false)}
                   />
                 </aside>
               ) : null
@@ -1562,7 +1573,7 @@ export default function App() {
                     data-testid="tags-rail-expand-btn"
                     aria-label="Show tags"
                     aria-expanded="false"
-                    onClick={() => setIsTagsRailExpanded(true)}
+                    onClick={() => handleSetTagsRailExpanded(true)}
                     className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white/95 dark:bg-[#1B1524] border border-[#D6BBFB] dark:border-[#7D49D4] text-[10.5px] font-bold tracking-wider uppercase text-[#5925DC] dark:text-[#C296FD] hover:bg-[#F4EBFF] dark:hover:bg-[#2B1E3E] shadow-xs cursor-pointer transition-colors"
                   >
                     <span>{selectedCategory === 'All' ? 'Tags' : `#${selectedCategory}`}</span>
@@ -1660,7 +1671,7 @@ export default function App() {
                       onAddCategory={handleAddCategory}
                       onRemoveCategory={handleRemoveCategory}
                       counts={categoryCounts}
-                      onCollapseRail={() => setIsTagsRailExpanded(false)}
+                      onCollapseRail={() => handleSetTagsRailExpanded(false)}
                     />
                   </aside>
                 ) : null
@@ -1686,7 +1697,7 @@ export default function App() {
                       data-testid="tags-rail-expand-btn"
                       aria-label="Show tags"
                       aria-expanded="false"
-                      onClick={() => setIsTagsRailExpanded(true)}
+                      onClick={() => handleSetTagsRailExpanded(true)}
                       className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white/95 dark:bg-[#1B1524] border border-[#D6BBFB] dark:border-[#7D49D4] text-[10.5px] font-bold tracking-wider uppercase text-[#5925DC] dark:text-[#C296FD] hover:bg-[#F4EBFF] dark:hover:bg-[#2B1E3E] shadow-xs cursor-pointer transition-colors"
                     >
                       <span>{selectedCategory === 'All' ? 'Tags' : `#${selectedCategory}`}</span>

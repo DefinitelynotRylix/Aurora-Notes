@@ -31,7 +31,6 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -87,6 +86,8 @@ fun NotesScreen(
     tabIndex: Int = if (isArchiveTab) 1 else 0,
     inkPreviews: Map<String, InkNotePreviewTuple> = emptyMap(),
     onLoadInkForNote: (suspend (String) -> Pair<InkPage?, List<InkStroke>>)? = null,
+    isTagsRailExpanded: Boolean = true,
+    onSetTagsRailExpanded: (Boolean) -> Unit = {},
     onSelectionBarStateChange: (SelectionActionBarState) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -719,38 +720,44 @@ fun NotesScreen(
         Spacer(modifier = Modifier.height(if (adaptive.isCompactHeightLandscape) 6.dp else if (adaptive.isTablet) 14.dp else 8.dp))
 
         if (adaptive.isTablet) {
-            // Tablet Header: Title on left, Search + View Toggle on right (shrink onto single compact row in landscape)
+            // Tablet Header: Archive keeps its title on the left; Notes lets Search + View Toggle span cleanly to maximize space
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f).padding(end = if (adaptive.isCompactHeightLandscape) 10.dp else 16.dp)) {
-                    Text(
-                        text = if (isArchiveTab) "Archive" else "Aurora Notes",
-                        color = MaterialTheme.colorScheme.onBackground,
-                        style = MaterialTheme.typography.titleLarge.copy(
-                            color = MaterialTheme.colorScheme.onBackground,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = if (adaptive.isCompactHeightLandscape) 17.sp else 24.sp
-                        )
-                    )
-                    if (!adaptive.isCompactHeightLandscape && isArchiveTab) {
+                if (isArchiveTab) {
+                    Column(modifier = Modifier.weight(1f).padding(end = if (adaptive.isCompactHeightLandscape) 10.dp else 16.dp)) {
                         Text(
-                            text = "Archived notes are read-only. Restore a note anytime to edit it again.",
-                            style = MaterialTheme.typography.bodySmall.copy(
-                                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
-                                fontSize = 12.sp
+                            text = "Archive",
+                            color = MaterialTheme.colorScheme.onBackground,
+                            style = MaterialTheme.typography.titleLarge.copy(
+                                color = MaterialTheme.colorScheme.onBackground,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = if (adaptive.isCompactHeightLandscape) 17.sp else 24.sp
                             )
                         )
+                        if (!adaptive.isCompactHeightLandscape) {
+                            Text(
+                                text = "Archived notes are read-only. Restore a note anytime to edit it again.",
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
+                                    fontSize = 12.sp
+                                )
+                            )
+                        }
                     }
                 }
 
                 Row(
-                    modifier = Modifier.widthIn(
-                        min = if (adaptive.isCompactHeightLandscape) 200.dp else 260.dp,
-                        max = if (adaptive.isCompactHeightLandscape) 320.dp else 420.dp
-                    ),
+                    modifier = if (isArchiveTab) {
+                        Modifier.widthIn(
+                            min = if (adaptive.isCompactHeightLandscape) 200.dp else 260.dp,
+                            max = if (adaptive.isCompactHeightLandscape) 320.dp else 420.dp
+                        )
+                    } else {
+                        Modifier.fillMaxWidth()
+                    },
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     if (adaptive.isCompactHeightLandscape) {
@@ -842,17 +849,17 @@ fun NotesScreen(
                 }
             }
         } else {
-            // Compact Phone Header
-            Text(
-                text = if (isArchiveTab) "Archive" else "Aurora Notes",
-                color = MaterialTheme.colorScheme.onBackground,
-                style = MaterialTheme.typography.titleLarge.copy(
-                    color = MaterialTheme.colorScheme.onBackground,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 22.sp
-                )
-            )
+            // Compact Phone Header: Archive shows its title & read-only note; Notes starts directly with Search Bar to maximize UI space
             if (isArchiveTab) {
+                Text(
+                    text = "Archive",
+                    color = MaterialTheme.colorScheme.onBackground,
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        color = MaterialTheme.colorScheme.onBackground,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 22.sp
+                    )
+                )
                 Text(
                     text = "Archived notes are read-only. Restore a note anytime to edit it again.",
                     style = MaterialTheme.typography.bodySmall.copy(
@@ -860,9 +867,8 @@ fun NotesScreen(
                         fontSize = 11.sp
                     )
                 )
+                Spacer(modifier = Modifier.height(10.dp))
             }
-
-            Spacer(modifier = Modifier.height(10.dp))
 
             // Search Bar & Grid/List Toggle
             Row(
@@ -1007,7 +1013,6 @@ fun NotesScreen(
 
         if (adaptive.isTablet) {
             // Tablet & Horizontal Phone layout: Collapsible Left-side Vertical Tag Rail beside Notes Grid
-            var isTagsRailOpen by rememberSaveable { mutableStateOf(true) }
             val railWidth = if (adaptive.isCompactHeightLandscape) 136.dp else 164.dp
 
             Row(
@@ -1016,7 +1021,7 @@ fun NotesScreen(
                     .weight(1f)
             ) {
                 AnimatedVisibility(
-                    visible = isTagsRailOpen,
+                    visible = isTagsRailExpanded,
                     enter = expandHorizontally(expandFrom = Alignment.Start) + fadeIn(),
                     exit = shrinkHorizontally(shrinkTowards = Alignment.Start) + fadeOut()
                 ) {
@@ -1052,7 +1057,7 @@ fun NotesScreen(
                                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
                                 modifier = Modifier
                                     .size(24.dp)
-                                    .clickable { isTagsRailOpen = false }
+                                    .clickable { onSetTagsRailExpanded(false) }
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
@@ -1160,7 +1165,7 @@ fun NotesScreen(
                         .weight(1f)
                         .fillMaxHeight()
                 ) {
-                    if (!isTagsRailOpen) {
+                    if (!isTagsRailExpanded) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1171,7 +1176,7 @@ fun NotesScreen(
                                 shape = RoundedCornerShape(10.dp),
                                 color = MaterialTheme.colorScheme.surface,
                                 border = BorderStroke(1.dp, AuroraRoyalViolet.copy(alpha = 0.4f)),
-                                modifier = Modifier.clickable { isTagsRailOpen = true }
+                                modifier = Modifier.clickable { onSetTagsRailExpanded(true) }
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,

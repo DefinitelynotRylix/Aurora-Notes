@@ -1892,3 +1892,39 @@ export function computeSyncedPillStep(
     trailPos,
   };
 }
+
+export const TAGS_RAIL_EXPANDED_STORAGE_KEY = 'aurora_tags_rail_expanded_v1';
+
+/**
+ * Loads persisted open/closed state for the tablet/horizontal TAGS rail.
+ * Defaults to `true` (expanded) unless the user previously closed it (`'false'`).
+ */
+export function loadTagsRailExpandedState(
+  storage?: Pick<Storage, 'getItem'> | null
+): boolean {
+  if (!storage) return true;
+  try {
+    const raw = storage.getItem(TAGS_RAIL_EXPANDED_STORAGE_KEY);
+    if (raw === 'false') return false;
+    return true;
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * Persists open/closed state for the tablet/horizontal TAGS rail so closing stays closed across restarts.
+ */
+export function saveTagsRailExpandedState(
+  expanded: boolean,
+  storage?: Pick<Storage, 'setItem'> | null
+): boolean {
+  if (!storage) return expanded;
+  try {
+    storage.setItem(TAGS_RAIL_EXPANDED_STORAGE_KEY, expanded ? 'true' : 'false');
+  } catch {
+    // ignore quota / restricted storage errors
+  }
+  return expanded;
+}
+

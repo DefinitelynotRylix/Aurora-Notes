@@ -1174,5 +1174,44 @@ test('computeSyncedPillStep smoothly starts from hand-swipe release with zero ba
   assert.ok(revPeak.leadPos < 1 && revPeak.leadPos >= 0.94, 'reverse swipe subtly bounces past 1 then settles');
 });
 
+import {
+  TAGS_RAIL_EXPANDED_STORAGE_KEY,
+  loadTagsRailExpandedState,
+  saveTagsRailExpandedState,
+} from './editorRules';
 
+test('loadTagsRailExpandedState and saveTagsRailExpandedState persist collapsed and reopened states', () => {
+  const backing = new Map<string, string>();
+  const mockStorage = {
+    getItem: (key: string) => backing.get(key) ?? null,
+    setItem: (key: string, val: string) => {
+      backing.set(key, val);
+    },
+  };
+
+  // Defaults to expanded when nothing stored
+  assert.equal(loadTagsRailExpandedState(mockStorage), true);
+
+  // Closing saves `'false'` and remains closed on reload
+  assert.equal(saveTagsRailExpandedState(false, mockStorage), false);
+  assert.equal(backing.get(TAGS_RAIL_EXPANDED_STORAGE_KEY), 'false');
+  assert.equal(loadTagsRailExpandedState(mockStorage), false);
+
+  // Opening saves `'true'` and remains open on reload
+  assert.equal(saveTagsRailExpandedState(true, mockStorage), true);
+  assert.equal(backing.get(TAGS_RAIL_EXPANDED_STORAGE_KEY), 'true');
+  assert.equal(loadTagsRailExpandedState(mockStorage), true);
+
+  // Storage throwing errors falls back safely to expanded
+  const brokenStorage = {
+    getItem: () => {
+      throw new Error('blocked');
+    },
+    setItem: () => {
+      throw new Error('blocked');
+    },
+  };
+  assert.equal(loadTagsRailExpandedState(brokenStorage), true);
+  assert.equal(saveTagsRailExpandedState(false, brokenStorage), false);
+});
 

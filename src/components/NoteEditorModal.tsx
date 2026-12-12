@@ -479,6 +479,22 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
     left: number;
   } | null>(null);
 
+  useEffect(() => {
+    const root = editorRef.current;
+    if (!root) return;
+    const blocks = root.querySelectorAll('.aurora-image-block');
+    blocks.forEach((blk) => {
+      const img = blk.querySelector('img');
+      if (!img) return;
+      const isSelected = Boolean(
+        activeImagePopover && blk.getAttribute('data-image-id') === activeImagePopover.imageId
+      );
+      img.classList.toggle('ring-2', isSelected);
+      img.classList.toggle('ring-[#5925DC]', isSelected);
+      img.classList.toggle('dark:ring-[#9D5AF5]', isSelected);
+    });
+  }, [activeImagePopover]);
+
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const titleInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -626,6 +642,14 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
       const checkboxes = editorRef.current.querySelectorAll('input[type="checkbox"]');
       checkboxes.forEach((cb) => {
         bindCheckboxBehavior(cb as HTMLInputElement);
+      });
+      const noteImgs = editorRef.current.querySelectorAll('img.aurora-note-img');
+      noteImgs.forEach((im) => {
+        const block = im.closest('.aurora-image-block');
+        const isExpanded = block?.getAttribute('data-expanded') === 'true';
+        im.className = isExpanded
+          ? 'aurora-note-img rounded-xl object-contain transition-all duration-200 cursor-pointer w-auto h-auto max-w-full max-h-80 block shadow-md'
+          : 'aurora-note-img rounded-xl object-contain transition-all duration-200 cursor-pointer w-auto h-auto max-w-[144px] sm:max-w-[176px] max-h-44 block shadow-xs';
       });
       initialHtml = editorRef.current.innerHTML;
       initialPlainText = extractEditorPlainText(editorRef.current);
@@ -2096,7 +2120,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
     imgEl.src = dataUrl;
     imgEl.alt = 'Inserted note image';
     imgEl.className =
-      'aurora-note-img rounded-xl border border-[#EADBFC] dark:border-[#322742] object-contain transition-all duration-200 cursor-pointer w-36 sm:w-44 max-h-44 shadow-xs';
+      'aurora-note-img rounded-xl object-contain transition-all duration-200 cursor-pointer w-auto h-auto max-w-[144px] sm:max-w-[176px] max-h-44 block shadow-xs';
     imageBlock.appendChild(imgEl);
 
     const selection = window.getSelection();
@@ -2166,8 +2190,8 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
     const img = block.querySelector('img') as HTMLImageElement | null;
     if (img) {
       img.className = nextExpanded
-        ? 'aurora-note-img rounded-xl border border-[#5925DC] dark:border-[#9D5AF5] object-contain transition-all duration-200 cursor-pointer w-full max-w-md max-h-80 shadow-md'
-        : 'aurora-note-img rounded-xl border border-[#EADBFC] dark:border-[#322742] object-contain transition-all duration-200 cursor-pointer w-36 sm:w-44 max-h-44 shadow-xs';
+        ? 'aurora-note-img rounded-xl ring-2 ring-[#5925DC] dark:ring-[#9D5AF5] object-contain transition-all duration-200 cursor-pointer w-auto h-auto max-w-full max-h-80 block shadow-md'
+        : 'aurora-note-img rounded-xl ring-2 ring-[#5925DC] dark:ring-[#9D5AF5] object-contain transition-all duration-200 cursor-pointer w-auto h-auto max-w-[144px] sm:max-w-[176px] max-h-44 block shadow-xs';
     }
 
     markNoteDirty();

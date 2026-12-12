@@ -29,27 +29,10 @@ export const LiquidHeader: React.FC<LiquidHeaderProps> = ({
       }`}
     >
       <div
-        className={`max-w-6xl mx-auto flex items-center justify-between gap-2.5 ${
-          compactLandscape ? 'flex-row' : 'flex-col md:flex-row md:items-center'
-        }`}
+        className="max-w-6xl mx-auto flex items-center justify-between gap-2.5"
       >
-        {/* Brand & Subtitle */}
-        <div className="flex items-center justify-between shrink-0">
-          <div>
-            <div className="flex items-center gap-2">
-              <h1
-                className={`font-bold tracking-tight text-[#1E1A24] dark:text-[#F7EEFC] ${
-                  compactLandscape ? 'text-base' : 'text-lg sm:text-xl'
-                }`}
-              >
-                Aurora Notes
-              </h1>
-            </div>
-          </div>
-        </div>
-
         {/* Search Bar & Rollable View Switcher */}
-        <div className="flex items-center gap-2 flex-1 max-w-md justify-end">
+        <div className="flex items-center gap-2 w-full">
           <div className="relative flex-1">
             <Search className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#797487] dark:text-[#A39BAC] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input

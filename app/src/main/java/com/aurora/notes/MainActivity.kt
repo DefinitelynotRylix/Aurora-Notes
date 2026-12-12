@@ -254,6 +254,7 @@ fun AuroraApp(
     val isWhatsNewOpen by viewModel.isWhatsNewOpen.collectAsState()
     val isHapticsEnabled by viewModel.isHapticsEnabled.collectAsState()
     val isDbEncryptionEnabled by viewModel.isDbEncryptionEnabled.collectAsState()
+    val isTagsRailExpanded by viewModel.isTagsRailExpanded.collectAsState()
 
     // Synchronously compute Active Notes (Tab 0) and Archived Notes (Tab 1)
     val allFilteredNotes = remember(allActiveNotes, searchQuery, selectedCategory) {
@@ -537,6 +538,8 @@ fun AuroraApp(
                             tabIndex = 0,
                             inkPreviews = inkPreviews,
                             onLoadInkForNote = { noteId -> viewModel.loadInkForNote(noteId) },
+                            isTagsRailExpanded = isTagsRailExpanded,
+                            onSetTagsRailExpanded = { viewModel.setTagsRailExpanded(it) },
                             onSelectionBarStateChange = { state ->
                                 if (viewModel.selectedTab.value == 0) selectionBarState = state
                             }
@@ -570,6 +573,8 @@ fun AuroraApp(
                             tabIndex = 1,
                             inkPreviews = inkPreviews,
                             onLoadInkForNote = { noteId -> viewModel.loadInkForNote(noteId) },
+                            isTagsRailExpanded = isTagsRailExpanded,
+                            onSetTagsRailExpanded = { viewModel.setTagsRailExpanded(it) },
                             onSelectionBarStateChange = { state ->
                                 if (viewModel.selectedTab.value == 1) selectionBarState = state
                             }
