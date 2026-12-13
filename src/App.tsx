@@ -322,7 +322,7 @@ export default function App() {
       pullDistancePx: nextProgress.pullDistancePx,
       progress: nextProgress.progress,
       isArmed: nextProgress.isArmed,
-      visible: true,
+      visible: nextProgress.showLockIcon,
     });
   };
 

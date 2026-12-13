@@ -2038,7 +2038,8 @@ export function getNoteImageClassName(
     : `aurora-note-img rounded-xl ${selectionRing}object-contain transition-all duration-200 cursor-pointer w-auto h-auto max-w-[260px] sm:max-w-[340px] max-h-80 block shadow-xs`;
 }
 
-export const HIDDEN_SPACE_PULL_THRESHOLD_PX = 84;
+export const HIDDEN_SPACE_PULL_REVEAL_PX = 72;
+export const HIDDEN_SPACE_PULL_THRESHOLD_PX = 175;
 
 export interface PullToUnlockProgressState {
   pullDistancePx: number;
@@ -2050,14 +2051,20 @@ export interface PullToUnlockProgressState {
 /**
  * Computes damped pull distance, normalized [0..1] unlock progress, lock icon visibility,
  * and armed threshold state when pulling down at the top of the regular Notes menu.
+ * Short accidental drags stay completely hidden until passing HIDDEN_SPACE_PULL_REVEAL_PX.
  */
 export function computePullToUnlockProgress(
   deltaY: number,
-  thresholdPx: number = HIDDEN_SPACE_PULL_THRESHOLD_PX
+  thresholdPx: number = HIDDEN_SPACE_PULL_THRESHOLD_PX,
+  revealPx: number = HIDDEN_SPACE_PULL_REVEAL_PX
 ): PullToUnlockProgressState {
-  const safeThreshold = Math.max(24, Number.isFinite(thresholdPx) ? thresholdPx : HIDDEN_SPACE_PULL_THRESHOLD_PX);
+  const safeThreshold = Math.max(48, Number.isFinite(thresholdPx) ? thresholdPx : HIDDEN_SPACE_PULL_THRESHOLD_PX);
+  const safeReveal = Math.max(
+    0,
+    Math.min(safeThreshold - 16, Number.isFinite(revealPx) ? revealPx : HIDDEN_SPACE_PULL_REVEAL_PX)
+  );
   const raw = Number.isFinite(deltaY) ? Math.max(0, deltaY) : 0;
-  if (raw <= 8) {
+  if (raw <= safeReveal) {
     return {
       pullDistancePx: 0,
       progress: 0,
@@ -2065,15 +2072,17 @@ export function computePullToUnlockProgress(
       isArmed: false,
     };
   }
+  const effectivePull = raw - safeReveal;
+  const span = Math.max(1, safeThreshold - safeReveal);
   const dampedDistance =
-    raw <= safeThreshold
-      ? raw
-      : safeThreshold + (raw - safeThreshold) * 0.42;
-  const maxVisualPull = Math.round(safeThreshold * 1.48);
+    effectivePull <= span
+      ? effectivePull * 0.78
+      : span * 0.78 + (effectivePull - span) * 0.35;
+  const maxVisualPull = Math.round(span * 1.15);
   return {
     pullDistancePx: Math.min(maxVisualPull, Math.round(dampedDistance)),
-    progress: Math.max(0, Math.min(1, raw / safeThreshold)),
-    showLockIcon: raw > 14,
+    progress: Math.max(0, Math.min(1, effectivePull / span)),
+    showLockIcon: true,
     isArmed: raw >= safeThreshold,
   };
 }

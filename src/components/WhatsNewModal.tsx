@@ -1,10 +1,7 @@
 import React from 'react';
 import {
   Sparkles,
-  Trash2,
-  Zap,
   Tablet,
-  FileText,
   Check,
   X,
   Paintbrush,
@@ -41,10 +38,10 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({
     },
     {
       icon: <Tablet className="w-5 h-5 text-[#5925DC] dark:text-[#C296FD]" />,
-      title: 'Collapsible TAGS Sidebar & Synced Pill',
+      title: 'Collapsible TAGS Sidebar',
       badge: 'NAVIGATION',
       description:
-        'Collapse or expand the left TAGS rail anytime in tablet and landscape mode, and enjoy the bouncy floating navigation pill smoothly synced with hand-swipe gestures.',
+        'Collapse or expand the left TAGS rail anytime in tablet and landscape mode for a cleaner, more spacious notes workspace.',
     },
     {
       icon: <Paintbrush className="w-5 h-5 text-[#5925DC] dark:text-[#C296FD]" />,
@@ -52,27 +49,6 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({
       badge: 'INK & ERASER',
       description:
         'Tap the paintbrush button on any phone or tablet to write naturally with your finger or stylus on blank, ruled, or grid paper—with instant canvas saving, a 3-size circular area eraser, and PNG-only sharing.',
-    },
-    {
-      icon: <Trash2 className="w-5 h-5 text-rose-600 dark:text-rose-400" />,
-      title: 'Read-Only Trashed Note Viewer',
-      badge: 'TRASH',
-      description:
-        'Tap any note in Trash to open and read its full content safely in read-only mode—complete with one-tap Restore and confirmed permanent Delete actions, just like Archived notes.',
-    },
-    {
-      icon: <Zap className="w-5 h-5 text-[#8B3DFF] dark:text-[#C296FD]" />,
-      title: 'Instant, Lag-Free Startup',
-      badge: 'PERFORMANCE',
-      description:
-        'Eliminated multi-second cold-start lag by caching the encryption key in memory, skipping redundant startup storage rewrites, and warming up secondary menus right after the first frame draws.',
-    },
-    {
-      icon: <FileText className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />,
-      title: 'Open .md Files & Quick Create Shortcut',
-      badge: 'SHORTCUTS',
-      description:
-        'Open saved Markdown (.md) files directly from your file manager with Aurora Notes, or long-press the app icon on your home screen to launch straight into a new note.',
     },
   ];
 

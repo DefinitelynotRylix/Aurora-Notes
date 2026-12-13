@@ -1281,6 +1281,7 @@ test('inserted image small preset adopts previous big footprint and expanded big
 });
 
 import {
+  HIDDEN_SPACE_PULL_REVEAL_PX,
   HIDDEN_SPACE_PULL_THRESHOLD_PX,
   computePullToUnlockProgress,
   filterRegularActiveNotes,
@@ -1292,22 +1293,24 @@ import {
   reconcileTagListsOnUnhide,
 } from './editorRules';
 
-test('computePullToUnlockProgress reveals lock icon cleanly and arms once past threshold', () => {
-  const idle = computePullToUnlockProgress(4);
-  assert.equal(idle.showLockIcon, false);
-  assert.equal(idle.isArmed, false);
-  assert.equal(idle.progress, 0);
+test('computePullToUnlockProgress stays hidden during short pulls and arms only after a sustained pull', () => {
+  const shortDrag = computePullToUnlockProgress(45);
+  assert.equal(shortDrag.showLockIcon, false);
+  assert.equal(shortDrag.isArmed, false);
+  assert.equal(shortDrag.progress, 0);
+  assert.equal(shortDrag.pullDistancePx, 0);
 
-  const pulling = computePullToUnlockProgress(42);
+  const midPullDelta = Math.round((HIDDEN_SPACE_PULL_REVEAL_PX + HIDDEN_SPACE_PULL_THRESHOLD_PX) / 2);
+  const pulling = computePullToUnlockProgress(midPullDelta);
   assert.equal(pulling.showLockIcon, true);
   assert.equal(pulling.isArmed, false);
-  assert.equal(pulling.progress, 0.5);
+  assert.ok(pulling.progress > 0.4 && pulling.progress < 0.6);
 
   const armed = computePullToUnlockProgress(HIDDEN_SPACE_PULL_THRESHOLD_PX + 20);
   assert.equal(armed.showLockIcon, true);
   assert.equal(armed.isArmed, true);
   assert.equal(armed.progress, 1);
-  assert.ok(armed.pullDistancePx > HIDDEN_SPACE_PULL_THRESHOLD_PX);
+  assert.ok(armed.pullDistancePx > 0);
 });
 
 test('applyHideNotes, applyUnhideNotes, filterRegularActiveNotes, filterHiddenNotes, and computeHiddenTagSummary enforce strict second-space isolation', () => {

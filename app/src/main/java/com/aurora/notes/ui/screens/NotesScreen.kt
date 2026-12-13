@@ -937,10 +937,12 @@ fun NotesScreen(
         val density = LocalDensity.current
         val gridScrollState = rememberScrollState()
         var pullDownOffsetPx by remember { mutableFloatStateOf(0f) }
-        val pullThresholdPx = with(density) { 84.dp.toPx() }
-        val maxPullVisualPx = with(density) { 128.dp.toPx() }
-        val pullProgress = (pullDownOffsetPx / pullThresholdPx).coerceIn(0f, 1f)
-        val isPullArmed = pullDownOffsetPx >= pullThresholdPx
+        val pullRevealStartPx = with(density) { 72.dp.toPx() }
+        val pullThresholdPx = with(density) { 175.dp.toPx() }
+        val visualArmPx = with(density) { 84.dp.toPx() }
+        val maxPullVisualPx = with(density) { 120.dp.toPx() }
+        val pullProgress = (pullDownOffsetPx / visualArmPx).coerceIn(0f, 1f)
+        val isPullArmed = pullDownOffsetPx >= visualArmPx
 
         @Composable
         fun RenderNotesGridOrEmpty(contentBottomPadding: Dp, modifier: Modifier = Modifier) {
@@ -1002,18 +1004,21 @@ fun NotesScreen(
 
                                 if (isPullingDown) {
                                     change.consume()
-                                    val clamped = (totalDy * 0.55f).coerceIn(0f, maxPullVisualPx)
+                                    val effectivePull = (totalDy - pullRevealStartPx).coerceAtLeast(0f)
+                                    val armSpanPx = (pullThresholdPx - pullRevealStartPx).coerceAtLeast(1f)
+                                    val visualScale = visualArmPx / armSpanPx
+                                    val clamped = (effectivePull * visualScale).coerceIn(0f, maxPullVisualPx)
                                     pullDownOffsetPx = clamped
-                                    if (!didTriggerArmedHaptic && clamped >= pullThresholdPx) {
+                                    if (!didTriggerArmedHaptic && clamped >= visualArmPx) {
                                         didTriggerArmedHaptic = true
                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    } else if (didTriggerArmedHaptic && clamped < pullThresholdPx * 0.85f) {
+                                    } else if (didTriggerArmedHaptic && clamped < visualArmPx * 0.85f) {
                                         didTriggerArmedHaptic = false
                                     }
                                 }
                             }
                         } finally {
-                            val shouldUnlock = isPullingDown && !wasCancelled && pullDownOffsetPx >= pullThresholdPx
+                            val shouldUnlock = isPullingDown && !wasCancelled && pullDownOffsetPx >= visualArmPx
                             pullDownOffsetPx = 0f
                             if (shouldUnlock) {
                                 currentOnTriggerHiddenUnlock()

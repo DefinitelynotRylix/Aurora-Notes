@@ -1195,9 +1195,9 @@ private fun WhatsNewDialog(
                 icon = Icons.Default.CheckCircle
             ),
             WhatsNewFeatureItem(
-                title = "Collapsible TAGS Rail & Synced Bouncy Pill",
+                title = "Collapsible TAGS Sidebar",
                 badge = "NAVIGATION",
-                description = "Collapse or expand the left TAGS sidebar anytime in tablet and landscape mode, and swipe smoothly across menus with the bouncy navigation pill synced right to your finger.",
+                description = "Collapse or expand the left TAGS sidebar anytime in tablet and landscape mode for a cleaner, more spacious workspace.",
                 icon = Icons.Default.Tag
             ),
             WhatsNewFeatureItem(
@@ -1205,24 +1205,6 @@ private fun WhatsNewDialog(
                 badge = "INK & ERASER",
                 description = "Tap the Paintbrush button on any phone or tablet to write naturally with your finger or stylus on blank, ruled, or grid paper—with instant canvas saving, a 3-size circular area eraser, and .png-only export.",
                 icon = Icons.Default.Edit
-            ),
-            WhatsNewFeatureItem(
-                title = "Read-Only Trashed Note Viewer",
-                badge = "TRASH",
-                description = "Tap any note in Trash to open and read its full content safely in read-only mode—complete with one-tap Restore and confirmed permanent Delete actions, just like Archived notes.",
-                icon = Icons.Default.Lock
-            ),
-            WhatsNewFeatureItem(
-                title = "Instant, Lag-Free Startup",
-                badge = "PERFORMANCE",
-                description = "Eliminated multi-second cold-start lag by caching the hardware KeyStore key in memory, skipping redundant startup storage rewrites, and warming up secondary menus right after the first frame draws.",
-                icon = Icons.Default.AutoAwesome
-            ),
-            WhatsNewFeatureItem(
-                title = "Open .md Files & Quick Create Shortcut",
-                badge = "SHORTCUTS",
-                description = "Open saved Markdown (.md) files directly from your file manager with Aurora Notes, or long-press the app icon on your home screen to launch straight into a new note.",
-                icon = Icons.Default.Add
             )
         )
     }
