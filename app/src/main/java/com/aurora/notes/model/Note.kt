@@ -37,6 +37,7 @@ data class Note(
     val category: String = "",
     val isPinned: Boolean = false,
     val isArchived: Boolean = false,
+    val isHidden: Boolean = false,
     val isDeleted: Boolean = false,
     val deletedAt: Long? = null,
     val sortOrder: Int = 0,

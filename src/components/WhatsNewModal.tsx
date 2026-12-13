@@ -7,10 +7,11 @@ import {
   FileText,
   Check,
   X,
-  Paintbrush
+  Paintbrush,
+  ShieldCheck
 } from 'lucide-react';
 
-export const CURRENT_WHATS_NEW_VERSION = '1.6.0';
+export const CURRENT_WHATS_NEW_VERSION = '1.7.0';
 
 interface WhatsNewModalProps {
   isOpen: boolean;
@@ -24,6 +25,13 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({
   if (!isOpen) return null;
 
   const highlights = [
+    {
+      icon: <ShieldCheck className="w-5 h-5 text-[#5925DC] dark:text-[#C296FD]" />,
+      title: 'Hidden Space & Screen Capture Protection',
+      badge: 'PRIVACY VAULT',
+      description:
+        'Hide sensitive notes into an AES-256 encrypted second space. Pull down from the top of the Notes menu until the lock emblem appears, unlock with biometrics or PIN, and manage regular or handwritten notes, isolated tags, search, and one-tap restore—with automatic screenshot protection.',
+    },
     {
       icon: <Sparkles className="w-5 h-5 text-[#5925DC] dark:text-[#C296FD]" />,
       title: 'Cleaner Interface & Confirmations',

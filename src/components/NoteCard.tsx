@@ -13,7 +13,9 @@ import {
   Lock,
   Clock,
   Edit3,
-  Paintbrush
+  Paintbrush,
+  EyeOff,
+  RotateCcw,
 } from 'lucide-react';
 import { parseTextWithLinks, openUrlInDefaultBrowser } from '../utils/linkUtils';
 import { extractBoundedCardPreview } from '../utils/editorRules';
@@ -24,11 +26,14 @@ interface NoteCardProps {
   onTogglePin: (id: string, e: React.MouseEvent) => void;
   onArchive?: (id: string, e?: React.MouseEvent) => void;
   onUnarchive?: (id: string, e?: React.MouseEvent) => void;
+  onHide?: (id: string, e?: React.MouseEvent) => void;
+  onRestoreFromHidden?: (id: string, e?: React.MouseEvent) => void;
   onDelete: (id: string, e?: React.MouseEvent | React.TouchEvent | null) => void;
   onToggleCheckItem: (noteId: string, itemId: string, e: React.MouseEvent) => void;
   onShare?: (note: Note) => void;
   onEditDetails?: (note: Note) => void;
   onDeleteTag?: (tag: string) => void;
+  isHiddenMode?: boolean;
   isSelectionMode?: boolean;
   isSelected?: boolean;
   onToggleSelection?: (noteId: string) => void;
@@ -43,11 +48,14 @@ const NoteCardInner: React.FC<NoteCardProps> = ({
   onTogglePin,
   onArchive,
   onUnarchive,
+  onHide,
+  onRestoreFromHidden,
   onDelete,
   onToggleCheckItem,
   onShare,
   onEditDetails,
   onDeleteTag,
+  isHiddenMode = false,
   isSelectionMode = false,
   isSelected = false,
   onToggleSelection,
@@ -200,7 +208,7 @@ const NoteCardInner: React.FC<NoteCardProps> = ({
             } else {
               onSelect(note);
             }
-          } else if (e.key === 'Delete' || e.key === 'Backspace') {
+          } else if (!isHiddenMode && (e.key === 'Delete' || e.key === 'Backspace')) {
             e.preventDefault();
             setShowDeleteConfirm(true);
           }
@@ -292,6 +300,23 @@ const NoteCardInner: React.FC<NoteCardProps> = ({
                   </>
                 ) : (
                   <>
+                    {/* Restore from Hidden Space Button */}
+                    {isHiddenMode && onRestoreFromHidden && (
+                      <button
+                        type="button"
+                        data-testid="note-card-restore-hidden-btn"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onRestoreFromHidden(note.id, e);
+                        }}
+                        aria-label={`Restore ${note.title || 'note'} from Hidden Space`}
+                        className="p-1 rounded-lg bg-[#F4EBFF] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD] hover:opacity-90 transition-colors cursor-pointer"
+                        title="Restore to Notes"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+
                     {/* Share Button */}
                     {onShare && (
                       <button
@@ -368,7 +393,20 @@ const NoteCardInner: React.FC<NoteCardProps> = ({
                               <span>Share note</span>
                             </button>
                           )}
-                          {onArchive && (
+                          {isHiddenMode && onRestoreFromHidden && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                setShowMenu(false);
+                                onRestoreFromHidden(note.id, e);
+                              }}
+                              className="w-full text-left px-2 py-1.5 rounded-lg hover:bg-[#F4EBFF] dark:hover:bg-[#2B1E3E] hover:text-[#5925DC] dark:hover:text-[#C296FD] flex items-center gap-1.5 cursor-pointer"
+                            >
+                              <RotateCcw className="w-3.5 h-3.5" />
+                              <span>Restore to Notes</span>
+                            </button>
+                          )}
+                          {!isHiddenMode && onArchive && (
                             <button
                               type="button"
                               onClick={(e) => {
@@ -379,6 +417,20 @@ const NoteCardInner: React.FC<NoteCardProps> = ({
                             >
                               <Archive className="w-3.5 h-3.5" />
                               <span>Archive note</span>
+                            </button>
+                          )}
+                          {!isHiddenMode && onHide && (
+                            <button
+                              type="button"
+                              data-testid="note-card-hide-btn"
+                              onClick={(e) => {
+                                setShowMenu(false);
+                                onHide(note.id, e);
+                              }}
+                              className="w-full text-left px-2 py-1.5 rounded-lg hover:bg-[#F4EBFF] dark:hover:bg-[#2B1E3E] hover:text-[#5925DC] dark:hover:text-[#C296FD] flex items-center gap-1.5 cursor-pointer"
+                            >
+                              <EyeOff className="w-3.5 h-3.5" />
+                              <span>Hide note</span>
                             </button>
                           )}
                           {onToggleSelection && (
@@ -405,18 +457,22 @@ const NoteCardInner: React.FC<NoteCardProps> = ({
                             <Pin className="w-3.5 h-3.5" />
                             <span>{note.isPinned ? 'Unpin' : 'Pin to top'}</span>
                           </button>
-                          <div className="my-1 border-t border-[#EADBFC]/60 dark:border-[#322742]" />
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              setShowMenu(false);
-                              onDelete(note.id, e);
-                            }}
-                            className="w-full text-left px-2 py-1.5 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/40 text-rose-600 dark:text-rose-400 flex items-center gap-1.5 cursor-pointer"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                            <span>Delete note</span>
-                          </button>
+                          {!isHiddenMode && (
+                            <>
+                              <div className="my-1 border-t border-[#EADBFC]/60 dark:border-[#322742]" />
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  setShowMenu(false);
+                                  onDelete(note.id, e);
+                                }}
+                                className="w-full text-left px-2 py-1.5 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/40 text-rose-600 dark:text-rose-400 flex items-center gap-1.5 cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                                <span>Delete note</span>
+                              </button>
+                            </>
+                          )}
                         </div>
                       )}
                     </div>
@@ -732,6 +788,7 @@ export const NoteCard = React.memo(NoteCardInner, (prev, next) => {
     prev.note.noteType === next.note.noteType &&
     prev.note.inkPages === next.note.inkPages &&
     prev.note.inkStrokes === next.note.inkStrokes &&
+    prev.isHiddenMode === next.isHiddenMode &&
     prev.isSelectionMode === next.isSelectionMode &&
     prev.isSelected === next.isSelected &&
     prev.animateMovement === next.animateMovement &&
@@ -739,6 +796,8 @@ export const NoteCard = React.memo(NoteCardInner, (prev, next) => {
     prev.isGridView === next.isGridView &&
     prev.onArchive === next.onArchive &&
     prev.onUnarchive === next.onUnarchive &&
+    prev.onHide === next.onHide &&
+    prev.onRestoreFromHidden === next.onRestoreFromHidden &&
     prev.onDelete === next.onDelete &&
     prev.onTogglePin === next.onTogglePin &&
     prev.onToggleCheckItem === next.onToggleCheckItem &&

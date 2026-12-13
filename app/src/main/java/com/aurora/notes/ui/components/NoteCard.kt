@@ -22,6 +22,8 @@ import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Unarchive
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -120,8 +122,11 @@ fun NoteCard(
     onDelete: () -> Unit,
     onToggleCheckItem: (String) -> Unit,
     onUnarchive: (() -> Unit)? = null,
+    onHide: (() -> Unit)? = null,
+    onRestoreFromHidden: (() -> Unit)? = null,
     onShare: (() -> Unit)? = null,
     onDeleteTag: ((String) -> Unit)? = null,
+    isHiddenSpace: Boolean = false,
     isSelectionMode: Boolean = false,
     isSelected: Boolean = false,
     onLongClick: (() -> Unit)? = null,
@@ -236,11 +241,62 @@ fun NoteCard(
                                     modifier = Modifier.size(16.dp)
                                 )
                             }
-                        } else {
+                        } else if (isHiddenSpace) {
+                            if (onRestoreFromHidden != null) {
+                                IconButton(
+                                    onClick = onRestoreFromHidden,
+                                    modifier = Modifier.size(26.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Visibility,
+                                        contentDescription = "Restore Note to Regular Notes",
+                                        tint = AuroraRoyalViolet,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                }
+                            }
                             if (onShare != null) {
                                 IconButton(
                                     onClick = onShare,
-                                    modifier = Modifier.size(28.dp)
+                                    modifier = Modifier.size(26.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Share,
+                                        contentDescription = "Share Note",
+                                        tint = AuroraRoyalViolet.copy(alpha = 0.85f),
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                }
+                            }
+                            IconButton(
+                                onClick = onTogglePin,
+                                modifier = Modifier.size(26.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (note.isPinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
+                                    contentDescription = if (note.isPinned) "Unpin" else "Pin",
+                                    tint = if (note.isPinned) AuroraRoyalViolet else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f),
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            }
+                        } else {
+                            if (onHide != null) {
+                                IconButton(
+                                    onClick = onHide,
+                                    modifier = Modifier.size(26.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.VisibilityOff,
+                                        contentDescription = "Hide Note",
+                                        tint = AuroraRoyalViolet.copy(alpha = 0.85f),
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                }
+                            }
+                            if (onShare != null) {
+                                IconButton(
+                                    onClick = onShare,
+                                    modifier = Modifier.size(26.dp)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Outlined.Share,
@@ -253,25 +309,25 @@ fun NoteCard(
 
                             IconButton(
                                 onClick = onTogglePin,
-                                modifier = Modifier.size(28.dp)
+                                modifier = Modifier.size(26.dp)
                             ) {
                                 Icon(
                                     imageVector = if (note.isPinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
                                     contentDescription = if (note.isPinned) "Unpin" else "Pin",
                                     tint = if (note.isPinned) AuroraRoyalViolet else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f),
-                                    modifier = Modifier.size(16.dp)
+                                    modifier = Modifier.size(15.dp)
                                 )
                             }
 
                             IconButton(
                                 onClick = onDelete,
-                                modifier = Modifier.size(28.dp)
+                                modifier = Modifier.size(26.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Outlined.Delete,
                                     contentDescription = "Delete",
                                     tint = AuroraDangerRed.copy(alpha = 0.7f),
-                                    modifier = Modifier.size(16.dp)
+                                    modifier = Modifier.size(15.dp)
                                 )
                             }
                         }

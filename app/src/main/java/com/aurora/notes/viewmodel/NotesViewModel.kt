@@ -28,6 +28,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.security.MessageDigest
+import java.security.SecureRandom
 
 class NotesViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -36,8 +38,11 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         private const val KEY_BIOMETRIC_LOCK = "key_biometric_lock_enabled"
         private const val KEY_WELCOME_SEEN = "key_welcome_tour_seen_v1"
         private const val KEY_WHATS_NEW_SEEN_VERSION = "key_whats_new_seen_version_v1"
-        const val CURRENT_MAJOR_UPDATE_ID = "1.5.0"
+        const val CURRENT_MAJOR_UPDATE_ID = "1.7.0"
         private const val KEY_USER_TAGS = "key_user_created_tags_v1"
+        private const val KEY_HIDDEN_USER_TAGS = "key_hidden_user_tags_v1"
+        private const val KEY_HIDDEN_PIN_SALT = "key_hidden_space_pin_salt_v1"
+        private const val KEY_HIDDEN_PIN_HASH = "key_hidden_space_pin_hash_v1"
         private const val KEY_THEME_MODE = "key_theme_mode_v1"
         private const val KEY_HAPTICS_ENABLED = "key_haptics_enabled_v1"
         private const val KEY_DB_ENCRYPTION_ENABLED = "key_room_db_encryption_enabled_v1"
@@ -51,6 +56,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
     private val repository: AuroraRepository
 
     val allActiveNotes: StateFlow<List<Note>>
+    val allHiddenNotes: StateFlow<List<Note>>
     val allArchivedNotes: StateFlow<List<Note>>
     val allTrashedNotes: StateFlow<List<Note>>
     val inkPreviews: StateFlow<Map<String, InkNotePreviewTuple>>
@@ -63,6 +69,18 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _selectedArchiveCategory = MutableStateFlow("All")
     val selectedArchiveCategory = _selectedArchiveCategory.asStateFlow()
+
+    private val _hiddenSearchQuery = MutableStateFlow("")
+    val hiddenSearchQuery = _hiddenSearchQuery.asStateFlow()
+
+    private val _selectedHiddenCategory = MutableStateFlow("All")
+    val selectedHiddenCategory = _selectedHiddenCategory.asStateFlow()
+
+    private val _isHiddenSpaceUnlocked = MutableStateFlow(false)
+    val isHiddenSpaceUnlocked = _isHiddenSpaceUnlocked.asStateFlow()
+
+    private val _hasHiddenPin = MutableStateFlow(!prefs.getString(KEY_HIDDEN_PIN_HASH, null).isNullOrBlank())
+    val hasHiddenPin = _hasHiddenPin.asStateFlow()
 
     private val _selectedTab = MutableStateFlow(0) // 0: Notes, 1: Archive, 2: Trash, 3: Settings
     val selectedTab = _selectedTab.asStateFlow()
@@ -96,6 +114,9 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _userTags = MutableStateFlow<List<String>>(loadSavedTags())
     val userTags = _userTags.asStateFlow()
+
+    private val _hiddenUserTags = MutableStateFlow<List<String>>(loadSavedHiddenTags())
+    val hiddenUserTags = _hiddenUserTags.asStateFlow()
 
     private val _themeMode = MutableStateFlow<String>(prefs.getString(KEY_THEME_MODE, "system") ?: "system")
     val themeMode: StateFlow<String> = _themeMode.asStateFlow()
@@ -147,6 +168,12 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         )
 
         allActiveNotes = repository.activeNotes.stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5000),
+            emptyList()
+        )
+
+        allHiddenNotes = repository.hiddenNotes.stateIn(
             viewModelScope,
             SharingStarted.WhileSubscribed(5000),
             emptyList()
@@ -224,6 +251,21 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         prefs.edit().putString(KEY_USER_TAGS, gson.toJson(tags)).apply()
     }
 
+    private fun loadSavedHiddenTags(): List<String> {
+        val json = prefs.getString(KEY_HIDDEN_USER_TAGS, null) ?: return emptyList()
+        return try {
+            val type = object : TypeToken<List<String>>() {}.type
+            gson.fromJson<List<String>>(json, type) ?: emptyList()
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun persistHiddenUserTags(tags: List<String>) {
+        _hiddenUserTags.value = tags
+        prefs.edit().putString(KEY_HIDDEN_USER_TAGS, gson.toJson(tags)).apply()
+    }
+
     val filteredTrashedNotes: StateFlow<List<Note>> = combine(
         allTrashedNotes,
         _searchQuery
@@ -251,6 +293,58 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setSelectedArchiveCategory(category: String) {
         _selectedArchiveCategory.value = category
+    }
+
+    fun setHiddenSearchQuery(query: String) {
+        _hiddenSearchQuery.value = query
+    }
+
+    fun setSelectedHiddenCategory(category: String) {
+        _selectedHiddenCategory.value = category
+    }
+
+    fun unlockHiddenSpace() {
+        _isHiddenSpaceUnlocked.value = true
+    }
+
+    fun lockHiddenSpace() {
+        _isHiddenSpaceUnlocked.value = false
+        _hiddenSearchQuery.value = ""
+        if (_activeEditingNote.value?.isHidden == true) {
+            _activeEditingNote.value = null
+        }
+    }
+
+    private fun hashPinWithSalt(pin: String, saltHex: String): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        val bytes = digest.digest("$saltHex:$pin".toByteArray(Charsets.UTF_8))
+        return bytes.joinToString("") { "%02x".format(it) }
+    }
+
+    fun setHiddenPin(rawPin: String): Boolean {
+        val clean = rawPin.trim()
+        if (clean.length !in 4..6 || clean.any { !it.isDigit() }) return false
+        val saltBytes = ByteArray(16)
+        SecureRandom().nextBytes(saltBytes)
+        val saltHex = saltBytes.joinToString("") { "%02x".format(it) }
+        val hashHex = hashPinWithSalt(clean, saltHex)
+        prefs.edit()
+            .putString(KEY_HIDDEN_PIN_SALT, saltHex)
+            .putString(KEY_HIDDEN_PIN_HASH, hashHex)
+            .apply()
+        _hasHiddenPin.value = true
+        return true
+    }
+
+    fun verifyHiddenPin(rawPin: String): Boolean {
+        val clean = rawPin.trim()
+        val saltHex = prefs.getString(KEY_HIDDEN_PIN_SALT, null) ?: return false
+        val expectedHash = prefs.getString(KEY_HIDDEN_PIN_HASH, null) ?: return false
+        val actualHash = hashPinWithSalt(clean, saltHex)
+        return MessageDigest.isEqual(
+            actualHash.toByteArray(Charsets.UTF_8),
+            expectedHash.toByteArray(Charsets.UTF_8)
+        )
     }
 
     fun setSelectedTab(tab: Int) {
@@ -319,6 +413,15 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun addHiddenUserTag(rawTag: String) {
+        val clean = rawTag.trim().removePrefix("#").trim()
+        if (clean.isBlank() || clean.equals("All", ignoreCase = true)) return
+        val current = _hiddenUserTags.value
+        if (current.none { it.equals(clean, ignoreCase = true) }) {
+            persistHiddenUserTags(current + clean)
+        }
+    }
+
     fun openNewNote(noteType: NoteType = NoteType.TEXT, lockMethodImmediately: Boolean = true) {
         val activeTag = _selectedCategory.value
         val initialTags = if (activeTag != "All" && activeTag.isNotBlank()) listOf(activeTag) else emptyList()
@@ -328,7 +431,22 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
             noteType = noteType,
             content = "",
             tags = initialTags,
-            category = if (activeTag != "All") activeTag else ""
+            category = if (activeTag != "All") activeTag else "",
+            isHidden = false
+        )
+    }
+
+    fun openNewHiddenNote(noteType: NoteType = NoteType.TEXT, lockMethodImmediately: Boolean = true) {
+        val activeTag = _selectedHiddenCategory.value
+        val initialTags = if (activeTag != "All" && activeTag.isNotBlank()) listOf(activeTag) else emptyList()
+        _isActiveNoteTypeLocked.value = lockMethodImmediately
+        _activeEditingNote.value = Note(
+            title = "",
+            noteType = noteType,
+            content = "",
+            tags = initialTags,
+            category = if (activeTag != "All") activeTag else "",
+            isHidden = true
         )
     }
 
@@ -483,17 +601,32 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun registerTagsFromNote(finalNote: Note) {
         if (finalNote.tags.isNotEmpty()) {
-            val current = _userTags.value.toMutableList()
-            var changed = false
-            finalNote.tags.forEach { t ->
-                val clean = t.trim().removePrefix("#")
-                if (clean.isNotBlank() && current.none { it.equals(clean, ignoreCase = true) }) {
-                    current.add(clean)
-                    changed = true
+            if (finalNote.isHidden) {
+                val current = _hiddenUserTags.value.toMutableList()
+                var changed = false
+                finalNote.tags.forEach { t ->
+                    val clean = t.trim().removePrefix("#")
+                    if (clean.isNotBlank() && current.none { it.equals(clean, ignoreCase = true) }) {
+                        current.add(clean)
+                        changed = true
+                    }
                 }
-            }
-            if (changed) {
-                persistUserTags(current)
+                if (changed) {
+                    persistHiddenUserTags(current)
+                }
+            } else {
+                val current = _userTags.value.toMutableList()
+                var changed = false
+                finalNote.tags.forEach { t ->
+                    val clean = t.trim().removePrefix("#")
+                    if (clean.isNotBlank() && current.none { it.equals(clean, ignoreCase = true) }) {
+                        current.add(clean)
+                        changed = true
+                    }
+                }
+                if (changed) {
+                    persistUserTags(current)
+                }
             }
         }
     }
@@ -522,7 +655,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         )
 
         // Do not overwrite updatedAt or re-save to Room if an existing note was not modified at all
-        val existingNote = allActiveNotes.value.firstOrNull { it.id == finalNote.id }
+        val existingNote = (allActiveNotes.value + allHiddenNotes.value).firstOrNull { it.id == finalNote.id }
         if (existingNote != null &&
             existingNote.title == finalNote.title &&
             existingNote.noteType == finalNote.noteType &&
@@ -532,7 +665,8 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
             existingNote.images == finalNote.images &&
             existingNote.tags == finalNote.tags &&
             existingNote.category == finalNote.category &&
-            existingNote.isPinned == finalNote.isPinned
+            existingNote.isPinned == finalNote.isPinned &&
+            existingNote.isHidden == finalNote.isHidden
         ) {
             return
         }
@@ -553,9 +687,13 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun reorderNotes(orderedIds: List<String>, isArchive: Boolean = false) {
+    fun reorderNotes(orderedIds: List<String>, isArchive: Boolean = false, isHidden: Boolean = false) {
         if (orderedIds.isEmpty()) return
-        val sourceList = if (isArchive) allArchivedNotes.value else allActiveNotes.value
+        val sourceList = when {
+            isHidden -> allHiddenNotes.value
+            isArchive -> allArchivedNotes.value
+            else -> allActiveNotes.value
+        }
         val byId = sourceList.associateBy { it.id }
 
         // Pinned notes reorder among pinned notes; unpinned notes reorder among unpinned notes
@@ -594,27 +732,50 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun tagNotesBatch(noteIds: List<String>, tagsToApply: List<String>, isArchive: Boolean = false) {
+    fun tagNotesBatch(
+        noteIds: List<String>,
+        tagsToApply: List<String>,
+        isArchive: Boolean = false,
+        isHidden: Boolean = false
+    ) {
         val cleanTags = tagsToApply
             .map { it.trim().removePrefix("#").trim() }
             .filter { it.isNotBlank() && !it.equals("All", ignoreCase = true) }
             .distinctBy { it.lowercase() }
         if (noteIds.isEmpty() || cleanTags.isEmpty()) return
 
-        // Register all applied tags in userTags
-        val currentTags = _userTags.value.toMutableList()
-        var tagsChanged = false
-        cleanTags.forEach { tag ->
-            if (currentTags.none { it.equals(tag, ignoreCase = true) }) {
-                currentTags.add(tag)
-                tagsChanged = true
+        // Register all applied tags into the isolated tag list for this space
+        if (isHidden) {
+            val currentTags = _hiddenUserTags.value.toMutableList()
+            var tagsChanged = false
+            cleanTags.forEach { tag ->
+                if (currentTags.none { it.equals(tag, ignoreCase = true) }) {
+                    currentTags.add(tag)
+                    tagsChanged = true
+                }
+            }
+            if (tagsChanged) {
+                persistHiddenUserTags(currentTags)
+            }
+        } else {
+            val currentTags = _userTags.value.toMutableList()
+            var tagsChanged = false
+            cleanTags.forEach { tag ->
+                if (currentTags.none { it.equals(tag, ignoreCase = true) }) {
+                    currentTags.add(tag)
+                    tagsChanged = true
+                }
+            }
+            if (tagsChanged) {
+                persistUserTags(currentTags)
             }
         }
-        if (tagsChanged) {
-            persistUserTags(currentTags)
-        }
 
-        val sourceList = if (isArchive) allArchivedNotes.value else allActiveNotes.value
+        val sourceList = when {
+            isHidden -> allHiddenNotes.value
+            isArchive -> allArchivedNotes.value
+            else -> allActiveNotes.value
+        }
         val idSet = noteIds.toSet()
         val updatedNotes = sourceList.filter { it.id in idSet }.map { note ->
             val combinedTags = (note.tags + cleanTags)
@@ -668,6 +829,137 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         if (ids.isEmpty()) return
         viewModelScope.launch(Dispatchers.IO) {
             repository.unarchiveNotesBatch(ids)
+            _storageStats.value = repository.getStorageStats()
+        }
+    }
+
+    private fun reconcileTagsOnHide(hiddenIds: Set<String>) {
+        if (hiddenIds.isEmpty()) return
+        val activePool = allActiveNotes.value
+        val hidingNotes = activePool.filter { it.id in hiddenIds }
+        val movedTags = hidingNotes
+            .flatMap { n ->
+                val catList = if (n.category.isNotBlank() && !n.category.equals("General", ignoreCase = true)) {
+                    listOf(n.category)
+                } else emptyList()
+                n.tags + catList
+            }
+            .map { it.trim().removePrefix("#").trim() }
+            .filter { it.isNotBlank() && !it.equals("All", ignoreCase = true) }
+            .distinctBy { it.lowercase() }
+        if (movedTags.isEmpty()) return
+
+        val remainingRegularLowers = (activePool + allArchivedNotes.value)
+            .filter { it.id !in hiddenIds }
+            .flatMap { n ->
+                val catList = if (n.category.isNotBlank() && !n.category.equals("General", ignoreCase = true)) {
+                    listOf(n.category)
+                } else emptyList()
+                n.tags + catList
+            }
+            .map { it.trim().removePrefix("#").trim().lowercase() }
+            .toSet()
+
+        val movedLowers = movedTags.map { it.lowercase() }.toSet()
+        val updatedRegularTags = _userTags.value.filter { tag ->
+            val lower = tag.trim().removePrefix("#").trim().lowercase()
+            lower !in movedLowers || lower in remainingRegularLowers
+        }
+        persistUserTags(updatedRegularTags)
+        if (_selectedCategory.value != "All" &&
+            updatedRegularTags.none { it.equals(_selectedCategory.value, ignoreCase = true) }
+        ) {
+            _selectedCategory.value = "All"
+        }
+
+        val updatedHiddenTags = _hiddenUserTags.value.toMutableList()
+        movedTags.forEach { tag ->
+            if (updatedHiddenTags.none { it.equals(tag, ignoreCase = true) }) {
+                updatedHiddenTags.add(tag)
+            }
+        }
+        persistHiddenUserTags(updatedHiddenTags)
+    }
+
+    private fun reconcileTagsOnUnhide(restoredIds: Set<String>) {
+        if (restoredIds.isEmpty()) return
+        val hiddenPool = allHiddenNotes.value
+        val restoringNotes = hiddenPool.filter { it.id in restoredIds }
+        val movedTags = restoringNotes
+            .flatMap { n ->
+                val catList = if (n.category.isNotBlank() && !n.category.equals("General", ignoreCase = true)) {
+                    listOf(n.category)
+                } else emptyList()
+                n.tags + catList
+            }
+            .map { it.trim().removePrefix("#").trim() }
+            .filter { it.isNotBlank() && !it.equals("All", ignoreCase = true) }
+            .distinctBy { it.lowercase() }
+        if (movedTags.isEmpty()) return
+
+        val remainingHiddenLowers = hiddenPool
+            .filter { it.id !in restoredIds }
+            .flatMap { n ->
+                val catList = if (n.category.isNotBlank() && !n.category.equals("General", ignoreCase = true)) {
+                    listOf(n.category)
+                } else emptyList()
+                n.tags + catList
+            }
+            .map { it.trim().removePrefix("#").trim().lowercase() }
+            .toSet()
+
+        val movedLowers = movedTags.map { it.lowercase() }.toSet()
+        val updatedHiddenTags = _hiddenUserTags.value.filter { tag ->
+            val lower = tag.trim().removePrefix("#").trim().lowercase()
+            lower !in movedLowers || lower in remainingHiddenLowers
+        }
+        persistHiddenUserTags(updatedHiddenTags)
+        if (_selectedHiddenCategory.value != "All" &&
+            _selectedHiddenCategory.value.trim().lowercase() in movedLowers &&
+            _selectedHiddenCategory.value.trim().lowercase() !in remainingHiddenLowers
+        ) {
+            _selectedHiddenCategory.value = "All"
+        }
+
+        val updatedRegularTags = _userTags.value.toMutableList()
+        movedTags.forEach { tag ->
+            if (updatedRegularTags.none { it.equals(tag, ignoreCase = true) }) {
+                updatedRegularTags.add(tag)
+            }
+        }
+        persistUserTags(updatedRegularTags)
+    }
+
+    fun hideNote(id: String) {
+        reconcileTagsOnHide(setOf(id))
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.hideNote(id)
+            _storageStats.value = repository.getStorageStats()
+        }
+    }
+
+    fun hideNotesBatch(ids: List<String>) {
+        if (ids.isEmpty()) return
+        reconcileTagsOnHide(ids.toSet())
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.hideNotesBatch(ids)
+            _storageStats.value = repository.getStorageStats()
+        }
+    }
+
+    fun unhideNote(id: String) {
+        reconcileTagsOnUnhide(setOf(id))
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.unhideNote(id)
+            _storageStats.value = repository.getStorageStats()
+        }
+    }
+
+    fun unhideNotesBatch(ids: List<String>) {
+        if (ids.isEmpty()) return
+        reconcileTagsOnUnhide(ids.toSet())
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.unhideNotesBatch(ids)
             _storageStats.value = repository.getStorageStats()
         }
     }
@@ -743,8 +1035,12 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
 
     fun wipeAllData() {
         persistUserTags(emptyList())
+        persistHiddenUserTags(emptyList())
         _selectedCategory.value = "All"
         _selectedArchiveCategory.value = "All"
+        _selectedHiddenCategory.value = "All"
+        _hiddenSearchQuery.value = ""
+        _isHiddenSpaceUnlocked.value = false
         viewModelScope.launch(Dispatchers.IO) {
             repository.wipeAllNotes()
             _storageStats.value = repository.getStorageStats()
@@ -773,6 +1069,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun lockApp() {
+        _isHiddenSpaceUnlocked.value = false
         if (_isBiometricEnabled.value) {
             _isAppLocked.value = true
         }
@@ -792,6 +1089,33 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val activeNotes = allActiveNotes.value
             activeNotes.forEach { note ->
+                val hasTag = note.tags.any { it.equals(tagToDelete, ignoreCase = true) }
+                val hasCat = note.category.equals(tagToDelete, ignoreCase = true)
+                if (hasTag || hasCat) {
+                    val updatedTags = note.tags.filterNot { it.equals(tagToDelete, ignoreCase = true) }
+                    val updatedCat = if (hasCat) (updatedTags.firstOrNull() ?: "") else note.category
+                    repository.saveNote(
+                        note.copy(
+                            tags = updatedTags,
+                            category = updatedCat
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    fun deleteHiddenTagAndDetach(tagToDelete: String) {
+        val updatedHiddenTags = _hiddenUserTags.value.filterNot { it.equals(tagToDelete, ignoreCase = true) }
+        persistHiddenUserTags(updatedHiddenTags)
+
+        if (_selectedHiddenCategory.value.equals(tagToDelete, ignoreCase = true)) {
+            _selectedHiddenCategory.value = "All"
+        }
+
+        viewModelScope.launch {
+            val hiddenNotes = allHiddenNotes.value
+            hiddenNotes.forEach { note ->
                 val hasTag = note.tags.any { it.equals(tagToDelete, ignoreCase = true) }
                 val hasCat = note.category.equals(tagToDelete, ignoreCase = true)
                 if (hasTag || hasCat) {

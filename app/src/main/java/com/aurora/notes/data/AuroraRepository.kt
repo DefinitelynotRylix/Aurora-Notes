@@ -29,6 +29,10 @@ class AuroraRepository(
         list.map { PrivateStorageManager.decryptNoteFromRoom(it) }
     }.flowOn(Dispatchers.IO)
 
+    val hiddenNotes: Flow<List<Note>> = noteDao.getHiddenNotes().map { list ->
+        list.map { PrivateStorageManager.decryptNoteFromRoom(it) }
+    }.flowOn(Dispatchers.IO)
+
     val archivedNotes: Flow<List<Note>> = noteDao.getArchivedNotes().map { list ->
         list.map { PrivateStorageManager.decryptNoteFromRoom(it) }
     }.flowOn(Dispatchers.IO)
@@ -200,6 +204,32 @@ class AuroraRepository(
     suspend fun unarchiveNotesBatch(ids: List<String>) {
         if (ids.isEmpty()) return
         noteDao.unarchiveNotesBatch(ids, System.currentTimeMillis())
+        ids.forEach { syncSingleNoteFile(it) }
+        cleanupOrphanedStorageFiles()
+    }
+
+    suspend fun hideNote(id: String) {
+        noteDao.hideNote(id, System.currentTimeMillis())
+        syncSingleNoteFile(id)
+        cleanupOrphanedStorageFiles()
+    }
+
+    suspend fun hideNotesBatch(ids: List<String>) {
+        if (ids.isEmpty()) return
+        noteDao.hideNotesBatch(ids, System.currentTimeMillis())
+        ids.forEach { syncSingleNoteFile(it) }
+        cleanupOrphanedStorageFiles()
+    }
+
+    suspend fun unhideNote(id: String) {
+        noteDao.unhideNote(id, System.currentTimeMillis())
+        syncSingleNoteFile(id)
+        cleanupOrphanedStorageFiles()
+    }
+
+    suspend fun unhideNotesBatch(ids: List<String>) {
+        if (ids.isEmpty()) return
+        noteDao.unhideNotesBatch(ids, System.currentTimeMillis())
         ids.forEach { syncSingleNoteFile(it) }
         cleanupOrphanedStorageFiles()
     }

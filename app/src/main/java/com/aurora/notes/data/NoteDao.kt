@@ -10,13 +10,16 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface NoteDao {
-    @Query("SELECT * FROM notes WHERE isDeleted = 0 AND isArchived = 0 ORDER BY isPinned DESC, sortOrder ASC, updatedAt DESC")
+    @Query("SELECT * FROM notes WHERE isDeleted = 0 AND isArchived = 0 AND isHidden = 0 ORDER BY isPinned DESC, sortOrder ASC, updatedAt DESC")
     fun getActiveNotes(): Flow<List<Note>>
 
-    @Query("SELECT * FROM notes WHERE isDeleted = 0 AND isArchived = 1 ORDER BY sortOrder ASC, updatedAt DESC")
+    @Query("SELECT * FROM notes WHERE isDeleted = 0 AND isArchived = 0 AND isHidden = 1 ORDER BY isPinned DESC, sortOrder ASC, updatedAt DESC")
+    fun getHiddenNotes(): Flow<List<Note>>
+
+    @Query("SELECT * FROM notes WHERE isDeleted = 0 AND isArchived = 1 AND isHidden = 0 ORDER BY sortOrder ASC, updatedAt DESC")
     fun getArchivedNotes(): Flow<List<Note>>
 
-    @Query("SELECT * FROM notes WHERE isDeleted = 1 ORDER BY deletedAt DESC")
+    @Query("SELECT * FROM notes WHERE isDeleted = 1 AND isHidden = 0 ORDER BY deletedAt DESC")
     fun getTrashedNotes(): Flow<List<Note>>
 
     @Query("SELECT * FROM notes WHERE id = :id LIMIT 1")
@@ -54,6 +57,18 @@ interface NoteDao {
     @Query("UPDATE notes SET isArchived = 0, updatedAt = :timestamp WHERE id IN (:ids)")
     suspend fun unarchiveNotesBatch(ids: List<String>, timestamp: Long)
 
+    @Query("UPDATE notes SET isHidden = 1, isArchived = 0, isDeleted = 0, deletedAt = NULL, updatedAt = :timestamp WHERE id = :id")
+    suspend fun hideNote(id: String, timestamp: Long)
+
+    @Query("UPDATE notes SET isHidden = 1, isArchived = 0, isDeleted = 0, deletedAt = NULL, updatedAt = :timestamp WHERE id IN (:ids)")
+    suspend fun hideNotesBatch(ids: List<String>, timestamp: Long)
+
+    @Query("UPDATE notes SET isHidden = 0, updatedAt = :timestamp WHERE id = :id")
+    suspend fun unhideNote(id: String, timestamp: Long)
+
+    @Query("UPDATE notes SET isHidden = 0, updatedAt = :timestamp WHERE id IN (:ids)")
+    suspend fun unhideNotesBatch(ids: List<String>, timestamp: Long)
+
     @Query("UPDATE notes SET isDeleted = 1, deletedAt = :timestamp WHERE id = :id")
     suspend fun moveToTrash(id: String, timestamp: Long)
 
@@ -75,12 +90,12 @@ interface NoteDao {
     @Query("SELECT * FROM notes")
     suspend fun getAllNotesSnapshot(): List<Note>
 
-    @Query("SELECT * FROM notes WHERE isDeleted = 1")
+    @Query("SELECT * FROM notes WHERE isDeleted = 1 AND isHidden = 0")
     suspend fun getTrashedNotesSnapshot(): List<Note>
 
-    @Query("SELECT COUNT(*) FROM notes WHERE isDeleted = 0 AND isArchived = 0")
+    @Query("SELECT COUNT(*) FROM notes WHERE isDeleted = 0 AND isArchived = 0 AND isHidden = 0")
     suspend fun getActiveCount(): Int
 
-    @Query("SELECT COUNT(*) FROM notes WHERE isDeleted = 1")
+    @Query("SELECT COUNT(*) FROM notes WHERE isDeleted = 1 AND isHidden = 0")
     suspend fun getTrashedCount(): Int
 }

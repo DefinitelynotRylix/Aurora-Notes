@@ -8,6 +8,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -153,10 +154,10 @@ fun MorphingNotesGrid(
     onReorderNotes: ((List<String>) -> Unit)? = null,
     selectedTabFlow: StateFlow<Int>? = null,
     tabIndex: Int = -1,
+    scrollState: ScrollState = rememberScrollState(),
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
-    val scrollState = rememberScrollState()
     val coroutineScope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current

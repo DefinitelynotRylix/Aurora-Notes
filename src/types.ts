@@ -47,6 +47,7 @@ export interface Note {
   category: string;
   isPinned: boolean;
   isArchived?: boolean;
+  isHidden?: boolean;
   isDeleted?: boolean;
   deletedAt?: number;
   sortOrder?: number;

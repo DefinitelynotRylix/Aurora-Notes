@@ -108,3 +108,15 @@
 ::-webkit-scrollbar-thumb:hover {
   background: #D6BBFB;
 }
+
+@media print {
+  [data-hidden-space="true"] {
+    display: none !important;
+  }
+}
+
+[data-hidden-space="true"] img {
+  -webkit-user-drag: none;
+  -webkit-touch-callout: none;
+}
+

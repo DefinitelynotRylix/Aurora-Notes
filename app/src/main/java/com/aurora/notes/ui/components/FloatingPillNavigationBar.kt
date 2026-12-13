@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Tag
 import androidx.compose.material.icons.filled.Unarchive
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -70,9 +71,11 @@ data class SelectionActionBarState(
     val isVisible: Boolean = false,
     val selectedCount: Int = 0,
     val isArchiveTab: Boolean = false,
+    val isHiddenSpace: Boolean = false,
     val onShareSelected: () -> Unit = {},
     val onTagSelected: () -> Unit = {},
     val onArchiveOrRestoreSelected: () -> Unit = {},
+    val onHideSelected: () -> Unit = {},
     val onEditSelected: () -> Unit = {},
     val onDeleteSelected: () -> Unit = {},
     val onClearSelection: () -> Unit = {}
@@ -173,13 +176,20 @@ fun FloatingSelectionActionBar(
         lastActiveCount = state.selectedCount
     }
     val effectiveCount = if (state.selectedCount > 0) state.selectedCount else lastActiveCount
+    val showHideButton = !state.isArchiveTab && !state.isHiddenSpace
+    val showTrashButton = !state.isHiddenSpace
     val showEditButton = !state.isArchiveTab && effectiveCount == 1
 
     val barMaxWidth by animateDpAsState(
-        targetValue = if (showEditButton) {
-            if (adaptive.isCompactHeightLandscape) 360.dp else 396.dp
-        } else {
-            if (adaptive.isCompactHeightLandscape) 290.dp else 320.dp
+        targetValue = when {
+            showEditButton && showHideButton ->
+                if (adaptive.isCompactHeightLandscape) 392.dp else 430.dp
+            showEditButton ->
+                if (adaptive.isCompactHeightLandscape) 360.dp else 396.dp
+            showHideButton ->
+                if (adaptive.isCompactHeightLandscape) 334.dp else 368.dp
+            else ->
+                if (adaptive.isCompactHeightLandscape) 290.dp else 320.dp
         },
         animationSpec = spring(
             dampingRatio = 0.78f,
@@ -270,10 +280,12 @@ fun FloatingSelectionActionBar(
 
                 // Share Button (when 1 note is selected) or Tag Together Button (when multiple notes are selected)
                 val showShareButton = effectiveCount == 1
+                val useCompactStack = showHideButton && !adaptive.isCompactHeightLandscape
                 SelectionPillActionItem(
                     label = if (showShareButton) "Share" else "Tag",
                     icon = if (showShareButton) Icons.Default.Share else Icons.Default.Tag,
                     tint = itemColor,
+                    compactStacked = useCompactStack,
                     onClick = {
                         triggerNavbarHaptic(view, context, isHapticsEnabled)
                         if (showShareButton) {
@@ -285,11 +297,12 @@ fun FloatingSelectionActionBar(
                     modifier = Modifier.weight(1f)
                 )
 
-                // Archive (or Restore when in Archive tab) Button
+                // Archive (or Restore when in Archive tab or Hidden Space) Button
                 SelectionPillActionItem(
-                    label = if (state.isArchiveTab) "Restore" else "Archive",
-                    icon = if (state.isArchiveTab) Icons.Default.Unarchive else Icons.Default.Archive,
+                    label = if (state.isArchiveTab || state.isHiddenSpace) "Restore" else "Archive",
+                    icon = if (state.isArchiveTab || state.isHiddenSpace) Icons.Default.Unarchive else Icons.Default.Archive,
                     tint = itemColor,
+                    compactStacked = useCompactStack,
                     onClick = {
                         triggerNavbarHaptic(view, context, isHapticsEnabled)
                         state.onArchiveOrRestoreSelected()
@@ -297,12 +310,28 @@ fun FloatingSelectionActionBar(
                     modifier = Modifier.weight(1f)
                 )
 
-                // Edit Button (visible only when a single note is selected; disappears when multiple notes are selected, and expands the bar when returning to 1 note)
+                // Hide Button (regular Notes only)
+                if (showHideButton) {
+                    SelectionPillActionItem(
+                        label = "Hide",
+                        icon = Icons.Default.VisibilityOff,
+                        tint = AuroraRoyalViolet,
+                        compactStacked = useCompactStack,
+                        onClick = {
+                            triggerNavbarHaptic(view, context, isHapticsEnabled)
+                            state.onHideSelected()
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                // Edit Button (visible only when a single note is selected; disappears when multiple notes are selected)
                 if (editButtonProgress > 0.01f) {
                     SelectionPillActionItem(
                         label = "Edit",
                         icon = Icons.Default.Edit,
                         tint = itemColor,
+                        compactStacked = useCompactStack,
                         onClick = {
                             if (showEditButton) {
                                 triggerNavbarHaptic(view, context, isHapticsEnabled)
@@ -320,17 +349,20 @@ fun FloatingSelectionActionBar(
                     )
                 }
 
-                // Trash Button
-                SelectionPillActionItem(
-                    label = "Trash",
-                    icon = Icons.Default.Delete,
-                    tint = AuroraDangerRed,
-                    onClick = {
-                        triggerNavbarHaptic(view, context, isHapticsEnabled)
-                        state.onDeleteSelected()
-                    },
-                    modifier = Modifier.weight(1f)
-                )
+                // Trash Button (hidden inside Hidden Space - notes must be restored first)
+                if (showTrashButton) {
+                    SelectionPillActionItem(
+                        label = "Trash",
+                        icon = Icons.Default.Delete,
+                        tint = AuroraDangerRed,
+                        compactStacked = useCompactStack,
+                        onClick = {
+                            triggerNavbarHaptic(view, context, isHapticsEnabled)
+                            state.onDeleteSelected()
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
         }
     }
@@ -341,6 +373,7 @@ private fun SelectionPillActionItem(
     label: String,
     icon: ImageVector,
     tint: Color,
+    compactStacked: Boolean = false,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -351,29 +384,57 @@ private fun SelectionPillActionItem(
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center,
-            modifier = Modifier.padding(horizontal = 3.dp)
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                tint = tint,
-                modifier = Modifier.size(16.dp)
-            )
-            Spacer(modifier = Modifier.width(3.dp))
-            Text(
-                text = label,
-                color = tint,
-                style = MaterialTheme.typography.labelSmall.copy(
+        if (compactStacked) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+                modifier = Modifier.padding(horizontal = 2.dp)
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = label,
+                    tint = tint,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.height(1.dp))
+                Text(
+                    text = label,
                     color = tint,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold
-                ),
-                maxLines = 1,
-                softWrap = false
-            )
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        color = tint,
+                        fontSize = 9.5.sp,
+                        lineHeight = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
+        } else {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+                modifier = Modifier.padding(horizontal = 3.dp)
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = label,
+                    tint = tint,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(3.dp))
+                Text(
+                    text = label,
+                    color = tint,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        color = tint,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
         }
     }
 }

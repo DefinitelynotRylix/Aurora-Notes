@@ -33,7 +33,8 @@ import {
   X,
   Plus,
   Tag,
-  Pencil
+  Pencil,
+  Shield,
 } from 'lucide-react';
 import {
   convertPlainTextToLinkedHtml,
@@ -204,6 +205,45 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
   const [showShareModal, setShowShareModal] = useState(false);
   const editorOverlayRef = useRef<HTMLDivElement | null>(null);
   const [isOpeningReveal, setIsOpeningReveal] = useState(true);
+  const isHiddenNote = Boolean(note.isHidden);
+  const [isEditorCaptureShield, setIsEditorCaptureShield] = useState(false);
+
+  useEffect(() => {
+    if (!isHiddenNote) return;
+    const handleVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        setIsEditorCaptureShield(true);
+      }
+    };
+    const handleBlur = () => {
+      if (!showShareModal && !showHandwritingDetailsModal) {
+        setIsEditorCaptureShield(true);
+      }
+    };
+    const handleFocus = () => {
+      if (document.visibilityState === 'visible') {
+        setIsEditorCaptureShield(false);
+      }
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      const isCaptureKey =
+        e.key === 'PrintScreen' ||
+        (e.metaKey && e.shiftKey && ['3', '4', '5', 's', 'S'].includes(e.key));
+      if (isCaptureKey) {
+        setIsEditorCaptureShield(true);
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('blur', handleBlur);
+    window.addEventListener('focus', handleFocus);
+    window.addEventListener('keydown', handleKey, true);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('blur', handleBlur);
+      window.removeEventListener('focus', handleFocus);
+      window.removeEventListener('keydown', handleKey, true);
+    };
+  }, [isHiddenNote, showShareModal, showHandwritingDetailsModal]);
 
   // Active Formatting Modes ('small' | 'medium' | 'large', Bold, Italic)
   const [textSizeMode, setTextSizeMode] = useState<'small' | 'medium' | 'large'>('small');
@@ -2641,7 +2681,11 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
     <motion.div
       ref={editorOverlayRef}
       data-testid="note-editor-overlay"
+      data-hidden-space={isHiddenNote ? 'true' : undefined}
       data-predictive-back-progress={predictiveBackProgress.toFixed(2)}
+      onContextMenu={(e) => {
+        if (isHiddenNote) e.preventDefault();
+      }}
       initial={{
         x: 0,
         y: 0,
@@ -2677,6 +2721,23 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
       onPointerCancel={handleEdgePointerUp}
       className="fixed inset-0 z-50 flex flex-col w-full h-full bg-white dark:bg-[#1B1524] overflow-hidden shadow-2xl"
     >
+      {isHiddenNote && isEditorCaptureShield && (
+        <div
+          data-testid="hidden-editor-privacy-shield"
+          className="fixed inset-0 z-[95] backdrop-blur-2xl bg-[#120E17]/90 flex flex-col items-center justify-center p-6 text-center text-white"
+        >
+          <Shield className="w-8 h-8 text-[#C296FD] mb-2" />
+          <p className="text-sm font-bold mb-1">Hidden Note Protected</p>
+          <p className="text-xs text-white/75 mb-4">Screen capture protection active.</p>
+          <button
+            type="button"
+            onClick={() => setIsEditorCaptureShield(false)}
+            className="px-4 py-2 rounded-xl bg-[#9D5AF5] text-white text-xs font-bold cursor-pointer"
+          >
+            Resume Editing
+          </button>
+        </div>
+      )}
       {/* Smooth Purple Circle Morph Overlay (opening reveal only; never flashes on close) */}
       <motion.div
         initial={{ opacity: 0.88 }}

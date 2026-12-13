@@ -1280,4 +1280,114 @@ test('inserted image small preset adopts previous big footprint and expanded big
   assert.ok(bigCls.includes('max-w-full') && bigCls.includes('max-h-[560px]') && bigCls.includes('ring-2'));
 });
 
+import {
+  HIDDEN_SPACE_PULL_THRESHOLD_PX,
+  computePullToUnlockProgress,
+  isValidHiddenSpacePin,
+  generateHiddenPinSalt,
+  hashHiddenSpacePin,
+  verifyHiddenSpacePin,
+  filterRegularActiveNotes,
+  filterHiddenNotes,
+  applyHideNotes,
+  applyUnhideNotes,
+  computeHiddenTagSummary,
+  reconcileTagListsOnHide,
+  reconcileTagListsOnUnhide,
+} from './editorRules';
+
+test('computePullToUnlockProgress reveals lock icon cleanly and arms once past threshold', () => {
+  const idle = computePullToUnlockProgress(4);
+  assert.equal(idle.showLockIcon, false);
+  assert.equal(idle.isArmed, false);
+  assert.equal(idle.progress, 0);
+
+  const pulling = computePullToUnlockProgress(42);
+  assert.equal(pulling.showLockIcon, true);
+  assert.equal(pulling.isArmed, false);
+  assert.equal(pulling.progress, 0.5);
+
+  const armed = computePullToUnlockProgress(HIDDEN_SPACE_PULL_THRESHOLD_PX + 20);
+  assert.equal(armed.showLockIcon, true);
+  assert.equal(armed.isArmed, true);
+  assert.equal(armed.progress, 1);
+  assert.ok(armed.pullDistancePx > HIDDEN_SPACE_PULL_THRESHOLD_PX);
+});
+
+test('Hidden Space PIN validation, salted SHA-256 hashing, and constant-time verification', () => {
+  assert.equal(isValidHiddenSpacePin('123'), false);
+  assert.equal(isValidHiddenSpacePin('1234567'), false);
+  assert.equal(isValidHiddenSpacePin('12ab'), false);
+  assert.equal(isValidHiddenSpacePin('2580'), true);
+  assert.equal(isValidHiddenSpacePin('258014'), true);
+
+  const salt = generateHiddenPinSalt();
+  const hash = hashHiddenSpacePin('2580', salt);
+  assert.equal(hash.length, 64);
+  assert.notEqual(hash, '2580');
+
+  assert.equal(verifyHiddenSpacePin('2580', { salt, hash }), true);
+  assert.equal(verifyHiddenSpacePin('2581', { salt, hash }), false);
+  assert.equal(verifyHiddenSpacePin('2580', null), false);
+});
+
+test('applyHideNotes, applyUnhideNotes, filterRegularActiveNotes, filterHiddenNotes, and computeHiddenTagSummary enforce strict second-space isolation', () => {
+  const baseNotes = [
+    { id: 'n1', tags: ['Secret', 'Finance'], category: 'Secret', isPinned: true, isArchived: false, isDeleted: false, isHidden: false },
+    { id: 'n2', tags: ['Work'], category: 'Work', isPinned: false, isArchived: false, isDeleted: false, isHidden: false },
+    { id: 'n3', tags: ['Secret'], category: 'Secret', isPinned: false, isArchived: true, isDeleted: false, isHidden: false },
+  ];
+
+  const hiddenState = applyHideNotes(baseNotes, ['n1'], 9999);
+  assert.equal(hiddenState[0].isHidden, true);
+  assert.equal(hiddenState[0].isPinned, true, 'pin state must remain intact inside Hidden Space');
+  assert.equal(hiddenState[0].isArchived, false);
+
+  const regular = filterRegularActiveNotes(hiddenState);
+  const hidden = filterHiddenNotes(hiddenState);
+  assert.deepEqual(regular.map((n) => n.id), ['n2']);
+  assert.deepEqual(hidden.map((n) => n.id), ['n1']);
+
+  const hiddenSummary = computeHiddenTagSummary(hiddenState, ['CustomHidden']);
+  assert.deepEqual(hiddenSummary.tags, ['CustomHidden', 'Secret', 'Finance']);
+  assert.deepEqual(hiddenSummary.counts, { All: 1, CustomHidden: 0, Secret: 1, Finance: 1 });
+
+  // Archive summary must never include hidden notes
+  const archiveSummary = computeArchiveTagSummary(hiddenState);
+  assert.deepEqual(archiveSummary.tags, ['Secret']);
+  assert.equal(archiveSummary.counts.All, 1);
+
+  const restoredState = applyUnhideNotes(hiddenState, ['n1'], 10000);
+  assert.equal(restoredState[0].isHidden, false);
+  assert.equal(restoredState[0].isPinned, true);
+  assert.deepEqual(filterRegularActiveNotes(restoredState).map((n) => n.id), ['n1', 'n2']);
+  assert.deepEqual(filterHiddenNotes(restoredState), []);
+});
+
+test('reconcileTagListsOnHide and reconcileTagListsOnUnhide prevent exclusive hidden tags from leaking into regular Notes', () => {
+  const baseNotes = [
+    { id: 'n1', tags: ['VaultSecret', 'Shared'], category: 'VaultSecret', isPinned: false, isArchived: false, isDeleted: false, isHidden: false },
+    { id: 'n2', tags: ['Shared', 'PublicDaily'], category: 'PublicDaily', isPinned: false, isArchived: false, isDeleted: false, isHidden: false },
+  ];
+  const hiddenNotes = applyHideNotes(baseNotes, ['n1'], 5000);
+  const afterHide = reconcileTagListsOnHide(
+    hiddenNotes,
+    ['n1'],
+    ['VaultSecret', 'Shared', 'PublicDaily'],
+    []
+  );
+  // VaultSecret is exclusive to hidden n1 -> removed from regularTags, Shared stays because n2 uses it
+  assert.deepEqual(afterHide.regularTags, ['Shared', 'PublicDaily']);
+  assert.deepEqual(afterHide.hiddenTags, ['VaultSecret', 'Shared']);
+
+  const restoredNotes = applyUnhideNotes(hiddenNotes, ['n1'], 6000);
+  const afterUnhide = reconcileTagListsOnUnhide(
+    restoredNotes,
+    ['n1'],
+    afterHide.regularTags,
+    afterHide.hiddenTags
+  );
+  assert.deepEqual(afterUnhide.regularTags, ['Shared', 'PublicDaily', 'VaultSecret']);
+  assert.deepEqual(afterUnhide.hiddenTags, []);
+});
 

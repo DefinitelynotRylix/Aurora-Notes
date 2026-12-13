@@ -10,6 +10,8 @@ import {
   Tag,
   Edit3,
   X,
+  EyeOff,
+  RotateCcw,
 } from 'lucide-react';
 import { computeSyncedPillStep } from '../utils/editorRules';
 
@@ -23,8 +25,10 @@ interface LiquidNavbarProps {
   isHapticsEnabled?: boolean;
   selectedCount?: number;
   isArchiveTab?: boolean;
+  isHiddenSpace?: boolean;
   onShareSelected?: () => void;
   onTagSelected?: () => void;
+  onHideSelected?: () => void;
   onArchiveOrRestoreSelected?: () => void;
   onEditSelected?: () => void;
   onDeleteSelected?: () => void;
@@ -60,8 +64,10 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
   isHapticsEnabled = true,
   selectedCount = 0,
   isArchiveTab = false,
+  isHiddenSpace = false,
   onShareSelected,
   onTagSelected,
+  onHideSelected,
   onArchiveOrRestoreSelected,
   onEditSelected,
   onDeleteSelected,
@@ -427,18 +433,32 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
   }
   const effectiveSelectedCount = selectedCount > 0 ? selectedCount : lastActiveCountRef.current;
   const showEditButton = !isArchiveTab && effectiveSelectedCount === 1;
+  const showHideButton = !isHiddenSpace && !isArchiveTab && Boolean(onHideSelected);
+
+  if (isHiddenSpace && !isSelectionMode) {
+    return null;
+  }
+
+  const selectionActionCls = compactLandscape
+    ? 'py-1.5 text-[10px] flex-row gap-1'
+    : showHideButton && showEditButton
+      ? 'py-1 sm:py-2 text-[9.5px] sm:text-[11px] flex-col sm:flex-row gap-0.5 sm:gap-1'
+      : 'py-2 text-[11px] flex-row gap-1';
 
   return (
     <div
       data-selection-active={isSelectionMode ? 'true' : 'false'}
-      className={`fixed left-1/2 -translate-x-1/2 z-40 w-[92%] px-2 pointer-events-none transition-all ${
+      className={`fixed left-1/2 -translate-x-1/2 z-40 px-2 pointer-events-none transition-all ${
         compactLandscape
-          ? 'bottom-2 max-w-xs sm:max-w-sm'
-          : 'bottom-5 max-w-sm sm:max-w-md'
+          ? 'bottom-2 w-[92%] max-w-xs sm:max-w-sm'
+          : isSelectionMode && showHideButton && showEditButton
+            ? 'bottom-5 w-[96%] sm:w-[92%] max-w-md'
+            : 'bottom-5 w-[92%] max-w-sm sm:max-w-md'
       }`}
     >
       <div className={`relative w-full ${compactLandscape ? 'h-[44px]' : 'h-[56px]'}`}>
-        {/* Original 4-Tab Navigation Bar (hides under the screen when holding/selecting a note) */}
+        {/* Original 4-Tab Navigation Bar (hidden completely in Hidden Space or when holding/selecting a note) */}
+        {!isHiddenSpace && (
         <nav
           aria-label="Bottom Navigation"
           aria-hidden={isSelectionMode}
@@ -536,6 +556,7 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
             </div>
           </div>
         </nav>
+        )}
 
         {/* Selection Action Navbar (pops up from under the screen to replace original navbar when holding a note) */}
         <nav
@@ -551,7 +572,7 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
           <div
             className={`glass-floating w-full rounded-full flex items-center justify-between gap-1 shadow-[0_16px_36px_-4px_rgba(89,37,220,0.32)] dark:shadow-[0_16px_36px_-4px_rgba(0,0,0,0.8)] border border-[#5925DC]/45 dark:border-[#9D5AF5]/45 bg-white/95 dark:bg-[#140E21]/95 backdrop-blur-2xl overflow-hidden transition-[max-width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
               compactLandscape ? 'h-[44px] p-1' : 'p-1.5'
-            } ${showEditButton ? 'max-w-[396px]' : 'max-w-[316px]'}`}
+            } ${showEditButton ? (showHideButton ? 'max-w-[430px]' : 'max-w-[396px]') : showHideButton ? 'max-w-[360px]' : 'max-w-[316px]'}`}
           >
             {/* Clear / Exit Hold Selection Mode Button */}
             <button
@@ -581,9 +602,7 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
                     triggerWebHaptic(isHapticsEnabled);
                     onShareSelected?.();
                   }}
-                  className={`flex-1 px-1.5 rounded-full flex items-center justify-center gap-1 font-bold text-[#2B194D] dark:text-[#D8CFE8] hover:bg-[#F4EBFF]/70 dark:hover:bg-[#2B1E3E]/70 hover:text-[#5925DC] dark:hover:text-[#C296FD] active:scale-95 transition-all cursor-pointer ${
-                    compactLandscape ? 'py-1.5 text-[10px]' : 'py-2.5 text-[11px]'
-                  }`}
+                  className={`flex-1 px-1 rounded-full flex items-center justify-center font-bold text-[#2B194D] dark:text-[#D8CFE8] hover:bg-[#F4EBFF]/70 dark:hover:bg-[#2B1E3E]/70 hover:text-[#5925DC] dark:hover:text-[#C296FD] active:scale-95 transition-all cursor-pointer ${selectionActionCls}`}
                 >
                   <Share2 className="w-3.5 h-3.5 shrink-0" />
                   <span className="truncate">Share</span>
@@ -597,29 +616,57 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
                     triggerWebHaptic(isHapticsEnabled);
                     onTagSelected?.();
                   }}
-                  className={`flex-1 px-1.5 rounded-full flex items-center justify-center gap-1 font-bold text-[#2B194D] dark:text-[#D8CFE8] hover:bg-[#F4EBFF]/70 dark:hover:bg-[#2B1E3E]/70 hover:text-[#5925DC] dark:hover:text-[#C296FD] active:scale-95 transition-all cursor-pointer ${
-                    compactLandscape ? 'py-1.5 text-[10px]' : 'py-2.5 text-[11px]'
-                  }`}
+                  className={`flex-1 px-1 rounded-full flex items-center justify-center font-bold text-[#2B194D] dark:text-[#D8CFE8] hover:bg-[#F4EBFF]/70 dark:hover:bg-[#2B1E3E]/70 hover:text-[#5925DC] dark:hover:text-[#C296FD] active:scale-95 transition-all cursor-pointer ${selectionActionCls}`}
                 >
                   <Tag className="w-3.5 h-3.5 shrink-0" />
                   <span className="truncate">Tag</span>
                 </button>
               )}
 
-              {/* Archive / Restore Button */}
+              {/* Hide Button (regular Notes tab) */}
+              {showHideButton && (
+                <button
+                  type="button"
+                  aria-label="Hide selected notes"
+                  data-testid="selection-navbar-hide-btn"
+                  onClick={() => {
+                    triggerWebHaptic(isHapticsEnabled);
+                    onHideSelected?.();
+                  }}
+                  className={`flex-1 px-1 rounded-full flex items-center justify-center font-bold text-[#5925DC] dark:text-[#C296FD] hover:bg-[#F4EBFF]/70 dark:hover:bg-[#2B1E3E]/70 active:scale-95 transition-all cursor-pointer ${selectionActionCls}`}
+                >
+                  <EyeOff className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">Hide</span>
+                </button>
+              )}
+
+              {/* Archive / Restore Button (or Restore from Hidden Space) */}
               <button
                 type="button"
-                aria-label={isArchiveTab ? 'Restore selected notes' : 'Archive selected notes'}
-                data-testid="selection-navbar-archive-btn"
+                aria-label={
+                  isHiddenSpace
+                    ? 'Restore selected hidden notes'
+                    : isArchiveTab
+                      ? 'Restore selected notes'
+                      : 'Archive selected notes'
+                }
+                data-testid={
+                  isHiddenSpace
+                    ? 'selection-navbar-restore-hidden-btn'
+                    : 'selection-navbar-archive-btn'
+                }
                 onClick={() => {
                   triggerWebHaptic(isHapticsEnabled);
                   onArchiveOrRestoreSelected?.();
                 }}
-                className={`flex-1 px-1.5 rounded-full flex items-center justify-center gap-1 font-bold text-[#2B194D] dark:text-[#D8CFE8] hover:bg-[#F4EBFF]/70 dark:hover:bg-[#2B1E3E]/70 hover:text-[#5925DC] dark:hover:text-[#C296FD] active:scale-95 transition-all cursor-pointer ${
-                  compactLandscape ? 'py-1.5 text-[10px]' : 'py-2.5 text-[11px]'
-                }`}
+                className={`flex-1 px-1 rounded-full flex items-center justify-center font-bold text-[#2B194D] dark:text-[#D8CFE8] hover:bg-[#F4EBFF]/70 dark:hover:bg-[#2B1E3E]/70 hover:text-[#5925DC] dark:hover:text-[#C296FD] active:scale-95 transition-all cursor-pointer ${selectionActionCls}`}
               >
-                {isArchiveTab ? (
+                {isHiddenSpace ? (
+                  <>
+                    <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">Restore</span>
+                  </>
+                ) : isArchiveTab ? (
                   <>
                     <ArchiveRestore className="w-3.5 h-3.5 shrink-0" />
                     <span className="truncate">Restore</span>
@@ -642,31 +689,29 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
                     triggerWebHaptic(isHapticsEnabled);
                     onEditSelected?.();
                   }}
-                  className={`flex-1 px-1.5 rounded-full flex items-center justify-center gap-1 font-bold text-[#2B194D] dark:text-[#D8CFE8] hover:bg-[#F4EBFF]/70 dark:hover:bg-[#2B1E3E]/70 hover:text-[#5925DC] dark:hover:text-[#C296FD] active:scale-95 transition-all cursor-pointer animate-fade-in ${
-                    compactLandscape ? 'py-1.5 text-[10px]' : 'py-2.5 text-[11px]'
-                  }`}
+                  className={`flex-1 px-1 rounded-full flex items-center justify-center font-bold text-[#2B194D] dark:text-[#D8CFE8] hover:bg-[#F4EBFF]/70 dark:hover:bg-[#2B1E3E]/70 hover:text-[#5925DC] dark:hover:text-[#C296FD] active:scale-95 transition-all cursor-pointer animate-fade-in ${selectionActionCls}`}
                 >
                   <Edit3 className="w-3.5 h-3.5 shrink-0" />
                   <span className="truncate">Edit</span>
                 </button>
               )}
 
-              {/* Trash Button */}
-              <button
-                type="button"
-                aria-label="Move selected notes to trash"
-                data-testid="selection-navbar-delete-btn"
-                onClick={() => {
-                  triggerWebHaptic(isHapticsEnabled);
-                  onDeleteSelected?.();
-                }}
-                className={`flex-1 px-1.5 rounded-full flex items-center justify-center gap-1 font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 active:scale-95 transition-all cursor-pointer ${
-                  compactLandscape ? 'py-1.5 text-[10px]' : 'py-2.5 text-[11px]'
-                }`}
-              >
-                <Trash2 className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate">Trash</span>
-              </button>
+              {/* Trash Button (excluded in Hidden Space) */}
+              {!isHiddenSpace && (
+                <button
+                  type="button"
+                  aria-label="Move selected notes to trash"
+                  data-testid="selection-navbar-delete-btn"
+                  onClick={() => {
+                    triggerWebHaptic(isHapticsEnabled);
+                    onDeleteSelected?.();
+                  }}
+                  className={`flex-1 px-1 rounded-full flex items-center justify-center font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 active:scale-95 transition-all cursor-pointer ${selectionActionCls}`}
+                >
+                  <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">Trash</span>
+                </button>
+              )}
             </div>
           </div>
         </nav>

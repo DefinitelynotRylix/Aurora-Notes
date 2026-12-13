@@ -26,12 +26,22 @@ Open a dedicated paper canvas from the editor's **Paintbrush** button on any pho
 
 ---
 
+## 🔐 Hidden Space & Capture Protection
+
+Keep sensitive notes in an isolated, **AES-256-GCM encrypted second space**:
+
+- **Pull-Down Lock Trigger**: Hide single or selected notes from the Notes menu, then pull down at the top of Notes until the circular lock emblem appears and release to unlock via **Biometric authentication** (`BiometricPrompt`) or a **4–6 digit salted PIN**.
+- **Screenshot & Screen Recording Prevention**: Automatically enables `WindowManager.LayoutParams.FLAG_SECURE` whenever Hidden Space or any hidden note is open so screenshots and screen recordings stay blocked.
+- **Minimal, Focused Workspace**: Includes search, Grid/Column view switching, isolated tags, and both **Regular Note** and **Handwritten Note** creation buttons—with no Archive, Trash, or Settings inside the vault. Notes must be explicitly restored before they can be archived or deleted.
+
+---
+
 ## Key Features
 
-- **Hardware-Backed Encryption & Lock**: Room database records and mirrored private files are encrypted at rest with AES-256-GCM, with optional Biometric / System PIN lock and automatic cleanup of orphaned or temp files.
+- **Hardware-Backed Encryption & Hidden Space**: Room database records and mirrored private files are encrypted at rest with AES-256-GCM, complemented by optional Biometric / System PIN app lock, **Hidden Space**, and automatic cleanup of orphaned or temp files.
 - **Adaptive Jetpack Compose UI**: Material 3 interface across phones and tablets (Light, Dark, and System themes) featuring swipe navigation between **Notes → Archive → Trash → Settings**, Masonry/Column layouts, pinning, and custom tags.
-- **Note Editor & Formatting**: Auto-save, word-aware Undo/Redo, word/letter counter, clickable links, H1/H2 headings, bold/italic, bullets, checklists, inline images, and combined title & tag editing.
-- **Archive, Trash & Export**: Read-only Archive and Trash viewers with one-tap restore or permanent delete, `.md` file opening, and Storage Access Framework export (`.md`, `.txt`, `.png`).
+- **Note Editor & Formatting**: Auto-save, word-aware Undo/Redo, body-only word/letter counter, clickable links, H1/H2 headings, bold/italic, bullets, checklists, inline images, and combined title & tag editing.
+- **Archive, Trash & Export**: Read-only Archive and Trash viewers with automatic unused-tag cleanup, one-tap restore or permanent delete, `.md` file opening, and Storage Access Framework export (`.md`, `.txt`, `.png`).
 
 ---
 

@@ -18,6 +18,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
@@ -49,12 +50,22 @@ import com.aurora.notes.ui.components.SelectionActionBarState
 import com.aurora.notes.ui.components.ShareNoteDialog
 import com.aurora.notes.ui.components.ViewModeRollableButton
 import com.aurora.notes.ui.components.rememberAuroraAdaptiveLayout
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import com.aurora.notes.data.InkNotePreviewTuple
 import com.aurora.notes.model.InkPage
 import com.aurora.notes.model.InkStroke
 import com.aurora.notes.ui.theme.AuroraDangerRed
 import com.aurora.notes.ui.theme.AuroraRoyalViolet
 import kotlinx.coroutines.flow.StateFlow
+import kotlin.math.abs
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -74,6 +85,10 @@ fun NotesScreen(
     onArchiveNotesBatch: (List<String>) -> Unit = {},
     onUnarchiveNote: (String) -> Unit = {},
     onUnarchiveNotesBatch: (List<String>) -> Unit = { ids -> ids.forEach(onUnarchiveNote) },
+    onHideNote: (String) -> Unit = {},
+    onHideNotesBatch: (List<String>) -> Unit = { ids -> ids.forEach(onHideNote) },
+    onRestoreHiddenNote: (String) -> Unit = {},
+    onRestoreHiddenNotesBatch: (List<String>) -> Unit = { ids -> ids.forEach(onRestoreHiddenNote) },
     onToggleCheckItem: (String, String) -> Unit,
     onSaveNoteDetails: (Note) -> Unit = {},
     onReorderNotes: (List<String>) -> Unit = {},
@@ -81,6 +96,8 @@ fun NotesScreen(
     onCreateTag: (String) -> Unit = {},
     onDeleteTag: ((String) -> Unit)? = null,
     isArchiveTab: Boolean = false,
+    isHiddenSpace: Boolean = false,
+    onTriggerHiddenSpaceUnlock: () -> Unit = {},
     isActiveTab: Boolean = true,
     selectedTabFlow: StateFlow<Int>? = null,
     tabIndex: Int = if (isArchiveTab) 1 else 0,
@@ -175,7 +192,7 @@ fun NotesScreen(
 
     // Report bottom selection action bar state whenever selection changes on the active tab
     val currentNotes by rememberUpdatedState(notes)
-    LaunchedEffect(isActiveTab, isSelectionMode, selectedNoteIds.size, isArchiveTab) {
+    LaunchedEffect(isActiveTab, isSelectionMode, selectedNoteIds.size, isArchiveTab, isHiddenSpace) {
         val currentlyActive = selectedTabFlow?.let { it.value == tabIndex } ?: isActiveTab
         if (currentlyActive) {
             onSelectionBarStateChange(
@@ -183,6 +200,7 @@ fun NotesScreen(
                     isVisible = isSelectionMode,
                     selectedCount = selectedNoteIds.size,
                     isArchiveTab = isArchiveTab,
+                    isHiddenSpace = isHiddenSpace,
                     onShareSelected = {
                         // Even if Share is tapped rapidly while 2+ notes are selected,
                         // strictly export ONLY the firstly selected note (preserving selection order).
@@ -209,11 +227,16 @@ fun NotesScreen(
                     onArchiveOrRestoreSelected = {
                         val ids = selectedNoteIds.toList()
                         selectedNoteIds.clear()
-                        if (isArchiveTab) {
-                            onUnarchiveNotesBatch(ids)
-                        } else {
-                            onArchiveNotesBatch(ids)
+                        when {
+                            isHiddenSpace -> onRestoreHiddenNotesBatch(ids)
+                            isArchiveTab -> onUnarchiveNotesBatch(ids)
+                            else -> onArchiveNotesBatch(ids)
                         }
+                    },
+                    onHideSelected = {
+                        val ids = selectedNoteIds.toList()
+                        selectedNoteIds.clear()
+                        onHideNotesBatch(ids)
                     },
                     onEditSelected = {
                         val target = currentNotes.firstOrNull { it.id in selectedNoteIds }
@@ -910,101 +933,269 @@ fun NotesScreen(
 
         Spacer(modifier = Modifier.height(if (adaptive.isCompactHeightLandscape) 6.dp else 10.dp))
 
+        val haptic = LocalHapticFeedback.current
+        val density = LocalDensity.current
+        val gridScrollState = rememberScrollState()
+        var pullDownOffsetPx by remember { mutableFloatStateOf(0f) }
+        val pullThresholdPx = with(density) { 84.dp.toPx() }
+        val maxPullVisualPx = with(density) { 128.dp.toPx() }
+        val pullProgress = (pullDownOffsetPx / pullThresholdPx).coerceIn(0f, 1f)
+        val isPullArmed = pullDownOffsetPx >= pullThresholdPx
+
         @Composable
         fun RenderNotesGridOrEmpty(contentBottomPadding: Dp, modifier: Modifier = Modifier) {
-            if (notes.isEmpty()) {
-                Box(
-                    modifier = modifier
-                        .fillMaxSize()
-                        .padding(bottom = contentBottomPadding),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = when {
-                                searchQuery.isNotBlank() -> "No matching notes found"
-                                isArchiveTab -> "No archived notes"
-                                else -> "No notes yet"
-                            },
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = when {
-                                searchQuery.isNotBlank() -> "Try clearing your search query"
-                                isArchiveTab -> "Hold any note in the Notes tab to archive one or multiple notes"
-                                else -> "Tap + to create your first note"
-                            },
-                            style = MaterialTheme.typography.bodySmall.copy(color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f))
-                        )
+            val enablePullToHidden = !isArchiveTab && !isHiddenSpace
+            val currentOnTriggerHiddenUnlock by rememberUpdatedState(onTriggerHiddenSpaceUnlock)
+            val pullModifier = if (enablePullToHidden) {
+                Modifier.pointerInput(isSelectionMode, notes.isEmpty()) {
+                    val touchSlopPx = viewConfiguration.touchSlop
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        if (isSelectionMode) return@awaitEachGesture
+                        val isAtTopInitially = notes.isEmpty() || gridScrollState.value == 0
+                        if (!isAtTopInitially) return@awaitEachGesture
+
+                        var totalDx = 0f
+                        var totalDy = 0f
+                        var isPullingDown = false
+                        var didTriggerArmedHaptic = false
+                        var wasCancelled = false
+                        var lastPos = down.position
+                        val downTimeMs = down.uptimeMillis
+
+                        try {
+                            while (true) {
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                                val change = event.changes.firstOrNull { it.id == down.id }
+                                    ?: event.changes.firstOrNull()
+                                if (change == null || !change.pressed) {
+                                    break
+                                }
+                                val stepDx = change.position.x - lastPos.x
+                                val stepDy = change.position.y - lastPos.y
+                                lastPos = change.position
+                                totalDx += stepDx
+                                totalDy += stepDy
+
+                                if (!isPullingDown) {
+                                    if (!notes.isEmpty() && gridScrollState.value > 0) {
+                                        wasCancelled = true
+                                        break
+                                    }
+                                    if (abs(totalDx) > touchSlopPx && abs(totalDx) > abs(totalDy) * 1.15f) {
+                                        wasCancelled = true
+                                        break
+                                    }
+                                    if (totalDy < -touchSlopPx) {
+                                        wasCancelled = true
+                                        break
+                                    }
+                                    // Yield cleanly to card long-press drag-to-reorder if pointer stays still
+                                    if (change.uptimeMillis - downTimeMs > 300L) {
+                                        wasCancelled = true
+                                        break
+                                    }
+                                    if (totalDy > touchSlopPx && totalDy > abs(totalDx) * 1.25f) {
+                                        isPullingDown = true
+                                    }
+                                }
+
+                                if (isPullingDown) {
+                                    change.consume()
+                                    val clamped = (totalDy * 0.55f).coerceIn(0f, maxPullVisualPx)
+                                    pullDownOffsetPx = clamped
+                                    if (!didTriggerArmedHaptic && clamped >= pullThresholdPx) {
+                                        didTriggerArmedHaptic = true
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    } else if (didTriggerArmedHaptic && clamped < pullThresholdPx * 0.85f) {
+                                        didTriggerArmedHaptic = false
+                                    }
+                                }
+                            }
+                        } finally {
+                            val shouldUnlock = isPullingDown && !wasCancelled && pullDownOffsetPx >= pullThresholdPx
+                            pullDownOffsetPx = 0f
+                            if (shouldUnlock) {
+                                currentOnTriggerHiddenUnlock()
+                            }
+                        }
                     }
                 }
             } else {
-                val noteIds = remember(displayNotes) { displayNotes.map { it.id } }
-                val pinnedNoteIds = remember(displayNotes) { displayNotes.filter { it.isPinned }.map { it.id }.toSet() }
-                MorphingNotesGrid(
-                    isGridView = isGridView,
-                    horizontalSpacing = adaptive.gridSpacing,
-                    verticalSpacing = adaptive.gridSpacing,
-                    contentPadding = PaddingValues(bottom = contentBottomPadding),
-                    itemIds = noteIds,
-                    lockedItemIds = if (isArchiveTab) emptySet() else pinnedNoteIds,
-                    onHoldNote = { heldId ->
-                        if (heldId !in selectedNoteIds) {
-                            selectedNoteIds.add(heldId)
-                        }
-                    },
-                    onReleaseHoldWithoutDrag = { heldId ->
-                        lastHoldEndTimeMs = System.currentTimeMillis()
-                        if (heldId !in selectedNoteIds) {
-                            selectedNoteIds.add(heldId)
-                        }
-                    },
-                    onReorderNotes = { newOrderIds ->
-                        lastHoldEndTimeMs = System.currentTimeMillis()
-                        selectedNoteIds.clear()
-                        optimisticOrderedIds = newOrderIds
-                        onReorderNotes(newOrderIds)
-                    },
-                    selectedTabFlow = selectedTabFlow,
-                    tabIndex = tabIndex,
-                    modifier = modifier
-                ) {
-                    displayNotes.forEach { note ->
-                        key(note.id) {
-                            val isNoteSelected = note.id in selectedNoteIds
-                            NoteCard(
-                                note = note,
-                                isSelectionMode = isSelectionMode,
-                                isSelected = isNoteSelected,
-                                onClick = {
-                                    if (System.currentTimeMillis() - lastHoldEndTimeMs >= 280L) {
-                                        if (isSelectionMode) {
-                                            if (isNoteSelected) {
-                                                selectedNoteIds.remove(note.id)
-                                            } else {
-                                                selectedNoteIds.add(note.id)
-                                            }
-                                        } else {
-                                            onSelectNote(note)
-                                        }
-                                    }
+                Modifier
+            }
+
+            val pullContentTopPadding = if (enablePullToHidden && pullDownOffsetPx > 6f) {
+                with(density) { (pullDownOffsetPx * 0.65f).toDp() }
+            } else {
+                0.dp
+            }
+
+            Box(
+                modifier = modifier
+                    .fillMaxWidth()
+                    .then(pullModifier)
+            ) {
+                if (notes.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(top = pullContentTopPadding, bottom = contentBottomPadding),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                text = when {
+                                    searchQuery.isNotBlank() -> "No matching notes found"
+                                    isHiddenSpace -> "Hidden Space is empty"
+                                    isArchiveTab -> "No archived notes"
+                                    else -> "No notes yet"
                                 },
-                                onLongClick = null,
-                                onTogglePin = { onTogglePin(note) },
-                                onDelete = {
-                                    selectedNoteIds.remove(note.id)
-                                    onDeleteNote(note.id)
-                                },
-                                onUnarchive = if (note.isArchived || isArchiveTab) {
-                                    { onUnarchiveNote(note.id) }
-                                } else null,
-                                onShare = { notesToShare = listOf(note) },
-                                onToggleCheckItem = { itemId -> onToggleCheckItem(note.id, itemId) },
-                                onDeleteTag = onDeleteTag,
-                                inkPreview = inkPreviews[note.id],
-                                modifier = Modifier.fillMaxWidth()
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
                             )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = when {
+                                    searchQuery.isNotBlank() -> "Try clearing your search query"
+                                    isHiddenSpace -> "Hide notes from Notes or tap + below to create one"
+                                    isArchiveTab -> "Hold any note in the Notes tab to archive one or multiple notes"
+                                    else -> "Tap + to create your first note"
+                                },
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
+                                )
+                            )
+                        }
+                    }
+                } else {
+                    val noteIds = remember(displayNotes) { displayNotes.map { it.id } }
+                    val pinnedNoteIds = remember(displayNotes) { displayNotes.filter { it.isPinned }.map { it.id }.toSet() }
+                    MorphingNotesGrid(
+                        isGridView = isGridView,
+                        horizontalSpacing = adaptive.gridSpacing,
+                        verticalSpacing = adaptive.gridSpacing,
+                        contentPadding = PaddingValues(top = pullContentTopPadding, bottom = contentBottomPadding),
+                        itemIds = noteIds,
+                        lockedItemIds = if (isArchiveTab) emptySet() else pinnedNoteIds,
+                        onHoldNote = { heldId ->
+                            if (heldId !in selectedNoteIds) {
+                                selectedNoteIds.add(heldId)
+                            }
+                        },
+                        onReleaseHoldWithoutDrag = { heldId ->
+                            lastHoldEndTimeMs = System.currentTimeMillis()
+                            if (heldId !in selectedNoteIds) {
+                                selectedNoteIds.add(heldId)
+                            }
+                        },
+                        onReorderNotes = { newOrderIds ->
+                            lastHoldEndTimeMs = System.currentTimeMillis()
+                            selectedNoteIds.clear()
+                            optimisticOrderedIds = newOrderIds
+                            onReorderNotes(newOrderIds)
+                        },
+                        selectedTabFlow = selectedTabFlow,
+                        tabIndex = tabIndex,
+                        scrollState = gridScrollState,
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        displayNotes.forEach { note ->
+                            key(note.id) {
+                                val isNoteSelected = note.id in selectedNoteIds
+                                NoteCard(
+                                    note = note,
+                                    isHiddenSpace = isHiddenSpace,
+                                    isSelectionMode = isSelectionMode,
+                                    isSelected = isNoteSelected,
+                                    onClick = {
+                                        if (System.currentTimeMillis() - lastHoldEndTimeMs >= 280L) {
+                                            if (isSelectionMode) {
+                                                if (isNoteSelected) {
+                                                    selectedNoteIds.remove(note.id)
+                                                } else {
+                                                    selectedNoteIds.add(note.id)
+                                                }
+                                            } else {
+                                                onSelectNote(note)
+                                            }
+                                        }
+                                    },
+                                    onLongClick = null,
+                                    onTogglePin = { onTogglePin(note) },
+                                    onDelete = {
+                                        selectedNoteIds.remove(note.id)
+                                        onDeleteNote(note.id)
+                                    },
+                                    onUnarchive = if (note.isArchived || isArchiveTab) {
+                                        { onUnarchiveNote(note.id) }
+                                    } else null,
+                                    onHide = if (!isArchiveTab && !isHiddenSpace) {
+                                        {
+                                            selectedNoteIds.remove(note.id)
+                                            onHideNote(note.id)
+                                        }
+                                    } else null,
+                                    onRestoreFromHidden = if (isHiddenSpace) {
+                                        {
+                                            selectedNoteIds.remove(note.id)
+                                            onRestoreHiddenNote(note.id)
+                                        }
+                                    } else null,
+                                    onShare = { notesToShare = listOf(note) },
+                                    onToggleCheckItem = { itemId -> onToggleCheckItem(note.id, itemId) },
+                                    onDeleteTag = onDeleteTag,
+                                    inkPreview = inkPreviews[note.id],
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Pull-down Lock Indicator Overlay (regular Notes menu only)
+                if (enablePullToHidden && pullDownOffsetPx > 6f) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(top = 6.dp)
+                    ) {
+                        Text(
+                            text = if (isPullArmed) "Release to unlock" else "Pull down to unlock",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isPullArmed) AuroraRoyalViolet else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+
+                        Surface(
+                            shape = CircleShape,
+                            color = if (isPullArmed) AuroraRoyalViolet else MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(
+                                1.2.dp,
+                                AuroraRoyalViolet.copy(alpha = if (isPullArmed) 0.9f else 0.35f)
+                            ),
+                            shadowElevation = 6.dp,
+                            modifier = Modifier.size(40.dp)
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.fillMaxSize()
+                            ) {
+                                CircularProgressIndicator(
+                                    progress = { pullProgress },
+                                    color = if (isPullArmed) Color.White else AuroraRoyalViolet,
+                                    trackColor = if (isPullArmed) Color.White.copy(alpha = 0.25f) else AuroraRoyalViolet.copy(alpha = 0.16f),
+                                    strokeWidth = 2.5.dp,
+                                    modifier = Modifier.size(34.dp)
+                                )
+                                Icon(
+                                    imageVector = if (isPullArmed) Icons.Default.LockOpen else Icons.Default.Lock,
+                                    contentDescription = "Hidden Space Lock",
+                                    tint = if (isPullArmed) Color.White else AuroraRoyalViolet,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
                         }
                     }
                 }

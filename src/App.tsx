@@ -12,6 +12,9 @@ import { SettingsPage } from './components/SettingsPage';
 import { WelcomeTourModal } from './components/WelcomeTourModal';
 import { WhatsNewModal, CURRENT_WHATS_NEW_VERSION } from './components/WhatsNewModal';
 import { ShareNoteModal } from './components/ShareNoteModal';
+import { PullDownLockIndicator } from './components/PullDownLockIndicator';
+import { HiddenSpaceAuthModal } from './components/HiddenSpaceAuthModal';
+import { HiddenSpaceView } from './components/HiddenSpaceView';
 import { isNativeLockEnabled, verifyWithAndroidNativeLock } from './utils/nativeAuth';
 import {
   PRIVATE_EXTERNAL_FILE_PREFIX,
@@ -21,6 +24,14 @@ import {
   cleanupOrphanedPrivateStorageEntries,
   applyArchivePreservingPin,
   applyUnarchivePreservingPin,
+  applyHideNotes,
+  applyUnhideNotes,
+  filterRegularActiveNotes,
+  filterHiddenNotes,
+  computeHiddenTagSummary,
+  reconcileTagListsOnHide,
+  reconcileTagListsOnUnhide,
+  computePullToUnlockProgress,
   resolveFirstSelectedNoteForShare,
   parseMarkdownToNoteDraft,
   parseAppLaunchAction,
@@ -213,7 +224,127 @@ export default function App() {
     return false;
   };
 
+  const pullUnlockRef = useRef<{
+    id: number | 'touch';
+    startX: number;
+    startY: number;
+    active: boolean;
+    pullDistancePx: number;
+    isArmed: boolean;
+  } | null>(null);
+
+  const isTargetInsidePullExcludedElement = (target: EventTarget | null): boolean => {
+    let el = target as HTMLElement | null;
+    while (el && el !== document.body) {
+      const tag = el.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable) {
+        return true;
+      }
+      el = el.parentElement;
+    }
+    return false;
+  };
+
+  const beginPullToUnlock = (id: number | 'touch', clientX: number, clientY: number, target: EventTarget | null) => {
+    if (
+      activeTab !== 'notes' ||
+      isHiddenSpaceOpen ||
+      isHiddenAuthOpen ||
+      selectedNoteIds.length > 0 ||
+      activeNote !== null ||
+      isWelcomeOpen ||
+      isWhatsNewOpen ||
+      editingDetailsNote !== null ||
+      showBatchTagModal ||
+      showBatchDeleteConfirm ||
+      notesToShare.length > 0 ||
+      (typeof window !== 'undefined' && window.scrollY > 2) ||
+      isTargetInsidePullExcludedElement(target)
+    ) {
+      pullUnlockRef.current = null;
+      return;
+    }
+    pullUnlockRef.current = {
+      id,
+      startX: clientX,
+      startY: clientY,
+      active: false,
+      pullDistancePx: 0,
+      isArmed: false,
+    };
+  };
+
+  const movePullToUnlock = (id: number | 'touch', clientX: number, clientY: number) => {
+    const pull = pullUnlockRef.current;
+    if (!pull || pull.id !== id) return;
+    if (activeTab !== 'notes' || isHiddenSpaceOpen || isHiddenAuthOpen || selectedNoteIds.length > 0 || activeNote !== null) {
+      pullUnlockRef.current = null;
+      setHiddenPullState({ pullDistancePx: 0, progress: 0, isArmed: false, visible: false });
+      return;
+    }
+    const dx = clientX - pull.startX;
+    const dy = clientY - pull.startY;
+    if (!pull.active) {
+      if (dy <= 0 || (Math.abs(dx) > 10 && Math.abs(dx) >= dy)) {
+        pullUnlockRef.current = null;
+        return;
+      }
+      if (dy > 14 && dy > Math.abs(dx) * 1.25 && (typeof window === 'undefined' || window.scrollY <= 2)) {
+        pull.active = true;
+        if (typeof window !== 'undefined' && typeof window.getSelection === 'function') {
+          try {
+            window.getSelection()?.removeAllRanges();
+          } catch {
+            // ignore
+          }
+        }
+        if (mainSwipeRef.current && !mainSwipeRef.current.locked) {
+          mainSwipeRef.current.aborted = true;
+        }
+      } else {
+        return;
+      }
+    }
+    const nextProgress = computePullToUnlockProgress(dy);
+    pull.pullDistancePx = nextProgress.pullDistancePx;
+    pull.isArmed = nextProgress.isArmed;
+    setHiddenPullState({
+      pullDistancePx: nextProgress.pullDistancePx,
+      progress: nextProgress.progress,
+      isArmed: nextProgress.isArmed,
+      visible: true,
+    });
+  };
+
+  const endPullToUnlock = (id: number | 'touch', cancelled: boolean = false) => {
+    const pull = pullUnlockRef.current;
+    if (!pull || pull.id !== id) return;
+    pullUnlockRef.current = null;
+    const wasPullActive = pull.active;
+    const shouldUnlock = !cancelled && pull.active && pull.isArmed;
+    setHiddenPullState({ pullDistancePx: 0, progress: 0, isArmed: false, visible: false });
+    if (wasPullActive) {
+      suppressNextClickAfterSwipeRef.current = true;
+      window.setTimeout(() => {
+        suppressNextClickAfterSwipeRef.current = false;
+      }, 180);
+    }
+    if (shouldUnlock) {
+      if (isHapticsEnabled && typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+        try {
+          navigator.vibrate(35);
+        } catch {
+          // ignore
+        }
+      }
+      setIsHiddenAuthOpen(true);
+    }
+  };
+
   const handleMainPointerDown = (e: React.PointerEvent<HTMLElement>) => {
+    if (e.button === 0) {
+      beginPullToUnlock(e.pointerId, e.clientX, e.clientY, e.target);
+    }
     if (
       e.button !== 0 ||
       selectedNoteIds.length > 0 ||
@@ -259,6 +390,7 @@ export default function App() {
   };
 
   const handleMainPointerMove = (e: React.PointerEvent<HTMLElement>) => {
+    movePullToUnlock(e.pointerId, e.clientX, e.clientY);
     const swipe = mainSwipeRef.current;
     if (!swipe || swipe.pointerId !== e.pointerId || swipe.aborted) return;
     if (selectedNoteIds.length > 0 || activeNote !== null) {
@@ -390,10 +522,12 @@ export default function App() {
   };
 
   const handleMainPointerUp = (e: React.PointerEvent<HTMLElement>) => {
+    endPullToUnlock(e.pointerId, false);
     finishInteractiveMainSwipe(e, false);
   };
 
   const handleMainPointerCancel = (e: React.PointerEvent<HTMLElement>) => {
+    endPullToUnlock(e.pointerId, true);
     finishInteractiveMainSwipe(e, true);
   };
 
@@ -450,10 +584,41 @@ export default function App() {
     return [];
   });
 
-  // Active, Archived, and Trashed note partitions
-  const activeNotes = useMemo(() => notes.filter((n) => !n.isDeleted && !n.isArchived), [notes]);
-  const archivedNotes = useMemo(() => notes.filter((n) => !n.isDeleted && n.isArchived), [notes]);
-  const trashedNotes = useMemo(() => notes.filter((n) => n.isDeleted), [notes]);
+  // Active, Archived, Trashed, and Hidden Space note partitions (strict isolation)
+  const activeNotes = useMemo(() => filterRegularActiveNotes(notes), [notes]);
+  const archivedNotes = useMemo(
+    () => notes.filter((n) => !n.isDeleted && !n.isHidden && n.isArchived),
+    [notes]
+  );
+  const trashedNotes = useMemo(() => notes.filter((n) => n.isDeleted && !n.isHidden), [notes]);
+  const hiddenNotes = useMemo(() => filterHiddenNotes(notes), [notes]);
+
+  // Hidden Space (Private Second Space) state
+  const [isHiddenSpaceOpen, setIsHiddenSpaceOpen] = useState(false);
+  const [isHiddenAuthOpen, setIsHiddenAuthOpen] = useState(false);
+  const [hiddenSearchQuery, setHiddenSearchQuery] = useState('');
+  const [selectedHiddenCategory, setSelectedHiddenCategory] = useState('All');
+  const [hiddenCustomTags, setHiddenCustomTags] = useState<string[]>(() => {
+    try {
+      const stored = localStorage.getItem('aurora_hidden_tags_v1');
+      if (stored) {
+        const plain = stored.startsWith(ENC_STORAGE_PREFIX)
+          ? decryptStoragePayload(stored)
+          : stored;
+        return JSON.parse(plain);
+      }
+    } catch {
+      // ignore
+    }
+    return [];
+  });
+  const [hiddenSelectedIds, setHiddenSelectedIds] = useState<string[]>([]);
+  const [hiddenPullState, setHiddenPullState] = useState({
+    pullDistancePx: 0,
+    progress: 0,
+    isArmed: false,
+    visible: false,
+  });
 
   // Viewport layout mode (horizontal phone -> Tablet UI with left tag rail & compact chrome)
   const [viewportSize, setViewportSize] = useState(() => ({
@@ -526,7 +691,11 @@ export default function App() {
     const clean = detailsNewTagInput.trim().replace(/^#/, '').trim();
     if (clean && !detailsTags.some((t) => t.toLowerCase() === clean.toLowerCase())) {
       setDetailsTags((prev) => [...prev, clean]);
-      handleAddCategory(clean);
+      if (editingDetailsNote?.isHidden) {
+        handleAddHiddenTag(clean);
+      } else {
+        handleAddCategory(clean);
+      }
       setDetailsNewTagInput('');
     }
   };
@@ -546,10 +715,17 @@ export default function App() {
       isPinned: detailsIsPinned,
       updatedAt: Date.now(),
     };
-    detailsTags.forEach((t) => handleAddCategory(t));
+    detailsTags.forEach((t) => {
+      if (updatedNote.isHidden) {
+        handleAddHiddenTag(t);
+      } else {
+        handleAddCategory(t);
+      }
+    });
     handleSaveActiveNote(updatedNote);
     setEditingDetailsNote(null);
     setSelectedNoteIds([]);
+    setHiddenSelectedIds([]);
   };
 
   // Ref & origin coordinates for the circular + Create Note button reveal animation
@@ -919,14 +1095,63 @@ export default function App() {
     if (selectedCategory.toLowerCase() === catToRemove.toLowerCase()) {
       setSelectedCategory('All');
     }
-    // Return any notes under the deleted tag back to All
+    // Return only regular (non-hidden) notes under the deleted tag back to All
     setNotes((prevNotes) =>
       prevNotes.map((n) => {
+        if (n.isHidden) return n;
         const hadTag = n.tags?.some((t) => t.toLowerCase() === catToRemove.toLowerCase());
         const hadCat = n.category?.toLowerCase() === catToRemove.toLowerCase();
         if (hadTag || hadCat) {
           const remainingTags = (n.tags || []).filter(
             (t) => t.toLowerCase() !== catToRemove.toLowerCase()
+          );
+          return {
+            ...n,
+            tags: remainingTags,
+            category: hadCat ? remainingTags[0] || '' : n.category,
+          };
+        }
+        return n;
+      })
+    );
+  };
+
+  const handleAddHiddenTag = (newTag: string) => {
+    const clean = newTag.trim().replace(/^#/, '').trim();
+    if (
+      clean &&
+      clean.toLowerCase() !== 'all' &&
+      !hiddenCustomTags.some((t) => t.toLowerCase() === clean.toLowerCase())
+    ) {
+      const updated = [...hiddenCustomTags, clean];
+      setHiddenCustomTags(updated);
+      try {
+        localStorage.setItem('aurora_hidden_tags_v1', encryptStoragePayload(JSON.stringify(updated)));
+      } catch {
+        // ignore
+      }
+    }
+  };
+
+  const handleRemoveHiddenTag = (tagToRemove: string) => {
+    const updated = hiddenCustomTags.filter((t) => t.toLowerCase() !== tagToRemove.toLowerCase());
+    setHiddenCustomTags(updated);
+    try {
+      localStorage.setItem('aurora_hidden_tags_v1', encryptStoragePayload(JSON.stringify(updated)));
+    } catch {
+      // ignore
+    }
+    if (selectedHiddenCategory.toLowerCase() === tagToRemove.toLowerCase()) {
+      setSelectedHiddenCategory('All');
+    }
+    setNotes((prevNotes) =>
+      prevNotes.map((n) => {
+        if (!n.isHidden) return n;
+        const hadTag = n.tags?.some((t) => t.toLowerCase() === tagToRemove.toLowerCase());
+        const hadCat = n.category?.toLowerCase() === tagToRemove.toLowerCase();
+        if (hadTag || hadCat) {
+          const remainingTags = (n.tags || []).filter(
+            (t) => t.toLowerCase() !== tagToRemove.toLowerCase()
           );
           return {
             ...n,
@@ -1012,28 +1237,78 @@ export default function App() {
     setActiveNote(newNote);
   };
 
+  const handleCreateHiddenNote = (noteType: 'TEXT' | 'HANDWRITING', e?: React.MouseEvent) => {
+    captureFabOrigin(e);
+    const initialTag = selectedHiddenCategory !== 'All' ? selectedHiddenCategory : '';
+    const now = Date.now();
+    const newNote: Note = {
+      id: 'note-' + now + '-' + Math.random().toString(36).substring(2, 6),
+      title: '',
+      content: '',
+      checklist: [],
+      tags: initialTag ? [initialTag] : [],
+      category: initialTag,
+      isPinned: false,
+      isArchived: false,
+      isHidden: true,
+      noteType: noteType === 'HANDWRITING' ? 'HANDWRITING' : 'TEXT',
+      inkPages: noteType === 'HANDWRITING' ? [] : undefined,
+      inkStrokes: noteType === 'HANDWRITING' ? [] : undefined,
+      createdAt: now,
+      updatedAt: now,
+    };
+    setActiveNote(newNote);
+  };
+
   const handleSaveActiveNote = (savedNote: Note) => {
     if (savedNote.isArchived || savedNote.isDeleted) return;
     if (savedNote.tags && savedNote.tags.length > 0) {
-      const mergedCategories = [...customCategories];
-      let categoriesChanged = false;
-      savedNote.tags.forEach((rawTag) => {
-        const clean = rawTag.trim().replace(/^#/, '').trim();
-        if (
-          clean &&
-          clean.toLowerCase() !== 'all' &&
-          !mergedCategories.some((c) => c.toLowerCase() === clean.toLowerCase())
-        ) {
-          mergedCategories.push(clean);
-          categoriesChanged = true;
+      if (savedNote.isHidden) {
+        const mergedHidden = [...hiddenCustomTags];
+        let hiddenChanged = false;
+        savedNote.tags.forEach((rawTag) => {
+          const clean = rawTag.trim().replace(/^#/, '').trim();
+          if (
+            clean &&
+            clean.toLowerCase() !== 'all' &&
+            !mergedHidden.some((c) => c.toLowerCase() === clean.toLowerCase())
+          ) {
+            mergedHidden.push(clean);
+            hiddenChanged = true;
+          }
+        });
+        if (hiddenChanged) {
+          setHiddenCustomTags(mergedHidden);
+          try {
+            localStorage.setItem(
+              'aurora_hidden_tags_v1',
+              encryptStoragePayload(JSON.stringify(mergedHidden))
+            );
+          } catch {
+            // ignore
+          }
         }
-      });
-      if (categoriesChanged) {
-        setCustomCategories(mergedCategories);
-        try {
-          localStorage.setItem('aurora_user_tags_v2', JSON.stringify(mergedCategories));
-        } catch {
-          // ignore
+      } else {
+        const mergedCategories = [...customCategories];
+        let categoriesChanged = false;
+        savedNote.tags.forEach((rawTag) => {
+          const clean = rawTag.trim().replace(/^#/, '').trim();
+          if (
+            clean &&
+            clean.toLowerCase() !== 'all' &&
+            !mergedCategories.some((c) => c.toLowerCase() === clean.toLowerCase())
+          ) {
+            mergedCategories.push(clean);
+            categoriesChanged = true;
+          }
+        });
+        if (categoriesChanged) {
+          setCustomCategories(mergedCategories);
+          try {
+            localStorage.setItem('aurora_user_tags_v2', JSON.stringify(mergedCategories));
+          } catch {
+            // ignore
+          }
         }
       }
     }
@@ -1045,6 +1320,7 @@ export default function App() {
         existing.content === savedNote.content &&
         existing.category === savedNote.category &&
         existing.isPinned === savedNote.isPinned &&
+        Boolean(existing.isHidden) === Boolean(savedNote.isHidden) &&
         (existing.noteType || 'TEXT') === (savedNote.noteType || 'TEXT') &&
         JSON.stringify(existing.tags || []) === JSON.stringify(savedNote.tags || []) &&
         JSON.stringify(existing.checklist || []) === JSON.stringify(savedNote.checklist || []) &&
@@ -1074,6 +1350,91 @@ export default function App() {
   const handleArchiveNotesBatch = (ids: string[]) => {
     setNotes((prevNotes) => applyArchivePreservingPin(prevNotes, ids));
     setSelectedNoteIds([]);
+  };
+
+  // Hide note(s) into Hidden Space
+  const applyHideWithTagReconciliation = (ids: string[]) => {
+    if (ids.length === 0) return;
+    const updatedNotes = applyHideNotes(notes, ids);
+    setNotes(updatedNotes);
+    const reconciled = reconcileTagListsOnHide(
+      updatedNotes,
+      ids,
+      customCategories,
+      hiddenCustomTags
+    );
+    setCustomCategories(reconciled.regularTags);
+    try {
+      localStorage.setItem('aurora_user_tags_v2', JSON.stringify(reconciled.regularTags));
+    } catch {
+      // ignore
+    }
+    setHiddenCustomTags(reconciled.hiddenTags);
+    try {
+      localStorage.setItem(
+        'aurora_hidden_tags_v1',
+        encryptStoragePayload(JSON.stringify(reconciled.hiddenTags))
+      );
+    } catch {
+      // ignore
+    }
+    setSelectedCategory((prev) => resolveActiveCategoryAfterChange(prev, reconciled.regularTags));
+  };
+
+  const applyUnhideWithTagReconciliation = (ids: string[]) => {
+    if (ids.length === 0) return;
+    const updatedNotes = applyUnhideNotes(notes, ids);
+    setNotes(updatedNotes);
+    const reconciled = reconcileTagListsOnUnhide(
+      updatedNotes,
+      ids,
+      customCategories,
+      hiddenCustomTags
+    );
+    setCustomCategories(reconciled.regularTags);
+    try {
+      localStorage.setItem('aurora_user_tags_v2', JSON.stringify(reconciled.regularTags));
+    } catch {
+      // ignore
+    }
+    setHiddenCustomTags(reconciled.hiddenTags);
+    try {
+      localStorage.setItem(
+        'aurora_hidden_tags_v1',
+        encryptStoragePayload(JSON.stringify(reconciled.hiddenTags))
+      );
+    } catch {
+      // ignore
+    }
+    const nextHiddenSummary = computeHiddenTagSummary(updatedNotes, reconciled.hiddenTags);
+    setSelectedHiddenCategory((prev) => resolveActiveCategoryAfterChange(prev, nextHiddenSummary.tags));
+  };
+
+  const handleHideNote = (id: string, e?: React.MouseEvent) => {
+    if (e && typeof e.stopPropagation === 'function') {
+      e.stopPropagation();
+    }
+    applyHideWithTagReconciliation([id]);
+    setSelectedNoteIds((prev) => prev.filter((item) => item !== id));
+  };
+
+  const handleHideNotesBatch = (ids: string[]) => {
+    applyHideWithTagReconciliation(ids);
+    setSelectedNoteIds([]);
+  };
+
+  // Restore note(s) out of Hidden Space back to regular Notes
+  const handleRestoreHiddenNote = (id: string, e?: React.MouseEvent) => {
+    if (e && typeof e.stopPropagation === 'function') {
+      e.stopPropagation();
+    }
+    applyUnhideWithTagReconciliation([id]);
+    setHiddenSelectedIds((prev) => prev.filter((item) => item !== id));
+  };
+
+  const handleRestoreHiddenNotesBatch = (ids: string[]) => {
+    applyUnhideWithTagReconciliation(ids);
+    setHiddenSelectedIds([]);
   };
 
   // Restore (Unarchive) single note back to Notes menu keeping its pin intact
@@ -1118,6 +1479,12 @@ export default function App() {
   };
 
   const handleToggleNoteSelection = (noteId: string) => {
+    if (isHiddenSpaceOpen) {
+      setHiddenSelectedIds((prev) =>
+        prev.includes(noteId) ? prev.filter((id) => id !== noteId) : [...prev, noteId]
+      );
+      return;
+    }
     setSelectedNoteIds((prev) =>
       prev.includes(noteId) ? prev.filter((id) => id !== noteId) : [...prev, noteId]
     );
@@ -1125,10 +1492,18 @@ export default function App() {
 
   // Holding down on a note ALWAYS selects it (never toggles off on hold-release)
   const handleHoldNoteStart = (noteId: string) => {
+    if (isHiddenSpaceOpen) {
+      setHiddenSelectedIds((prev) => (prev.includes(noteId) ? prev : [...prev, noteId]));
+      return;
+    }
     setSelectedNoteIds((prev) => (prev.includes(noteId) ? prev : [...prev, noteId]));
   };
 
   const handleHoldNoteReleaseWithoutDrag = (noteId: string) => {
+    if (isHiddenSpaceOpen) {
+      setHiddenSelectedIds((prev) => (prev.includes(noteId) ? prev : [...prev, noteId]));
+      return;
+    }
     setSelectedNoteIds((prev) => (prev.includes(noteId) ? prev : [...prev, noteId]));
   };
 
@@ -1180,7 +1555,9 @@ export default function App() {
   };
 
   const handleOpenBatchTagModal = () => {
-    const selectedNotes = currentTabNotes.filter((n) => selectedNoteIds.includes(n.id));
+    const activeIds = isHiddenSpaceOpen ? hiddenSelectedIds : selectedNoteIds;
+    const pool = isHiddenSpaceOpen ? hiddenFilteredNotes : currentTabNotes;
+    const selectedNotes = pool.filter((n) => activeIds.includes(n.id));
     if (selectedNotes.length === 0) return;
     const firstTags = selectedNotes[0].tags || [];
     const commonTags = firstTags.filter((candidate) =>
@@ -1197,7 +1574,11 @@ export default function App() {
     if (e) e.preventDefault();
     const clean = batchTagInput.trim().replace(/^#/, '').trim();
     if (!clean || clean.toLowerCase() === 'all') return;
-    handleAddCategory(clean);
+    if (isHiddenSpaceOpen) {
+      handleAddHiddenTag(clean);
+    } else {
+      handleAddCategory(clean);
+    }
     setBatchSelectedTags((prev) =>
       prev.some((t) => t.toLowerCase() === clean.toLowerCase()) ? prev : [...prev, clean]
     );
@@ -1205,21 +1586,26 @@ export default function App() {
   };
 
   const handleApplyBatchTags = () => {
+    const activeIds = isHiddenSpaceOpen ? hiddenSelectedIds : selectedNoteIds;
     const pendingTyped = batchTagInput.trim().replace(/^#/, '').trim();
-    let finalTags = [...batchSelectedTags];
+    const finalTags = [...batchSelectedTags];
     if (pendingTyped && pendingTyped.toLowerCase() !== 'all') {
-      handleAddCategory(pendingTyped);
+      if (isHiddenSpaceOpen) {
+        handleAddHiddenTag(pendingTyped);
+      } else {
+        handleAddCategory(pendingTyped);
+      }
       if (!finalTags.some((t) => t.toLowerCase() === pendingTyped.toLowerCase())) {
         finalTags.push(pendingTyped);
       }
     }
-    if (finalTags.length === 0 || selectedNoteIds.length === 0) {
+    if (finalTags.length === 0 || activeIds.length === 0) {
       setShowBatchTagModal(false);
       setBatchTagInput('');
       return;
     }
 
-    const idSet = new Set(selectedNoteIds);
+    const idSet = new Set(activeIds);
     const now = Date.now();
     setNotes((prevNotes) =>
       prevNotes.map((n) => {
@@ -1242,6 +1628,7 @@ export default function App() {
     setShowBatchTagModal(false);
     setBatchTagInput('');
     setSelectedNoteIds([]);
+    setHiddenSelectedIds([]);
   };
 
   // Restore Note from Trash
@@ -1428,6 +1815,54 @@ export default function App() {
     return result;
   }, [archivedNotes, searchQuery, selectedArchiveCategory]);
 
+  const hiddenTagSummary = useMemo(
+    () => computeHiddenTagSummary(hiddenNotes, hiddenCustomTags),
+    [hiddenNotes, hiddenCustomTags]
+  );
+
+  useEffect(() => {
+    const resolved = resolveActiveCategoryAfterChange(
+      selectedHiddenCategory,
+      hiddenTagSummary.tags
+    );
+    if (resolved !== selectedHiddenCategory) {
+      setSelectedHiddenCategory(resolved);
+    }
+  }, [selectedHiddenCategory, hiddenTagSummary.tags]);
+
+  const hiddenFilteredNotes = useMemo(() => {
+    let result = [...hiddenNotes];
+    if (hiddenSearchQuery.trim()) {
+      const q = hiddenSearchQuery.toLowerCase();
+      result = result.filter(
+        (n) =>
+          n.title.toLowerCase().includes(q) ||
+          n.content.toLowerCase().includes(q) ||
+          n.tags?.some((t) => t.toLowerCase().includes(q)) ||
+          n.checklist?.some((c) => c.text.toLowerCase().includes(q))
+      );
+    }
+    if (selectedHiddenCategory !== 'All') {
+      const target = selectedHiddenCategory.toLowerCase();
+      result = result.filter(
+        (n) =>
+          n.tags?.some((t) => t.toLowerCase() === target) ||
+          n.category?.toLowerCase() === target
+      );
+    }
+    const pinned = result.filter((n) => n.isPinned);
+    const unpinned = result.filter((n) => !n.isPinned);
+    return [...pinned, ...unpinned];
+  }, [hiddenNotes, hiddenSearchQuery, selectedHiddenCategory]);
+
+  useEffect(() => {
+    const validHiddenIds = new Set(hiddenFilteredNotes.map((n) => n.id));
+    setHiddenSelectedIds((prev) => {
+      const filtered = prev.filter((id) => validHiddenIds.has(id));
+      return filtered.length === prev.length ? prev : filtered;
+    });
+  }, [hiddenFilteredNotes]);
+
   const currentTabNotes = activeTab === 'archive' ? archivedFilteredNotes : allFilteredNotes;
 
   // Automatically prune any stale IDs from selectedNoteIds when notes change
@@ -1509,6 +1944,58 @@ export default function App() {
         mdFile.text().then((raw) => importMarkdownContent(raw, mdFile.name)).catch(() => {});
       }}
     >
+      {/* Main Workspace (Regular Space vs Bare-Minimal Hidden Space) */}
+      {isHiddenSpaceOpen ? (
+        <HiddenSpaceView
+          notes={hiddenFilteredNotes}
+          totalHiddenCount={hiddenNotes.length}
+          searchQuery={hiddenSearchQuery}
+          onSearchChange={setHiddenSearchQuery}
+          isGridView={isGridView}
+          onSelectGridView={setIsGridView}
+          selectedCategory={selectedHiddenCategory}
+          onSelectCategory={setSelectedHiddenCategory}
+          hiddenTags={hiddenTagSummary.tags}
+          tagCounts={hiddenTagSummary.counts}
+          onAddTag={handleAddHiddenTag}
+          onRemoveTag={handleRemoveHiddenTag}
+          layoutMode={layoutMode}
+          tagRailVisibility={tagRailVisibility}
+          onSetTagsRailExpanded={handleSetTagsRailExpanded}
+          selectedNoteIds={hiddenSelectedIds}
+          onToggleSelection={handleToggleNoteSelection}
+          onHoldNote={handleHoldNoteStart}
+          onReleaseHoldWithoutDrag={handleHoldNoteReleaseWithoutDrag}
+          onReorderNotes={(orderedIds) => {
+            setHiddenSelectedIds([]);
+            handleReorderNotes(orderedIds);
+          }}
+          lastPinnedId={lastPinnedId}
+          onSelectNote={(selected) => {
+            captureFabOrigin();
+            setActiveNote(selected);
+          }}
+          onTogglePin={handleTogglePin}
+          onRestoreFromHidden={handleRestoreHiddenNote}
+          onShareNote={(noteToShare) => setNotesToShare([noteToShare])}
+          onEditDetails={openEditNoteDetailsModal}
+          onToggleCheckItem={handleToggleCheckItem}
+          onCreateRegularNote={(e) => handleCreateHiddenNote('TEXT', e)}
+          onCreateHandwritingNote={(e) => handleCreateHiddenNote('HANDWRITING', e)}
+          onExitHiddenSpace={() => {
+            setIsHiddenSpaceOpen(false);
+            setHiddenSelectedIds([]);
+            setHiddenSearchQuery('');
+          }}
+          isAnyOverlayModalOpen={Boolean(
+            activeNote ||
+              editingDetailsNote ||
+              showBatchTagModal ||
+              notesToShare.length > 0
+          )}
+        />
+      ) : (
+      <>
       {/* Liquid Glass Header */}
       <LiquidHeader
         searchQuery={searchQuery}
@@ -1520,6 +2007,13 @@ export default function App() {
         compactLandscape={layoutMode.isCompactHeightLandscape}
       />
 
+      <PullDownLockIndicator
+        pullDistancePx={hiddenPullState.pullDistancePx}
+        progress={hiddenPullState.progress}
+        isArmed={hiddenPullState.isArmed}
+        visible={hiddenPullState.visible}
+      />
+
       {/* Main Workspace: All 4 menus permanently preloaded for instant, smooth GPU switching */}
       <main
         data-active-tab={activeTab}
@@ -1527,8 +2021,22 @@ export default function App() {
         onPointerMove={handleMainPointerMove}
         onPointerUp={handleMainPointerUp}
         onPointerCancel={handleMainPointerCancel}
+        onTouchStart={(e) => {
+          if (e.touches.length === 1) {
+            beginPullToUnlock('touch', e.touches[0].clientX, e.touches[0].clientY, e.target);
+          }
+        }}
+        onTouchMove={(e) => {
+          if (e.touches.length === 1) {
+            movePullToUnlock('touch', e.touches[0].clientX, e.touches[0].clientY);
+          }
+        }}
+        onTouchEnd={() => endPullToUnlock('touch', false)}
+        onTouchCancel={() => endPullToUnlock('touch', true)}
         onClickCapture={handleMainClickCapture}
-        className={`max-w-6xl w-full mx-auto px-3 sm:px-6 flex-1 overflow-x-hidden relative touch-pan-y ${
+        className={`max-w-6xl w-full mx-auto px-3 sm:px-6 flex-1 overflow-x-hidden relative touch-pan-y overscroll-y-contain ${
+          hiddenPullState.visible ? 'select-none' : ''
+        } ${
           layoutMode.isCompactHeightLandscape ? 'pt-2' : 'pt-4'
         }`}
       >
@@ -1543,6 +2051,14 @@ export default function App() {
           className={getTabPanelClassName('notes')}
         >
           <div
+            style={{
+              transform: hiddenPullState.visible
+                ? `translate3d(0, ${Math.min(82, Math.round(hiddenPullState.pullDistancePx * 0.72))}px, 0)`
+                : 'translate3d(0, 0, 0)',
+              transition: hiddenPullState.visible
+                ? 'none'
+                : 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)',
+            }}
             className={
               tagRailVisibility.showLeftTagRailPanel
                 ? `flex items-start ${layoutMode.isCompactHeightLandscape ? 'gap-2.5' : 'gap-4'}`
@@ -1641,6 +2157,7 @@ export default function App() {
                         onTogglePin={handleTogglePin}
                         onArchive={handleArchiveNote}
                         onUnarchive={handleUnarchiveNote}
+                        onHide={handleHideNote}
                         onDelete={handleDeleteNote}
                         onShare={(noteToShare) => setNotesToShare([noteToShare])}
                         onEditDetails={openEditNoteDetailsModal}
@@ -1834,23 +2351,29 @@ export default function App() {
               customCategories={customCategories}
               onAddCategory={handleAddCategory}
               onRemoveCategory={handleRemoveCategory}
-              notes={notes}
+              notes={notes.filter((n) => !n.isHidden)}
               onOpenWelcomeTour={() => setIsWelcomeOpen(true)}
               onOpenWhatsNew={() => setIsWhatsNewOpen(true)}
               onWipeData={() => {
                 localStorage.removeItem(STORAGE_NOTES_KEY);
                 localStorage.removeItem('aurora_user_tags_v2');
+                localStorage.removeItem('aurora_hidden_tags_v1');
                 syncNotesToPrivateExternalStorage([], isDbEncryptionEnabled, true);
                 setNotes([]);
                 setCustomCategories([]);
+                setHiddenCustomTags([]);
                 setSelectedCategory('All');
+                setSelectedHiddenCategory('All');
                 setSelectedNoteIds([]);
+                setHiddenSelectedIds([]);
                 setLastCleanupSummary('Wiped all notes and cleaned private external storage');
               }}
             />
           )}
         </section>
       </main>
+      </>
+      )}
 
       {/* Batch Delete Confirmation Modal */}
       {showBatchDeleteConfirm && selectedNoteIds.length > 0 && (
@@ -1892,7 +2415,7 @@ export default function App() {
       )}
 
       {/* Batch Tag Together Modal (Opened when selecting multiple notes and tapping Tag) */}
-      {showBatchTagModal && selectedNoteIds.length > 0 && (
+      {showBatchTagModal && (isHiddenSpaceOpen ? hiddenSelectedIds.length > 0 : selectedNoteIds.length > 0) && (
         <div
           data-testid="batch-tag-modal"
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-fade-in"
@@ -1910,7 +2433,7 @@ export default function App() {
             <div className="flex items-center justify-between">
               <h3 className="font-bold text-sm text-[#1E1A24] dark:text-[#F7EEFC] flex items-center gap-1.5">
                 <Tag className="w-4 h-4 text-[#5925DC] dark:text-[#C296FD]" />
-                <span>Tag {selectedNoteIds.length} Selected Notes</span>
+                <span>Tag {(isHiddenSpaceOpen ? hiddenSelectedIds : selectedNoteIds).length} Selected Notes</span>
               </h3>
               <button
                 type="button"
@@ -1956,15 +2479,19 @@ export default function App() {
               </button>
             </div>
 
-            {/* Existing Tags List */}
+            {/* Existing Tags List (strictly isolated between Regular vs Hidden Space) */}
             {(() => {
-              const allTags = Array.from(
-                new Set([
-                  ...customCategories,
-                  ...notes.flatMap((n) => n.tags || []),
-                  ...batchSelectedTags,
-                ])
-              ).filter((t) => t.trim() && t.toLowerCase() !== 'all');
+              const allTags = isHiddenSpaceOpen
+                ? Array.from(new Set([...hiddenTagSummary.tags, ...batchSelectedTags])).filter(
+                    (t) => t.trim() && t.toLowerCase() !== 'all'
+                  )
+                : Array.from(
+                    new Set([
+                      ...customCategories,
+                      ...notes.filter((n) => !n.isHidden).flatMap((n) => n.tags || []),
+                      ...batchSelectedTags,
+                    ])
+                  ).filter((t) => t.trim() && t.toLowerCase() !== 'all');
 
               if (allTags.length === 0) return null;
 
@@ -2090,7 +2617,7 @@ export default function App() {
                     'Ideas',
                     'Checklist',
                     'Journal',
-                    ...customCategories,
+                    ...(editingDetailsNote.isHidden ? hiddenTagSummary.tags : customCategories),
                     ...detailsTags,
                   ])
                 ).map((cat) => (
@@ -2199,8 +2726,8 @@ export default function App() {
         />
       )}
 
-      {/* Floating Circular UI Element in the Down Right Corner (only on active Notes tab when not holding/selecting a note) */}
-      {activeTab === 'notes' && selectedNoteIds.length === 0 && (
+      {/* Floating Circular UI Element in the Down Right Corner (only on active regular Notes tab when not holding/selecting a note) */}
+      {!isHiddenSpaceOpen && activeTab === 'notes' && selectedNoteIds.length === 0 && (
         <motion.button
           ref={fabButtonRef}
           type="button"
@@ -2231,37 +2758,57 @@ export default function App() {
         archivedCount={archivedNotes.length}
         trashCount={trashedNotes.length}
         isHapticsEnabled={isHapticsEnabled}
-        selectedCount={selectedNoteIds.length}
+        selectedCount={isHiddenSpaceOpen ? hiddenSelectedIds.length : selectedNoteIds.length}
         isArchiveTab={activeTab === 'archive'}
+        isHiddenSpace={isHiddenSpaceOpen}
         compactLandscape={layoutMode.isCompactHeightLandscape}
         onShareSelected={() => {
-          // Even if the user taps Share rapidly while 2+ notes are selected,
-          // strictly export ONLY the firstly selected note (preserving selection order).
-          const firstSelectedOnly = resolveFirstSelectedNoteForShare(
-            currentTabNotes,
-            selectedNoteIds
-          );
+          const activeIds = isHiddenSpaceOpen ? hiddenSelectedIds : selectedNoteIds;
+          const pool = isHiddenSpaceOpen ? hiddenFilteredNotes : currentTabNotes;
+          const firstSelectedOnly = resolveFirstSelectedNoteForShare(pool, activeIds);
           if (firstSelectedOnly.length > 0) {
             setNotesToShare(firstSelectedOnly);
           }
         }}
         onTagSelected={handleOpenBatchTagModal}
+        onHideSelected={() => handleHideNotesBatch(selectedNoteIds)}
         onArchiveOrRestoreSelected={() => {
-          if (activeTab === 'archive') {
+          if (isHiddenSpaceOpen) {
+            handleRestoreHiddenNotesBatch(hiddenSelectedIds);
+          } else if (activeTab === 'archive') {
             handleUnarchiveNotesBatch(selectedNoteIds);
           } else {
             handleArchiveNotesBatch(selectedNoteIds);
           }
         }}
         onEditSelected={() => {
-          const target = currentTabNotes.find((n) => selectedNoteIds.includes(n.id));
+          const activeIds = isHiddenSpaceOpen ? hiddenSelectedIds : selectedNoteIds;
+          const pool = isHiddenSpaceOpen ? hiddenFilteredNotes : currentTabNotes;
+          const target = pool.find((n) => activeIds.includes(n.id));
           if (target) {
             openEditNoteDetailsModal(target);
           }
         }}
         onDeleteSelected={() => setShowBatchDeleteConfirm(true)}
-        onClearSelection={() => setSelectedNoteIds([])}
+        onClearSelection={() => {
+          if (isHiddenSpaceOpen) {
+            setHiddenSelectedIds([]);
+          } else {
+            setSelectedNoteIds([]);
+          }
+        }}
         swipeSyncRef={liquidNavbarSwipeSyncRef}
+      />
+
+      {/* Hidden Space Unlock Modal */}
+      <HiddenSpaceAuthModal
+        isOpen={isHiddenAuthOpen}
+        onClose={() => setIsHiddenAuthOpen(false)}
+        onUnlocked={() => {
+          setIsHiddenAuthOpen(false);
+          setSelectedNoteIds([]);
+          setIsHiddenSpaceOpen(true);
+        }}
       />
 
       {/* Note Editor Modal with Circular Reveal & Predictive Back */}
@@ -2270,26 +2817,30 @@ export default function App() {
           <NoteEditorModal
             key={activeNote.id}
             note={activeNote}
-            customCategories={Array.from(
-              new Set([
-                ...customCategories,
-                ...notes
-                  .filter((n) => !n.isDeleted)
-                  .flatMap((n) => [
-                    ...(n.tags || []),
-                    ...(n.category && n.category.trim().toLowerCase() !== 'general'
-                      ? [n.category]
-                      : []),
-                  ]),
-              ])
-            ).filter((t) => t.trim() && t.toLowerCase() !== 'all')}
+            customCategories={
+              activeNote.isHidden
+                ? hiddenTagSummary.tags
+                : Array.from(
+                    new Set([
+                      ...customCategories,
+                      ...notes
+                        .filter((n) => !n.isDeleted && !n.isHidden)
+                        .flatMap((n) => [
+                          ...(n.tags || []),
+                          ...(n.category && n.category.trim().toLowerCase() !== 'general'
+                            ? [n.category]
+                            : []),
+                        ]),
+                    ])
+                  ).filter((t) => t.trim() && t.toLowerCase() !== 'all')
+            }
             revealOrigin={editorRevealOrigin}
             onSave={handleSaveActiveNote}
             onUnarchive={handleUnarchiveNote}
             onDelete={(id) => handleDeleteNote(id, null)}
             onRestoreFromTrash={handleRestoreNote}
             onPermanentDelete={handlePermanentDelete}
-            onCreateTag={handleAddCategory}
+            onCreateTag={activeNote.isHidden ? handleAddHiddenTag : handleAddCategory}
             onClose={() => setActiveNote(null)}
           />
         )}
