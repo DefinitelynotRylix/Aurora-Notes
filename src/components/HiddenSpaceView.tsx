@@ -1,9 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Lock,
   Search,
   X,
-  Shield,
   Plus,
   Paintbrush,
   FileText,
@@ -47,13 +45,12 @@ interface HiddenSpaceViewProps {
   onToggleCheckItem: (noteId: string, itemId: string, e: React.MouseEvent) => void;
   onCreateRegularNote: (e?: React.MouseEvent) => void;
   onCreateHandwritingNote: (e?: React.MouseEvent) => void;
-  onExitHiddenSpace: () => void;
   isAnyOverlayModalOpen: boolean;
 }
 
 export const HiddenSpaceView: React.FC<HiddenSpaceViewProps> = ({
   notes,
-  totalHiddenCount,
+  totalHiddenCount: _totalHiddenCount,
   searchQuery,
   onSearchChange,
   isGridView,
@@ -81,7 +78,6 @@ export const HiddenSpaceView: React.FC<HiddenSpaceViewProps> = ({
   onToggleCheckItem,
   onCreateRegularNote,
   onCreateHandwritingNote,
-  onExitHiddenSpace,
   isAnyOverlayModalOpen,
 }) => {
   const [isPrivacyShieldActive, setIsPrivacyShieldActive] = useState(false);
@@ -140,67 +136,14 @@ export const HiddenSpaceView: React.FC<HiddenSpaceViewProps> = ({
       onContextMenu={(e) => e.preventDefault()}
       className="min-h-screen bg-[#FAF8FB] dark:bg-[#120E17] text-[#1E1A24] dark:text-[#F7EEFC] flex flex-col select-none pb-24"
     >
-      {/* Bare-Minimal Hidden Space Header: Lock/Exit + Title + Search + View Mode Toggle */}
-      <header className="sticky top-0 z-30 w-full backdrop-blur-xl bg-white/85 dark:bg-[#161020]/88 border-b border-[#5925DC]/25 dark:border-[#9D5AF5]/30 transition-colors">
+      {/* Bare-Minimal Header: Search Bar + View Mode Selector */}
+      <header className="sticky top-0 z-30 w-full backdrop-blur-xl bg-white/85 dark:bg-[#161020]/88 border-b border-[#EADBFC]/70 dark:border-[#322742] transition-colors">
         <div
-          className={`max-w-6xl mx-auto px-3 sm:px-6 flex flex-col ${
-            compactLandscape ? 'py-1.5 gap-1.5' : 'py-2.5 sm:py-3 gap-2.5'
+          className={`max-w-6xl mx-auto px-3 sm:px-6 flex items-center gap-2 sm:gap-3 ${
+            compactLandscape ? 'py-2' : 'py-2.5 sm:py-3'
           }`}
         >
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0">
-              <button
-                type="button"
-                data-testid="hidden-space-exit-btn"
-                onClick={onExitHiddenSpace}
-                aria-label="Lock and exit Hidden Space"
-                className={`inline-flex items-center gap-1.5 rounded-xl bg-[#F4EBFF] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD] border border-[#D6BBFB] dark:border-[#7D49D4] font-bold hover:opacity-90 active:scale-95 transition-all cursor-pointer shrink-0 ${
-                  compactLandscape ? 'px-2.5 py-1 text-[11px]' : 'px-3 py-1.5 text-xs'
-                }`}
-              >
-                <Lock className="w-3.5 h-3.5" />
-                <span>Lock</span>
-              </button>
-
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5">
-                  <h1
-                    className={`font-bold tracking-tight text-[#1E1A24] dark:text-[#F7EEFC] truncate ${
-                      compactLandscape ? 'text-sm' : 'text-base sm:text-lg'
-                    }`}
-                  >
-                    Hidden Space
-                  </h1>
-                  <span
-                    className={`rounded-full font-bold bg-[#5925DC]/10 dark:bg-[#9D5AF5]/20 text-[#5925DC] dark:text-[#C296FD] shrink-0 ${
-                      compactLandscape ? 'px-1.5 py-0.2 text-[10px]' : 'px-2 py-0.5 text-[11px]'
-                    }`}
-                  >
-                    {totalHiddenCount}
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2 shrink-0">
-              <span
-                data-testid="hidden-space-shield-badge"
-                title="Screenshot & screen capture protection active"
-                className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 text-[10.5px] font-bold"
-              >
-                <Shield className="w-3 h-3" />
-                <span>Capture Protected</span>
-              </span>
-
-              <ViewModeRollableButton
-                isGridView={isGridView}
-                onSelectGridView={onSelectGridView}
-                compact={compactLandscape}
-              />
-            </div>
-          </div>
-
-          <div className="relative flex items-center w-full">
+          <div className="relative flex items-center flex-1 min-w-0">
             <Search
               className={`absolute left-3 text-[#797487] dark:text-[#A39BAC] pointer-events-none ${
                 compactLandscape ? 'w-3.5 h-3.5' : 'w-4 h-4'
@@ -209,8 +152,8 @@ export const HiddenSpaceView: React.FC<HiddenSpaceViewProps> = ({
             <input
               type="text"
               data-testid="hidden-space-search-input"
-              aria-label="Search hidden notes"
-              placeholder="Search hidden notes..."
+              aria-label="Search notes"
+              placeholder="Search notes..."
               value={searchQuery}
               onChange={(e) => onSearchChange(e.target.value)}
               className={`w-full pl-9 pr-8 rounded-xl bg-white/90 dark:bg-[#1B1524] border border-[#EADBFC] dark:border-[#322742] text-xs text-[#1E1A24] dark:text-[#F7EEFC] placeholder:text-[#797487]/65 dark:placeholder:text-[#A39BAC]/60 focus:outline-none focus:border-[#5925DC] dark:focus:border-[#9D5AF5] transition-all ${
@@ -228,6 +171,12 @@ export const HiddenSpaceView: React.FC<HiddenSpaceViewProps> = ({
               </button>
             )}
           </div>
+
+          <ViewModeRollableButton
+            isGridView={isGridView}
+            onSelectGridView={onSelectGridView}
+            compact={compactLandscape}
+          />
         </div>
       </header>
 
@@ -306,12 +255,12 @@ export const HiddenSpaceView: React.FC<HiddenSpaceViewProps> = ({
                   <EyeOff className="w-7 h-7 stroke-[1.5]" />
                 </div>
                 <h2 className="font-bold text-base text-[#1E1A24] dark:text-[#F7EEFC] mb-1">
-                  {searchQuery ? 'No matching hidden notes' : 'No hidden notes yet'}
+                  {searchQuery ? 'No matching notes' : 'No notes yet'}
                 </h2>
                 <p className="text-xs text-[#797487] dark:text-[#A39BAC] max-w-xs">
                   {searchQuery
                     ? 'Try a different keyword or reset the tag filter.'
-                    : 'Use the buttons below to write a hidden note or handwriting note. Restore any note first if you want to archive or trash it.'}
+                    : 'Use the buttons below to write a note or handwriting note.'}
                 </p>
               </div>
             ) : (
@@ -396,19 +345,15 @@ export const HiddenSpaceView: React.FC<HiddenSpaceViewProps> = ({
           data-testid="hidden-privacy-shield"
           className="fixed inset-0 z-[90] backdrop-blur-2xl bg-[#120E17]/88 flex flex-col items-center justify-center p-6 text-center text-white"
         >
-          <div className="w-14 h-14 rounded-2xl bg-[#5925DC]/30 border border-[#C296FD]/40 flex items-center justify-center mb-3">
-            <Shield className="w-7 h-7 text-[#C296FD]" />
+          <div className="w-14 h-14 rounded-2xl bg-[#5925DC]/30 border border-[#C296FD]/40 flex items-center justify-center mb-4">
+            <EyeOff className="w-7 h-7 text-[#C296FD]" />
           </div>
-          <h3 className="text-base font-bold mb-1">Hidden Space Protected</h3>
-          <p className="text-xs text-white/75 max-w-xs mb-4">
-            Display masked to prevent screen capture or background preview exposure.
-          </p>
           <button
             type="button"
             onClick={() => setIsPrivacyShieldActive(false)}
             className="px-4 py-2 rounded-xl bg-[#9D5AF5] text-white text-xs font-bold shadow-md cursor-pointer active:scale-95"
           >
-            Resume Hidden Space
+            Resume
           </button>
         </div>
       )}

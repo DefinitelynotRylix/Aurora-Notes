@@ -13,9 +13,12 @@ import { WelcomeTourModal } from './components/WelcomeTourModal';
 import { WhatsNewModal, CURRENT_WHATS_NEW_VERSION } from './components/WhatsNewModal';
 import { ShareNoteModal } from './components/ShareNoteModal';
 import { PullDownLockIndicator } from './components/PullDownLockIndicator';
-import { HiddenSpaceAuthModal } from './components/HiddenSpaceAuthModal';
 import { HiddenSpaceView } from './components/HiddenSpaceView';
-import { isNativeLockEnabled, verifyWithAndroidNativeLock } from './utils/nativeAuth';
+import {
+  isNativeLockEnabled,
+  verifyWithAndroidNativeLock,
+  verifyHiddenSpaceNativeLock,
+} from './utils/nativeAuth';
 import {
   PRIVATE_EXTERNAL_FILE_PREFIX,
   ENC_STORAGE_PREFIX,
@@ -245,11 +248,18 @@ export default function App() {
     return false;
   };
 
+  const unlockHiddenSpaceWithNativeDeviceLock = async () => {
+    const result = await verifyHiddenSpaceNativeLock();
+    if (result.success) {
+      setSelectedNoteIds([]);
+      setIsHiddenSpaceOpen(true);
+    }
+  };
+
   const beginPullToUnlock = (id: number | 'touch', clientX: number, clientY: number, target: EventTarget | null) => {
     if (
       activeTab !== 'notes' ||
       isHiddenSpaceOpen ||
-      isHiddenAuthOpen ||
       selectedNoteIds.length > 0 ||
       activeNote !== null ||
       isWelcomeOpen ||
@@ -277,7 +287,7 @@ export default function App() {
   const movePullToUnlock = (id: number | 'touch', clientX: number, clientY: number) => {
     const pull = pullUnlockRef.current;
     if (!pull || pull.id !== id) return;
-    if (activeTab !== 'notes' || isHiddenSpaceOpen || isHiddenAuthOpen || selectedNoteIds.length > 0 || activeNote !== null) {
+    if (activeTab !== 'notes' || isHiddenSpaceOpen || selectedNoteIds.length > 0 || activeNote !== null) {
       pullUnlockRef.current = null;
       setHiddenPullState({ pullDistancePx: 0, progress: 0, isArmed: false, visible: false });
       return;
@@ -337,7 +347,7 @@ export default function App() {
           // ignore
         }
       }
-      setIsHiddenAuthOpen(true);
+      void unlockHiddenSpaceWithNativeDeviceLock();
     }
   };
 
@@ -595,7 +605,6 @@ export default function App() {
 
   // Hidden Space (Private Second Space) state
   const [isHiddenSpaceOpen, setIsHiddenSpaceOpen] = useState(false);
-  const [isHiddenAuthOpen, setIsHiddenAuthOpen] = useState(false);
   const [hiddenSearchQuery, setHiddenSearchQuery] = useState('');
   const [selectedHiddenCategory, setSelectedHiddenCategory] = useState('All');
   const [hiddenCustomTags, setHiddenCustomTags] = useState<string[]>(() => {
@@ -671,6 +680,51 @@ export default function App() {
 
   // Edit Note Details Modal state (opened when long-pressing notes in the main menu)
   const [editingDetailsNote, setEditingDetailsNote] = useState<Note | null>(null);
+
+  // Back gesture / browser Back / Escape exits Hidden Space cleanly when no overlay modal is active
+  const hasHiddenOverlayModalOpen = Boolean(
+    activeNote ||
+      editingDetailsNote ||
+      showBatchTagModal ||
+      showBatchDeleteConfirm ||
+      notesToShare.length > 0
+  );
+  const hiddenOverlayOpenRef = useRef(hasHiddenOverlayModalOpen);
+  hiddenOverlayOpenRef.current = hasHiddenOverlayModalOpen;
+  const hiddenSelectionCountRef = useRef(0);
+  hiddenSelectionCountRef.current = hiddenSelectedIds.length;
+
+  useEffect(() => {
+    if (!isHiddenSpaceOpen) return;
+
+    if (!hasHiddenOverlayModalOpen && window.history.state?.auroraHiddenSpace !== true) {
+      window.history.pushState({ auroraHiddenSpace: true }, '');
+    }
+
+    const exitHiddenSpace = () => {
+      setIsHiddenSpaceOpen(false);
+      setHiddenSelectedIds([]);
+      setHiddenSearchQuery('');
+    };
+
+    const handlePopState = () => {
+      if (hiddenOverlayOpenRef.current) return;
+      exitHiddenSpace();
+    };
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !hiddenOverlayOpenRef.current && hiddenSelectionCountRef.current === 0) {
+        exitHiddenSpace();
+      }
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('popstate', handlePopState);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isHiddenSpaceOpen, hasHiddenOverlayModalOpen]);
   const [detailsTitle, setDetailsTitle] = useState('');
   const [detailsCategory, setDetailsCategory] = useState('General');
   const [detailsTags, setDetailsTags] = useState<string[]>([]);
@@ -1982,11 +2036,6 @@ export default function App() {
           onToggleCheckItem={handleToggleCheckItem}
           onCreateRegularNote={(e) => handleCreateHiddenNote('TEXT', e)}
           onCreateHandwritingNote={(e) => handleCreateHiddenNote('HANDWRITING', e)}
-          onExitHiddenSpace={() => {
-            setIsHiddenSpaceOpen(false);
-            setHiddenSelectedIds([]);
-            setHiddenSearchQuery('');
-          }}
           isAnyOverlayModalOpen={Boolean(
             activeNote ||
               editingDetailsNote ||
@@ -2798,17 +2847,6 @@ export default function App() {
           }
         }}
         swipeSyncRef={liquidNavbarSwipeSyncRef}
-      />
-
-      {/* Hidden Space Unlock Modal */}
-      <HiddenSpaceAuthModal
-        isOpen={isHiddenAuthOpen}
-        onClose={() => setIsHiddenAuthOpen(false)}
-        onUnlocked={() => {
-          setIsHiddenAuthOpen(false);
-          setSelectedNoteIds([]);
-          setIsHiddenSpaceOpen(true);
-        }}
       />
 
       {/* Note Editor Modal with Circular Reveal & Predictive Back */}

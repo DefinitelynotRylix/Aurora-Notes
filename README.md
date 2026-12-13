@@ -30,9 +30,9 @@ Open a dedicated paper canvas from the editor's **Paintbrush** button on any pho
 
 Keep sensitive notes in an isolated, **AES-256-GCM encrypted second space**:
 
-- **Pull-Down Lock Trigger**: Hide single or selected notes from the Notes menu, then pull down at the top of Notes until the circular lock emblem appears and release to unlock via **Biometric authentication** (`BiometricPrompt`) or a **4–6 digit salted PIN**.
-- **Screenshot & Screen Recording Prevention**: Automatically enables `WindowManager.LayoutParams.FLAG_SECURE` whenever Hidden Space or any hidden note is open so screenshots and screen recordings stay blocked.
-- **Minimal, Focused Workspace**: Includes search, Grid/Column view switching, isolated tags, and both **Regular Note** and **Handwritten Note** creation buttons—with no Archive, Trash, or Settings inside the vault. Notes must be explicitly restored before they can be archived or deleted.
+- **Native Pull-Down Lock Trigger**: Hide single or selected notes from the Notes menu, then pull down at the top of Notes until the circular lock emblem appears and release to unlock directly via your **native Android lockscreen** (**Biometric or System PIN/Pattern/Password** via `BiometricPrompt` with `BIOMETRIC_STRONG | BIOMETRIC_WEAK | DEVICE_CREDENTIAL`).
+- **Screenshot & Screen Recording Prevention**: Automatically enables `WindowManager.LayoutParams.FLAG_SECURE` whenever Hidden Space or any hidden note is open so screenshots and screen recordings stay blocked silently.
+- **Minimal, Focused Workspace**: Contains only search, Grid/Column view switching, isolated tags, and both **Regular Note** and **Handwritten Note** creation buttons—with no extra header labels, Lock button, Archive, Trash, or Settings inside the vault. Navigate back to return to regular Notes, or restore notes anytime before archiving or deleting them.
 
 ---
 

@@ -2726,15 +2726,13 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
           data-testid="hidden-editor-privacy-shield"
           className="fixed inset-0 z-[95] backdrop-blur-2xl bg-[#120E17]/90 flex flex-col items-center justify-center p-6 text-center text-white"
         >
-          <Shield className="w-8 h-8 text-[#C296FD] mb-2" />
-          <p className="text-sm font-bold mb-1">Hidden Note Protected</p>
-          <p className="text-xs text-white/75 mb-4">Screen capture protection active.</p>
+          <Shield className="w-8 h-8 text-[#C296FD] mb-4" />
           <button
             type="button"
             onClick={() => setIsEditorCaptureShield(false)}
             className="px-4 py-2 rounded-xl bg-[#9D5AF5] text-white text-xs font-bold cursor-pointer"
           >
-            Resume Editing
+            Resume
           </button>
         </div>
       )}

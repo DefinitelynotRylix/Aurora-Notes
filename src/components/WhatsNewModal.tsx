@@ -30,7 +30,7 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({
       title: 'Hidden Space & Screen Capture Protection',
       badge: 'PRIVACY VAULT',
       description:
-        'Hide sensitive notes into an AES-256 encrypted second space. Pull down from the top of the Notes menu until the lock emblem appears, unlock with biometrics or PIN, and manage regular or handwritten notes, isolated tags, search, and one-tap restore—with automatic screenshot protection.',
+        'Hide sensitive notes into an AES-256 encrypted second space. Pull down from the top of the Notes menu until the lock emblem appears and unlock directly with your native device lockscreen (biometric or system PIN/pattern)—with automatic screenshot & screen-recording prevention, regular or handwritten notes, isolated tags, search, and one-tap restore.',
     },
     {
       icon: <Sparkles className="w-5 h-5 text-[#5925DC] dark:text-[#C296FD]" />,

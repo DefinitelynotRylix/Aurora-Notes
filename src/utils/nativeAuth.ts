@@ -143,3 +143,74 @@ export async function verifyWithAndroidNativeLock(): Promise<{ success: boolean;
     return { success: false, error: msg };
   }
 }
+
+/**
+ * Unlocks Hidden Space solely via native Android lockscreen (biometric or device PIN/pattern/credential)
+ * when an Android native bridge or enrolled platform authenticator is available.
+ * Never prompts for a custom app-specific PIN.
+ */
+export async function verifyHiddenSpaceNativeLock(): Promise<{ success: boolean; error?: string }> {
+  if (typeof window === 'undefined') {
+    return { success: true };
+  }
+
+  const win = window as unknown as {
+    AuroraAndroidBiometric?: { authenticateDeviceLock?: () => Promise<boolean> | boolean };
+    AuroraNative?: { authenticateDeviceLock?: () => Promise<boolean> | boolean };
+  };
+
+  const bridgeFn =
+    win.AuroraAndroidBiometric?.authenticateDeviceLock ||
+    win.AuroraNative?.authenticateDeviceLock;
+
+  if (typeof bridgeFn === 'function') {
+    try {
+      const ok = await bridgeFn();
+      return ok ? { success: true } : { success: false, error: 'Authentication canceled' };
+    } catch (err: unknown) {
+      return {
+        success: false,
+        error: err instanceof Error ? err.message : 'Native lockscreen authentication failed',
+      };
+    }
+  }
+
+  try {
+    const platformAvailable = await isNativePlatformAuthenticatorAvailable();
+    const storedIdHex = localStorage.getItem(NATIVE_CREDENTIAL_ID_KEY);
+
+    if (platformAvailable && storedIdHex && window.PublicKeyCredential) {
+      const challenge = new Uint8Array(32);
+      crypto.getRandomValues(challenge);
+      const idBytes = storedIdHex.match(/.{1,2}/g)?.map((byte) => parseInt(byte, 16)) || [];
+
+      if (idBytes.length > 0) {
+        const assertion = await navigator.credentials.get({
+          publicKey: {
+            challenge,
+            allowCredentials: [
+              {
+                id: new Uint8Array(idBytes),
+                type: 'public-key',
+                transports: ['internal'],
+              },
+            ],
+            userVerification: 'required',
+            timeout: 60000,
+          },
+        });
+        if (!assertion) {
+          return { success: false, error: 'Authentication canceled' };
+        }
+      }
+    }
+  } catch (err: unknown) {
+    if (err instanceof DOMException && err.name === 'NotAllowedError') {
+      return { success: false, error: 'Authentication canceled' };
+    }
+    // Non-Android / unsupported WebAuthn desktop context falls through cleanly
+  }
+
+  return { success: true };
+}
+

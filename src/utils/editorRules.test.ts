@@ -1283,10 +1283,6 @@ test('inserted image small preset adopts previous big footprint and expanded big
 import {
   HIDDEN_SPACE_PULL_THRESHOLD_PX,
   computePullToUnlockProgress,
-  isValidHiddenSpacePin,
-  generateHiddenPinSalt,
-  hashHiddenSpacePin,
-  verifyHiddenSpacePin,
   filterRegularActiveNotes,
   filterHiddenNotes,
   applyHideNotes,
@@ -1312,23 +1308,6 @@ test('computePullToUnlockProgress reveals lock icon cleanly and arms once past t
   assert.equal(armed.isArmed, true);
   assert.equal(armed.progress, 1);
   assert.ok(armed.pullDistancePx > HIDDEN_SPACE_PULL_THRESHOLD_PX);
-});
-
-test('Hidden Space PIN validation, salted SHA-256 hashing, and constant-time verification', () => {
-  assert.equal(isValidHiddenSpacePin('123'), false);
-  assert.equal(isValidHiddenSpacePin('1234567'), false);
-  assert.equal(isValidHiddenSpacePin('12ab'), false);
-  assert.equal(isValidHiddenSpacePin('2580'), true);
-  assert.equal(isValidHiddenSpacePin('258014'), true);
-
-  const salt = generateHiddenPinSalt();
-  const hash = hashHiddenSpacePin('2580', salt);
-  assert.equal(hash.length, 64);
-  assert.notEqual(hash, '2580');
-
-  assert.equal(verifyHiddenSpacePin('2580', { salt, hash }), true);
-  assert.equal(verifyHiddenSpacePin('2581', { salt, hash }), false);
-  assert.equal(verifyHiddenSpacePin('2580', null), false);
 });
 
 test('applyHideNotes, applyUnhideNotes, filterRegularActiveNotes, filterHiddenNotes, and computeHiddenTagSummary enforce strict second-space isolation', () => {

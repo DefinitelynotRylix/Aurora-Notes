@@ -317,22 +317,6 @@ const NoteCardInner: React.FC<NoteCardProps> = ({
                       </button>
                     )}
 
-                    {/* Share Button */}
-                    {onShare && (
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onShare(note);
-                        }}
-                        aria-label={`Share ${note.title || 'note'}`}
-                        className="p-1 rounded-lg text-[#5925DC] dark:text-[#C296FD] opacity-75 hover:opacity-100 hover:bg-[#F4EBFF] dark:hover:bg-[#2B1E3E] transition-colors cursor-pointer"
-                        title="Share note"
-                      >
-                        <Share2 className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-
                     {/* Pin Button */}
                     <button
                       type="button"

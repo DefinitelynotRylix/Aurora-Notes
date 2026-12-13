@@ -28,8 +28,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.security.MessageDigest
-import java.security.SecureRandom
 
 class NotesViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -41,8 +39,6 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         const val CURRENT_MAJOR_UPDATE_ID = "1.7.0"
         private const val KEY_USER_TAGS = "key_user_created_tags_v1"
         private const val KEY_HIDDEN_USER_TAGS = "key_hidden_user_tags_v1"
-        private const val KEY_HIDDEN_PIN_SALT = "key_hidden_space_pin_salt_v1"
-        private const val KEY_HIDDEN_PIN_HASH = "key_hidden_space_pin_hash_v1"
         private const val KEY_THEME_MODE = "key_theme_mode_v1"
         private const val KEY_HAPTICS_ENABLED = "key_haptics_enabled_v1"
         private const val KEY_DB_ENCRYPTION_ENABLED = "key_room_db_encryption_enabled_v1"
@@ -78,9 +74,6 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _isHiddenSpaceUnlocked = MutableStateFlow(false)
     val isHiddenSpaceUnlocked = _isHiddenSpaceUnlocked.asStateFlow()
-
-    private val _hasHiddenPin = MutableStateFlow(!prefs.getString(KEY_HIDDEN_PIN_HASH, null).isNullOrBlank())
-    val hasHiddenPin = _hasHiddenPin.asStateFlow()
 
     private val _selectedTab = MutableStateFlow(0) // 0: Notes, 1: Archive, 2: Trash, 3: Settings
     val selectedTab = _selectedTab.asStateFlow()
@@ -313,38 +306,6 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         if (_activeEditingNote.value?.isHidden == true) {
             _activeEditingNote.value = null
         }
-    }
-
-    private fun hashPinWithSalt(pin: String, saltHex: String): String {
-        val digest = MessageDigest.getInstance("SHA-256")
-        val bytes = digest.digest("$saltHex:$pin".toByteArray(Charsets.UTF_8))
-        return bytes.joinToString("") { "%02x".format(it) }
-    }
-
-    fun setHiddenPin(rawPin: String): Boolean {
-        val clean = rawPin.trim()
-        if (clean.length !in 4..6 || clean.any { !it.isDigit() }) return false
-        val saltBytes = ByteArray(16)
-        SecureRandom().nextBytes(saltBytes)
-        val saltHex = saltBytes.joinToString("") { "%02x".format(it) }
-        val hashHex = hashPinWithSalt(clean, saltHex)
-        prefs.edit()
-            .putString(KEY_HIDDEN_PIN_SALT, saltHex)
-            .putString(KEY_HIDDEN_PIN_HASH, hashHex)
-            .apply()
-        _hasHiddenPin.value = true
-        return true
-    }
-
-    fun verifyHiddenPin(rawPin: String): Boolean {
-        val clean = rawPin.trim()
-        val saltHex = prefs.getString(KEY_HIDDEN_PIN_SALT, null) ?: return false
-        val expectedHash = prefs.getString(KEY_HIDDEN_PIN_HASH, null) ?: return false
-        val actualHash = hashPinWithSalt(clean, saltHex)
-        return MessageDigest.isEqual(
-            actualHash.toByteArray(Charsets.UTF_8),
-            expectedHash.toByteArray(Charsets.UTF_8)
-        )
     }
 
     fun setSelectedTab(tab: Int) {

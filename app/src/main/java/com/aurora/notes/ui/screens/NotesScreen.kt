@@ -1047,7 +1047,6 @@ fun NotesScreen(
                             Text(
                                 text = when {
                                     searchQuery.isNotBlank() -> "No matching notes found"
-                                    isHiddenSpace -> "Hidden Space is empty"
                                     isArchiveTab -> "No archived notes"
                                     else -> "No notes yet"
                                 },
@@ -1057,9 +1056,8 @@ fun NotesScreen(
                             Text(
                                 text = when {
                                     searchQuery.isNotBlank() -> "Try clearing your search query"
-                                    isHiddenSpace -> "Hide notes from Notes or tap + below to create one"
                                     isArchiveTab -> "Hold any note in the Notes tab to archive one or multiple notes"
-                                    else -> "Tap + to create your first note"
+                                    else -> "Tap + to create a note"
                                 },
                                 style = MaterialTheme.typography.bodySmall.copy(
                                     color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
@@ -1129,19 +1127,6 @@ fun NotesScreen(
                                     onUnarchive = if (note.isArchived || isArchiveTab) {
                                         { onUnarchiveNote(note.id) }
                                     } else null,
-                                    onHide = if (!isArchiveTab && !isHiddenSpace) {
-                                        {
-                                            selectedNoteIds.remove(note.id)
-                                            onHideNote(note.id)
-                                        }
-                                    } else null,
-                                    onRestoreFromHidden = if (isHiddenSpace) {
-                                        {
-                                            selectedNoteIds.remove(note.id)
-                                            onRestoreHiddenNote(note.id)
-                                        }
-                                    } else null,
-                                    onShare = { notesToShare = listOf(note) },
                                     onToggleCheckItem = { itemId -> onToggleCheckItem(note.id, itemId) },
                                     onDeleteTag = onDeleteTag,
                                     inkPreview = inkPreviews[note.id],
@@ -1191,7 +1176,7 @@ fun NotesScreen(
                                 )
                                 Icon(
                                     imageVector = if (isPullArmed) Icons.Default.LockOpen else Icons.Default.Lock,
-                                    contentDescription = "Hidden Space Lock",
+                                    contentDescription = "Lock emblem",
                                     tint = if (isPullArmed) Color.White else AuroraRoyalViolet,
                                     modifier = Modifier.size(16.dp)
                                 )

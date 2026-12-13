@@ -94,12 +94,7 @@ import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.filled.LockOpen
-import androidx.compose.material.icons.filled.Security
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import com.aurora.notes.ui.components.FloatingSelectionActionBar
 import com.aurora.notes.ui.screens.NoteEditorScreen
 import com.aurora.notes.ui.screens.NotesScreen
@@ -264,7 +259,6 @@ fun AuroraApp(
     val hiddenSearchQuery by viewModel.hiddenSearchQuery.collectAsState()
     val selectedHiddenCategory by viewModel.selectedHiddenCategory.collectAsState()
     val isHiddenSpaceUnlocked by viewModel.isHiddenSpaceUnlocked.collectAsState()
-    val hasHiddenPin by viewModel.hasHiddenPin.collectAsState()
     val themeMode by viewModel.themeMode.collectAsState()
 
     val isBiometricEnabled by viewModel.isBiometricEnabled.collectAsState()
@@ -446,7 +440,6 @@ fun AuroraApp(
         // Bottom selection action navbar state when holding down a note
         var selectionBarState by remember { mutableStateOf(SelectionActionBarState()) }
         var hiddenSelectionBarState by remember { mutableStateOf(SelectionActionBarState(isHiddenSpace = true)) }
-        var showHiddenUnlockDialog by remember { mutableStateOf(false) }
 
         // Screenshot & screen-recording protection (FLAG_SECURE) whenever Hidden Space or a hidden note is open
         val activityContext = LocalContext.current
@@ -556,34 +549,6 @@ fun AuroraApp(
             }
         }
 
-        if (showHiddenUnlockDialog) {
-            HiddenSpaceUnlockDialog(
-                hasPin = hasHiddenPin,
-                onDismiss = { showHiddenUnlockDialog = false },
-                onTriggerBiometricAuth = onTriggerBiometricAuth,
-                onSetPinAndUnlock = { pin ->
-                    val ok = viewModel.setHiddenPin(pin)
-                    if (ok) {
-                        showHiddenUnlockDialog = false
-                        viewModel.unlockHiddenSpace()
-                    }
-                    ok
-                },
-                onVerifyPinAndUnlock = { pin ->
-                    val ok = viewModel.verifyHiddenPin(pin)
-                    if (ok) {
-                        showHiddenUnlockDialog = false
-                        viewModel.unlockHiddenSpace()
-                    }
-                    ok
-                },
-                onBiometricUnlockSuccess = {
-                    showHiddenUnlockDialog = false
-                    viewModel.unlockHiddenSpace()
-                }
-            )
-        }
-
         val isEditorFullyCoveringScreen =
             displayedEditorNote != null &&
                 editorRevealProgress.value >= 0.999f &&
@@ -629,128 +594,40 @@ fun AuroraApp(
                         }
                     }
                 ) { hiddenPadding ->
-                    Column(
+                    NotesScreen(
+                        notes = hiddenFilteredNotes,
+                        userTags = hiddenUserTags,
+                        searchQuery = hiddenSearchQuery,
+                        onSearchChange = { viewModel.setHiddenSearchQuery(it) },
+                        selectedCategory = selectedHiddenCategory,
+                        onSelectCategory = { viewModel.setSelectedHiddenCategory(it) },
+                        isGridView = isGridView,
+                        onSelectGridView = { viewModel.setGridView(it) },
+                        onSelectNote = { viewModel.openEditNote(it) },
+                        onTogglePin = { viewModel.togglePin(it) },
+                        onDeleteNote = {},
+                        onRestoreHiddenNote = { id -> viewModel.unhideNote(id) },
+                        onRestoreHiddenNotesBatch = { ids -> viewModel.unhideNotesBatch(ids) },
+                        onToggleCheckItem = { noteId, itemId ->
+                            viewModel.toggleChecklistItem(noteId, itemId)
+                        },
+                        onSaveNoteDetails = { updatedNote -> viewModel.saveNote(updatedNote) },
+                        onReorderNotes = { orderedIds -> viewModel.reorderNotes(orderedIds, isHidden = true) },
+                        onTagNotesBatch = { ids, tags -> viewModel.tagNotesBatch(ids, tags, isHidden = true) },
+                        onCreateTag = { newTag -> viewModel.addHiddenUserTag(newTag) },
+                        onDeleteTag = { tag -> viewModel.deleteHiddenTagAndDetach(tag) },
+                        isArchiveTab = false,
+                        isHiddenSpace = true,
+                        isActiveTab = true,
+                        inkPreviews = inkPreviews,
+                        onLoadInkForNote = { noteId -> viewModel.loadInkForNote(noteId) },
+                        isTagsRailExpanded = isTagsRailExpanded,
+                        onSetTagsRailExpanded = { viewModel.setTagsRailExpanded(it) },
+                        onSelectionBarStateChange = { state -> hiddenSelectionBarState = state },
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(hiddenPadding)
-                    ) {
-                        // Bare-minimal Hidden Space header: Lock/Exit button + Capture Protection badge (no Archive/Trash/Settings)
-                        Box(
-                            modifier = Modifier.fillMaxWidth(),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .widthIn(max = hiddenAdaptive.gridMaxWidth)
-                                    .padding(
-                                        horizontal = hiddenAdaptive.horizontalPadding,
-                                        vertical = if (hiddenAdaptive.isCompactHeightLandscape) 6.dp else 10.dp
-                                    ),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    Surface(
-                                        shape = RoundedCornerShape(12.dp),
-                                        color = AuroraRoyalViolet.copy(alpha = 0.14f),
-                                        border = BorderStroke(1.dp, AuroraRoyalViolet.copy(alpha = 0.45f)),
-                                        modifier = Modifier.clickable { viewModel.lockHiddenSpace() }
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.Lock,
-                                                contentDescription = "Lock Hidden Space",
-                                                tint = AuroraRoyalViolet,
-                                                modifier = Modifier.size(15.dp)
-                                            )
-                                            Text(
-                                                text = "Lock",
-                                                fontSize = 12.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = AuroraRoyalViolet
-                                            )
-                                        }
-                                    }
-
-                                    Text(
-                                        text = "Hidden Space",
-                                        style = MaterialTheme.typography.titleMedium.copy(
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 18.sp
-                                        )
-                                    )
-                                }
-
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = AuroraRoyalViolet.copy(alpha = 0.10f),
-                                    border = BorderStroke(1.dp, AuroraRoyalViolet.copy(alpha = 0.3f))
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Security,
-                                            contentDescription = null,
-                                            tint = AuroraRoyalViolet,
-                                            modifier = Modifier.size(12.dp)
-                                        )
-                                        Text(
-                                            text = "Capture Protected",
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = AuroraRoyalViolet
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        NotesScreen(
-                            notes = hiddenFilteredNotes,
-                            userTags = hiddenUserTags,
-                            searchQuery = hiddenSearchQuery,
-                            onSearchChange = { viewModel.setHiddenSearchQuery(it) },
-                            selectedCategory = selectedHiddenCategory,
-                            onSelectCategory = { viewModel.setSelectedHiddenCategory(it) },
-                            isGridView = isGridView,
-                            onSelectGridView = { viewModel.setGridView(it) },
-                            onSelectNote = { viewModel.openEditNote(it) },
-                            onTogglePin = { viewModel.togglePin(it) },
-                            onDeleteNote = {},
-                            onRestoreHiddenNote = { id -> viewModel.unhideNote(id) },
-                            onRestoreHiddenNotesBatch = { ids -> viewModel.unhideNotesBatch(ids) },
-                            onToggleCheckItem = { noteId, itemId ->
-                                viewModel.toggleChecklistItem(noteId, itemId)
-                            },
-                            onSaveNoteDetails = { updatedNote -> viewModel.saveNote(updatedNote) },
-                            onReorderNotes = { orderedIds -> viewModel.reorderNotes(orderedIds, isHidden = true) },
-                            onTagNotesBatch = { ids, tags -> viewModel.tagNotesBatch(ids, tags, isHidden = true) },
-                            onCreateTag = { newTag -> viewModel.addHiddenUserTag(newTag) },
-                            onDeleteTag = { tag -> viewModel.deleteHiddenTagAndDetach(tag) },
-                            isArchiveTab = false,
-                            isHiddenSpace = true,
-                            isActiveTab = true,
-                            inkPreviews = inkPreviews,
-                            onLoadInkForNote = { noteId -> viewModel.loadInkForNote(noteId) },
-                            isTagsRailExpanded = isTagsRailExpanded,
-                            onSetTagsRailExpanded = { viewModel.setTagsRailExpanded(it) },
-                            onSelectionBarStateChange = { state -> hiddenSelectionBarState = state },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f)
-                        )
-                    }
+                    )
                 }
             } else {
             Scaffold(
@@ -805,7 +682,25 @@ fun AuroraApp(
                             onArchiveNotesBatch = { ids -> viewModel.archiveNotesBatch(ids) },
                             onHideNote = { id -> viewModel.hideNote(id) },
                             onHideNotesBatch = { ids -> viewModel.hideNotesBatch(ids) },
-                            onTriggerHiddenSpaceUnlock = { showHiddenUnlockDialog = true },
+                            onTriggerHiddenSpaceUnlock = {
+                                val canDeviceAuth = BiometricManager.from(activityContext).canAuthenticate(
+                                    BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                                        BiometricManager.Authenticators.BIOMETRIC_WEAK or
+                                        BiometricManager.Authenticators.DEVICE_CREDENTIAL
+                                ) == BiometricManager.BIOMETRIC_SUCCESS
+                                if (canDeviceAuth) {
+                                    onTriggerBiometricAuth(
+                                        { viewModel.unlockHiddenSpace() },
+                                        { /* Cancelled or failed: stay in Notes */ }
+                                    )
+                                } else {
+                                    Toast.makeText(
+                                        activityContext,
+                                        "Set a screen lock (PIN, pattern, or biometric) in Android Settings to unlock.",
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                }
+                            },
                             onToggleCheckItem = { noteId, itemId ->
                                 viewModel.toggleChecklistItem(noteId, itemId)
                             },
@@ -1290,7 +1185,7 @@ private fun WhatsNewDialog(
             WhatsNewFeatureItem(
                 title = "Hidden Space & Screen Capture Protection",
                 badge = "PRIVACY VAULT",
-                description = "Hide sensitive notes into an AES-256 encrypted second space. Pull down on Notes until the lock circle appears, unlock with biometrics or your 4–6 digit PIN, and create regular or handwritten notes, filter by isolated tags, or restore notes anytime—with FLAG_SECURE screenshot & screen-recording prevention.",
+                description = "Hide sensitive notes into an AES-256 encrypted second space. Pull down on Notes until the lock circle appears, unlock directly with your native Android lockscreen (biometric or device PIN/pattern), and create regular or handwritten notes, filter by isolated tags, or restore notes anytime—with automatic FLAG_SECURE screenshot & screen-recording prevention.",
                 icon = Icons.Default.Lock
             ),
             WhatsNewFeatureItem(
@@ -2143,201 +2038,6 @@ private fun HiddenSpaceFabHost(
                     imageVector = if (isExpanded) Icons.Default.Close else Icons.Default.Add,
                     contentDescription = if (isExpanded) "Close Menu" else "New Hidden Note"
                 )
-            }
-        }
-    }
-}
-
-@Composable
-private fun HiddenSpaceUnlockDialog(
-    hasPin: Boolean,
-    onDismiss: () -> Unit,
-    onTriggerBiometricAuth: (onSuccess: () -> Unit, onError: (String) -> Unit) -> Unit,
-    onSetPinAndUnlock: (String) -> Boolean,
-    onVerifyPinAndUnlock: (String) -> Boolean,
-    onBiometricUnlockSuccess: () -> Unit
-) {
-    val context = LocalContext.current
-    val adaptive = rememberAuroraAdaptiveLayout()
-    val canBiometric = remember(context) {
-        BiometricManager.from(context).canAuthenticate(
-            BiometricManager.Authenticators.BIOMETRIC_STRONG or
-                BiometricManager.Authenticators.BIOMETRIC_WEAK or
-                BiometricManager.Authenticators.DEVICE_CREDENTIAL
-        ) == BiometricManager.BIOMETRIC_SUCCESS
-    }
-
-    var pinInput by remember { mutableStateOf("") }
-    var confirmPinInput by remember { mutableStateOf("") }
-    var errorMessage by remember { mutableStateOf<String?>(null) }
-
-    LaunchedEffect(canBiometric) {
-        if (canBiometric) {
-            onTriggerBiometricAuth(
-                { onBiometricUnlockSuccess() },
-                { msg ->
-                    if (msg.isNotBlank()) {
-                        errorMessage = msg
-                    }
-                }
-            )
-        }
-    }
-
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
-        Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.2.dp, AuroraRoyalViolet.copy(alpha = 0.45f)),
-            tonalElevation = 10.dp,
-            modifier = Modifier
-                .fillMaxWidth(0.90f)
-                .widthIn(max = adaptive.dialogMaxWidth)
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(20.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Surface(
-                    shape = CircleShape,
-                    color = AuroraRoyalViolet.copy(alpha = 0.14f),
-                    modifier = Modifier.size(54.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Default.LockOpen,
-                            contentDescription = null,
-                            tint = AuroraRoyalViolet,
-                            modifier = Modifier.size(26.dp)
-                        )
-                    }
-                }
-
-                Text(
-                    text = if (hasPin) "Unlock Hidden Space" else "Set Hidden Space PIN",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
-                )
-
-                Text(
-                    text = if (hasPin) {
-                        "Use biometric / device PIN or enter your 4–6 digit Hidden Space PIN."
-                    } else {
-                        "Create a 4–6 digit PIN to unlock Hidden Space anytime (or use biometrics)."
-                    },
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
-                    ),
-                    textAlign = TextAlign.Center
-                )
-
-                OutlinedTextField(
-                    value = pinInput,
-                    onValueChange = { next ->
-                        val digits = next.filter { it.isDigit() }.take(6)
-                        pinInput = digits
-                        errorMessage = null
-                    },
-                    label = { Text(if (hasPin) "4–6 Digit PIN" else "Create 4–6 Digit PIN") },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                if (!hasPin) {
-                    OutlinedTextField(
-                        value = confirmPinInput,
-                        onValueChange = { next ->
-                            confirmPinInput = next.filter { it.isDigit() }.take(6)
-                            errorMessage = null
-                        },
-                        label = { Text("Confirm 4–6 Digit PIN") },
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-
-                if (!errorMessage.isNullOrBlank()) {
-                    Text(
-                        text = errorMessage!!,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = AuroraDangerRed,
-                        textAlign = TextAlign.Center
-                    )
-                }
-
-                if (canBiometric) {
-                    OutlinedButton(
-                        onClick = {
-                            errorMessage = null
-                            onTriggerBiometricAuth(
-                                { onBiometricUnlockSuccess() },
-                                { msg -> errorMessage = msg }
-                            )
-                        },
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Fingerprint,
-                            contentDescription = null,
-                            tint = AuroraRoyalViolet,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Use Biometric / Device Unlock", color = AuroraRoyalViolet, fontWeight = FontWeight.Bold)
-                    }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    TextButton(onClick = onDismiss) {
-                        Text("Cancel")
-                    }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Button(
-                        onClick = {
-                            if (pinInput.length !in 4..6) {
-                                errorMessage = "Enter a 4–6 digit PIN."
-                                return@Button
-                            }
-                            if (hasPin) {
-                                if (!onVerifyPinAndUnlock(pinInput)) {
-                                    errorMessage = "Incorrect PIN. Please try again."
-                                }
-                            } else {
-                                if (pinInput != confirmPinInput) {
-                                    errorMessage = "PINs do not match."
-                                    return@Button
-                                }
-                                if (!onSetPinAndUnlock(pinInput)) {
-                                    errorMessage = "Enter a valid 4–6 digit PIN."
-                                }
-                            }
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = AuroraRoyalViolet),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Text(
-                            text = if (hasPin) "Unlock" else "Save & Unlock",
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
             }
         }
     }
