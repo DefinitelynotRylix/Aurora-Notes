@@ -936,13 +936,11 @@ fun NotesScreen(
         val haptic = LocalHapticFeedback.current
         val density = LocalDensity.current
         val gridScrollState = rememberScrollState()
-        var pullDownOffsetPx by remember { mutableFloatStateOf(0f) }
-        val pullRevealStartPx = with(density) { 72.dp.toPx() }
-        val pullThresholdPx = with(density) { 175.dp.toPx() }
-        val visualArmPx = with(density) { 84.dp.toPx() }
-        val maxPullVisualPx = with(density) { 120.dp.toPx() }
-        val pullProgress = (pullDownOffsetPx / visualArmPx).coerceIn(0f, 1f)
-        val isPullArmed = pullDownOffsetPx >= visualArmPx
+        var pullTotalDy by remember { mutableFloatStateOf(0f) }
+        var pullContentOffsetPx by remember { mutableFloatStateOf(0f) }
+        val pullRevealStartPx = with(density) { 110.dp.toPx() }
+        val pullThresholdPx = with(density) { 250.dp.toPx() }
+        val maxPullContentPaddingPx = with(density) { 240.dp.toPx() }
 
         @Composable
         fun RenderNotesGridOrEmpty(contentBottomPadding: Dp, modifier: Modifier = Modifier) {
@@ -1004,22 +1002,27 @@ fun NotesScreen(
 
                                 if (isPullingDown) {
                                     change.consume()
-                                    val effectivePull = (totalDy - pullRevealStartPx).coerceAtLeast(0f)
-                                    val armSpanPx = (pullThresholdPx - pullRevealStartPx).coerceAtLeast(1f)
-                                    val visualScale = visualArmPx / armSpanPx
-                                    val clamped = (effectivePull * visualScale).coerceIn(0f, maxPullVisualPx)
-                                    pullDownOffsetPx = clamped
-                                    if (!didTriggerArmedHaptic && clamped >= visualArmPx) {
+                                    pullTotalDy = totalDy
+                                    val contentDamped = if (totalDy <= pullThresholdPx) {
+                                        totalDy * 0.84f
+                                    } else {
+                                        pullThresholdPx * 0.84f + (totalDy - pullThresholdPx) * 0.35f
+                                    }
+                                    pullContentOffsetPx = contentDamped.coerceIn(0f, maxPullContentPaddingPx)
+
+                                    val isArmedNow = totalDy >= pullThresholdPx
+                                    if (!didTriggerArmedHaptic && isArmedNow) {
                                         didTriggerArmedHaptic = true
                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    } else if (didTriggerArmedHaptic && clamped < visualArmPx * 0.85f) {
+                                    } else if (didTriggerArmedHaptic && totalDy < pullThresholdPx * 0.88f) {
                                         didTriggerArmedHaptic = false
                                     }
                                 }
                             }
                         } finally {
-                            val shouldUnlock = isPullingDown && !wasCancelled && pullDownOffsetPx >= visualArmPx
-                            pullDownOffsetPx = 0f
+                            val shouldUnlock = isPullingDown && !wasCancelled && pullTotalDy >= pullThresholdPx
+                            pullTotalDy = 0f
+                            pullContentOffsetPx = 0f
                             if (shouldUnlock) {
                                 currentOnTriggerHiddenUnlock()
                             }
@@ -1030,8 +1033,8 @@ fun NotesScreen(
                 Modifier
             }
 
-            val pullContentTopPadding = if (enablePullToHidden && pullDownOffsetPx > 6f) {
-                with(density) { (pullDownOffsetPx * 0.65f).toDp() }
+            val pullContentTopPadding = if (enablePullToHidden && pullContentOffsetPx > 4f) {
+                with(density) { pullContentOffsetPx.toDp() }
             } else {
                 0.dp
             }
@@ -1142,14 +1145,22 @@ fun NotesScreen(
                     }
                 }
 
-                // Pull-down Lock Indicator Overlay (regular Notes menu only)
-                if (enablePullToHidden && pullDownOffsetPx > 6f) {
+                // Pull-down Lock Indicator Overlay (regular Notes menu only, shown after pulling down past pullRevealStartPx)
+                val showLockIndicator = enablePullToHidden && pullTotalDy >= pullRevealStartPx
+                val isPullArmed = pullTotalDy >= pullThresholdPx
+                val pullProgress = if (pullThresholdPx > pullRevealStartPx) {
+                    ((pullTotalDy - pullRevealStartPx) / (pullThresholdPx - pullRevealStartPx)).coerceIn(0f, 1f)
+                } else {
+                    0f
+                }
+
+                if (showLockIndicator) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                         modifier = Modifier
                             .align(Alignment.TopCenter)
-                            .padding(top = 6.dp)
+                            .padding(top = 10.dp)
                     ) {
                         Text(
                             text = if (isPullArmed) "Release to unlock" else "Pull down to unlock",

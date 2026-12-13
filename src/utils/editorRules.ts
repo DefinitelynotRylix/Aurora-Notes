@@ -2038,49 +2038,72 @@ export function getNoteImageClassName(
     : `aurora-note-img rounded-xl ${selectionRing}object-contain transition-all duration-200 cursor-pointer w-auto h-auto max-w-[260px] sm:max-w-[340px] max-h-80 block shadow-xs`;
 }
 
-export const HIDDEN_SPACE_PULL_REVEAL_PX = 72;
-export const HIDDEN_SPACE_PULL_THRESHOLD_PX = 175;
+export const HIDDEN_SPACE_PULL_REVEAL_PX = 110;
+export const HIDDEN_SPACE_PULL_THRESHOLD_PX = 250;
 
 export interface PullToUnlockProgressState {
   pullDistancePx: number;
+  contentOffsetPx: number;
   progress: number;
   showLockIcon: boolean;
   isArmed: boolean;
 }
 
 /**
- * Computes damped pull distance, normalized [0..1] unlock progress, lock icon visibility,
- * and armed threshold state when pulling down at the top of the regular Notes menu.
- * Short accidental drags stay completely hidden until passing HIDDEN_SPACE_PULL_REVEAL_PX.
+ * Computes damped pull distance, content downward displacement, normalized [0..1] unlock progress,
+ * lock icon visibility, and armed threshold state when pulling down at the top of the regular Notes menu.
+ * Short accidental pulls (< HIDDEN_SPACE_PULL_REVEAL_PX) keep the lock indicator completely hidden.
+ * The notes displace downward significantly to create a long, spacious separation between the lock and notes.
  */
 export function computePullToUnlockProgress(
   deltaY: number,
   thresholdPx: number = HIDDEN_SPACE_PULL_THRESHOLD_PX,
   revealPx: number = HIDDEN_SPACE_PULL_REVEAL_PX
 ): PullToUnlockProgressState {
-  const safeThreshold = Math.max(48, Number.isFinite(thresholdPx) ? thresholdPx : HIDDEN_SPACE_PULL_THRESHOLD_PX);
+  const safeThreshold = Math.max(64, Number.isFinite(thresholdPx) ? thresholdPx : HIDDEN_SPACE_PULL_THRESHOLD_PX);
   const safeReveal = Math.max(
     0,
-    Math.min(safeThreshold - 16, Number.isFinite(revealPx) ? revealPx : HIDDEN_SPACE_PULL_REVEAL_PX)
+    Math.min(safeThreshold - 24, Number.isFinite(revealPx) ? revealPx : HIDDEN_SPACE_PULL_REVEAL_PX)
   );
   const raw = Number.isFinite(deltaY) ? Math.max(0, deltaY) : 0;
-  if (raw <= safeReveal) {
+  if (raw <= 6) {
     return {
       pullDistancePx: 0,
+      contentOffsetPx: 0,
       progress: 0,
       showLockIcon: false,
       isArmed: false,
     };
   }
+
+  // Content offset moves notes down smoothly with the pull, creating the long gap between lock and notes
+  const maxContentOffset = Math.round(safeThreshold * 0.96); // ~240px
+  const contentDamped =
+    raw <= safeThreshold
+      ? raw * 0.84
+      : safeThreshold * 0.84 + (raw - safeThreshold) * 0.35;
+  const contentOffsetPx = Math.min(maxContentOffset, Math.round(contentDamped));
+
+  if (raw <= safeReveal) {
+    return {
+      pullDistancePx: 0,
+      contentOffsetPx,
+      progress: 0,
+      showLockIcon: false,
+      isArmed: false,
+    };
+  }
+
   const effectivePull = raw - safeReveal;
   const span = Math.max(1, safeThreshold - safeReveal);
-  const dampedDistance =
+  const lockDamped =
     effectivePull <= span
-      ? effectivePull * 0.78
-      : span * 0.78 + (effectivePull - span) * 0.35;
-  const maxVisualPull = Math.round(span * 1.15);
+      ? effectivePull * 0.16
+      : span * 0.16 + (effectivePull - span) * 0.08;
+
   return {
-    pullDistancePx: Math.min(maxVisualPull, Math.round(dampedDistance)),
+    pullDistancePx: Math.min(30, Math.round(lockDamped)),
+    contentOffsetPx,
     progress: Math.max(0, Math.min(1, effectivePull / span)),
     showLockIcon: true,
     isArmed: raw >= safeThreshold,

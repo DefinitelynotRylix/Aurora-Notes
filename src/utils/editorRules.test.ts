@@ -1293,24 +1293,26 @@ import {
   reconcileTagListsOnUnhide,
 } from './editorRules';
 
-test('computePullToUnlockProgress stays hidden during short pulls and arms only after a sustained pull', () => {
-  const shortDrag = computePullToUnlockProgress(45);
+test('computePullToUnlockProgress stays hidden during short pulls, displaces notes to create long space, and arms only after a sustained pull', () => {
+  const shortDrag = computePullToUnlockProgress(60);
   assert.equal(shortDrag.showLockIcon, false);
   assert.equal(shortDrag.isArmed, false);
   assert.equal(shortDrag.progress, 0);
   assert.equal(shortDrag.pullDistancePx, 0);
+  assert.ok(shortDrag.contentOffsetPx > 40, 'notes displace downward to start opening the gap');
 
-  const midPullDelta = Math.round((HIDDEN_SPACE_PULL_REVEAL_PX + HIDDEN_SPACE_PULL_THRESHOLD_PX) / 2);
+  const midPullDelta = Math.round((HIDDEN_SPACE_PULL_REVEAL_PX + HIDDEN_SPACE_PULL_THRESHOLD_PX) / 2); // 180
   const pulling = computePullToUnlockProgress(midPullDelta);
   assert.equal(pulling.showLockIcon, true);
   assert.equal(pulling.isArmed, false);
   assert.ok(pulling.progress > 0.4 && pulling.progress < 0.6);
+  assert.ok(pulling.contentOffsetPx >= 140, 'generous space between lock and notes before arming');
 
-  const armed = computePullToUnlockProgress(HIDDEN_SPACE_PULL_THRESHOLD_PX + 20);
+  const armed = computePullToUnlockProgress(HIDDEN_SPACE_PULL_THRESHOLD_PX + 25);
   assert.equal(armed.showLockIcon, true);
   assert.equal(armed.isArmed, true);
   assert.equal(armed.progress, 1);
-  assert.ok(armed.pullDistancePx > 0);
+  assert.ok(armed.contentOffsetPx >= 200, 'long prominent space between lock and notes at arm threshold');
 });
 
 test('applyHideNotes, applyUnhideNotes, filterRegularActiveNotes, filterHiddenNotes, and computeHiddenTagSummary enforce strict second-space isolation', () => {

@@ -233,6 +233,7 @@ export default function App() {
     startY: number;
     active: boolean;
     pullDistancePx: number;
+    contentOffsetPx: number;
     isArmed: boolean;
   } | null>(null);
 
@@ -280,6 +281,7 @@ export default function App() {
       startY: clientY,
       active: false,
       pullDistancePx: 0,
+      contentOffsetPx: 0,
       isArmed: false,
     };
   };
@@ -289,7 +291,14 @@ export default function App() {
     if (!pull || pull.id !== id) return;
     if (activeTab !== 'notes' || isHiddenSpaceOpen || selectedNoteIds.length > 0 || activeNote !== null) {
       pullUnlockRef.current = null;
-      setHiddenPullState({ pullDistancePx: 0, progress: 0, isArmed: false, visible: false });
+      setHiddenPullState({
+        pullDistancePx: 0,
+        contentOffsetPx: 0,
+        progress: 0,
+        isArmed: false,
+        visible: false,
+        isPulling: false,
+      });
       return;
     }
     const dx = clientX - pull.startX;
@@ -317,12 +326,15 @@ export default function App() {
     }
     const nextProgress = computePullToUnlockProgress(dy);
     pull.pullDistancePx = nextProgress.pullDistancePx;
+    pull.contentOffsetPx = nextProgress.contentOffsetPx;
     pull.isArmed = nextProgress.isArmed;
     setHiddenPullState({
       pullDistancePx: nextProgress.pullDistancePx,
+      contentOffsetPx: nextProgress.contentOffsetPx,
       progress: nextProgress.progress,
       isArmed: nextProgress.isArmed,
       visible: nextProgress.showLockIcon,
+      isPulling: true,
     });
   };
 
@@ -332,7 +344,14 @@ export default function App() {
     pullUnlockRef.current = null;
     const wasPullActive = pull.active;
     const shouldUnlock = !cancelled && pull.active && pull.isArmed;
-    setHiddenPullState({ pullDistancePx: 0, progress: 0, isArmed: false, visible: false });
+    setHiddenPullState({
+      pullDistancePx: 0,
+      contentOffsetPx: 0,
+      progress: 0,
+      isArmed: false,
+      visible: false,
+      isPulling: false,
+    });
     if (wasPullActive) {
       suppressNextClickAfterSwipeRef.current = true;
       window.setTimeout(() => {
@@ -624,9 +643,11 @@ export default function App() {
   const [hiddenSelectedIds, setHiddenSelectedIds] = useState<string[]>([]);
   const [hiddenPullState, setHiddenPullState] = useState({
     pullDistancePx: 0,
+    contentOffsetPx: 0,
     progress: 0,
     isArmed: false,
     visible: false,
+    isPulling: false,
   });
 
   // Viewport layout mode (horizontal phone -> Tablet UI with left tag rail & compact chrome)
@@ -2101,12 +2122,13 @@ export default function App() {
         >
           <div
             style={{
-              transform: hiddenPullState.visible
-                ? `translate3d(0, ${Math.min(82, Math.round(hiddenPullState.pullDistancePx * 0.72))}px, 0)`
-                : 'translate3d(0, 0, 0)',
-              transition: hiddenPullState.visible
+              transform:
+                hiddenPullState.isPulling && hiddenPullState.contentOffsetPx > 0
+                  ? `translate3d(0, ${hiddenPullState.contentOffsetPx}px, 0)`
+                  : 'translate3d(0, 0, 0)',
+              transition: hiddenPullState.isPulling
                 ? 'none'
-                : 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)',
+                : 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)',
             }}
             className={
               tagRailVisibility.showLeftTagRailPanel
