@@ -3361,7 +3361,6 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
             topOverlayPaddingPx={isFullscreenFocus ? 0 : 48}
             showIntegratedHeader={!isReadOnly}
             noteTitle={title}
-            noteTags={tags}
             noteEditedTitle={`Edited ${formattedLastEdited}`}
             canUndo={inkUndoStack.length > 0}
             canRedo={inkRedoStack.length > 0}

@@ -92,10 +92,4 @@ interface NoteDao {
 
     @Query("SELECT * FROM notes WHERE isDeleted = 1 AND isHidden = 0")
     suspend fun getTrashedNotesSnapshot(): List<Note>
-
-    @Query("SELECT COUNT(*) FROM notes WHERE isDeleted = 0 AND isArchived = 0 AND isHidden = 0")
-    suspend fun getActiveCount(): Int
-
-    @Query("SELECT COUNT(*) FROM notes WHERE isDeleted = 1 AND isHidden = 0")
-    suspend fun getTrashedCount(): Int
 }

@@ -119,6 +119,7 @@ object AppUpdateManager {
 
         if (remoteParts.size >= 3 && localParts.size >= 3 &&
             remoteParts[0] == localParts[0] &&
+            remoteParts[1] == localParts[1] &&
             remoteParts[2] > 0 && localParts[2] > 0 &&
             remoteParts[2] != localParts[2]
         ) {
@@ -633,9 +634,5 @@ object AppUpdateManager {
                 e.localizedMessage ?: "Unable to open the Android package installer."
             )
         }
-    }
-
-    fun installApkAndRestart(context: Context, apkFile: File): Boolean {
-        return launchApkInstaller(context, apkFile) == InstallLaunchResult.Launched
     }
 }

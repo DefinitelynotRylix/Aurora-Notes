@@ -69,7 +69,6 @@ interface HandwritingCanvasProps {
   topOverlayPaddingPx?: number;
   showIntegratedHeader?: boolean;
   noteTitle?: string;
-  noteTags?: string[];
   noteEditedTitle?: string;
   canUndo?: boolean;
   canRedo?: boolean;
@@ -502,7 +501,6 @@ export const HandwritingCanvas: React.FC<HandwritingCanvasProps> = ({
   topOverlayPaddingPx = 0,
   showIntegratedHeader = false,
   noteTitle = 'Handwritten Note',
-  noteTags = [],
   noteEditedTitle,
   canUndo = false,
   canRedo = false,

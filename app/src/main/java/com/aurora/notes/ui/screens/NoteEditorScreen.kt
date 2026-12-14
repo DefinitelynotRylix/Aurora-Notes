@@ -2,7 +2,6 @@ package com.aurora.notes.ui.screens
 
 import android.app.Activity
 import android.content.Context
-import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
@@ -42,7 +41,6 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FormatBold
 import androidx.compose.material.icons.filled.FormatItalic
 import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.OpenInFull
@@ -220,14 +218,6 @@ private fun getParsedLineAt(text: String, lineStart: Int): ParsedLinePrefix {
     val safeStart = lineStart.coerceIn(0, text.length)
     val lineEnd = findLineEnd(text, safeStart)
     return parseLinePrefixes(text.substring(safeStart, lineEnd))
-}
-
-private fun hasCheckboxAtLineStart(text: String, lineStart: Int): Boolean {
-    return getParsedLineAt(text, lineStart).hasCheckbox
-}
-
-private fun hasBulletAtLineStart(text: String, lineStart: Int): Boolean {
-    return getParsedLineAt(text, lineStart).hasBullet
 }
 
 /**
@@ -3206,7 +3196,6 @@ fun NoteEditorScreen(
                         isOpeningTransitionActive = isRevealAnimating,
                         topBarOverlayPadding = if (isFullscreenFocus) 0.dp else innerPadding.calculateTopPadding(),
                         noteTitle = title,
-                        noteTags = emptyList(),
                         canUndo = inkUndoStack.isNotEmpty(),
                         canRedo = inkRedoStack.isNotEmpty(),
                         isSavedClean = isSavedClean,

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Sparkles,
   Tablet,
@@ -7,8 +7,9 @@ import {
   Paintbrush,
   ShieldCheck
 } from 'lucide-react';
+import { getAppVersion, VERSION_CHANGE_EVENT } from '../utils/appVersion';
 
-export const CURRENT_WHATS_NEW_VERSION = '1.7.0';
+export const CURRENT_WHATS_NEW_VERSION = getAppVersion();
 
 interface WhatsNewModalProps {
   isOpen: boolean;
@@ -19,6 +20,15 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({
   isOpen,
   onClose,
 }) => {
+  const [currentVersion, setCurrentVersion] = useState<string>(() => getAppVersion());
+
+  useEffect(() => {
+    const syncVersion = () => setCurrentVersion(getAppVersion());
+    syncVersion();
+    window.addEventListener(VERSION_CHANGE_EVENT, syncVersion);
+    return () => window.removeEventListener(VERSION_CHANGE_EVENT, syncVersion);
+  }, [isOpen]);
+
   if (!isOpen) return null;
 
   const highlights = [
@@ -62,8 +72,8 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({
               <Sparkles className="w-4 h-4 sm:w-5 sm:h-5" />
             </div>
             <div className="min-w-0">
-              <span className="inline-block text-[9px] sm:text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-[#F4EBFF] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD] border border-[#EADBFC] dark:border-[#322742]">
-                Major Update • v{CURRENT_WHATS_NEW_VERSION}
+              <span className="block text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-[#5925DC] dark:text-[#C296FD]">
+                Major Update • v{currentVersion}
               </span>
               <h2 className="font-bold text-sm sm:text-base md:text-lg text-[#1E1A24] dark:text-[#F7EEFC] mt-0.5 leading-tight truncate">
                 What&apos;s New in Aurora Notes
@@ -115,11 +125,7 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({
         </div>
 
         {/* Footer (Always anchored and 100% visible, Got It button never cut off) */}
-        <div className="glass-panel px-4 sm:px-6 py-2.5 sm:py-3.5 border-t border-[#EADBFC] dark:border-[#322742] flex flex-col-reverse sm:flex-row items-center justify-between gap-2 sm:gap-3 shrink-0 bg-white/98 dark:bg-[#1B1524]/98">
-          <span className="text-[10px] sm:text-[11px] text-[#797487] dark:text-[#A39BAC] font-medium text-center sm:text-left">
-            Shown once after update restart
-          </span>
-
+        <div className="glass-panel px-4 sm:px-6 py-2.5 sm:py-3.5 border-t border-[#EADBFC] dark:border-[#322742] flex items-center justify-end shrink-0 bg-white/98 dark:bg-[#1B1524]/98">
           <button
             type="button"
             onClick={onClose}

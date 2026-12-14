@@ -41,12 +41,6 @@ interface InkDao {
     @Query("SELECT * FROM inkStrokes WHERE pageId = :pageId ORDER BY zOrder ASC")
     suspend fun getStrokesForPage(pageId: String): List<InkStroke>
 
-    @Query(
-        "SELECT s.* FROM inkStrokes s INNER JOIN inkPages p ON s.pageId = p.id " +
-            "WHERE p.noteId = :noteId ORDER BY p.pageIndex ASC, s.zOrder ASC"
-    )
-    suspend fun getStrokesForNote(noteId: String): List<InkStroke>
-
     @Query("SELECT noteId, previewPng, background FROM inkPages WHERE pageIndex = 0")
     fun observeFirstPagePreviews(): Flow<List<InkNotePreviewTuple>>
 
@@ -58,12 +52,6 @@ interface InkDao {
 
     @Query("UPDATE inkStrokes SET isErased = :isErased WHERE id IN (:strokeIds)")
     suspend fun setStrokesErased(strokeIds: List<String>, isErased: Boolean)
-
-    @Query("UPDATE inkPages SET background = :background WHERE id = :pageId")
-    suspend fun updatePageBackground(pageId: String, background: PageBackground)
-
-    @Query("UPDATE inkPages SET previewPng = :previewPng WHERE id = :pageId")
-    suspend fun updatePagePreview(pageId: String, previewPng: ByteArray?)
 
     @Query("DELETE FROM inkPages WHERE noteId = :noteId")
     suspend fun deletePagesForNote(noteId: String)
@@ -88,21 +76,6 @@ interface InkDao {
             for (batch in restoredStrokeIds.chunked(500)) {
                 setStrokesErased(batch, false)
             }
-        }
-    }
-
-    @Transaction
-    suspend fun replaceNoteInkSnapshot(
-        noteId: String,
-        pages: List<InkPage>,
-        strokes: List<InkStroke>
-    ) {
-        deletePagesForNote(noteId)
-        for (page in pages) {
-            upsertPage(page)
-        }
-        if (strokes.isNotEmpty()) {
-            upsertStrokes(strokes)
         }
     }
 }

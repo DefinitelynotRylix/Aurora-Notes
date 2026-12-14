@@ -6,11 +6,9 @@ import {
   Trash2,
   RotateCcw,
   AlertTriangle,
-  FileText,
   Search,
   CheckCircle2,
   Calendar,
-  Lock,
   X
 } from 'lucide-react';
 import { extractBoundedCardPreview } from '../utils/editorRules';

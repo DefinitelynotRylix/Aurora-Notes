@@ -395,6 +395,7 @@ export function compareReleaseVersions(
     rParts.length >= 3 &&
     lParts.length >= 3 &&
     rParts[0] === lParts[0] &&
+    rParts[1] === lParts[1] &&
     rParts[2] > 0 &&
     lParts[2] > 0 &&
     rParts[2] !== lParts[2]

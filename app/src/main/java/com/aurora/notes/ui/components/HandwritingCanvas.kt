@@ -250,7 +250,6 @@ fun HandwritingCanvas(
     isOpeningTransitionActive: Boolean = false,
     topBarOverlayPadding: Dp = 0.dp,
     noteTitle: String = "Handwritten Note",
-    noteTags: List<String> = emptyList(),
     canUndo: Boolean = false,
     canRedo: Boolean = false,
     isSavedClean: Boolean = true,
@@ -514,7 +513,6 @@ fun HandwritingCanvas(
                                 val panYNow = currentPanYNorm
                                 val currentEraserPx = with(density) { effectiveToolState.selectedEraserRadiusDp.dp.toPx() }
                                 val eraserRadiusNorm = currentEraserPx / max(1f, pixelsPerUnit)
-                                StylusDetector.recordMotionEventToolType(event)
 
                                 // Handle hover events for stylus palm rejection & hardware eraser circle preview
                                 when (event.actionMasked) {

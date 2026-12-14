@@ -156,11 +156,15 @@ test('compareReleaseVersions detects newer GitHub Releases across standard semve
   assert.equal(compareReleaseVersions('v1.3.30', '1.3.29'), 1);
   assert.equal(compareReleaseVersions('v1.3.30', '1.3.30'), 0);
   assert.equal(compareReleaseVersions('v1.3.28', '1.3.29'), -1);
+  assert.equal(compareReleaseVersions('v1.4.0', '1.3.99'), 1);
+  assert.equal(compareReleaseVersions('v1.4.1', '1.3.99'), 1);
+  assert.equal(compareReleaseVersions('v1.4.1', '1.4.0'), 1);
 
   // CI run_number transition (e.g. v1.2.29 release vs 1.3.28 installed build)
   const runNum = extractReleaseRunNumber('v1.2.29', 'Automated build (#29) of Aurora Notes.apk');
   assert.equal(runNum, 29);
   assert.equal(compareReleaseVersions('v1.2.29', '1.3.28', runNum, 128), 1);
+  assert.equal(compareReleaseVersions('v1.4.0', '1.3.99', 100, 199), 1);
 });
 
 test('computeWordAndLetterCounts excludes title and accurately counts body words and letters while ignoring HTML and checkbox prefixes', () => {

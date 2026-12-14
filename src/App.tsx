@@ -11,6 +11,7 @@ import { NoteEditorModal } from './components/NoteEditorModal';
 import { SettingsPage } from './components/SettingsPage';
 import { WelcomeTourModal } from './components/WelcomeTourModal';
 import { WhatsNewModal, CURRENT_WHATS_NEW_VERSION } from './components/WhatsNewModal';
+import { syncVersionWithGitHubReleases, getAppVersion } from './utils/appVersion';
 import { ShareNoteModal } from './components/ShareNoteModal';
 import { PullDownLockIndicator } from './components/PullDownLockIndicator';
 import { HiddenSpaceView } from './components/HiddenSpaceView';
@@ -50,7 +51,6 @@ import {
 import { FileText, Plus, Fingerprint, Smartphone, X, Archive, Tag, Pin, Check, ChevronRight } from 'lucide-react';
 
 const STORAGE_NOTES_KEY = 'aurora_local_notes_v1';
-const STORAGE_CATEGORIES_KEY = 'aurora_custom_categories_v1';
 const STORAGE_THEME_KEY = 'aurora_theme_v1';
 const STORAGE_WELCOME_KEY = 'aurora_notes_welcome_seen_v1';
 const STORAGE_WHATS_NEW_KEY = 'aurora_whats_new_seen_version_v1';
@@ -298,13 +298,14 @@ export default function App() {
         isArmed: false,
         visible: false,
         isPulling: false,
+        wasUnlocked: false,
       });
       return;
     }
     const dx = clientX - pull.startX;
     const dy = clientY - pull.startY;
     if (!pull.active) {
-      if (dy <= 0 || (Math.abs(dx) > 10 && Math.abs(dx) >= dy)) {
+      if (dy < -10 || (Math.abs(dx) > 10 && Math.abs(dx) >= Math.max(0, dy))) {
         pullUnlockRef.current = null;
         return;
       }
@@ -335,6 +336,7 @@ export default function App() {
       isArmed: nextProgress.isArmed,
       visible: nextProgress.showLockIcon,
       isPulling: true,
+      wasUnlocked: false,
     });
   };
 
@@ -351,6 +353,7 @@ export default function App() {
       isArmed: false,
       visible: false,
       isPulling: false,
+      wasUnlocked: shouldUnlock,
     });
     if (wasPullActive) {
       suppressNextClickAfterSwipeRef.current = true;
@@ -419,7 +422,15 @@ export default function App() {
   };
 
   const handleMainPointerMove = (e: React.PointerEvent<HTMLElement>) => {
+    const wasPullActive = pullUnlockRef.current?.active === true;
     movePullToUnlock(e.pointerId, e.clientX, e.clientY);
+    if (!wasPullActive && pullUnlockRef.current?.active === true) {
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        // ignore synthetic pointer capture errors
+      }
+    }
     const swipe = mainSwipeRef.current;
     if (!swipe || swipe.pointerId !== e.pointerId || swipe.aborted) return;
     if (selectedNoteIds.length > 0 || activeNote !== null) {
@@ -648,6 +659,7 @@ export default function App() {
     isArmed: false,
     visible: false,
     isPulling: false,
+    wasUnlocked: false,
   });
 
   // Viewport layout mode (horizontal phone -> Tablet UI with left tag rail & compact chrome)
@@ -849,11 +861,27 @@ export default function App() {
   const handleCloseWhatsNew = () => {
     setIsWhatsNewOpen(false);
     try {
-      localStorage.setItem(STORAGE_WHATS_NEW_KEY, CURRENT_WHATS_NEW_VERSION);
+      localStorage.setItem(STORAGE_WHATS_NEW_KEY, getAppVersion());
     } catch (e) {
       console.warn('Failed to save whats new state', e);
     }
   };
+
+  // Synchronize version indicator with latest GitHub release from pushes
+  useEffect(() => {
+    syncVersionWithGitHubReleases().then((res) => {
+      if (res.updated) {
+        try {
+          const seen = localStorage.getItem(STORAGE_WHATS_NEW_KEY);
+          if (seen !== res.version) {
+            setIsWhatsNewOpen(true);
+          }
+        } catch {
+          // ignore
+        }
+      }
+    });
+  }, []);
 
   // Apply theme to document element
   useEffect(() => {
@@ -1069,12 +1097,6 @@ export default function App() {
         freedBytes: 0,
       };
     }
-  };
-
-  // Save notes locally (Always-Encrypted Room DB + Private External Storage mirror + Automatic Orphan Cleanup)
-  // Persistence runs once asynchronously after paint so drag-drop and edits never cause a main-thread I/O spike.
-  const persistNotes = (updated: Note[]) => {
-    setNotes(updated);
   };
 
   const handleCleanUpOrphanedFiles = () => {
@@ -2082,6 +2104,8 @@ export default function App() {
         progress={hiddenPullState.progress}
         isArmed={hiddenPullState.isArmed}
         visible={hiddenPullState.visible}
+        isPulling={hiddenPullState.isPulling}
+        wasUnlocked={hiddenPullState.wasUnlocked}
       />
 
       {/* Main Workspace: All 4 menus permanently preloaded for instant, smooth GPU switching */}
@@ -2105,7 +2129,7 @@ export default function App() {
         onTouchCancel={() => endPullToUnlock('touch', true)}
         onClickCapture={handleMainClickCapture}
         className={`max-w-6xl w-full mx-auto px-3 sm:px-6 flex-1 overflow-x-hidden relative touch-pan-y overscroll-y-contain ${
-          hiddenPullState.visible ? 'select-none' : ''
+          activeTab === 'notes' || hiddenPullState.isPulling ? 'select-none' : ''
         } ${
           layoutMode.isCompactHeightLandscape ? 'pt-2' : 'pt-4'
         }`}

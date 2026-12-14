@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { ThemeOption, Note } from '../types';
 import {
@@ -24,10 +24,13 @@ import {
   setNativeLockEnabled,
 } from '../utils/nativeAuth';
 import { compareReleaseVersions, extractReleaseRunNumber } from '../utils/editorRules';
-
-const DEFAULT_APP_VERSION = '1.4.0';
-const DEFAULT_APP_BUILD_CODE = 140;
-const DEFAULT_GITHUB_REPO = 'DefinitelynotRylix/Aurora-Notes';
+import {
+  getAppVersion,
+  getAppBuildCode,
+  setAppVersion,
+  VERSION_CHANGE_EVENT,
+  GITHUB_REPO as DEFAULT_GITHUB_REPO
+} from '../utils/appVersion';
 
 interface SettingsPageProps {
   currentTheme: ThemeOption;
@@ -66,13 +69,17 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const [showWipeConfirm, setShowWipeConfirm] = useState(false);
 
   // App Version & Self-Update State
-  const [installedVersion, setInstalledVersion] = useState<string>(() => {
-    return localStorage.getItem('aurora-installed-version-v1') || DEFAULT_APP_VERSION;
-  });
-  const [installedBuildCode, setInstalledBuildCode] = useState<number>(() => {
-    const saved = Number(localStorage.getItem('aurora-installed-build-code-v1'));
-    return Number.isFinite(saved) && saved > 100 ? saved : DEFAULT_APP_BUILD_CODE;
-  });
+  const [installedVersion, setInstalledVersion] = useState<string>(() => getAppVersion());
+  const [installedBuildCode, setInstalledBuildCode] = useState<number>(() => getAppBuildCode());
+
+  useEffect(() => {
+    const handleVersionChange = () => {
+      setInstalledVersion(getAppVersion());
+      setInstalledBuildCode(getAppBuildCode());
+    };
+    window.addEventListener(VERSION_CHANGE_EVENT, handleVersionChange);
+    return () => window.removeEventListener(VERSION_CHANGE_EVENT, handleVersionChange);
+  }, []);
   const [isScanningUpdate, setIsScanningUpdate] = useState(false);
   const [isPullingUpdate, setIsPullingUpdate] = useState(false);
   const [pullProgress, setPullProgress] = useState(0);
@@ -207,8 +214,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           setIsPullingUpdate(false);
           setInstalledVersion(latestVer);
           setInstalledBuildCode(nextBuildCode);
-          localStorage.setItem('aurora-installed-version-v1', latestVer);
-          localStorage.setItem('aurora-installed-build-code-v1', String(nextBuildCode));
+          setAppVersion(latestVer, nextBuildCode);
           setUpdateStatus({
             type: 'available',
             latestVersion: latestVer,

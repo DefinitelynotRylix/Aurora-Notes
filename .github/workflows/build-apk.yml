@@ -81,8 +81,15 @@ jobs:
             if [ -n "$FOUND_APK" ] && [ -f "$FOUND_APK" ]; then
               cp "$FOUND_APK" "$APK_PATH"
             fi
+          RUN_NUM="${{ github.run_number }}"
+          if [ -n "$RUN_NUM" ] && [ "$RUN_NUM" -ge 100 ]; then
+            VERSION_NAME="1.4.$(( RUN_NUM - 100 ))"
+          elif [ -n "$RUN_NUM" ]; then
+            VERSION_NAME="1.3.${RUN_NUM}"
+          else
+            VERSION_NAME="1.4.0"
           fi
-          VERSION_TAG="v1.3.${{ github.run_number }}"
+          VERSION_TAG="v${VERSION_NAME}"
 
           if [ ! -f "$APK_PATH" ]; then
             echo "Error: Signed release APK not found in $APK_DIR"
@@ -120,7 +127,7 @@ jobs:
             gh release edit "$VERSION_TAG" --latest || true
           else
             printf '%s\n' \
-              "Automated signed release build (#${{ github.run_number }}) of **Aurora Notes.apk** (v1.3.${{ github.run_number }})." \
+              "Automated signed release build (#${{ github.run_number }}) of **Aurora Notes.apk** (${VERSION_TAG})." \
               '' \
               '### What'\''s New' \
               '- **Cleaner UI & Confirmations**: Removed extra subtitles from the header, Share dialog, and Read-Only archive badges; fixed the landscape Share close button; renamed selection delete to Trash; and added confirmation dialogs before permanently deleting individual notes in Trash.' \

@@ -54,13 +54,6 @@ class AuroraRepository(
         return firstPage to strokes
     }
 
-    suspend fun getAllInkForNote(noteId: String): Pair<List<InkPage>, List<InkStroke>> {
-        val dao = inkDao ?: return emptyList<InkPage>() to emptyList()
-        val pages = dao.getPagesForNote(noteId)
-        val strokes = dao.getStrokesForNote(noteId)
-        return pages to strokes
-    }
-
     suspend fun saveInkPageAndStrokesBatch(
         note: Note,
         page: InkPage,
@@ -269,23 +262,6 @@ class AuroraRepository(
     suspend fun wipeAllNotes() {
         noteDao.wipeAllNotes()
         PrivateStorageManager.cleanupOrphanedFiles(context, emptySet())
-    }
-
-    suspend fun setDatabaseEncryption(enabled: Boolean = true): PrivateStorageStats {
-        val allRaw = noteDao.getAllNotesSnapshot()
-        val migratedRoomEntities = allRaw.map { raw ->
-            PrivateStorageManager.encryptNoteForRoom(raw, encryptionEnabled = true)
-        }
-        if (migratedRoomEntities.isNotEmpty()) {
-            noteDao.insertAll(migratedRoomEntities)
-        }
-        val plainNotes = allRaw.map { PrivateStorageManager.decryptNoteFromRoom(it) }
-        PrivateStorageManager.syncAllNotesToPrivateStorage(
-            context = context,
-            allNotes = plainNotes,
-            encryptFileContent = true
-        )
-        return getStorageStats()
     }
 
     suspend fun syncAndCleanupOnStartup(): Pair<StorageCleanupReport, PrivateStorageStats> {

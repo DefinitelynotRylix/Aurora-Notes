@@ -5,6 +5,7 @@ import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.aurora.notes.BuildConfig
 import com.aurora.notes.data.AuroraDatabase
 import com.aurora.notes.data.AuroraRepository
 import com.aurora.notes.data.InkNotePreviewTuple
@@ -13,7 +14,6 @@ import com.aurora.notes.model.InkStroke
 import com.aurora.notes.model.Note
 import com.aurora.notes.model.NoteType
 import com.aurora.notes.util.MarkdownNoteParser
-import com.aurora.notes.util.PrivateStorageManager
 import com.aurora.notes.util.PrivateStorageStats
 import com.aurora.notes.util.StorageCleanupReport
 import com.google.gson.Gson
@@ -36,7 +36,8 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         private const val KEY_BIOMETRIC_LOCK = "key_biometric_lock_enabled"
         private const val KEY_WELCOME_SEEN = "key_welcome_tour_seen_v1"
         private const val KEY_WHATS_NEW_SEEN_VERSION = "key_whats_new_seen_version_v1"
-        const val CURRENT_MAJOR_UPDATE_ID = "1.7.0"
+        val CURRENT_MAJOR_UPDATE_ID: String
+            get() = BuildConfig.VERSION_NAME.ifBlank { "1.4.0" }
         private const val KEY_USER_TAGS = "key_user_created_tags_v1"
         private const val KEY_HIDDEN_USER_TAGS = "key_hidden_user_tags_v1"
         private const val KEY_THEME_MODE = "key_theme_mode_v1"
@@ -315,10 +316,6 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         _isNavTransitionPending.value = false
     }
 
-    fun toggleGridView() {
-        _isGridView.value = !_isGridView.value
-    }
-
     fun setGridView(isGrid: Boolean) {
         if (_isGridView.value != isGrid) {
             _isGridView.value = isGrid
@@ -525,12 +522,6 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
     suspend fun loadInkForNote(noteId: String): Pair<InkPage?, List<InkStroke>> {
         return withContext(Dispatchers.IO) {
             repository.getInkForNote(noteId)
-        }
-    }
-
-    suspend fun loadAllInkForNote(noteId: String): Pair<List<InkPage>, List<InkStroke>> {
-        return withContext(Dispatchers.IO) {
-            repository.getAllInkForNote(noteId)
         }
     }
 
@@ -1026,13 +1017,6 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
             is PendingLaunchAction.CreateHandwritingNote -> executeCreateHandwritingNoteFromShortcut()
             is PendingLaunchAction.OpenMarkdownUri -> importAndOpenMarkdownUri(queued.uri, queued.onResult)
             null -> Unit
-        }
-    }
-
-    fun lockApp() {
-        _isHiddenSpaceUnlocked.value = false
-        if (_isBiometricEnabled.value) {
-            _isAppLocked.value = true
         }
     }
 

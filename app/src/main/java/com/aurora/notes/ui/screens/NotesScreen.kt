@@ -1,16 +1,15 @@
 package com.aurora.notes.ui.screens
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
@@ -27,15 +26,14 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -938,9 +936,41 @@ fun NotesScreen(
         val gridScrollState = rememberScrollState()
         var pullTotalDy by remember { mutableFloatStateOf(0f) }
         var pullContentOffsetPx by remember { mutableFloatStateOf(0f) }
+        var isPullingGesture by remember { mutableStateOf(false) }
+        var didTriggerUnlockRelease by remember { mutableStateOf(false) }
+        var hasRevealedLockDuringPull by remember { mutableStateOf(false) }
         val pullRevealStartPx = with(density) { 110.dp.toPx() }
         val pullThresholdPx = with(density) { 250.dp.toPx() }
         val maxPullContentPaddingPx = with(density) { 240.dp.toPx() }
+        val animatedPullTotalDy by animateFloatAsState(
+            targetValue = pullTotalDy,
+            animationSpec = if (isPullingGesture || didTriggerUnlockRelease) {
+                snap()
+            } else {
+                spring(
+                    dampingRatio = Spring.DampingRatioNoBouncy,
+                    stiffness = Spring.StiffnessMediumLow
+                )
+            },
+            label = "pullTotalDyReturn"
+        )
+        val animatedPullContentOffsetPx by animateFloatAsState(
+            targetValue = pullContentOffsetPx,
+            animationSpec = if (isPullingGesture || didTriggerUnlockRelease) {
+                snap()
+            } else {
+                spring(
+                    dampingRatio = Spring.DampingRatioNoBouncy,
+                    stiffness = Spring.StiffnessMediumLow
+                )
+            },
+            label = "pullContentOffsetReturn"
+        )
+        LaunchedEffect(animatedPullTotalDy, isPullingGesture) {
+            if (!isPullingGesture && animatedPullTotalDy <= 1f) {
+                hasRevealedLockDuringPull = false
+            }
+        }
 
         @Composable
         fun RenderNotesGridOrEmpty(contentBottomPadding: Dp, modifier: Modifier = Modifier) {
@@ -997,12 +1027,18 @@ fun NotesScreen(
                                     }
                                     if (totalDy > touchSlopPx && totalDy > abs(totalDx) * 1.25f) {
                                         isPullingDown = true
+                                        isPullingGesture = true
+                                        didTriggerUnlockRelease = false
+                                        hasRevealedLockDuringPull = false
                                     }
                                 }
 
                                 if (isPullingDown) {
                                     change.consume()
                                     pullTotalDy = totalDy
+                                    if (totalDy >= pullRevealStartPx) {
+                                        hasRevealedLockDuringPull = true
+                                    }
                                     val contentDamped = if (totalDy <= pullThresholdPx) {
                                         totalDy * 0.84f
                                     } else {
@@ -1021,9 +1057,12 @@ fun NotesScreen(
                             }
                         } finally {
                             val shouldUnlock = isPullingDown && !wasCancelled && pullTotalDy >= pullThresholdPx
+                            didTriggerUnlockRelease = shouldUnlock
+                            isPullingGesture = false
                             pullTotalDy = 0f
                             pullContentOffsetPx = 0f
                             if (shouldUnlock) {
+                                hasRevealedLockDuringPull = false
                                 currentOnTriggerHiddenUnlock()
                             }
                         }
@@ -1033,8 +1072,8 @@ fun NotesScreen(
                 Modifier
             }
 
-            val pullContentTopPadding = if (enablePullToHidden && pullContentOffsetPx > 4f) {
-                with(density) { pullContentOffsetPx.toDp() }
+            val pullContentTopPadding = if (enablePullToHidden && animatedPullContentOffsetPx > 0.5f) {
+                with(density) { animatedPullContentOffsetPx.toDp() }
             } else {
                 0.dp
             }
@@ -1145,14 +1184,26 @@ fun NotesScreen(
                     }
                 }
 
-                // Pull-down Lock Indicator Overlay (regular Notes menu only, shown after pulling down past pullRevealStartPx)
-                val showLockIndicator = enablePullToHidden && pullTotalDy >= pullRevealStartPx
-                val isPullArmed = pullTotalDy >= pullThresholdPx
+                // Pull-down Lock Indicator Overlay (regular Notes menu only, shown after pulling down past pullRevealStartPx,
+                // and animates smoothly back on release if the lock didn't activate)
+                val effectivePullDy = animatedPullTotalDy
+                val showLockIndicator = enablePullToHidden && (
+                    effectivePullDy >= pullRevealStartPx ||
+                        (!isPullingGesture && !didTriggerUnlockRelease && hasRevealedLockDuringPull && effectivePullDy > pullRevealStartPx * 0.35f)
+                )
+                val isPullArmed = effectivePullDy >= pullThresholdPx
                 val pullProgress = if (pullThresholdPx > pullRevealStartPx) {
-                    ((pullTotalDy - pullRevealStartPx) / (pullThresholdPx - pullRevealStartPx)).coerceIn(0f, 1f)
+                    ((effectivePullDy - pullRevealStartPx) / (pullThresholdPx - pullRevealStartPx)).coerceIn(0f, 1f)
                 } else {
                     0f
                 }
+                val indicatorVisibility = if (effectivePullDy >= pullRevealStartPx) {
+                    ((effectivePullDy - pullRevealStartPx) / (pullRevealStartPx * 0.22f)).coerceIn(0.35f, 1f)
+                } else {
+                    ((effectivePullDy - pullRevealStartPx * 0.35f) / (pullRevealStartPx * 0.65f)).coerceIn(0f, 0.35f)
+                }
+                val indicatorScale = 0.78f + (indicatorVisibility * 0.22f)
+                val indicatorOffsetY = with(density) { (-10).dp.toPx() * (1f - indicatorVisibility) }
 
                 if (showLockIndicator) {
                     Column(
@@ -1161,6 +1212,12 @@ fun NotesScreen(
                         modifier = Modifier
                             .align(Alignment.TopCenter)
                             .padding(top = 10.dp)
+                            .graphicsLayer {
+                                alpha = indicatorVisibility
+                                scaleX = indicatorScale
+                                scaleY = indicatorScale
+                                translationY = indicatorOffsetY
+                            }
                     ) {
                         Text(
                             text = if (isPullArmed) "Release to unlock" else "Pull down to unlock",

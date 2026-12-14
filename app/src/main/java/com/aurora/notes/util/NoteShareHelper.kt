@@ -13,7 +13,6 @@ import android.graphics.Typeface
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
-import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.text.Layout
 import android.text.StaticLayout
@@ -43,12 +42,6 @@ enum class ShareNoteFormat(
 }
 
 object NoteShareHelper {
-
-    const val REQUEST_CODE_SAVE_TO_FOLDER = 1042
-
-    private var pendingSafNotes: List<Note> = emptyList()
-    private var pendingSafFormat: ShareNoteFormat = ShareNoteFormat.MARKDOWN
-    private var pendingSafFileName: String = "Aurora_Note.md"
 
     private fun stripHtmlTags(raw: String): String {
         return raw
@@ -671,36 +664,6 @@ object NoteShareHelper {
         }
     }
 
-    fun preparePendingSafSave(notes: List<Note>, format: ShareNoteFormat, suggestedFileName: String) {
-        pendingSafNotes = notes.map { PrivateStorageManager.decryptNoteFromRoom(it) }
-        pendingSafFormat = format
-        pendingSafFileName = suggestedFileName
-    }
-
-    fun handlePendingSafResult(context: Context, uri: Uri?) {
-        if (uri == null || pendingSafNotes.isEmpty()) return
-        val ok = writeNoteToChosenUri(
-            context = context,
-            uri = uri,
-            notes = pendingSafNotes,
-            format = pendingSafFormat
-        )
-        if (ok) {
-            Toast.makeText(
-                context,
-                "Saved $pendingSafFileName to your chosen folder!",
-                Toast.LENGTH_LONG
-            ).show()
-        } else {
-            Toast.makeText(
-                context,
-                "Could not write file to selected location.",
-                Toast.LENGTH_SHORT
-            ).show()
-        }
-        pendingSafNotes = emptyList()
-    }
-
     fun shareToAppsAndContacts(
         context: Context,
         notes: List<Note>,
@@ -788,51 +751,6 @@ object NoteShareHelper {
             }
         } catch (e: Exception) {
             Toast.makeText(context, "Unable to open share sheet: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    /**
-     * Writes each selected note as its own separate `.md` file inside the folder chosen via
-     * Android's `OpenDocumentTree` picker (`treeUri`). Only the note text is exported (no images).
-     */
-    fun writeSeparateMarkdownNotesToFolderUri(
-        context: Context,
-        treeUri: Uri,
-        notes: List<Note>
-    ): Int {
-        if (notes.isEmpty()) return 0
-        return try {
-            val plainNotes = notes.map { PrivateStorageManager.decryptNoteFromRoom(it) }
-            val individualNames = buildUniqueNoteFileNames(plainNotes, ShareNoteFormat.MARKDOWN)
-            val resolver = context.contentResolver
-            val treeDocId = DocumentsContract.getTreeDocumentId(treeUri)
-            val parentDocumentUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, treeDocId)
-            var savedCount = 0
-
-            plainNotes.forEachIndexed { index, note ->
-                val fileName = individualNames[index]
-                val singleMd = formatSingleNote(note, ShareNoteFormat.MARKDOWN, embedBase64Images = false)
-                val docUri = DocumentsContract.createDocument(
-                    resolver,
-                    parentDocumentUri,
-                    ShareNoteFormat.MARKDOWN.mimeType,
-                    fileName
-                )
-                if (docUri != null) {
-                    resolver.openOutputStream(docUri, "wt")?.use { out ->
-                        out.write(singleMd.toByteArray(Charsets.UTF_8))
-                        out.flush()
-                    } ?: resolver.openOutputStream(docUri)?.use { out ->
-                        out.write(singleMd.toByteArray(Charsets.UTF_8))
-                        out.flush()
-                    }
-                    savedCount++
-                }
-            }
-
-            savedCount
-        } catch (_: Exception) {
-            0
         }
     }
 

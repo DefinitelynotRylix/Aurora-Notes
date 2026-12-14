@@ -1,9 +1,5 @@
 package com.aurora.notes.ui.components
 
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.RoundRect
-import androidx.compose.ui.graphics.Path
-import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
@@ -17,12 +13,6 @@ import kotlin.math.min
  * - Strictly clamped within [0f, containerWidthPx] so it never clips outside the navbar.
  */
 object FluidDropPathBuilder {
-
-    data class FluidDropPaths(
-        val mainMetaballPath: Path,
-        val boundingLeftPx: Float,
-        val boundingRightPx: Float
-    )
 
     /**
      * Zero-allocation capsule bounds computation for high-refresh (60/120fps) draw-phase rendering.
@@ -70,47 +60,5 @@ object FluidDropPathBuilder {
         val rightPx = (rightSlot * tabWidthPx).coerceIn(leftPx + minWidthPx, containerWidthPx)
         outBounds[0] = leftPx
         outBounds[1] = rightPx
-    }
-
-    fun buildFluidDropPaths(
-        dropPos: Float,
-        bodyPos: Float,
-        tabCount: Int,
-        containerWidthPx: Float,
-        containerHeightPx: Float
-    ): FluidDropPaths {
-        val bounds = FloatArray(2)
-        computeCapsuleBounds(dropPos, bodyPos, tabCount, containerWidthPx, containerHeightPx, bounds)
-        val leftPx = bounds[0]
-        val rightPx = bounds[1]
-        val capsulePath = buildSymmetricCapsule(leftPx, 0f, rightPx, containerHeightPx)
-
-        return FluidDropPaths(
-            mainMetaballPath = capsulePath,
-            boundingLeftPx = leftPx,
-            boundingRightPx = rightPx
-        )
-    }
-
-    private fun buildSymmetricCapsule(
-        left: Float,
-        top: Float,
-        right: Float,
-        bottom: Float
-    ): Path {
-        val h = (bottom - top).coerceAtLeast(1f)
-        val safeRight = max(right, left + h)
-        val radius = h / 2f
-        return Path().apply {
-            addRoundRect(
-                RoundRect(
-                    left = left,
-                    top = top,
-                    right = safeRight,
-                    bottom = bottom,
-                    cornerRadius = CornerRadius(radius, radius)
-                )
-            )
-        }
     }
 }
