@@ -7,10 +7,12 @@ plugins {
 }
 
 val ghRunNumber = providers.environmentVariable("GITHUB_RUN_NUMBER").orNull?.toIntOrNull()
-val computedVersionCode = if (ghRunNumber != null) 100 + ghRunNumber else 200
-val computedVersionName = if (ghRunNumber != null) {
-    if (ghRunNumber >= 100) "1.4.${ghRunNumber - 100}" else "1.3.$ghRunNumber"
-} else "1.4.0"
+val computedVersionCode = providers.environmentVariable("AURORA_VERSION_CODE").orNull?.toIntOrNull()
+    ?: if (ghRunNumber != null) 100 + ghRunNumber else 200
+val computedVersionName = providers.environmentVariable("AURORA_VERSION_NAME").orNull?.takeIf { it.isNotBlank() }
+    ?: if (ghRunNumber != null) {
+        if (ghRunNumber >= 100) "1.4.${ghRunNumber - 100}" else "1.3.$ghRunNumber"
+    } else "1.4.0"
 val ghRepository = providers.environmentVariable("GITHUB_REPOSITORY").orNull ?: "DefinitelynotRylix/Aurora-Notes"
 
 base {

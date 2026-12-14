@@ -3,10 +3,13 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
 const ghRunNumber = process.env.GITHUB_RUN_NUMBER ? parseInt(process.env.GITHUB_RUN_NUMBER, 10) : null;
-const computedAppVersion = process.env.VITE_APP_VERSION || (ghRunNumber !== null && !isNaN(ghRunNumber)
+const envBuildCode = process.env.AURORA_VERSION_CODE ? parseInt(process.env.AURORA_VERSION_CODE, 10) : null;
+const computedAppVersion = process.env.VITE_APP_VERSION || process.env.AURORA_VERSION_NAME || (ghRunNumber !== null && !isNaN(ghRunNumber)
   ? (ghRunNumber >= 100 ? `1.4.${ghRunNumber - 100}` : `1.3.${ghRunNumber}`)
   : '1.4.0');
-const computedBuildCode = ghRunNumber !== null && !isNaN(ghRunNumber) ? 100 + ghRunNumber : 200;
+const computedBuildCode = envBuildCode !== null && !isNaN(envBuildCode)
+  ? envBuildCode
+  : (ghRunNumber !== null && !isNaN(ghRunNumber) ? 100 + ghRunNumber : 200);
 
 // https://vitejs.dev/config/
 export default defineConfig({

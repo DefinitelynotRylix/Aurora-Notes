@@ -65,6 +65,50 @@ jobs:
       - name: Grant Execute Permission for Gradlew
         run: chmod +x gradlew || true
 
+      - name: Resolve Release Version
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          RUN_NUM="${{ github.run_number }}"
+          if [ -z "$RUN_NUM" ]; then
+            RUN_NUM=100
+          fi
+
+          if [ "${{ github.event_name }}" = "release" ]; then
+            RAW_REL_TAG="${{ github.event.release.tag_name }}"
+            VERSION_NAME="${RAW_REL_TAG#v}"
+            VERSION_NAME="${VERSION_NAME#V}"
+          elif [[ "${{ github.ref }}" == refs/tags/* ]]; then
+            RAW_TAG="${GITHUB_REF#refs/tags/}"
+            VERSION_NAME="${RAW_TAG#v}"
+            VERSION_NAME="${VERSION_NAME#V}"
+          else
+            V140_APK_COUNT="$(gh release view "v1.4.0" --json assets -q '[.assets[] | select((.name | ascii_downcase) | endswith(".apk"))] | length' 2>/dev/null || echo "-1")"
+            if [ -z "$V140_APK_COUNT" ] || [ "$V140_APK_COUNT" = "-1" ] || [ "$V140_APK_COUNT" = "0" ]; then
+              VERSION_NAME="1.4.0"
+            else
+              LATEST_14_PATCH="$(gh release list --limit 30 --json tagName -q '.[].tagName' 2>/dev/null \
+                | grep -E '^v?1\.4\.[0-9]+$' \
+                | sed -E 's/^v?1\.4\.//' \
+                | sort -n \
+                | tail -n 1 || true)"
+              if [ -n "$LATEST_14_PATCH" ]; then
+                VERSION_NAME="1.4.$(( LATEST_14_PATCH + 1 ))"
+              else
+                VERSION_NAME="1.4.1"
+              fi
+            fi
+          fi
+
+          if [ -z "$VERSION_NAME" ]; then
+            VERSION_NAME="1.4.0"
+          fi
+
+          VERSION_CODE="$(( 100 + RUN_NUM ))"
+          echo "AURORA_VERSION_NAME=${VERSION_NAME}" >> "$GITHUB_ENV"
+          echo "AURORA_VERSION_CODE=${VERSION_CODE}" >> "$GITHUB_ENV"
+          echo "Resolved release version: v${VERSION_NAME} (versionCode=${VERSION_CODE}, run=#${RUN_NUM})"
+
       - name: Build Signed Release APK
         env:
           AURORA_KEYSTORE_PASS: ${{ secrets.AURORA_KEYSTORE_PASS || 'AuroraNotes2026!' }}
@@ -81,14 +125,9 @@ jobs:
             if [ -n "$FOUND_APK" ] && [ -f "$FOUND_APK" ]; then
               cp "$FOUND_APK" "$APK_PATH"
             fi
-          RUN_NUM="${{ github.run_number }}"
-          if [ -n "$RUN_NUM" ] && [ "$RUN_NUM" -ge 100 ]; then
-            VERSION_NAME="1.4.$(( RUN_NUM - 100 ))"
-          elif [ -n "$RUN_NUM" ]; then
-            VERSION_NAME="1.3.${RUN_NUM}"
-          else
-            VERSION_NAME="1.4.0"
           fi
+
+          VERSION_NAME="${AURORA_VERSION_NAME:-1.4.0}"
           VERSION_TAG="v${VERSION_NAME}"
 
           if [ ! -f "$APK_PATH" ]; then
@@ -105,7 +144,7 @@ jobs:
             exit 0
           fi
 
-          # 2. If triggered by pushing a version tag (e.g. v1.3.0)
+          # 2. If triggered by pushing a version tag (e.g. v1.4.0)
           if [[ "${{ github.ref }}" == refs/tags/* ]]; then
             TARGET_TAG="${GITHUB_REF#refs/tags/}"
             if gh release view "$TARGET_TAG" >/dev/null 2>&1; then
@@ -140,4 +179,3 @@ jobs:
               --notes-file /tmp/release_notes.md \
               --latest
           fi
-
