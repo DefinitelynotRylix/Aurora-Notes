@@ -15,6 +15,9 @@ import {
   Folder,
   Bold,
   Italic,
+  AlignLeft,
+  AlignCenter,
+  AlignRight,
   List,
   ArrowLeft,
   Share2,
@@ -56,6 +59,8 @@ import {
   toggleTagMembership,
   normalizeTagInput,
   getNoteImageClassName,
+  NoteTextAlign,
+  normalizeNoteTextAlign,
   EditorHistoryState,
 } from '../utils/editorRules';
 import {
@@ -245,10 +250,13 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
     };
   }, [isHiddenNote, showShareModal, showHandwritingDetailsModal]);
 
-  // Active Formatting Modes ('small' | 'medium' | 'large', Bold, Italic)
+  // Active Formatting Modes ('small' | 'medium' | 'large', Bold, Italic, Alignment)
   const [textSizeMode, setTextSizeMode] = useState<'small' | 'medium' | 'large'>('small');
   const [isBoldActive, setIsBoldActive] = useState(false);
   const [isItalicActive, setIsItalicActive] = useState(false);
+  const [textAlignMode, setTextAlignMode] = useState<NoteTextAlign>('left');
+  const textAlignModeRef = useRef<NoteTextAlign>('left');
+  textAlignModeRef.current = textAlignMode;
 
   // Explicit active/inactive toggle states for Checkbox and Bullet List
   const [isCurrentLineChecklist, setIsCurrentLineChecklist] = useState(false);
@@ -666,17 +674,35 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
     let initialPlainText = '';
     if (editorRef.current) {
       editorRef.current.innerHTML = initialHtml;
-      // Strip legacy vertical margin class from plain lines so single-Enter spacing stays tight
+      // Strip legacy vertical margin class from plain lines and re-sync alignment styles
+      let firstDetectedAlign: NoteTextAlign = 'left';
+      let foundFirstAlign = false;
       Array.from(editorRef.current.children).forEach((child) => {
-        if (
-          child instanceof HTMLElement &&
-          child.tagName === 'DIV' &&
-          !child.classList.contains('aurora-checklist-line') &&
-          !child.classList.contains('aurora-image-block')
-        ) {
-          child.classList.remove('my-1');
+        if (child instanceof HTMLElement && !child.classList.contains('aurora-image-block')) {
+          if (child.tagName === 'DIV' && !child.classList.contains('aurora-checklist-line')) {
+            child.classList.remove('my-1');
+          }
+          const lineAlign = normalizeNoteTextAlign(
+            child.getAttribute('data-text-align') || child.style.textAlign
+          );
+          if (!foundFirstAlign) {
+            firstDetectedAlign = lineAlign;
+            foundFirstAlign = true;
+          }
+          if (child.classList.contains('aurora-checklist-line')) {
+            child.style.justifyContent =
+              lineAlign === 'center' ? 'center' : lineAlign === 'right' ? 'flex-end' : 'flex-start';
+            const textDiv = child.querySelector('.aurora-checklist-text') as HTMLElement | null;
+            if (textDiv) {
+              textDiv.style.textAlign = lineAlign;
+              textDiv.style.flex = lineAlign === 'left' ? '1 1 0%' : '0 1 auto';
+            }
+          }
         }
       });
+      setTextAlignMode(firstDetectedAlign);
+      textAlignModeRef.current = firstDetectedAlign;
+      editorRef.current.style.textAlign = '';
       syncBodyTextSnapshot(editorRef.current);
       linkifyDomContainer(editorRef.current);
 
@@ -1118,6 +1144,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
    */
   const getConstructedNote = (): Note => {
     if (editorRef.current) {
+      normalizeEditorLines();
       linkifyDomContainer(editorRef.current);
       latestBodyHtmlRef.current = editorRef.current.innerHTML;
     }
@@ -1473,6 +1500,33 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
     return fragment;
   };
 
+  const getLineAlignment = (line: HTMLElement | null): NoteTextAlign => {
+    if (!line) return 'left';
+    const attr = line.getAttribute('data-text-align');
+    if (attr) return normalizeNoteTextAlign(attr);
+    return normalizeNoteTextAlign(line.style.textAlign);
+  };
+
+  const applyAlignmentToLineElement = (line: HTMLElement, align: NoteTextAlign) => {
+    if (!line || line.classList.contains('aurora-image-block')) return;
+    if (align === 'left') {
+      line.removeAttribute('data-text-align');
+    } else {
+      line.setAttribute('data-text-align', align);
+    }
+    if (line.classList.contains('aurora-checklist-line')) {
+      line.style.justifyContent =
+        align === 'center' ? 'center' : align === 'right' ? 'flex-end' : 'flex-start';
+      const textDiv = line.querySelector('.aurora-checklist-text') as HTMLElement | null;
+      if (textDiv) {
+        textDiv.style.textAlign = align;
+        textDiv.style.flex = align === 'left' ? '1 1 0%' : '0 1 auto';
+      }
+    } else {
+      line.style.textAlign = align === 'left' ? '' : align;
+    }
+  };
+
   /**
    * Creates a unified single-row line element that can hold a Checkbox, a Bullet, or both
    * side-by-side with inline text right next to them (never pushing text underneath).
@@ -1484,8 +1538,15 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
     hasCheckbox: boolean;
     checked?: boolean;
     hasBullet: boolean;
+    textAlign?: NoteTextAlign;
   }): HTMLDivElement => {
-    const { initialContent, hasCheckbox, checked = false, hasBullet } = options;
+    const {
+      initialContent,
+      hasCheckbox,
+      checked = false,
+      hasBullet,
+      textAlign = textAlignModeRef.current,
+    } = options;
     const hasActiveInlineStyle = isBoldActive || isItalicActive || textSizeMode !== 'small';
 
     const populateLineTextContainer = (container: HTMLElement, frag: DocumentFragment) => {
@@ -1511,6 +1572,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
       plainLine.className = 'focus:outline-none min-h-[1.5em]';
       const frag = extractCleanInlineNodes(initialContent);
       populateLineTextContainer(plainLine, frag);
+      applyAlignmentToLineElement(plainLine, textAlign);
       return plainLine;
     }
 
@@ -1551,6 +1613,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
     }
 
     line.appendChild(textDiv);
+    applyAlignmentToLineElement(line, textAlign);
     return line;
   };
 
@@ -1627,6 +1690,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
           const emptyLine = document.createElement('div');
           emptyLine.className = 'focus:outline-none min-h-[1.5em]';
           emptyLine.innerHTML = '<br>';
+          applyAlignmentToLineElement(emptyLine, textAlignModeRef.current);
           root.replaceChild(emptyLine, node);
         } else {
           if (!currentBlock.innerHTML.trim()) {
@@ -1650,6 +1714,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
       if (!currentBlock) {
         currentBlock = document.createElement('div');
         currentBlock.className = 'focus:outline-none min-h-[1.5em]';
+        applyAlignmentToLineElement(currentBlock, textAlignModeRef.current);
         root.insertBefore(currentBlock, node);
       }
       currentBlock.appendChild(node);
@@ -1903,8 +1968,53 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
     applyInlineStyleAtCursorOrSelection(isBoldActive, isItalicActive, nextMode);
   };
 
+  const handleSelectAlign = (nextAlign: NoteTextAlign) => {
+    if (isReadOnly) return;
+    setTextAlignMode(nextAlign);
+    textAlignModeRef.current = nextAlign;
+
+    const root = editorRef.current;
+    if (!root) return;
+    root.focus();
+
+    const hasChildren = root.childNodes.length > 0;
+    if (!hasChildren) {
+      // Empty editor: align root so placeholder and caret jump immediately to Left / Center / Right
+      root.style.textAlign = nextAlign === 'left' ? '' : nextAlign;
+      const sel = window.getSelection();
+      if (sel) {
+        const range = document.createRange();
+        range.selectNodeContents(root);
+        range.collapse(true);
+        sel.removeAllRanges();
+        sel.addRange(range);
+      }
+      return;
+    }
+
+    root.style.textAlign = '';
+    const targetLines = getTargetLinesForToolbarAction();
+    if (targetLines.length === 0) return;
+
+    targetLines.forEach((line) => applyAlignmentToLineElement(line, nextAlign));
+    lastActiveLineRef.current = targetLines[targetLines.length - 1];
+
+    const sel = window.getSelection();
+    if (!sel || sel.rangeCount === 0 || !root.contains(sel.getRangeAt(0).startContainer)) {
+      const targetEditable =
+        (targetLines[0].querySelector('.aurora-checklist-text') as HTMLElement | null) ||
+        targetLines[0];
+      placeCaretInEditableTarget(targetEditable, false);
+    }
+
+    markNoteDirty();
+    syncBodyTextSnapshot(root);
+    commitHistorySnapshot(title, root.innerHTML, true);
+  };
+
   /**
-   * Updates `isCurrentLineChecklist` & `isBulletModeActive` state and clamps the caret out of the prefix slot.
+   * Updates `isCurrentLineChecklist`, `isBulletModeActive`, and `textAlignMode` state
+   * and clamps the caret out of the prefix slot.
    */
   const syncCursorLineStateAndEnforceMinusOneRule = useCallback(
     (syncToolbarButtonsOnLineMove: boolean = false) => {
@@ -1925,10 +2035,13 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
       if (syncToolbarButtonsOnLineMove && movedToDifferentLine) {
         setIsCurrentLineChecklist(hasCheckbox);
         setIsBulletModeActive(hasBullet);
+        const nextLineAlign = getLineAlignment(line);
+        setTextAlignMode(nextLineAlign);
+        textAlignModeRef.current = nextLineAlign;
       }
 
       // Enforce the -1 rule: if the caret landed on the line container before .aurora-checklist-text,
-      // move it inside .aurora-checklist-text.
+      // move it inside .aurora-checklist-text so typing behind bullet/checkbox is blocked.
       if (line && (hasCheckbox || hasBullet) && range.collapsed) {
         const textDiv = line.querySelector('.aurora-checklist-text') as HTMLElement | null;
         if (textDiv && !textDiv.contains(range.startContainer)) {
@@ -1941,7 +2054,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
 
   /**
    * Replaces `line` with an updated formatted line (or plain line) preserving its inline text
-   * and placing the caret inside the editable text container.
+   * and alignment, and placing the caret inside the editable text container.
    */
   const updateLineFormatting = (
     line: HTMLElement,
@@ -1950,12 +2063,14 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
     placeCaretAtStart: boolean = false
   ): HTMLDivElement => {
     const { checked } = getLineFormattingFlags(line);
+    const currentAlign = getLineAlignment(line);
     const sourceContent = (line.querySelector('.aurora-checklist-text') || line) as HTMLElement;
     const replacement = createFormattedLine({
       initialContent: sourceContent,
       hasCheckbox: nextHasCheckbox,
       checked: nextHasCheckbox ? checked : false,
       hasBullet: nextHasBullet,
+      textAlign: currentAlign,
     });
 
     line.parentNode?.replaceChild(replacement, line);
@@ -2283,6 +2398,37 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
     commitHistorySnapshot(title, root.innerHTML, true);
   };
 
+  const tryRemovePrefixOnBackspace = (line: HTMLElement | null, range: Range): boolean => {
+    if (!line || line.classList.contains('aurora-image-block') || !range.collapsed) {
+      return false;
+    }
+    const flags = getLineFormattingFlags(line);
+    if (!flags.hasCheckbox && !flags.hasBullet) {
+      return false;
+    }
+    const textDiv = line.querySelector('.aurora-checklist-text') as HTMLElement | null;
+    let isAtPrefixBoundary = false;
+    if (textDiv && textDiv.contains(range.startContainer)) {
+      const preRange = range.cloneRange();
+      preRange.selectNodeContents(textDiv);
+      preRange.setEnd(range.startContainer, range.startOffset);
+      const textBeforeCursor = (preRange.toString() || '').replace(/\u200B/g, '');
+      isAtPrefixBoundary = textBeforeCursor.length === 0;
+    } else if (line.contains(range.startContainer)) {
+      isAtPrefixBoundary = true;
+    }
+    if (!isAtPrefixBoundary) {
+      return false;
+    }
+    // Strip the innermost prefix first (`•` before checkbox when both are present)
+    if (flags.hasBullet) {
+      updateLineFormatting(line, flags.hasCheckbox, false, true);
+    } else if (flags.hasCheckbox) {
+      updateLineFormatting(line, false, false, true);
+    }
+    return true;
+  };
+
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (activeImagePopover) {
       setActiveImagePopover(null);
@@ -2292,7 +2438,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
     if (!selection || selection.rangeCount === 0) return;
 
     const range = selection.getRangeAt(0);
-    const currentLine = resolveTopLevelLine(range.startContainer);
+    const currentLine = resolveTopLevelLine(range.startContainer, range.startOffset);
 
     // Prevent typing directly on an image block
     if (currentLine && currentLine.classList.contains('aurora-image-block')) {
@@ -2336,22 +2482,9 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
     }
 
     if (e.key === 'Backspace' && range.collapsed && currentLine) {
-      const textDiv = currentLine.querySelector('.aurora-checklist-text') as HTMLElement | null;
-      if (textDiv && textDiv.contains(range.startContainer)) {
-        const preRange = range.cloneRange();
-        preRange.selectNodeContents(textDiv);
-        preRange.setEnd(range.startContainer, range.startOffset);
-        const textBeforeCursor = (preRange.toString() || '').replace(/\u200B/g, '');
-        if (textBeforeCursor.length === 0) {
-          e.preventDefault();
-          const flags = getLineFormattingFlags(currentLine);
-          if (flags.hasCheckbox) {
-            updateLineFormatting(currentLine, false, flags.hasBullet, true);
-          } else if (flags.hasBullet) {
-            updateLineFormatting(currentLine, false, false, true);
-          }
-          return;
-        }
+      if (tryRemovePrefixOnBackspace(currentLine, range)) {
+        e.preventDefault();
+        return;
       }
     }
 
@@ -2400,6 +2533,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
         const firstLine = createFormattedLine({
           hasCheckbox: false,
           hasBullet: false,
+          textAlign: textAlignModeRef.current,
         });
         root.appendChild(firstLine);
         activeLine = firstLine;
@@ -2410,6 +2544,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
       const lineFlags = getLineFormattingFlags(activeLine);
       const continueCheckbox = isCurrentLineChecklist || lineFlags.hasCheckbox;
       const continueBullet = isBulletModeActive || lineFlags.hasBullet;
+      const activeAlign = getLineAlignment(activeLine);
 
       // Extract any trailing text after the cursor to move onto the new line
       let trailingFragment: DocumentFragment | undefined;
@@ -2437,6 +2572,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
         hasCheckbox: continueCheckbox,
         checked: false,
         hasBullet: continueBullet,
+        textAlign: activeAlign,
       });
 
       if (activeLine.nextSibling) {
@@ -3528,12 +3664,32 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
                       requestAnimationFrame(ensureCaretVisible);
                     }
               }
+              onBeforeInput={
+                isReadOnly
+                  ? undefined
+                  : (e) => {
+                      const inputType = (e.nativeEvent as InputEvent | undefined)?.inputType || '';
+                      if (inputType === 'deleteContentBackward') {
+                        const sel = window.getSelection();
+                        if (sel && sel.rangeCount > 0) {
+                          const r = sel.getRangeAt(0);
+                          const curLine = resolveTopLevelLine(r.startContainer, r.startOffset);
+                          if (curLine && tryRemovePrefixOnBackspace(curLine, r)) {
+                            e.preventDefault();
+                            return;
+                          }
+                        }
+                      }
+                    }
+              }
               onInput={
                 isReadOnly
                   ? undefined
                   : (e) => {
                       markNoteDirty();
-                      const inputType = (e.nativeEvent as InputEvent | undefined)?.inputType || '';
+                      const nativeEvt = e.nativeEvent as InputEvent | undefined;
+                      const inputType = nativeEvt?.inputType || '';
+                      const isDeleteInput = inputType.startsWith('delete');
                       const isPaste =
                         isBodyPasteRef.current ||
                         inputType === 'insertFromPaste' ||
@@ -3542,41 +3698,74 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
                       const isNewlineInput =
                         inputType === 'insertParagraph' || inputType === 'insertLineBreak';
                       isBodyPasteRef.current = false;
-                      if (editorRef.current) {
-                        if (isCurrentLineChecklist || isBulletModeActive) {
+                      const root = editorRef.current;
+                      if (root) {
+                        // Wrap bare text nodes into an aligned <div> line so typing on an empty aligned note
+                        // persists the chosen alignment cleanly and resets root placeholder alignment.
+                        const hasBareText = Array.from(root.childNodes).some(
+                          (n) =>
+                            (n.nodeType === Node.TEXT_NODE && (n.textContent || '').length > 0) ||
+                            (n.nodeType === Node.ELEMENT_NODE &&
+                              !['DIV', 'P', 'H1', 'H2', 'H3'].includes((n as HTMLElement).tagName))
+                        );
+                        if (hasBareText && !nativeEvt?.isComposing) {
                           const sel = window.getSelection();
-                          if (sel && sel.rangeCount > 0) {
-                            const r = sel.getRangeAt(0);
-                            const curLine = resolveTopLevelLine(r.startContainer, r.startOffset);
-                            if (
-                              curLine &&
-                              !curLine.classList.contains('aurora-image-block')
-                            ) {
-                              const flags = getLineFormattingFlags(curLine);
-                              if (
-                                (isCurrentLineChecklist && !flags.hasCheckbox) ||
-                                (isBulletModeActive && !flags.hasBullet)
-                              ) {
-                                updateLineFormatting(
-                                  curLine,
-                                  isCurrentLineChecklist,
-                                  isBulletModeActive,
-                                  false
-                                );
-                              }
+                          const savedNode = sel?.anchorNode ?? null;
+                          const savedOffset = sel?.anchorOffset ?? 0;
+                          normalizeEditorLines();
+                          root.style.textAlign = '';
+                          if (savedNode && root.contains(savedNode) && sel) {
+                            try {
+                              const nextRange = document.createRange();
+                              nextRange.setStart(savedNode, savedOffset);
+                              nextRange.collapse(true);
+                              sel.removeAllRanges();
+                              sel.addRange(nextRange);
+                            } catch {
+                              // ignore
                             }
                           }
                         }
-                        latestBodyHtmlRef.current = editorRef.current.innerHTML;
-                        syncBodyTextSnapshot(editorRef.current);
+
+                        const sel = window.getSelection();
+                        if (sel && sel.rangeCount > 0) {
+                          const r = sel.getRangeAt(0);
+                          const curLine = resolveTopLevelLine(r.startContainer, r.startOffset);
+                          if (
+                            curLine &&
+                            !curLine.classList.contains('aurora-image-block')
+                          ) {
+                            const flags = getLineFormattingFlags(curLine);
+                            if (isDeleteInput) {
+                              if (isCurrentLineChecklist !== flags.hasCheckbox) {
+                                setIsCurrentLineChecklist(flags.hasCheckbox);
+                              }
+                              if (isBulletModeActive !== flags.hasBullet) {
+                                setIsBulletModeActive(flags.hasBullet);
+                              }
+                            } else if (
+                              (isCurrentLineChecklist && !flags.hasCheckbox) ||
+                              (isBulletModeActive && !flags.hasBullet)
+                            ) {
+                              updateLineFormatting(
+                                curLine,
+                                isCurrentLineChecklist,
+                                isBulletModeActive,
+                                false
+                              );
+                            }
+                          }
+                        }
+                        latestBodyHtmlRef.current = root.innerHTML;
+                        syncBodyTextSnapshot(root);
                         commitHistorySnapshot(
                           title,
-                          editorRef.current.innerHTML,
+                          root.innerHTML,
                           isNewlineInput,
                           'body',
                           {
                             isPaste,
-                            plainText: extractEditorPlainText(editorRef.current),
+                            plainText: extractEditorPlainText(root),
                           }
                         );
                       }
@@ -3772,6 +3961,62 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
               title="H1 Heading"
             >
               <span>H1</span>
+            </button>
+          </div>
+
+          {/* Text Alignment (Left, Center, Right) */}
+          <div
+            className="flex items-center p-0.5 rounded-xl bg-[#FAF8FB] dark:bg-[#120E17] border border-[#EADBFC] dark:border-[#322742] shrink-0"
+            role="group"
+            aria-label="Text alignment"
+          >
+            <button
+              type="button"
+              data-testid="align-left-btn"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => handleSelectAlign('left')}
+              aria-label="Align left"
+              aria-pressed={textAlignMode === 'left'}
+              className={`h-8 w-8 rounded-lg transition-all cursor-pointer flex items-center justify-center ${
+                textAlignMode === 'left'
+                  ? 'bg-[#F4EBFF] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD] shadow-xs border border-[#D6BBFB] dark:border-[#7D49D4]'
+                  : 'text-[#484455] dark:text-[#A39BAC] hover:text-[#1E1A24] dark:hover:text-white'
+              }`}
+              title="Align Left"
+            >
+              <AlignLeft className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              data-testid="align-center-btn"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => handleSelectAlign('center')}
+              aria-label="Align center"
+              aria-pressed={textAlignMode === 'center'}
+              className={`h-8 w-8 rounded-lg transition-all cursor-pointer flex items-center justify-center ${
+                textAlignMode === 'center'
+                  ? 'bg-[#F4EBFF] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD] shadow-xs border border-[#D6BBFB] dark:border-[#7D49D4]'
+                  : 'text-[#484455] dark:text-[#A39BAC] hover:text-[#1E1A24] dark:hover:text-white'
+              }`}
+              title="Align Center"
+            >
+              <AlignCenter className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              data-testid="align-right-btn"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => handleSelectAlign('right')}
+              aria-label="Align right"
+              aria-pressed={textAlignMode === 'right'}
+              className={`h-8 w-8 rounded-lg transition-all cursor-pointer flex items-center justify-center ${
+                textAlignMode === 'right'
+                  ? 'bg-[#F4EBFF] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD] shadow-xs border border-[#D6BBFB] dark:border-[#7D49D4]'
+                  : 'text-[#484455] dark:text-[#A39BAC] hover:text-[#1E1A24] dark:hover:text-white'
+              }`}
+              title="Align Right"
+            >
+              <AlignRight className="w-3.5 h-3.5" />
             </button>
           </div>
 

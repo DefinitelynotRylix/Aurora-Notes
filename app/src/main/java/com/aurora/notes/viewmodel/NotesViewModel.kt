@@ -608,7 +608,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
 
         // Do not overwrite updatedAt or re-save to Room if an existing note was not modified at all
         val existingNote = (allActiveNotes.value + allHiddenNotes.value).firstOrNull { it.id == finalNote.id }
-        if (existingNote != null &&
+        val nonPinUnchanged = existingNote != null &&
             existingNote.title == finalNote.title &&
             existingNote.noteType == finalNote.noteType &&
             existingNote.content == finalNote.content &&
@@ -617,16 +617,23 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
             existingNote.images == finalNote.images &&
             existingNote.tags == finalNote.tags &&
             existingNote.category == finalNote.category &&
-            existingNote.isPinned == finalNote.isPinned &&
             existingNote.isHidden == finalNote.isHidden
-        ) {
+
+        if (nonPinUnchanged && existingNote?.isPinned == finalNote.isPinned) {
             return
         }
 
-        registerTagsFromNote(finalNote)
+        val onlyPinChanged = nonPinUnchanged && existingNote?.isPinned != finalNote.isPinned
+        val noteToPersist = if (onlyPinChanged && existingNote != null) {
+            finalNote.copy(updatedAt = existingNote.updatedAt)
+        } else {
+            finalNote
+        }
+
+        registerTagsFromNote(noteToPersist)
 
         viewModelScope.launch(Dispatchers.IO + NonCancellable) {
-            repository.saveNote(finalNote)
+            repository.saveNote(noteToPersist, preserveUpdatedAt = onlyPinChanged)
             _storageStats.value = repository.getStorageStats()
         }
     }
@@ -755,7 +762,77 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private fun reconcileTagsOnArchive(archivedIds: Set<String>) {
+        if (archivedIds.isEmpty()) return
+        val activePool = allActiveNotes.value
+        val archivingNotes = activePool.filter { it.id in archivedIds }
+        val movedTags = archivingNotes
+            .flatMap { n ->
+                val catList = if (n.category.isNotBlank() && !n.category.equals("General", ignoreCase = true)) {
+                    listOf(n.category)
+                } else emptyList()
+                n.tags + catList
+            }
+            .map { it.trim().removePrefix("#").trim() }
+            .filter { it.isNotBlank() && !it.equals("All", ignoreCase = true) }
+            .distinctBy { it.lowercase() }
+        if (movedTags.isEmpty()) return
+
+        val remainingActiveLowers = activePool
+            .filter { it.id !in archivedIds }
+            .flatMap { n ->
+                val catList = if (n.category.isNotBlank() && !n.category.equals("General", ignoreCase = true)) {
+                    listOf(n.category)
+                } else emptyList()
+                n.tags + catList
+            }
+            .map { it.trim().removePrefix("#").trim().lowercase() }
+            .toSet()
+
+        val movedLowers = movedTags.map { it.lowercase() }.toSet()
+        val updatedRegularTags = _userTags.value.filter { tag ->
+            val lower = tag.trim().removePrefix("#").trim().lowercase()
+            lower !in movedLowers || lower in remainingActiveLowers
+        }
+        persistUserTags(updatedRegularTags)
+        if (_selectedCategory.value != "All" &&
+            updatedRegularTags.none { it.equals(_selectedCategory.value, ignoreCase = true) }
+        ) {
+            _selectedCategory.value = "All"
+        }
+    }
+
+    private fun reconcileTagsOnUnarchive(restoredIds: Set<String>) {
+        if (restoredIds.isEmpty()) return
+        val archivedPool = allArchivedNotes.value
+        val restoringNotes = archivedPool.filter { it.id in restoredIds }
+        val movedTags = restoringNotes
+            .flatMap { n ->
+                val catList = if (n.category.isNotBlank() && !n.category.equals("General", ignoreCase = true)) {
+                    listOf(n.category)
+                } else emptyList()
+                n.tags + catList
+            }
+            .map { it.trim().removePrefix("#").trim() }
+            .filter { it.isNotBlank() && !it.equals("All", ignoreCase = true) }
+            .distinctBy { it.lowercase() }
+        if (movedTags.isEmpty()) return
+
+        val updatedRegularTags = _userTags.value.toMutableList()
+        var changed = false
+        movedTags.forEach { tag ->
+            if (updatedRegularTags.none { it.equals(tag, ignoreCase = true) }) {
+                updatedRegularTags.add(tag)
+                changed = true
+            }
+        }
+        if (changed) {
+            persistUserTags(updatedRegularTags)
+        }
+    }
+
     fun archiveNote(id: String) {
+        reconcileTagsOnArchive(setOf(id))
         viewModelScope.launch(Dispatchers.IO) {
             repository.archiveNote(id)
             _storageStats.value = repository.getStorageStats()
@@ -764,6 +841,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
 
     fun archiveNotesBatch(ids: List<String>) {
         if (ids.isEmpty()) return
+        reconcileTagsOnArchive(ids.toSet())
         viewModelScope.launch(Dispatchers.IO) {
             repository.archiveNotesBatch(ids)
             _storageStats.value = repository.getStorageStats()
@@ -771,6 +849,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun unarchiveNote(id: String) {
+        reconcileTagsOnUnarchive(setOf(id))
         viewModelScope.launch(Dispatchers.IO) {
             repository.unarchiveNote(id)
             _storageStats.value = repository.getStorageStats()
@@ -779,6 +858,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
 
     fun unarchiveNotesBatch(ids: List<String>) {
         if (ids.isEmpty()) return
+        reconcileTagsOnUnarchive(ids.toSet())
         viewModelScope.launch(Dispatchers.IO) {
             repository.unarchiveNotesBatch(ids)
             _storageStats.value = repository.getStorageStats()

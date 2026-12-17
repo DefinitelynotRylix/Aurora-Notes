@@ -38,6 +38,9 @@ import androidx.compose.material.icons.filled.CloseFullscreen
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.FormatAlignCenter
+import androidx.compose.material.icons.filled.FormatAlignLeft
+import androidx.compose.material.icons.filled.FormatAlignRight
 import androidx.compose.material.icons.filled.FormatBold
 import androidx.compose.material.icons.filled.FormatItalic
 import androidx.compose.material.icons.filled.Image
@@ -76,6 +79,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.view.WindowCompat
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.ParagraphStyle
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
@@ -89,6 +93,7 @@ import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -293,22 +298,73 @@ private fun Modifier.checkboxPrefixTapDetector(
  * mode is active so pressing Enter NEVER deletes the bullet or checkbox and continues on every new line
  * until the user disables the button.
  */
+private data class NormalizedEditResult(
+    val text: String,
+    val selection: TextRange,
+    val didRemovePrefix: Boolean = false,
+    val removedLineHasCheckbox: Boolean = false,
+    val removedLineHasBullet: Boolean = false
+)
+
+/**
+ * Normalizes line prefixes, handles Backspace deletion of bullet (`• `) / checkbox (`☐ `, `☑ `) prefixes
+ * while keeping writing behind prefixes disabled (-1 rule), and continues active list prefixes on Enter.
+ */
 private fun normalizeCheckboxLinesAfterEdit(
     oldText: String,
     newText: String,
     newSelection: TextRange,
     isCheckboxModeActive: Boolean,
     isBulletModeActive: Boolean
-): Pair<String, TextRange> {
-    if (newText.isEmpty() && !isCheckboxModeActive && !isBulletModeActive) {
-        return newText to TextRange(0)
+): NormalizedEditResult {
+    if (newText.isEmpty() && oldText.isEmpty() && !isCheckboxModeActive && !isBulletModeActive) {
+        return NormalizedEditResult(newText, TextRange(0))
     }
 
     // Fast path when text was not modified (e.g. cursor movement, long-press text selection,
     // or dragging the two Android selection teardrop handles character-by-character):
     // preserve both start and end of newSelection so native text selection handles never collapse!
     if (oldText == newText) {
-        return newText to clampSelectionToMinusOneRule(newText, newSelection)
+        return NormalizedEditResult(newText, clampSelectionToMinusOneRule(newText, newSelection))
+    }
+
+    val plainDiff = diffPlainTextEdit(oldText, newText)
+    val isPureDeletion = plainDiff.inserted.isEmpty() && plainDiff.deleted.isNotEmpty()
+
+    // Pressing Backspace at the start of line content (touching the bullet or checkbox prefix)
+    // deletes the innermost prefix cleanly without allowing writing behind any remaining prefix.
+    if (isPureDeletion && !plainDiff.deleted.contains('\n')) {
+        val oldLineStart = findLineStart(oldText, plainDiff.editStart)
+        val oldLineEnd = findLineEnd(oldText, oldLineStart)
+        val oldParsed = parseLinePrefixes(oldText.substring(oldLineStart, oldLineEnd))
+        val prefixEnd = oldLineStart + oldParsed.totalPrefixLength
+        if ((oldParsed.hasCheckbox || oldParsed.hasBullet) &&
+            plainDiff.editStart >= oldLineStart &&
+            plainDiff.editStart + plainDiff.deleted.length <= prefixEnd
+        ) {
+            val cbLen = if (oldParsed.hasCheckbox) 2 else 0
+            val stripBullet = if (oldParsed.hasCheckbox && oldParsed.hasBullet) {
+                plainDiff.editStart >= oldLineStart + cbLen
+            } else {
+                oldParsed.hasBullet
+            }
+            val nextHasCheckbox = if (stripBullet) oldParsed.hasCheckbox else false
+            val nextHasBullet = if (stripBullet) false else oldParsed.hasBullet
+            val nextPrefix = (if (nextHasCheckbox) oldParsed.checkboxPrefix else "") +
+                (if (nextHasBullet) BULLET_LINE_PREFIX else "")
+            val strippedText = oldText.substring(0, oldLineStart) +
+                nextPrefix +
+                oldParsed.cleanBody +
+                oldText.substring(oldLineEnd)
+            val nextCursor = (oldLineStart + nextPrefix.length).coerceIn(0, strippedText.length)
+            return NormalizedEditResult(
+                text = strippedText,
+                selection = TextRange(nextCursor),
+                didRemovePrefix = true,
+                removedLineHasCheckbox = nextHasCheckbox,
+                removedLineHasBullet = nextHasBullet
+            )
+        }
     }
 
     // Normalize any CRLF (\r\n) or lone CR (\r) from IME / hardware keyboards into a single \n
@@ -402,6 +458,7 @@ private fun normalizeCheckboxLinesAfterEdit(
             idx == cursorLineIdx &&
             line.isEmpty() &&
             oldText != newText &&
+            !isPureDeletion &&
             (isCheckboxModeActive || isBulletModeActive)
         ) {
             // If the IME cleared or cut off the active line prefix during rapid Enter / composition flush,
@@ -427,7 +484,7 @@ private fun normalizeCheckboxLinesAfterEdit(
         TextRange(workingCursor.coerceIn(0, finalString.length))
     }
     val finalRange = clampSelectionToMinusOneRule(finalString, desiredRange)
-    return finalString to finalRange
+    return NormalizedEditResult(finalString, finalRange)
 }
 
 
@@ -435,6 +492,18 @@ enum class TextSizeMode {
     SMALL,
     MEDIUM,
     LARGE
+}
+
+enum class NoteTextAlign {
+    LEFT,
+    CENTER,
+    RIGHT;
+
+    fun toComposeTextAlign(): TextAlign = when (this) {
+        LEFT -> TextAlign.Start
+        CENTER -> TextAlign.Center
+        RIGHT -> TextAlign.End
+    }
 }
 
 data class StyledCharSpan(
@@ -445,11 +514,22 @@ data class StyledCharSpan(
     val isItalic: Boolean
 )
 
+private data class LineAlignmentEntry(
+    val lineIndex: Int,
+    val align: NoteTextAlign
+)
+
+private data class StyleDocumentPayload(
+    val spans: List<StyledCharSpan> = emptyList(),
+    val lineAlignments: List<LineAlignmentEntry> = emptyList()
+)
+
 private data class EditorUndoSnapshot(
     val title: String,
     val bodyText: String,
     val selection: TextRange,
     val spans: List<StyledCharSpan>,
+    val lineAlignments: Map<Int, NoteTextAlign> = emptyMap(),
     val checklist: List<ChecklistItem>,
     val images: List<NoteImage>
 )
@@ -598,21 +678,126 @@ private fun evaluateTextEditGrouping(
 
 private val spanGson = Gson()
 
-private fun parseSpansJson(json: String, maxLen: Int): List<StyledCharSpan> {
-    if (json.isBlank()) return emptyList()
+private fun parseStyleDocument(json: String, maxLen: Int): Pair<List<StyledCharSpan>, Map<Int, NoteTextAlign>> {
+    val trimmed = json.trim()
+    if (trimmed.isBlank()) return emptyList<StyledCharSpan>() to emptyMap()
     return try {
-        val type = object : TypeToken<List<StyledCharSpan>>() {}.type
-        val raw: List<StyledCharSpan> = spanGson.fromJson(json, type) ?: emptyList()
-        mergeSpans(
-            raw.mapNotNull { sp ->
-                val s = sp.start.coerceIn(0, maxLen)
-                val e = sp.end.coerceIn(0, maxLen)
-                if (s < e) sp.copy(start = s, end = e) else null
+        if (trimmed.startsWith("{")) {
+            val payload = spanGson.fromJson(trimmed, StyleDocumentPayload::class.java)
+            val validSpans = mergeSpans(
+                (payload?.spans ?: emptyList()).mapNotNull { sp ->
+                    val s = sp.start.coerceIn(0, maxLen)
+                    val e = sp.end.coerceIn(0, maxLen)
+                    if (s < e) sp.copy(start = s, end = e) else null
+                }
+            )
+            val alignMap = LinkedHashMap<Int, NoteTextAlign>()
+            (payload?.lineAlignments ?: emptyList()).forEach { entry ->
+                if (entry.lineIndex >= 0 && entry.align != NoteTextAlign.LEFT) {
+                    alignMap[entry.lineIndex] = entry.align
+                }
             }
-        )
+            validSpans to alignMap
+        } else {
+            val type = object : TypeToken<List<StyledCharSpan>>() {}.type
+            val raw: List<StyledCharSpan> = spanGson.fromJson(trimmed, type) ?: emptyList()
+            val validSpans = mergeSpans(
+                raw.mapNotNull { sp ->
+                    val s = sp.start.coerceIn(0, maxLen)
+                    val e = sp.end.coerceIn(0, maxLen)
+                    if (s < e) sp.copy(start = s, end = e) else null
+                }
+            )
+            validSpans to emptyMap()
+        }
     } catch (_: Exception) {
-        emptyList()
+        emptyList<StyledCharSpan>() to emptyMap()
     }
+}
+
+private fun serializeStyleDocument(spans: List<StyledCharSpan>, lineAlignments: Map<Int, NoteTextAlign>): String {
+    val nonLeft = lineAlignments
+        .filter { (idx, align) -> idx >= 0 && align != NoteTextAlign.LEFT }
+        .entries
+        .sortedBy { it.key }
+        .map { LineAlignmentEntry(lineIndex = it.key, align = it.value) }
+    if (spans.isEmpty() && nonLeft.isEmpty()) return ""
+    if (nonLeft.isEmpty()) return spanGson.toJson(spans)
+    return spanGson.toJson(StyleDocumentPayload(spans = spans, lineAlignments = nonLeft))
+}
+
+private fun getLineIndexAtOffset(text: String, offset: Int): Int {
+    val safe = offset.coerceIn(0, text.length)
+    var count = 0
+    for (i in 0 until safe) {
+        if (text[i] == '\n') count++
+    }
+    return count
+}
+
+private fun getLineCount(text: String): Int = text.count { it == '\n' } + 1
+
+private fun applyTextEditToLineAlignments(
+    oldText: String,
+    newText: String,
+    oldAlignments: Map<Int, NoteTextAlign>,
+    activeAlign: NoteTextAlign,
+    cursorBeforeEdit: Int? = null
+): Map<Int, NoteTextAlign> {
+    if (oldText == newText) return oldAlignments
+    val diff = diffPlainTextEdit(oldText, newText)
+    val anchorOffset = if (cursorBeforeEdit != null) {
+        minOf(cursorBeforeEdit.coerceIn(0, oldText.length), diff.editStart)
+    } else {
+        diff.editStart
+    }
+    val editLine = getLineIndexAtOffset(oldText, anchorOffset)
+    val deletedNewlines = diff.deleted.count { it == '\n' }
+    val insertedNewlines = diff.inserted.count { it == '\n' }
+    val lineDelta = insertedNewlines - deletedNewlines
+    val newLineCount = getLineCount(newText)
+
+    val result = HashMap<Int, NoteTextAlign>()
+    oldAlignments.forEach { (idx, align) ->
+        if (align == NoteTextAlign.LEFT || idx < 0) return@forEach
+        if (idx < editLine) {
+            if (idx < newLineCount) result[idx] = align
+        } else if (idx == editLine) {
+            if (idx < newLineCount) result[idx] = align
+        } else if (idx > editLine + deletedNewlines) {
+            val shifted = idx + lineDelta
+            if (shifted in 0 until newLineCount) {
+                result[shifted] = align
+            }
+        }
+    }
+
+    if (oldText.isEmpty() && newText.isNotEmpty() && activeAlign != NoteTextAlign.LEFT) {
+        result[0] = oldAlignments[0] ?: activeAlign
+    }
+
+    if (insertedNewlines > 0) {
+        val sourceAlign = oldAlignments[editLine]
+            ?: if (oldText.isEmpty()) activeAlign else NoteTextAlign.LEFT
+        if (sourceAlign != NoteTextAlign.LEFT) {
+            for (i in 1..insertedNewlines) {
+                val targetLine = editLine + i
+                if (targetLine < newLineCount) {
+                    result[targetLine] = sourceAlign
+                }
+            }
+        }
+    }
+
+    if (newText.isEmpty()) {
+        val keep0 = oldAlignments[0] ?: activeAlign
+        result.clear()
+        if (keep0 != NoteTextAlign.LEFT) {
+            result[0] = keep0
+        }
+    }
+
+    return result
 }
 
 private fun mergeSpans(spans: List<StyledCharSpan>): List<StyledCharSpan> {
@@ -753,13 +938,34 @@ private fun applyStyleToSelectionRange(
 private data class RichNoteVisualTransformation(
     val spans: List<StyledCharSpan>,
     val links: List<com.aurora.notes.util.DetectedUrlRange> = emptyList(),
-    val baseOffset: Int = 0
+    val baseOffset: Int = 0,
+    val lineAlignments: Map<Int, NoteTextAlign> = emptyMap(),
+    val baseLineIndex: Int = 0
 ) : VisualTransformation {
     override fun filter(text: AnnotatedString): TransformedText {
         val raw = text.text
         val len = raw.length
         val annotated = buildAnnotatedString {
             append(raw)
+
+            // Apply per-paragraph Left / Center / Right alignment without overlapping ParagraphStyles
+            var pStart = 0
+            var localLineIdx = 0
+            while (pStart < len) {
+                val pEnd = findLineEnd(raw, pStart)
+                val paraEnd = if (pEnd < len) pEnd + 1 else pEnd
+                if (pStart < paraEnd) {
+                    val align = lineAlignments[baseLineIndex + localLineIdx] ?: NoteTextAlign.LEFT
+                    addStyle(
+                        style = ParagraphStyle(textAlign = align.toComposeTextAlign()),
+                        start = pStart,
+                        end = paraEnd
+                    )
+                }
+                pStart = pEnd + 1
+                localLineIdx++
+            }
+
             for (span in spans) {
                 val localStart = (span.start - baseOffset).coerceIn(0, len)
                 val localEnd = (span.end - baseOffset).coerceIn(0, len)
@@ -1028,14 +1234,27 @@ fun NoteEditorScreen(
         )
     }
 
+    val initialParsedStyles = remember(note.id) {
+        parseStyleDocument(note.styleSpansJson, initialCanonicalContent.length)
+    }
     var charSpans by remember(note.id) {
-        mutableStateOf(parseSpansJson(note.styleSpansJson, bodyValue.text.length))
+        mutableStateOf(initialParsedStyles.first)
+    }
+    var lineAlignments by remember(note.id) {
+        mutableStateOf(initialParsedStyles.second)
+    }
+    var activeTextAlign by remember(note.id) {
+        mutableStateOf(
+            initialParsedStyles.second[getLineIndexAtOffset(initialCanonicalContent, initialCanonicalContent.length)]
+                ?: NoteTextAlign.LEFT
+        )
     }
 
     // Track last-saved baseline values so leaving without modifying anything NEVER changes updatedAt
     var baselineTitle by remember(note.id) { mutableStateOf(note.title.trim()) }
     var baselineContent by remember(note.id) { mutableStateOf(initialCanonicalContent) }
-    var baselineSpans by remember(note.id) { mutableStateOf(charSpans) }
+    var baselineSpans by remember(note.id) { mutableStateOf(initialParsedStyles.first) }
+    var baselineLineAlignments by remember(note.id) { mutableStateOf(initialParsedStyles.second) }
     var baselineChecklists by remember(note.id) {
         mutableStateOf(note.checklist.filter { it.text.trim().isNotEmpty() })
     }
@@ -1043,7 +1262,7 @@ fun NoteEditorScreen(
     var baselineTags by remember(note.id) { mutableStateOf(note.tags.toList()) }
     var baselinePinned by remember(note.id) { mutableStateOf(note.isPinned) }
 
-    fun hasActualContentChanges(): Boolean {
+    fun hasActualNonPinChanges(): Boolean {
         if (!hasUnsavedModifications && !inkModifiedSinceOpen) return false
         if (inkModifiedSinceOpen) return true
         val cleanTitle = title.trim()
@@ -1051,10 +1270,14 @@ fun NoteEditorScreen(
         return cleanTitle != baselineTitle ||
             bodyValue.text != baselineContent ||
             charSpans != baselineSpans ||
+            lineAlignments != baselineLineAlignments ||
             validChecklists != baselineChecklists ||
             noteImages.toList() != baselineImages ||
-            tags.toList() != baselineTags ||
-            isPinned != baselinePinned
+            tags.toList() != baselineTags
+    }
+
+    fun hasActualContentChanges(): Boolean {
+        return hasActualNonPinChanges() || (hasUnsavedModifications && isPinned != baselinePinned)
     }
 
     // Word-aware, delimiter-boundary & paste-isolated Undo & Redo history stack:
@@ -1070,6 +1293,7 @@ fun NoteEditorScreen(
         bodyText = bodyValue.text,
         selection = bodyValue.selection,
         spans = charSpans.toList(),
+        lineAlignments = lineAlignments.toMap(),
         checklist = checklistItems.toList(),
         images = noteImages.toList()
     )
@@ -1171,6 +1395,7 @@ fun NoteEditorScreen(
         activeEditGroup = null
         title = snapshot.title
         charSpans = snapshot.spans
+        lineAlignments = snapshot.lineAlignments
         val clampedSel = TextRange(
             snapshot.selection.start.coerceIn(0, snapshot.bodyText.length),
             snapshot.selection.end.coerceIn(0, snapshot.bodyText.length)
@@ -1190,12 +1415,15 @@ fun NoteEditorScreen(
         val parsed = getParsedLineAt(snapshot.bodyText, lineStart)
         isCheckboxModeActive = parsed.hasCheckbox
         isBulletModeActive = parsed.hasBullet
+        activeTextAlign = snapshot.lineAlignments[getLineIndexAtOffset(snapshot.bodyText, clampedSel.start)]
+            ?: NoteTextAlign.LEFT
 
         val cleanTitle = snapshot.title.trim()
         val validChecklists = snapshot.checklist.filter { it.text.trim().isNotEmpty() }
         val matchesBaseline = cleanTitle == baselineTitle &&
             snapshot.bodyText == baselineContent &&
             snapshot.spans == baselineSpans &&
+            snapshot.lineAlignments == baselineLineAlignments &&
             validChecklists == baselineChecklists &&
             snapshot.images == baselineImages &&
             tags.toList() == baselineTags &&
@@ -1234,7 +1462,7 @@ fun NoteEditorScreen(
             title = title.trim(),
             noteType = computeEffectiveNoteType(),
             content = bodyValue.text,
-            styleSpansJson = if (charSpans.isEmpty()) "" else spanGson.toJson(charSpans),
+            styleSpansJson = serializeStyleDocument(charSpans, lineAlignments),
             checklist = checklistItems.filter { it.text.trim().isNotEmpty() },
             images = noteImages.toList(),
             tags = tags.toList(),
@@ -1467,6 +1695,7 @@ fun NoteEditorScreen(
         val parsed = getParsedLineAt(bodyValue.text, lineStart)
         isCheckboxModeActive = parsed.hasCheckbox
         isBulletModeActive = parsed.hasBullet
+        activeTextAlign = lineAlignments[getLineIndexAtOffset(bodyValue.text, safeCursor)] ?: NoteTextAlign.LEFT
         inkToolState.selectedTool = StrokeTool.PEN
 
         if (onLoadInkForNote != null) {
@@ -1585,6 +1814,13 @@ fun NoteEditorScreen(
                     isBoldActive = false,
                     isItalicActive = false
                 )
+                lineAlignments = applyTextEditToLineAlignments(
+                    oldText = curText,
+                    newText = updatedText,
+                    oldAlignments = lineAlignments,
+                    activeAlign = activeTextAlign,
+                    cursorBeforeEdit = curCursor
+                )
                 bodyValue = TextFieldValue(
                     text = updatedText,
                     selection = TextRange(newCursorPos)
@@ -1603,12 +1839,14 @@ fun NoteEditorScreen(
         PrivateStorageManager.computeWordAndLetterCounts("", bodyValue.text)
     }
 
-    // Value-based VisualTransformation keeps IME typing 100% lag-free and immediately reflects charSpans updates
-    val richVisualTransformation = remember(charSpans, detectedBodyLinks) {
+    // Value-based VisualTransformation keeps IME typing 100% lag-free and immediately reflects charSpans & alignment updates
+    val richVisualTransformation = remember(charSpans, detectedBodyLinks, lineAlignments) {
         RichNoteVisualTransformation(
             spans = charSpans.toList(),
             links = detectedBodyLinks,
-            baseOffset = 0
+            baseOffset = 0,
+            lineAlignments = lineAlignments,
+            baseLineIndex = 0
         )
     }
 
@@ -1638,11 +1876,12 @@ fun NoteEditorScreen(
             return
         }
 
-        val now = System.currentTimeMillis()
-        displayedUpdatedAt = now
-        val updatedNote = buildCurrentNoteSnapshot(now)
+        val shouldBumpTimestamp = hasActualNonPinChanges()
+        val nextUpdatedAt = if (shouldBumpTimestamp) System.currentTimeMillis() else displayedUpdatedAt
+        displayedUpdatedAt = nextUpdatedAt
+        val updatedNote = buildCurrentNoteSnapshot(nextUpdatedAt)
         if (currentNoteType == NoteType.HANDWRITING) {
-            flushPendingInkBatch(now, forceAllStrokes = false)
+            flushPendingInkBatch(nextUpdatedAt, forceAllStrokes = false)
             onSaveAndClose(updatedNote)
         } else {
             onSaveAndClose(updatedNote)
@@ -1667,9 +1906,9 @@ fun NoteEditorScreen(
         if (hasActualContentChanges() &&
             (cleanTitle.isNotEmpty() || cleanBody.isNotEmpty() || validChecklists.isNotEmpty() || noteImages.isNotEmpty() || hasActiveInk || tags.isNotEmpty() || currentNoteType == NoteType.HANDWRITING)
         ) {
-            val now = System.currentTimeMillis()
-            displayedUpdatedAt = now
-            val updatedNote = buildCurrentNoteSnapshot(now)
+            val nextUpdatedAt = if (hasActualNonPinChanges()) System.currentTimeMillis() else displayedUpdatedAt
+            displayedUpdatedAt = nextUpdatedAt
+            val updatedNote = buildCurrentNoteSnapshot(nextUpdatedAt)
             if (currentNoteType == NoteType.HANDWRITING) {
                 val hasInkChanges = inkStrokes.isNotEmpty() ||
                     dirtyUpsertStrokeIds.isNotEmpty() ||
@@ -1677,7 +1916,7 @@ fun NoteEditorScreen(
                     dirtyRestoreStrokeIds.isNotEmpty() ||
                     inkPreviewDirty
                 if (hasInkChanges) {
-                    flushPendingInkBatch(now, forceAllStrokes = false)
+                    flushPendingInkBatch(nextUpdatedAt, forceAllStrokes = false)
                 } else {
                     onSaveInPlace(updatedNote)
                 }
@@ -1688,6 +1927,7 @@ fun NoteEditorScreen(
             baselineTitle = cleanTitle
             baselineContent = bodyValue.text
             baselineSpans = charSpans
+            baselineLineAlignments = lineAlignments
             baselineChecklists = validChecklists
             baselineImages = noteImages.toList()
             baselineTags = tags.toList()
@@ -2695,6 +2935,69 @@ fun NoteEditorScreen(
                             )
                         }
 
+                        // Text Alignment Buttons (Left, Center, Right)
+                        fun applyLineAlignment(targetAlign: NoteTextAlign) {
+                            recordHistoryBeforeEdit(forceNew = true)
+                            activeTextAlign = targetAlign
+                            val fullText = bodyValue.text
+                            val selStart = bodyValue.selection.min.coerceIn(0, fullText.length)
+                            val selEndRaw = bodyValue.selection.max.coerceIn(0, fullText.length)
+                            val selEnd = if (selEndRaw > selStart && selEndRaw > 0 && fullText[selEndRaw - 1] == '\n') {
+                                selEndRaw - 1
+                            } else {
+                                selEndRaw
+                            }
+                            val startLine = getLineIndexAtOffset(fullText, selStart)
+                            val endLine = maxOf(startLine, getLineIndexAtOffset(fullText, selEnd))
+                            val updatedAlignments = HashMap(lineAlignments)
+                            for (lineIdx in startLine..endLine) {
+                                if (targetAlign == NoteTextAlign.LEFT) {
+                                    updatedAlignments.remove(lineIdx)
+                                } else {
+                                    updatedAlignments[lineIdx] = targetAlign
+                                }
+                            }
+                            lineAlignments = updatedAlignments
+                            requestActiveEditorFocus()
+                            markNoteDirty()
+                        }
+
+                        Row(
+                            modifier = Modifier
+                                .background(
+                                    MaterialTheme.colorScheme.background,
+                                    shape = RoundedCornerShape(10.dp)
+                                )
+                                .padding(2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            listOf(
+                                Triple(NoteTextAlign.LEFT, Icons.Default.FormatAlignLeft, "Align Left"),
+                                Triple(NoteTextAlign.CENTER, Icons.Default.FormatAlignCenter, "Align Center"),
+                                Triple(NoteTextAlign.RIGHT, Icons.Default.FormatAlignRight, "Align Right")
+                            ).forEach { (alignOption, iconVec, desc) ->
+                                val isAlignSelected = activeTextAlign == alignOption
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = if (isAlignSelected) AuroraRoyalViolet.copy(alpha = 0.16f) else Color.Transparent,
+                                    border = if (isAlignSelected) BorderStroke(1.dp, AuroraRoyalViolet) else null,
+                                    modifier = Modifier
+                                        .height(30.dp)
+                                        .width(30.dp)
+                                        .clickable { applyLineAlignment(alignOption) }
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = iconVec,
+                                            contentDescription = desc,
+                                            tint = if (isAlignSelected) AuroraRoyalViolet else MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
                         // Current cursor line metadata for Bullet & Checkbox (-1 rule + coexistence)
                         val activeCursor = bodyValue.selection.start.coerceIn(0, bodyValue.text.length)
                         val activeLineStart = findLineStart(bodyValue.text, activeCursor)
@@ -3600,13 +3903,16 @@ fun NoteEditorScreen(
                                 newValue.selection
                             }
 
-                            val (normalizedText, clampedSelection) = normalizeCheckboxLinesAfterEdit(
+                            val oldCursorBeforeEdit = bodyValue.selection.start
+                            val normResult = normalizeCheckboxLinesAfterEdit(
                                 oldText = oldText,
                                 newText = newText,
                                 newSelection = effectiveSelection,
                                 isCheckboxModeActive = isCheckboxModeActive,
                                 isBulletModeActive = isBulletModeActive
                             )
+                            val normalizedText = normResult.text
+                            val clampedSelection = normResult.selection
 
                             if (oldText != normalizedText) {
                                 recordTextEditBeforeChange(
@@ -3623,6 +3929,25 @@ fun NoteEditorScreen(
                                     isBoldActive = isBoldActive,
                                     isItalicActive = isItalicActive
                                 )
+                                val updatedAlignments = applyTextEditToLineAlignments(
+                                    oldText = oldText,
+                                    newText = normalizedText,
+                                    oldAlignments = lineAlignments,
+                                    activeAlign = activeTextAlign,
+                                    cursorBeforeEdit = oldCursorBeforeEdit
+                                )
+                                lineAlignments = updatedAlignments
+                                val curLineIdx = getLineIndexAtOffset(normalizedText, clampedSelection.start)
+                                activeTextAlign = updatedAlignments[curLineIdx] ?: if (normalizedText.isEmpty()) activeTextAlign else NoteTextAlign.LEFT
+                                if (normResult.didRemovePrefix) {
+                                    isCheckboxModeActive = normResult.removedLineHasCheckbox
+                                    isBulletModeActive = normResult.removedLineHasBullet
+                                } else if (normalizedText.length < oldText.length) {
+                                    val postLineStart = findLineStart(normalizedText, clampedSelection.start)
+                                    val postParsed = getParsedLineAt(normalizedText, postLineStart)
+                                    isCheckboxModeActive = postParsed.hasCheckbox
+                                    isBulletModeActive = postParsed.hasBullet
+                                }
                                 markNoteDirty()
                                 lastSyncedLineStart = findLineStart(normalizedText, clampedSelection.start)
                             } else {
@@ -3632,6 +3957,8 @@ fun NoteEditorScreen(
                                     val movedLineParsed = getParsedLineAt(normalizedText, newLineStart)
                                     isCheckboxModeActive = movedLineParsed.hasCheckbox
                                     isBulletModeActive = movedLineParsed.hasBullet
+                                    val movedLineIdx = getLineIndexAtOffset(normalizedText, clampedSelection.start)
+                                    activeTextAlign = lineAlignments[movedLineIdx] ?: if (normalizedText.isEmpty()) activeTextAlign else NoteTextAlign.LEFT
                                 }
                             }
                             bodyValue = if (normalizedText == newValue.text && clampedSelection == newValue.selection) {
@@ -3655,7 +3982,12 @@ fun NoteEditorScreen(
                         textStyle = TextStyle(
                             fontSize = 15.sp,
                             lineHeight = 23.sp,
-                            color = MaterialTheme.colorScheme.onBackground
+                            color = MaterialTheme.colorScheme.onBackground,
+                            textAlign = when {
+                                bodyValue.text.isEmpty() -> activeTextAlign.toComposeTextAlign()
+                                bodyValue.text.endsWith("\n") -> (lineAlignments[bodyValue.text.count { it == '\n' }] ?: activeTextAlign).toComposeTextAlign()
+                                else -> TextAlign.Start
+                            }
                         ),
                         cursorBrush = SolidColor(AuroraRoyalViolet),
                         decorationBox = { innerTextField ->
@@ -3667,9 +3999,11 @@ fun NoteEditorScreen(
                                 if (bodyValue.text.isEmpty() && !isReadOnly) {
                                     Text(
                                         text = "Start typing your note here...",
+                                        modifier = Modifier.fillMaxWidth(),
                                         style = TextStyle(
                                             fontSize = 15.sp,
-                                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.35f)
+                                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.35f),
+                                            textAlign = activeTextAlign.toComposeTextAlign()
                                         )
                                     )
                                 }
@@ -3782,6 +4116,16 @@ fun NoteEditorScreen(
                                 isBoldActive = isBoldActive,
                                 isItalicActive = isItalicActive
                             )
+                            val updatedAlignments = applyTextEditToLineAlignments(
+                                oldText = oldFull,
+                                newText = full,
+                                oldAlignments = lineAlignments,
+                                activeAlign = activeTextAlign,
+                                cursorBeforeEdit = bodyValue.selection.start
+                            )
+                            lineAlignments = updatedAlignments
+                            activeTextAlign = updatedAlignments[getLineIndexAtOffset(full, globalSelStart.coerceIn(0, full.length))]
+                                ?: if (full.isEmpty()) activeTextAlign else NoteTextAlign.LEFT
                             markNoteDirty()
                         }
                         bodyValue = TextFieldValue(
@@ -3804,11 +4148,16 @@ fun NoteEditorScreen(
                         for (segIdx in 0..noteImages.size) {
                             val segText = textSegments.getOrElse(segIdx) { "" }
                             val segStartOffset = segmentStartOffsets.getOrElse(segIdx) { 0 }
-                            val segVisualTransformation = remember(charSpans, detectedBodyLinks, segStartOffset) {
+                            val segBaseLineIndex = remember(bodyValue.text, segStartOffset) {
+                                getLineIndexAtOffset(bodyValue.text, segStartOffset.coerceIn(0, bodyValue.text.length))
+                            }
+                            val segVisualTransformation = remember(charSpans, detectedBodyLinks, segStartOffset, lineAlignments, segBaseLineIndex) {
                                 RichNoteVisualTransformation(
                                     spans = charSpans.toList(),
                                     links = detectedBodyLinks,
-                                    baseOffset = segStartOffset
+                                    baseOffset = segStartOffset,
+                                    lineAlignments = lineAlignments,
+                                    baseLineIndex = segBaseLineIndex
                                 )
                             }
                             var segLayoutResult by remember(note.id, segIdx, noteImages.size) {
@@ -3859,13 +4208,15 @@ fun NoteEditorScreen(
                                     } else {
                                         newSegVal.selection
                                     }
-                                    val (normSeg, clampedSegSel) = normalizeCheckboxLinesAfterEdit(
+                                    val normSegResult = normalizeCheckboxLinesAfterEdit(
                                         oldText = oldSegText,
                                         newText = newSegVal.text,
                                         newSelection = effectiveSegSelection,
                                         isCheckboxModeActive = isCheckboxModeActive,
                                         isBulletModeActive = isBulletModeActive
                                     )
+                                    val normSeg = normSegResult.text
+                                    val clampedSegSel = normSegResult.selection
                                     if (oldSegText == normSeg) {
                                         val newGlobalLineStart = segStartOffset + findLineStart(normSeg, clampedSegSel.start)
                                         if (newGlobalLineStart != lastSyncedLineStart) {
@@ -3873,6 +4224,8 @@ fun NoteEditorScreen(
                                             val movedLineParsed = getParsedLineAt(normSeg, findLineStart(normSeg, clampedSegSel.start))
                                             isCheckboxModeActive = movedLineParsed.hasCheckbox
                                             isBulletModeActive = movedLineParsed.hasBullet
+                                            val movedGlobalLine = segBaseLineIndex + getLineIndexAtOffset(normSeg, clampedSegSel.start)
+                                            activeTextAlign = lineAlignments[movedGlobalLine] ?: NoteTextAlign.LEFT
                                         }
                                         segFieldValue = TextFieldValue(
                                             text = normSeg,
@@ -3887,6 +4240,15 @@ fun NoteEditorScreen(
                                     } else {
                                         val segWasComposing = segFieldValue.composition != null
                                         lastSyncedLineStart = segStartOffset + findLineStart(normSeg, clampedSegSel.start)
+                                        if (normSegResult.didRemovePrefix) {
+                                            isCheckboxModeActive = normSegResult.removedLineHasCheckbox
+                                            isBulletModeActive = normSegResult.removedLineHasBullet
+                                        } else if (normSeg.length < oldSegText.length) {
+                                            val postLineStart = findLineStart(normSeg, clampedSegSel.start)
+                                            val postParsed = getParsedLineAt(normSeg, postLineStart)
+                                            isCheckboxModeActive = postParsed.hasCheckbox
+                                            isBulletModeActive = postParsed.hasBullet
+                                        }
                                         segFieldValue = if (normSeg == newSegVal.text && clampedSegSel == newSegVal.selection) {
                                             newSegVal
                                         } else {
@@ -3919,7 +4281,12 @@ fun NoteEditorScreen(
                                 textStyle = TextStyle(
                                     fontSize = 15.sp,
                                     lineHeight = 23.sp,
-                                    color = MaterialTheme.colorScheme.onBackground
+                                    color = MaterialTheme.colorScheme.onBackground,
+                                    textAlign = when {
+                                        segText.isEmpty() -> (lineAlignments[segBaseLineIndex] ?: activeTextAlign).toComposeTextAlign()
+                                        segText.endsWith("\n") -> (lineAlignments[segBaseLineIndex + segText.count { it == '\n' }] ?: activeTextAlign).toComposeTextAlign()
+                                        else -> TextAlign.Start
+                                    }
                                 ),
                                 cursorBrush = SolidColor(AuroraRoyalViolet),
                                 decorationBox = { innerTextField ->

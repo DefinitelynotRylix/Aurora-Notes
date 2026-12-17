@@ -35,6 +35,8 @@ import {
   computeHiddenTagSummary,
   reconcileTagListsOnHide,
   reconcileTagListsOnUnhide,
+  reconcileTagListsOnArchive,
+  reconcileTagListsOnUnarchive,
   computePullToUnlockProgress,
   resolveFirstSelectedNoteForShare,
   parseMarkdownToNoteDraft,
@@ -794,13 +796,19 @@ export default function App() {
   const handleSaveEditedNoteDetails = () => {
     if (!editingDetailsNote) return;
     const cleanTitle = detailsTitle.trim() || 'Untitled Note';
+    const nextCategory =
+      detailsCategory === 'General' && detailsTags.length > 0 ? detailsTags[0] : detailsCategory;
+    const hasNonPinChanges =
+      cleanTitle !== editingDetailsNote.title ||
+      nextCategory !== editingDetailsNote.category ||
+      JSON.stringify(detailsTags) !== JSON.stringify(editingDetailsNote.tags || []);
     const updatedNote: Note = {
       ...editingDetailsNote,
       title: cleanTitle,
-      category: detailsCategory === 'General' && detailsTags.length > 0 ? detailsTags[0] : detailsCategory,
+      category: nextCategory,
       tags: detailsTags,
       isPinned: detailsIsPinned,
-      updatedAt: Date.now(),
+      updatedAt: hasNonPinChanges ? Date.now() : editingDetailsNote.updatedAt,
     };
     detailsTags.forEach((t) => {
       if (updatedNote.isHidden) {
@@ -1434,18 +1442,34 @@ export default function App() {
     });
   };
 
+  const applyArchiveWithTagReconciliation = (ids: string[]) => {
+    if (ids.length === 0) return;
+    const updatedNotes = applyArchivePreservingPin(notes, ids);
+    setNotes(updatedNotes);
+    const reconciled = reconcileTagListsOnArchive(updatedNotes, ids, customCategories);
+    if (reconciled.regularTags !== customCategories) {
+      setCustomCategories(reconciled.regularTags);
+      try {
+        localStorage.setItem('aurora_user_tags_v2', JSON.stringify(reconciled.regularTags));
+      } catch {
+        // ignore
+      }
+      setSelectedCategory((prev) => resolveActiveCategoryAfterChange(prev, reconciled.regularTags));
+    }
+  };
+
   // Archive single note (makes it read-only and preserves pin state for when it is restored)
   const handleArchiveNote = (id: string, e?: React.MouseEvent) => {
     if (e && typeof e.stopPropagation === 'function') {
       e.stopPropagation();
     }
-    setNotes((prevNotes) => applyArchivePreservingPin(prevNotes, [id]));
+    applyArchiveWithTagReconciliation([id]);
     setSelectedNoteIds((prev) => prev.filter((item) => item !== id));
   };
 
   // Batch Archive selected notes (preserves each note's pin state for restoration)
   const handleArchiveNotesBatch = (ids: string[]) => {
-    setNotes((prevNotes) => applyArchivePreservingPin(prevNotes, ids));
+    applyArchiveWithTagReconciliation(ids);
     setSelectedNoteIds([]);
   };
 
@@ -1534,18 +1558,33 @@ export default function App() {
     setHiddenSelectedIds([]);
   };
 
+  const applyUnarchiveWithTagReconciliation = (ids: string[]) => {
+    if (ids.length === 0) return;
+    const updatedNotes = applyUnarchivePreservingPin(notes, ids);
+    setNotes(updatedNotes);
+    const reconciled = reconcileTagListsOnUnarchive(updatedNotes, ids, customCategories);
+    if (reconciled.regularTags !== customCategories) {
+      setCustomCategories(reconciled.regularTags);
+      try {
+        localStorage.setItem('aurora_user_tags_v2', JSON.stringify(reconciled.regularTags));
+      } catch {
+        // ignore
+      }
+    }
+  };
+
   // Restore (Unarchive) single note back to Notes menu keeping its pin intact
   const handleUnarchiveNote = (id: string, e?: React.MouseEvent) => {
     if (e && typeof e.stopPropagation === 'function') {
       e.stopPropagation();
     }
-    setNotes((prevNotes) => applyUnarchivePreservingPin(prevNotes, [id]));
+    applyUnarchiveWithTagReconciliation([id]);
     setSelectedNoteIds((prev) => prev.filter((item) => item !== id));
   };
 
   // Batch Restore (Unarchive) selected notes back to Notes menu keeping pins intact
   const handleUnarchiveNotesBatch = (ids: string[]) => {
-    setNotes((prevNotes) => applyUnarchivePreservingPin(prevNotes, ids));
+    applyUnarchiveWithTagReconciliation(ids);
     setSelectedNoteIds([]);
   };
 

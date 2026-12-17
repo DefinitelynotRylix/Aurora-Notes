@@ -84,11 +84,14 @@ class AuroraRepository(
         )
     }
 
-    suspend fun saveNote(note: Note) = writeMutex.withLock {
+    suspend fun saveNote(note: Note, preserveUpdatedAt: Boolean = false) = writeMutex.withLock {
         if (note.isArchived || note.isDeleted) return@withLock
-        val plainUpdated = PrivateStorageManager.decryptNoteFromRoom(note).copy(
-            updatedAt = System.currentTimeMillis()
-        )
+        val decrypted = PrivateStorageManager.decryptNoteFromRoom(note)
+        val plainUpdated = if (preserveUpdatedAt) {
+            decrypted
+        } else {
+            decrypted.copy(updatedAt = System.currentTimeMillis())
+        }
         val roomEntity = PrivateStorageManager.encryptNoteForRoom(
             note = plainUpdated,
             encryptionEnabled = isDatabaseEncryptionEnabled
@@ -128,8 +131,7 @@ class AuroraRepository(
         val nextPinned = !note.isPinned
         val plainUpdated = PrivateStorageManager.decryptNoteFromRoom(note).copy(
             isPinned = nextPinned,
-            sortOrder = if (nextPinned) 0 else note.sortOrder,
-            updatedAt = System.currentTimeMillis()
+            sortOrder = if (nextPinned) 0 else note.sortOrder
         )
         val roomEntity = PrivateStorageManager.encryptNoteForRoom(
             note = plainUpdated,

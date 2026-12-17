@@ -10,7 +10,6 @@ import {
   Circle,
   Archive,
   ArchiveRestore,
-  Lock,
   Clock,
   Edit3,
   Paintbrush,
@@ -224,26 +223,15 @@ const NoteCardInner: React.FC<NoteCardProps> = ({
         }`}
       >
         <div>
-          {(isArchived || isHandwritingNote) && (
+          {isHandwritingNote && (
             <div className="flex flex-wrap items-center gap-1 mb-1.5">
-              {isArchived && (
-                <div
-                  data-testid="archived-readonly-badge"
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#F4EBFF] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD] text-[9px] font-bold tracking-wide border border-[#EADBFC] dark:border-[#322742]"
-                >
-                  <Lock className="w-2.5 h-2.5" />
-                  <span>Read-Only</span>
-                </div>
-              )}
-              {isHandwritingNote && (
-                <div
-                  data-testid="note-card-ink-badge"
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#F4EBFF] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD] text-[9px] font-bold tracking-wide border border-[#EADBFC] dark:border-[#322742]"
-                >
-                  <Paintbrush className="w-2.5 h-2.5" />
-                  <span>Ink</span>
-                </div>
-              )}
+              <div
+                data-testid="note-card-ink-badge"
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#F4EBFF] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD] text-[9px] font-bold tracking-wide border border-[#EADBFC] dark:border-[#322742]"
+              >
+                <Paintbrush className="w-2.5 h-2.5" />
+                <span>Ink</span>
+              </div>
             </div>
           )}
 

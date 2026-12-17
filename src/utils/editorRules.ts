@@ -277,7 +277,7 @@ export function handleEnterKeyWithActiveModes(
 
 /**
  * Clamps cursor selection so it can never enter the -1 prefix slot (before the checkbox/bullet)
- * on any line that has a checkbox enabled.
+ * on any line that has a checkbox or bullet enabled.
  */
 export function clampSelectionToMinusOneRule(
   text: string,
@@ -286,7 +286,7 @@ export function clampSelectionToMinusOneRule(
 ): { selectionStart: number; selectionEnd: number } {
   const clampPoint = (offset: number): number => {
     const bounds = getLineBoundsAtOffset(text, offset);
-    if (bounds.hasCheckbox && offset < bounds.contentStart) {
+    if ((bounds.hasCheckbox || bounds.hasBullet) && offset < bounds.contentStart) {
       return bounds.contentStart;
     }
     return Math.max(0, Math.min(offset, text.length));
@@ -2039,8 +2039,8 @@ export function getNoteImageClassName(
     : `aurora-note-img rounded-xl ${selectionRing}object-contain transition-all duration-200 cursor-pointer w-auto h-auto max-w-[260px] sm:max-w-[340px] max-h-80 block shadow-xs`;
 }
 
-export const HIDDEN_SPACE_PULL_REVEAL_PX = 110;
-export const HIDDEN_SPACE_PULL_THRESHOLD_PX = 250;
+export const HIDDEN_SPACE_PULL_REVEAL_PX = 160;
+export const HIDDEN_SPACE_PULL_THRESHOLD_PX = 300;
 
 export interface PullToUnlockProgressState {
   pullDistancePx: number;
@@ -2053,7 +2053,7 @@ export interface PullToUnlockProgressState {
 /**
  * Computes damped pull distance, content downward displacement, normalized [0..1] unlock progress,
  * lock icon visibility, and armed threshold state when pulling down at the top of the regular Notes menu.
- * Short accidental pulls (< HIDDEN_SPACE_PULL_REVEAL_PX) keep the lock indicator completely hidden.
+ * Short/moderate pulls (< HIDDEN_SPACE_PULL_REVEAL_PX) keep the lock indicator completely hidden.
  * The notes displace downward significantly to create a long, spacious separation between the lock and notes.
  */
 export function computePullToUnlockProgress(
@@ -2078,7 +2078,7 @@ export function computePullToUnlockProgress(
   }
 
   // Content offset moves notes down smoothly with the pull, creating the long gap between lock and notes
-  const maxContentOffset = Math.round(safeThreshold * 0.96); // ~240px
+  const maxContentOffset = Math.round(safeThreshold * 0.96); // ~288px
   const contentDamped =
     raw <= safeThreshold
       ? raw * 0.84
@@ -2335,3 +2335,267 @@ export function reconcileTagListsOnUnhide(
   }
   return { regularTags: nextRegular, hiddenTags: nextHidden };
 }
+
+/**
+ * After archiving note(s): any tag present on the newly archived note(s) that is NOT used
+ * by any remaining active (non-archived, non-deleted, non-hidden) note is removed from
+ * the regular Notes tag list so it only appears in the Archive menu.
+ */
+export function reconcileTagListsOnArchive(
+  notesAfterArchive: HiddenPartitionNoteCandidate[],
+  newlyArchivedIds: string[],
+  regularTags: string[]
+): { regularTags: string[] } {
+  if (newlyArchivedIds.length === 0) {
+    return { regularTags };
+  }
+  const archivedIdSet = new Set(newlyArchivedIds);
+  const newlyArchivedNotes = notesAfterArchive.filter((n) => archivedIdSet.has(n.id));
+  const movedTags = collectNormalizedNoteTags(newlyArchivedNotes);
+  if (movedTags.length === 0) {
+    return { regularTags };
+  }
+
+  const movedLowers = new Set(movedTags.map((t) => t.toLowerCase()));
+  const remainingActiveNotes = filterRegularActiveNotes(notesAfterArchive);
+  const stillUsedActiveLowers = collectNormalizedNoteTagLowers(remainingActiveNotes);
+
+  const nextRegular = regularTags.filter((tag) => {
+    const lower = normalizeTagInput(tag).toLowerCase();
+    return !movedLowers.has(lower) || stillUsedActiveLowers.has(lower);
+  });
+
+  return { regularTags: nextRegular };
+}
+
+/**
+ * After unarchiving note(s): restores any tag on the unarchived note(s) back to the regular
+ * Notes tag list (Archive tags update automatically via `computeArchiveTagSummary`).
+ */
+export function reconcileTagListsOnUnarchive(
+  notesAfterUnarchive: HiddenPartitionNoteCandidate[],
+  restoredIds: string[],
+  regularTags: string[]
+): { regularTags: string[] } {
+  if (restoredIds.length === 0) {
+    return { regularTags };
+  }
+  const restoredIdSet = new Set(restoredIds);
+  const restoredNotes = notesAfterUnarchive.filter((n) => restoredIdSet.has(n.id));
+  const restoredTags = collectNormalizedNoteTags(restoredNotes);
+  if (restoredTags.length === 0) {
+    return { regularTags };
+  }
+
+  const nextRegular = [...regularTags];
+  const existingLowers = new Set(nextRegular.map((t) => normalizeTagInput(t).toLowerCase()));
+  for (const tag of restoredTags) {
+    if (!existingLowers.has(tag.toLowerCase())) {
+      existingLowers.add(tag.toLowerCase());
+      nextRegular.push(tag);
+    }
+  }
+
+  return { regularTags: nextRegular };
+}
+
+/**
+ * Handles plain-text buffer edits where Backspace was pressed immediately after a line's
+ * bullet (`• `) or checkbox (`☐ ` / `☑ `) prefix:
+ * - Removes the innermost prefix (bullet first if `☐ • ` is present, otherwise the sole bullet or checkbox),
+ *   preserving the line's body text.
+ * - Keeps cursor movement/typing strictly out of remaining prefix slots via `-1` rule clamping.
+ */
+export function normalizePrefixedLineEditWithBackspace(params: {
+  oldText: string;
+  newText: string;
+  newSelectionStart: number;
+  newSelectionEnd?: number;
+  isCheckboxModeActive: boolean;
+  isBulletModeActive: boolean;
+}): {
+  text: string;
+  selectionStart: number;
+  selectionEnd: number;
+  nextCheckboxModeActive: boolean;
+  nextBulletModeActive: boolean;
+  didRemovePrefix: boolean;
+} {
+  const {
+    oldText,
+    newText,
+    newSelectionStart,
+    newSelectionEnd = newSelectionStart,
+    isCheckboxModeActive,
+    isBulletModeActive,
+  } = params;
+
+  if (oldText === newText) {
+    const clamped = clampSelectionToMinusOneRule(newText, newSelectionStart, newSelectionEnd);
+    const bounds = getLineBoundsAtOffset(newText, clamped.selectionStart);
+    return {
+      text: newText,
+      selectionStart: clamped.selectionStart,
+      selectionEnd: clamped.selectionEnd,
+      nextCheckboxModeActive: bounds.hasCheckbox,
+      nextBulletModeActive: bounds.hasBullet,
+      didRemovePrefix: false,
+    };
+  }
+
+  const diff = diffPlainTextEdit(oldText, newText);
+  if (diff.inserted.length === 0 && diff.deleted.length > 0) {
+    const oldBounds = getLineBoundsAtOffset(oldText, diff.editStart);
+    const deletedWithinPrefix =
+      (oldBounds.hasCheckbox || oldBounds.hasBullet) &&
+      diff.editStart >= oldBounds.lineStart &&
+      diff.editStart < oldBounds.contentStart &&
+      diff.editStart + diff.deleted.length <= oldBounds.contentStart;
+
+    if (deletedWithinPrefix) {
+      const oldParsed = parseLinePrefixes(oldBounds.lineText);
+      const rebuiltLine =
+        oldBounds.hasCheckbox && oldBounds.hasBullet
+          ? `${oldParsed.checkboxPrefix}${oldParsed.cleanBody}`
+          : oldParsed.cleanBody;
+      const rebuiltPrefixLen =
+        oldBounds.hasCheckbox && oldBounds.hasBullet ? oldParsed.checkboxPrefix.length : 0;
+
+      const finalText =
+        oldText.slice(0, oldBounds.lineStart) +
+        rebuiltLine +
+        oldText.slice(oldBounds.lineEnd);
+      const nextCursor = oldBounds.lineStart + rebuiltPrefixLen;
+      const nextBounds = getLineBoundsAtOffset(finalText, nextCursor);
+      return {
+        text: finalText,
+        selectionStart: nextCursor,
+        selectionEnd: nextCursor,
+        nextCheckboxModeActive: nextBounds.hasCheckbox,
+        nextBulletModeActive: nextBounds.hasBullet,
+        didRemovePrefix: true,
+      };
+    }
+  }
+
+  const lines = newText.split('\n');
+  let cursor = Math.max(0, Math.min(newSelectionStart, newText.length));
+  const cursorLineIdx = newText.slice(0, cursor).split('\n').length - 1;
+  let charOffset = 0;
+  let modified = false;
+
+  const normalizedLines = lines.map((line, idx) => {
+    const lStart = charOffset;
+    charOffset += line.length + 1;
+    const parsed = parseLinePrefixes(line);
+    if (parsed.hasCheckbox || parsed.hasBullet) {
+      const canonical =
+        (parsed.hasCheckbox ? parsed.checkboxPrefix : '') +
+        (parsed.hasBullet ? BULLET_PREFIX : '') +
+        parsed.cleanBody;
+      if (canonical !== line) {
+        modified = true;
+        const diffLen = canonical.length - line.length;
+        const minLen =
+          (parsed.hasCheckbox ? parsed.checkboxPrefix.length : 0) +
+          (parsed.hasBullet ? BULLET_PREFIX.length : 0);
+        if (cursor >= lStart) {
+          cursor = Math.max(lStart + minLen, cursor + diffLen);
+        }
+        return canonical;
+      }
+      return line;
+    }
+    if (
+      idx === cursorLineIdx &&
+      line.length === 0 &&
+      (isCheckboxModeActive || isBulletModeActive)
+    ) {
+      const restored =
+        (isCheckboxModeActive ? UNCHECKED_PREFIX : '') +
+        (isBulletModeActive ? BULLET_PREFIX : '');
+      modified = true;
+      cursor += restored.length;
+      return restored;
+    }
+    return line;
+  });
+
+  const finalText = modified ? normalizedLines.join('\n') : newText;
+  const clamped = clampSelectionToMinusOneRule(
+    finalText,
+    cursor,
+    modified ? cursor : newSelectionEnd
+  );
+  const finalBounds = getLineBoundsAtOffset(finalText, clamped.selectionStart);
+  return {
+    text: finalText,
+    selectionStart: clamped.selectionStart,
+    selectionEnd: clamped.selectionEnd,
+    nextCheckboxModeActive: finalBounds.hasCheckbox,
+    nextBulletModeActive: finalBounds.hasBullet,
+    didRemovePrefix: false,
+  };
+}
+
+export type NoteTextAlign = 'left' | 'center' | 'right';
+
+export function normalizeNoteTextAlign(raw?: string | null): NoteTextAlign {
+  if (raw === 'center' || raw === 'right') return raw;
+  return 'left';
+}
+
+/**
+ * Updates sparse per-line alignment map (`lineIndex -> 'center' | 'right'`) across plain-text edits
+ * so inserting/removing newlines shifts alignment entries cleanly without drifting lines.
+ */
+export function applyTextEditToLineAlignments(
+  oldText: string,
+  newText: string,
+  oldAlignments: Record<number, NoteTextAlign>,
+  activeAlign: NoteTextAlign,
+  cursorBeforeEdit?: number
+): Record<number, NoteTextAlign> {
+  if (newText.length === 0) {
+    return activeAlign === 'left' ? {} : { 0: activeAlign };
+  }
+  if (oldText === newText) {
+    return oldAlignments;
+  }
+
+  const diff = diffPlainTextEdit(oldText, newText);
+  const anchorOffset =
+    typeof cursorBeforeEdit === 'number'
+      ? Math.max(0, Math.min(cursorBeforeEdit, diff.editStart))
+      : diff.editStart;
+  const startLine = oldText.slice(0, anchorOffset).split('\n').length - 1;
+  const deletedNewlines = (diff.deleted.match(/\n/g) || []).length;
+  const insertedNewlines = (diff.inserted.match(/\n/g) || []).length;
+
+  if (deletedNewlines === 0 && insertedNewlines === 0) {
+    return oldAlignments;
+  }
+
+  const lineDelta = insertedNewlines - deletedNewlines;
+  const next: Record<number, NoteTextAlign> = {};
+  const startLineAlign = oldAlignments[startLine] ?? activeAlign;
+
+  for (const [keyStr, align] of Object.entries(oldAlignments)) {
+    const idx = Number(keyStr);
+    if (!Number.isInteger(idx) || idx < 0 || align === 'left') continue;
+    if (idx <= startLine) {
+      next[idx] = align;
+    } else if (idx > startLine + deletedNewlines) {
+      next[idx + lineDelta] = align;
+    }
+  }
+
+  if (insertedNewlines > 0 && startLineAlign !== 'left') {
+    for (let i = 1; i <= insertedNewlines; i++) {
+      next[startLine + i] = startLineAlign;
+    }
+  }
+
+  return next;
+}
+

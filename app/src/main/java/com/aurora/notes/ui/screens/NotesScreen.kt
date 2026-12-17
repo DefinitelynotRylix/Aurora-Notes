@@ -588,7 +588,7 @@ fun NotesScreen(
                                         tags = detailsTags.toList(),
                                         category = detailsTags.firstOrNull() ?: "",
                                         isPinned = detailsIsPinned,
-                                        updatedAt = System.currentTimeMillis()
+                                        updatedAt = target.updatedAt
                                     )
                                     onSaveNoteDetails(updatedNote)
                                 }
@@ -939,9 +939,9 @@ fun NotesScreen(
         var isPullingGesture by remember { mutableStateOf(false) }
         var didTriggerUnlockRelease by remember { mutableStateOf(false) }
         var hasRevealedLockDuringPull by remember { mutableStateOf(false) }
-        val pullRevealStartPx = with(density) { 110.dp.toPx() }
-        val pullThresholdPx = with(density) { 250.dp.toPx() }
-        val maxPullContentPaddingPx = with(density) { 240.dp.toPx() }
+        val pullRevealStartPx = with(density) { 160.dp.toPx() }
+        val pullThresholdPx = with(density) { 300.dp.toPx() }
+        val maxPullContentPaddingPx = with(density) { 288.dp.toPx() }
         val animatedPullTotalDy by animateFloatAsState(
             targetValue = pullTotalDy,
             animationSpec = if (isPullingGesture || didTriggerUnlockRelease) {

@@ -1297,7 +1297,7 @@ import {
   reconcileTagListsOnUnhide,
 } from './editorRules';
 
-test('computePullToUnlockProgress stays hidden during short pulls, displaces notes to create long space, and arms only after a sustained pull', () => {
+test('computePullToUnlockProgress stays hidden during short/moderate pulls, displaces notes to create long space, and arms only after a sustained pull', () => {
   const shortDrag = computePullToUnlockProgress(60);
   assert.equal(shortDrag.showLockIcon, false);
   assert.equal(shortDrag.isArmed, false);
@@ -1305,18 +1305,24 @@ test('computePullToUnlockProgress stays hidden during short pulls, displaces not
   assert.equal(shortDrag.pullDistancePx, 0);
   assert.ok(shortDrag.contentOffsetPx > 40, 'notes displace downward to start opening the gap');
 
-  const midPullDelta = Math.round((HIDDEN_SPACE_PULL_REVEAL_PX + HIDDEN_SPACE_PULL_THRESHOLD_PX) / 2); // 180
+  const moderateDrag = computePullToUnlockProgress(135);
+  assert.equal(moderateDrag.showLockIcon, false, 'lock stays hidden until user pulls down past the longer reveal distance');
+  assert.equal(moderateDrag.isArmed, false);
+  assert.equal(moderateDrag.progress, 0);
+  assert.ok(moderateDrag.contentOffsetPx >= 110, 'notes open a generous gap before the lock appears');
+
+  const midPullDelta = Math.round((HIDDEN_SPACE_PULL_REVEAL_PX + HIDDEN_SPACE_PULL_THRESHOLD_PX) / 2); // 230
   const pulling = computePullToUnlockProgress(midPullDelta);
   assert.equal(pulling.showLockIcon, true);
   assert.equal(pulling.isArmed, false);
   assert.ok(pulling.progress > 0.4 && pulling.progress < 0.6);
-  assert.ok(pulling.contentOffsetPx >= 140, 'generous space between lock and notes before arming');
+  assert.ok(pulling.contentOffsetPx >= 180, 'generous space between lock and notes before arming');
 
   const armed = computePullToUnlockProgress(HIDDEN_SPACE_PULL_THRESHOLD_PX + 25);
   assert.equal(armed.showLockIcon, true);
   assert.equal(armed.isArmed, true);
   assert.equal(armed.progress, 1);
-  assert.ok(armed.contentOffsetPx >= 200, 'long prominent space between lock and notes at arm threshold');
+  assert.ok(armed.contentOffsetPx >= 250, 'long prominent space between lock and notes at arm threshold');
 });
 
 test('applyHideNotes, applyUnhideNotes, filterRegularActiveNotes, filterHiddenNotes, and computeHiddenTagSummary enforce strict second-space isolation', () => {
@@ -1378,4 +1384,139 @@ test('reconcileTagListsOnHide and reconcileTagListsOnUnhide prevent exclusive hi
   assert.deepEqual(afterUnhide.regularTags, ['Shared', 'PublicDaily', 'VaultSecret']);
   assert.deepEqual(afterUnhide.hiddenTags, []);
 });
+
+import {
+  reconcileTagListsOnArchive,
+  reconcileTagListsOnUnarchive,
+  normalizePrefixedLineEditWithBackspace,
+  applyTextEditToLineAlignments,
+} from './editorRules';
+
+test('reconcileTagListsOnArchive removes exclusive tags from regular Notes while keeping shared tags, and unarchive restores them', () => {
+  const baseNotes = [
+    { id: 'n1', tags: ['WorkOnly', 'Shared'], category: 'WorkOnly', isPinned: true, isArchived: false, isDeleted: false, isHidden: false },
+    { id: 'n2', tags: ['Shared', 'Personal'], category: 'Personal', isPinned: false, isArchived: false, isDeleted: false, isHidden: false },
+  ];
+
+  const archivedNotes = applyArchivePreservingPin(baseNotes, ['n1']);
+  const afterArchive = reconcileTagListsOnArchive(
+    archivedNotes,
+    ['n1'],
+    ['WorkOnly', 'Shared', 'Personal']
+  );
+
+  // Exclusive tag #WorkOnly leaves Notes menu, while #Shared remains in Notes
+  assert.deepEqual(afterArchive.regularTags, ['Shared', 'Personal']);
+  const archiveSummary = computeArchiveTagSummary(archivedNotes);
+  assert.deepEqual(archiveSummary.tags, ['WorkOnly', 'Shared']);
+
+  // Unarchive n1 -> #WorkOnly returns to Notes menu and leaves Archive menu
+  const restoredNotes = applyUnarchivePreservingPin(archivedNotes, ['n1']);
+  const afterUnarchive = reconcileTagListsOnUnarchive(
+    restoredNotes,
+    ['n1'],
+    afterArchive.regularTags
+  );
+  assert.deepEqual(afterUnarchive.regularTags, ['Shared', 'Personal', 'WorkOnly']);
+  assert.deepEqual(computeArchiveTagSummary(restoredNotes).tags, []);
+});
+
+test('clampSelectionToMinusOneRule blocks cursor behind bullet and checkbox, while normalizePrefixedLineEditWithBackspace deletes them on Backspace', () => {
+  // Typing/placing cursor behind bullet dot is blocked
+  assert.deepEqual(clampSelectionToMinusOneRule('• Buy milk', 0, 0), {
+    selectionStart: 2,
+    selectionEnd: 2,
+  });
+  assert.deepEqual(clampSelectionToMinusOneRule('• Buy milk', 1, 1), {
+    selectionStart: 2,
+    selectionEnd: 2,
+  });
+
+  // Backspace right after bullet prefix deletes the bullet while keeping body text intact
+  const removeBulletSpace = normalizePrefixedLineEditWithBackspace({
+    oldText: '• Buy milk',
+    newText: '•Buy milk',
+    newSelectionStart: 1,
+    isCheckboxModeActive: false,
+    isBulletModeActive: true,
+  });
+  assert.equal(removeBulletSpace.didRemovePrefix, true);
+  assert.equal(removeBulletSpace.text, 'Buy milk');
+  assert.equal(removeBulletSpace.selectionStart, 0);
+  assert.equal(removeBulletSpace.nextBulletModeActive, false);
+
+  // Backspace on empty bullet line removes the bullet too
+  const removeEmptyBullet = normalizePrefixedLineEditWithBackspace({
+    oldText: '• ',
+    newText: '•',
+    newSelectionStart: 1,
+    isCheckboxModeActive: false,
+    isBulletModeActive: true,
+  });
+  assert.equal(removeEmptyBullet.didRemovePrefix, true);
+  assert.equal(removeEmptyBullet.text, '');
+  assert.equal(removeEmptyBullet.nextBulletModeActive, false);
+
+  // Backspace right after checkbox deletes the checkbox while keeping text
+  const removeCheckbox = normalizePrefixedLineEditWithBackspace({
+    oldText: '☐ Call mom',
+    newText: '☐Call mom',
+    newSelectionStart: 1,
+    isCheckboxModeActive: true,
+    isBulletModeActive: false,
+  });
+  assert.equal(removeCheckbox.didRemovePrefix, true);
+  assert.equal(removeCheckbox.text, 'Call mom');
+  assert.equal(removeCheckbox.selectionStart, 0);
+  assert.equal(removeCheckbox.nextCheckboxModeActive, false);
+
+  // Both checkbox and bullet (`☐ • Item`): first Backspace strips innermost bullet, second strips checkbox
+  const stripInnerBullet = normalizePrefixedLineEditWithBackspace({
+    oldText: '☐ • Item',
+    newText: '☐ •Item',
+    newSelectionStart: 3,
+    isCheckboxModeActive: true,
+    isBulletModeActive: true,
+  });
+  assert.equal(stripInnerBullet.didRemovePrefix, true);
+  assert.equal(stripInnerBullet.text, '☐ Item');
+  assert.equal(stripInnerBullet.selectionStart, 2);
+  assert.equal(stripInnerBullet.nextCheckboxModeActive, true);
+  assert.equal(stripInnerBullet.nextBulletModeActive, false);
+
+  const stripOuterCheckbox = normalizePrefixedLineEditWithBackspace({
+    oldText: stripInnerBullet.text,
+    newText: '☐Item',
+    newSelectionStart: 1,
+    isCheckboxModeActive: true,
+    isBulletModeActive: false,
+  });
+  assert.equal(stripOuterCheckbox.didRemovePrefix, true);
+  assert.equal(stripOuterCheckbox.text, 'Item');
+  assert.equal(stripOuterCheckbox.selectionStart, 0);
+  assert.equal(stripOuterCheckbox.nextCheckboxModeActive, false);
+});
+
+test('applyTextEditToLineAlignments preserves, inherits across newlines, and shifts alignments accurately', () => {
+  // Pressing Enter at the end of a centered line (offset 5) inherits center alignment and shifts subsequent right-aligned line down
+  const afterNewline = applyTextEditToLineAlignments(
+    'Title\nFooter',
+    'Title\n\nFooter',
+    { 0: 'center', 1: 'right' },
+    'center',
+    5
+  );
+  assert.deepEqual(afterNewline, { 0: 'center', 1: 'center', 2: 'right' });
+
+  // Deleting the inserted newline shifts Footer back to line 1
+  const afterDelete = applyTextEditToLineAlignments(
+    'Title\n\nFooter',
+    'Title\nFooter',
+    afterNewline,
+    'center',
+    5
+  );
+  assert.deepEqual(afterDelete, { 0: 'center', 1: 'right' });
+});
+
 
