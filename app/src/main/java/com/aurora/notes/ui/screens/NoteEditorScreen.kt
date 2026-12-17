@@ -500,9 +500,9 @@ enum class NoteTextAlign {
     RIGHT;
 
     fun toComposeTextAlign(): TextAlign = when (this) {
-        LEFT -> TextAlign.Start
+        LEFT -> TextAlign.Left
         CENTER -> TextAlign.Center
-        RIGHT -> TextAlign.End
+        RIGHT -> TextAlign.Right
     }
 }
 
@@ -756,6 +756,12 @@ private fun applyTextEditToLineAlignments(
     val insertedNewlines = diff.inserted.count { it == '\n' }
     val lineDelta = insertedNewlines - deletedNewlines
     val newLineCount = getLineCount(newText)
+    val isWholeLeadingLineDeleted =
+        deletedNewlines > 0 &&
+        insertedNewlines == 0 &&
+        diff.inserted.isEmpty() &&
+        diff.deleted.endsWith("\n") &&
+        (diff.editStart == 0 || oldText[diff.editStart - 1] == '\n')
 
     val result = HashMap<Int, NoteTextAlign>()
     oldAlignments.forEach { (idx, align) ->
@@ -763,8 +769,11 @@ private fun applyTextEditToLineAlignments(
         if (idx < editLine) {
             if (idx < newLineCount) result[idx] = align
         } else if (idx == editLine) {
-            if (idx < newLineCount) result[idx] = align
-        } else if (idx > editLine + deletedNewlines) {
+            if (!isWholeLeadingLineDeleted && idx < newLineCount) result[idx] = align
+        } else if (
+            idx > editLine + deletedNewlines ||
+            (isWholeLeadingLineDeleted && idx == editLine + deletedNewlines)
+        ) {
             val shifted = idx + lineDelta
             if (shifted in 0 until newLineCount) {
                 result[shifted] = align
@@ -3985,8 +3994,14 @@ fun NoteEditorScreen(
                             color = MaterialTheme.colorScheme.onBackground,
                             textAlign = when {
                                 bodyValue.text.isEmpty() -> activeTextAlign.toComposeTextAlign()
-                                bodyValue.text.endsWith("\n") -> (lineAlignments[bodyValue.text.count { it == '\n' }] ?: activeTextAlign).toComposeTextAlign()
-                                else -> TextAlign.Start
+                                bodyValue.text.endsWith("\n") -> {
+                                    val trailingLineIdx = bodyValue.text.count { it == '\n' }
+                                    val cursorLineIdx = getLineIndexAtOffset(bodyValue.text, bodyValue.selection.start)
+                                    val trailingAlign = lineAlignments[trailingLineIdx]
+                                        ?: if (cursorLineIdx == trailingLineIdx) activeTextAlign else NoteTextAlign.LEFT
+                                    trailingAlign.toComposeTextAlign()
+                                }
+                                else -> TextAlign.Left
                             }
                         ),
                         cursorBrush = SolidColor(AuroraRoyalViolet),
@@ -4007,7 +4022,12 @@ fun NoteEditorScreen(
                                         )
                                     )
                                 }
-                                innerTextField()
+                                Box(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    propagateMinConstraints = true
+                                ) {
+                                    innerTextField()
+                                }
                             }
                         },
                         modifier = Modifier
@@ -4076,7 +4096,8 @@ fun NoteEditorScreen(
                         segSelection: TextRange,
                         forceHistoryEntry: Boolean = false,
                         skipHistoryRecord: Boolean = false,
-                        wasComposing: Boolean = false
+                        wasComposing: Boolean = false,
+                        cursorBeforeEditOverride: Int? = null
                     ) {
                         val oldFull = bodyValue.text
                         val sb = StringBuilder()
@@ -4121,7 +4142,7 @@ fun NoteEditorScreen(
                                 newText = full,
                                 oldAlignments = lineAlignments,
                                 activeAlign = activeTextAlign,
-                                cursorBeforeEdit = bodyValue.selection.start
+                                cursorBeforeEdit = cursorBeforeEditOverride ?: bodyValue.selection.start
                             )
                             lineAlignments = updatedAlignments
                             activeTextAlign = updatedAlignments[getLineIndexAtOffset(full, globalSelStart.coerceIn(0, full.length))]
@@ -4239,6 +4260,7 @@ fun NoteEditorScreen(
                                         }
                                     } else {
                                         val segWasComposing = segFieldValue.composition != null
+                                        val oldSegCursorBeforeEdit = segFieldValue.selection.start.coerceIn(0, oldSegText.length)
                                         lastSyncedLineStart = segStartOffset + findLineStart(normSeg, clampedSegSel.start)
                                         if (normSegResult.didRemovePrefix) {
                                             isCheckboxModeActive = normSegResult.removedLineHasCheckbox
@@ -4266,7 +4288,8 @@ fun NoteEditorScreen(
                                             updatedList,
                                             segIdx,
                                             clampedSegSel,
-                                            wasComposing = segWasComposing
+                                            wasComposing = segWasComposing,
+                                            cursorBeforeEditOverride = segStartOffset + oldSegCursorBeforeEdit
                                         )
                                     }
                                 },
@@ -4283,9 +4306,18 @@ fun NoteEditorScreen(
                                     lineHeight = 23.sp,
                                     color = MaterialTheme.colorScheme.onBackground,
                                     textAlign = when {
-                                        segText.isEmpty() -> (lineAlignments[segBaseLineIndex] ?: activeTextAlign).toComposeTextAlign()
-                                        segText.endsWith("\n") -> (lineAlignments[segBaseLineIndex + segText.count { it == '\n' }] ?: activeTextAlign).toComposeTextAlign()
-                                        else -> TextAlign.Start
+                                        segText.isEmpty() -> (
+                                            lineAlignments[segBaseLineIndex]
+                                                ?: if (activeSegIndex == segIdx) activeTextAlign else NoteTextAlign.LEFT
+                                        ).toComposeTextAlign()
+                                        segText.endsWith("\n") -> {
+                                            val trailingLineIdx = segBaseLineIndex + segText.count { it == '\n' }
+                                            val cursorGlobalLine = segBaseLineIndex + getLineIndexAtOffset(segText, segFieldValue.selection.start)
+                                            val trailingAlign = lineAlignments[trailingLineIdx]
+                                                ?: if (activeSegIndex == segIdx && cursorGlobalLine == trailingLineIdx) activeTextAlign else NoteTextAlign.LEFT
+                                            trailingAlign.toComposeTextAlign()
+                                        }
+                                        else -> TextAlign.Left
                                     }
                                 ),
                                 cursorBrush = SolidColor(AuroraRoyalViolet),
@@ -4295,7 +4327,12 @@ fun NoteEditorScreen(
                                             .fillMaxWidth()
                                             .defaultMinSize(minHeight = if (segIdx == noteImages.size) 160.dp else 32.dp)
                                     ) {
-                                        innerTextField()
+                                        Box(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            propagateMinConstraints = true
+                                        ) {
+                                            innerTextField()
+                                        }
                                     }
                                 },
                                 modifier = Modifier
@@ -4310,7 +4347,15 @@ fun NoteEditorScreen(
                                     .onFocusChanged { focusState ->
                                         if (focusState.isFocused) {
                                             activeSegIndex = segIdx
-                                            val globalStart = (segStartOffset + segFieldValue.selection.start.coerceIn(0, segFieldValue.text.length))
+                                            val localCursor = segFieldValue.selection.start.coerceIn(0, segFieldValue.text.length)
+                                            val localLineStart = findLineStart(segFieldValue.text, localCursor)
+                                            lastSyncedLineStart = segStartOffset + localLineStart
+                                            val parsed = getParsedLineAt(segFieldValue.text, localLineStart)
+                                            isCheckboxModeActive = parsed.hasCheckbox
+                                            isBulletModeActive = parsed.hasBullet
+                                            val globalLineIdx = segBaseLineIndex + getLineIndexAtOffset(segFieldValue.text, localCursor)
+                                            activeTextAlign = lineAlignments[globalLineIdx] ?: NoteTextAlign.LEFT
+                                            val globalStart = (segStartOffset + localCursor)
                                                 .coerceIn(0, bodyValue.text.length)
                                             val globalEnd = (segStartOffset + segFieldValue.selection.end.coerceIn(0, segFieldValue.text.length))
                                                 .coerceIn(0, bodyValue.text.length)

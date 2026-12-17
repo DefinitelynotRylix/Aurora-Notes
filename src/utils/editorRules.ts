@@ -2579,13 +2579,26 @@ export function applyTextEditToLineAlignments(
   const lineDelta = insertedNewlines - deletedNewlines;
   const next: Record<number, NoteTextAlign> = {};
   const startLineAlign = oldAlignments[startLine] ?? activeAlign;
+  const isWholeLeadingLineDeleted =
+    deletedNewlines > 0 &&
+    insertedNewlines === 0 &&
+    diff.inserted.length === 0 &&
+    diff.deleted.endsWith('\n') &&
+    (diff.editStart === 0 || oldText[diff.editStart - 1] === '\n');
 
   for (const [keyStr, align] of Object.entries(oldAlignments)) {
     const idx = Number(keyStr);
     if (!Number.isInteger(idx) || idx < 0 || align === 'left') continue;
-    if (idx <= startLine) {
+    if (idx < startLine) {
       next[idx] = align;
-    } else if (idx > startLine + deletedNewlines) {
+    } else if (idx === startLine) {
+      if (!isWholeLeadingLineDeleted) {
+        next[idx] = align;
+      }
+    } else if (
+      idx > startLine + deletedNewlines ||
+      (isWholeLeadingLineDeleted && idx === startLine + deletedNewlines)
+    ) {
       next[idx + lineDelta] = align;
     }
   }

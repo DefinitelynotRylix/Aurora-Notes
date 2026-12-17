@@ -682,12 +682,16 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
           if (child.tagName === 'DIV' && !child.classList.contains('aurora-checklist-line')) {
             child.classList.remove('my-1');
           }
-          const lineAlign = normalizeNoteTextAlign(
-            child.getAttribute('data-text-align') || child.style.textAlign
-          );
+          const attrAlign = child.getAttribute('data-text-align');
+          const lineAlign = normalizeNoteTextAlign(attrAlign || child.style.textAlign);
           if (!foundFirstAlign) {
             firstDetectedAlign = lineAlign;
             foundFirstAlign = true;
+          }
+          if (lineAlign === 'left') {
+            child.removeAttribute('data-text-align');
+          } else {
+            child.setAttribute('data-text-align', lineAlign);
           }
           if (child.classList.contains('aurora-checklist-line')) {
             child.style.justifyContent =
@@ -697,6 +701,8 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
               textDiv.style.textAlign = lineAlign;
               textDiv.style.flex = lineAlign === 'left' ? '1 1 0%' : '0 1 auto';
             }
+          } else {
+            child.style.textAlign = lineAlign;
           }
         }
       });
@@ -740,12 +746,41 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
     setShowSavedIndicator(false);
   }, [note.id, isReadOnly, bindCheckboxBehavior, isExistingSavedNote, syncHistoryFlags, syncBodyTextSnapshot]);
 
+  const syncCursorLineStateRef = useRef<(syncToolbarButtonsOnLineMove?: boolean) => void>(() => {});
+
   const applyHistorySnapshot = useCallback(
     (snapshot: EditorHistorySnapshot) => {
       setTitle(snapshot.title);
       setActiveImagePopover(null);
+      lastActiveLineRef.current = null;
       if (editorRef.current) {
         editorRef.current.innerHTML = snapshot.contentHtml;
+        Array.from(editorRef.current.children).forEach((child) => {
+          if (child instanceof HTMLElement && !child.classList.contains('aurora-image-block')) {
+            const lineAlign = normalizeNoteTextAlign(
+              child.getAttribute('data-text-align') || child.style.textAlign
+            );
+            if (child.classList.contains('aurora-checklist-line')) {
+              child.style.justifyContent =
+                lineAlign === 'center' ? 'center' : lineAlign === 'right' ? 'flex-end' : 'flex-start';
+              const textDiv = child.querySelector('.aurora-checklist-text') as HTMLElement | null;
+              if (textDiv) {
+                textDiv.style.textAlign = lineAlign;
+                textDiv.style.flex = lineAlign === 'left' ? '1 1 0%' : '0 1 auto';
+              }
+            } else {
+              child.style.textAlign = lineAlign;
+            }
+          }
+        });
+        if (editorRef.current.childNodes.length === 0) {
+          editorRef.current.style.textAlign =
+            textAlignModeRef.current === 'left' ? '' : textAlignModeRef.current;
+          setIsCurrentLineChecklist(false);
+          setIsBulletModeActive(false);
+        } else {
+          editorRef.current.style.textAlign = '';
+        }
         const checkboxes = editorRef.current.querySelectorAll('input[type="checkbox"]');
         checkboxes.forEach((cb) => {
           bindCheckboxBehavior(cb as HTMLInputElement);
@@ -753,6 +788,32 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
         syncBodyTextSnapshot(editorRef.current);
       }
       restoreCaretBookmark(snapshot.caret);
+      if (editorRef.current && editorRef.current.childNodes.length > 0) {
+        const sel = window.getSelection();
+        if (sel && sel.rangeCount > 0 && editorRef.current.contains(sel.getRangeAt(0).startContainer)) {
+          syncCursorLineStateRef.current(true);
+        } else {
+          const fallbackLine = Array.from(editorRef.current.children).find(
+            (child): child is HTMLElement =>
+              child instanceof HTMLElement && !child.classList.contains('aurora-image-block')
+          );
+          if (fallbackLine) {
+            const fallbackAlign = normalizeNoteTextAlign(
+              fallbackLine.getAttribute('data-text-align') || fallbackLine.style.textAlign
+            );
+            setTextAlignMode(fallbackAlign);
+            textAlignModeRef.current = fallbackAlign;
+            const hasCb =
+              fallbackLine.getAttribute('data-checklist') === 'true' ||
+              Boolean(fallbackLine.querySelector('input[type="checkbox"]'));
+            const hasBul =
+              fallbackLine.getAttribute('data-bullet') === 'true' ||
+              Boolean(fallbackLine.querySelector('.aurora-line-bullet'));
+            setIsCurrentLineChecklist(hasCb);
+            setIsBulletModeActive(hasBul);
+          }
+        }
+      }
       const matchesBaseline =
         snapshot.title.trim() === baselineSnapshotRef.current.title &&
         snapshot.contentHtml === baselineSnapshotRef.current.contentHtml;
@@ -1145,6 +1206,9 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
   const getConstructedNote = (): Note => {
     if (editorRef.current) {
       normalizeEditorLines();
+      if (editorRef.current.childNodes.length > 0) {
+        editorRef.current.style.textAlign = '';
+      }
       linkifyDomContainer(editorRef.current);
       latestBodyHtmlRef.current = editorRef.current.innerHTML;
     }
@@ -1523,7 +1587,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
         textDiv.style.flex = align === 'left' ? '1 1 0%' : '0 1 auto';
       }
     } else {
-      line.style.textAlign = align === 'left' ? '' : align;
+      line.style.textAlign = align;
     }
   };
 
@@ -1827,6 +1891,10 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
       range = null;
     }
 
+    if (root.childNodes.length > 0) {
+      root.style.textAlign = '';
+    }
+
     const editableTarget =
       (topLine.querySelector('.aurora-checklist-text') as HTMLElement | null) || topLine;
 
@@ -1996,6 +2064,13 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
     const targetLines = getTargetLinesForToolbarAction();
     if (targetLines.length === 0) return;
 
+    if (historyRef.current.present.contentHtml === root.innerHTML) {
+      historyRef.current = replacePresentEditorHistory(historyRef.current, {
+        ...historyRef.current.present,
+        caret: captureCaretBookmark('body'),
+      });
+    }
+
     targetLines.forEach((line) => applyAlignmentToLineElement(line, nextAlign));
     lastActiveLineRef.current = targetLines[targetLines.length - 1];
 
@@ -2028,11 +2103,10 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
 
       const line = resolveTopLevelLine(range.startContainer, range.startOffset);
       if (!line || line.classList.contains('aurora-image-block')) return;
-      const movedToDifferentLine = lastActiveLineRef.current !== line;
       lastActiveLineRef.current = line;
 
       const { hasCheckbox, hasBullet } = getLineFormattingFlags(line);
-      if (syncToolbarButtonsOnLineMove && movedToDifferentLine) {
+      if (syncToolbarButtonsOnLineMove) {
         setIsCurrentLineChecklist(hasCheckbox);
         setIsBulletModeActive(hasBullet);
         const nextLineAlign = getLineAlignment(line);
@@ -2051,6 +2125,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
     },
     [resolveTopLevelLine]
   );
+  syncCursorLineStateRef.current = syncCursorLineStateAndEnforceMinusOneRule;
 
   /**
    * Replaces `line` with an updated formatted line (or plain line) preserving its inline text
@@ -2074,6 +2149,9 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
     });
 
     line.parentNode?.replaceChild(replacement, line);
+    if (editorRef.current && editorRef.current.childNodes.length > 0) {
+      editorRef.current.style.textAlign = '';
+    }
     lastActiveLineRef.current = replacement;
 
     const targetEditable =
@@ -2580,6 +2658,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
       } else {
         root.appendChild(newLine);
       }
+      root.style.textAlign = '';
 
       lastActiveLineRef.current = newLine;
       const targetEditable =
@@ -3658,10 +3737,59 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
                         }
                       }
                       if (editorRef.current) {
+                        if (editorRef.current.childNodes.length === 0) {
+                          editorRef.current.style.textAlign =
+                            textAlignModeRef.current === 'left' ? '' : textAlignModeRef.current;
+                        } else {
+                          editorRef.current.style.textAlign = '';
+                          syncCursorLineStateAndEnforceMinusOneRule(true);
+                        }
                         latestBodyHtmlRef.current = editorRef.current.innerHTML;
                         syncBodyTextSnapshot(editorRef.current);
                       }
                       requestAnimationFrame(ensureCaretVisible);
+                    }
+              }
+              onCompositionEnd={
+                isReadOnly
+                  ? undefined
+                  : () => {
+                      const root = editorRef.current;
+                      if (!root) return;
+                      const hasBareText = Array.from(root.childNodes).some(
+                        (n) =>
+                          (n.nodeType === Node.TEXT_NODE && (n.textContent || '').length > 0) ||
+                          (n.nodeType === Node.ELEMENT_NODE &&
+                            !['DIV', 'P', 'H1', 'H2', 'H3'].includes((n as HTMLElement).tagName))
+                      );
+                      if (hasBareText) {
+                        const sel = window.getSelection();
+                        const savedNode = sel?.anchorNode ?? null;
+                        const savedOffset = sel?.anchorOffset ?? 0;
+                        normalizeEditorLines();
+                        if (savedNode && root.contains(savedNode) && sel) {
+                          try {
+                            const nextRange = document.createRange();
+                            nextRange.setStart(savedNode, savedOffset);
+                            nextRange.collapse(true);
+                            sel.removeAllRanges();
+                            sel.addRange(nextRange);
+                          } catch {
+                            // ignore
+                          }
+                        }
+                      }
+                      if (root.childNodes.length === 0) {
+                        root.style.textAlign =
+                          textAlignModeRef.current === 'left' ? '' : textAlignModeRef.current;
+                      } else {
+                        root.style.textAlign = '';
+                      }
+                      latestBodyHtmlRef.current = root.innerHTML;
+                      syncBodyTextSnapshot(root);
+                      commitHistorySnapshot(title, root.innerHTML, false, 'body', {
+                        plainText: extractEditorPlainText(root),
+                      });
                     }
               }
               onBeforeInput={
@@ -3727,6 +3855,44 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
                           }
                         }
 
+                        if (
+                          isDeleteInput &&
+                          !nativeEvt?.isComposing &&
+                          !(isBoldActive || isItalicActive || textSizeMode !== 'small') &&
+                          root.childNodes.length > 0 &&
+                          !root.querySelector('.aurora-image-block, input[type="checkbox"], .aurora-line-bullet') &&
+                          root.querySelectorAll('div, p, h1, h2, h3').length <= 1 &&
+                          (root.textContent || '').replace(/\u200B/g, '').trim() === ''
+                        ) {
+                          const leftoverEl = root.firstElementChild as HTMLElement | null;
+                          const keepAlign = leftoverEl
+                            ? getLineAlignment(leftoverEl)
+                            : textAlignModeRef.current;
+                          root.innerHTML = '';
+                          setTextAlignMode(keepAlign);
+                          textAlignModeRef.current = keepAlign;
+                          root.style.textAlign = keepAlign === 'left' ? '' : keepAlign;
+                          setIsCurrentLineChecklist(false);
+                          setIsBulletModeActive(false);
+                          const selReset = window.getSelection();
+                          if (selReset) {
+                            const rReset = document.createRange();
+                            rReset.selectNodeContents(root);
+                            rReset.collapse(true);
+                            selReset.removeAllRanges();
+                            selReset.addRange(rReset);
+                          }
+                        } else if (root.childNodes.length === 0) {
+                          root.style.textAlign =
+                            textAlignModeRef.current === 'left' ? '' : textAlignModeRef.current;
+                          if (isDeleteInput) {
+                            setIsCurrentLineChecklist(false);
+                            setIsBulletModeActive(false);
+                          }
+                        } else if (!nativeEvt?.isComposing) {
+                          root.style.textAlign = '';
+                        }
+
                         const sel = window.getSelection();
                         if (sel && sel.rangeCount > 0) {
                           const r = sel.getRangeAt(0);
@@ -3743,6 +3909,9 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
                               if (isBulletModeActive !== flags.hasBullet) {
                                 setIsBulletModeActive(flags.hasBullet);
                               }
+                              const curAlign = getLineAlignment(curLine);
+                              setTextAlignMode(curAlign);
+                              textAlignModeRef.current = curAlign;
                             } else if (
                               (isCurrentLineChecklist && !flags.hasCheckbox) ||
                               (isBulletModeActive && !flags.hasBullet)

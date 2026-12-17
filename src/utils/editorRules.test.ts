@@ -1517,6 +1517,36 @@ test('applyTextEditToLineAlignments preserves, inherits across newlines, and shi
     5
   );
   assert.deepEqual(afterDelete, { 0: 'center', 1: 'right' });
+
+  // Deleting an entire leading line preserves the surviving line's alignment after shifting up
+  const afterWholeLineDelete = applyTextEditToLineAlignments(
+    'First\nCentered',
+    'Centered',
+    { 0: 'right', 1: 'center' },
+    'right',
+    0
+  );
+  assert.deepEqual(afterWholeLineDelete, { 0: 'center' });
+
+  // Deleting a middle whole line preserves both surrounding lines
+  const afterMiddleLineDelete = applyTextEditToLineAlignments(
+    'Header\nMiddle\nFooter',
+    'Header\nFooter',
+    { 0: 'right', 1: 'left', 2: 'center' },
+    'left',
+    7
+  );
+  assert.deepEqual(afterMiddleLineDelete, { 0: 'right', 1: 'center' });
+
+  // Deleting everything down to empty keeps active non-left alignment for immediate retyping
+  const afterClearAll = applyTextEditToLineAlignments(
+    'Centered',
+    '',
+    { 0: 'center' },
+    'center',
+    8
+  );
+  assert.deepEqual(afterClearAll, { 0: 'center' });
 });
 
 
