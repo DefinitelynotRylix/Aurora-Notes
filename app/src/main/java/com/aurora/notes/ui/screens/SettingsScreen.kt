@@ -28,13 +28,12 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.LightMode
-import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -49,6 +48,7 @@ import androidx.lifecycle.LifecycleOwner
 import com.aurora.notes.ui.components.rememberAuroraAdaptiveLayout
 import com.aurora.notes.ui.theme.AuroraDangerRed
 import com.aurora.notes.ui.theme.AuroraRoyalViolet
+import com.aurora.notes.ui.theme.LocalAuroraDarkTheme
 import com.aurora.notes.util.AppUpdateManager
 import com.aurora.notes.util.HapticHelper
 import com.aurora.notes.util.InstallLaunchResult
@@ -215,6 +215,12 @@ fun SettingsScreen(
     }
 
     val adaptive = rememberAuroraAdaptiveLayout()
+    val isDarkTheme = LocalAuroraDarkTheme.current
+    val dividerColor = if (isDarkTheme) Color(0xFF2D233D) else Color(0xFFE4D9F4)
+    val sectionLabelColor = if (isDarkTheme) Color(0xFFA39BAC) else Color(0xFF6E677D)
+    val unselectedControlBg = if (isDarkTheme) Color(0xFF271F35) else Color(0xFFFFFFFF)
+    val unselectedControlBorder = if (isDarkTheme) Color(0xFF4A3B63) else Color(0xFFD6C6EC)
+    val unselectedControlText = if (isDarkTheme) Color(0xFFDCD4EB) else Color(0xFF3B3447)
 
     if (showWipeConfirmDialog) {
         AlertDialog(
@@ -297,7 +303,7 @@ fun SettingsScreen(
             top = if (adaptive.isCompactHeightLandscape) 6.dp else if (adaptive.isTablet) 14.dp else 8.dp,
             bottom = if (adaptive.isCompactHeightLandscape) 64.dp else 112.dp
         ),
-        verticalArrangement = Arrangement.spacedBy(if (adaptive.isTablet) 12.dp else 10.dp)
+        verticalArrangement = Arrangement.spacedBy(if (adaptive.isTablet) 18.dp else 16.dp)
     ) {
         // Compact Header
         item(key = "settings_header") {
@@ -308,23 +314,23 @@ fun SettingsScreen(
             )
         }
 
-        // 1. Appearance (Open borderless section)
+        // 1. Appearance (Flat labeled section, higher-contrast unselected buttons)
         item(key = "settings_appearance") {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 2.dp, vertical = 2.dp)
+                    .padding(horizontal = 2.dp)
             ) {
                 Text(
                     text = "APPEARANCE",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 0.8.sp,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
+                    color = sectionLabelColor,
                     modifier = Modifier.padding(horizontal = 2.dp)
                 )
 
-                Spacer(modifier = Modifier.height(7.dp))
+                Spacer(modifier = Modifier.height(8.dp))
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -334,24 +340,32 @@ fun SettingsScreen(
                         val isSelected = themeMode.equals(option.id, ignoreCase = true)
                         Surface(
                             shape = RoundedCornerShape(12.dp),
-                            color = if (isSelected) AuroraRoyalViolet.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surface,
+                            color = if (isSelected) {
+                                if (isDarkTheme) Color(0xFF3A2759) else Color(0xFFEFE4FF)
+                            } else {
+                                unselectedControlBg
+                            },
                             border = BorderStroke(
                                 width = if (isSelected) 1.5.dp else 1.dp,
-                                color = if (isSelected) AuroraRoyalViolet else MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
+                                color = if (isSelected) AuroraRoyalViolet else unselectedControlBorder
                             ),
                             modifier = Modifier
                                 .weight(1f)
                                 .clickable { onSelectThemeMode(option.id) }
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 9.dp),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
                                 horizontalArrangement = Arrangement.Center,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(
                                     imageVector = option.icon,
                                     contentDescription = option.label,
-                                    tint = if (isSelected) AuroraRoyalViolet else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
+                                    tint = if (isSelected) {
+                                        if (isDarkTheme) Color(0xFFDFC5FF) else AuroraRoyalViolet
+                                    } else {
+                                        unselectedControlText
+                                    },
                                     modifier = Modifier.size(15.dp)
                                 )
                                 Spacer(modifier = Modifier.width(5.dp))
@@ -359,7 +373,11 @@ fun SettingsScreen(
                                     text = option.label,
                                     fontSize = 11.5.sp,
                                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
-                                    color = if (isSelected) AuroraRoyalViolet else MaterialTheme.colorScheme.onSurface,
+                                    color = if (isSelected) {
+                                        if (isDarkTheme) Color(0xFFDFC5FF) else AuroraRoyalViolet
+                                    } else {
+                                        unselectedControlText
+                                    },
                                     maxLines = 1
                                 )
                             }
@@ -369,195 +387,206 @@ fun SettingsScreen(
             }
         }
 
-        // 2. Preferences & Security (Grouped Haptics + Biometric Lock)
+        // 2. General (Flat rows, no icons)
         item(key = "settings_preferences") {
-            Card(
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    contentColor = MaterialTheme.colorScheme.onSurface
-                ),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-            ) {
-                Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
-                    // Haptic Feedback row
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                            Text(
-                                text = "Haptic Feedback",
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = "Subtle vibration on navigation taps",
-                                fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
-                            )
-                        }
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = "GENERAL",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.8.sp,
+                    color = sectionLabelColor,
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                )
 
-                        Switch(
-                            checked = isHapticsEnabled,
-                            onCheckedChange = { enabled ->
-                                onSetHapticsEnabled(enabled)
-                                if (enabled) {
-                                    HapticHelper.triggerHaptic(view = view, context = context, enabled = true, durationMs = 35L)
-                                    Toast.makeText(context, "Haptic feedback enabled", Toast.LENGTH_SHORT).show()
-                                } else {
-                                    Toast.makeText(context, "Haptic feedback disabled", Toast.LENGTH_SHORT).show()
-                                }
-                            }
+                Spacer(modifier = Modifier.height(6.dp))
+
+                HorizontalDivider(color = dividerColor.copy(alpha = 0.8f))
+
+                // Haptic Feedback row
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                        Text(
+                            text = "Haptic Feedback",
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = "Subtle vibration on navigation taps",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
                         )
                     }
 
-                    HorizontalDivider(
-                        modifier = Modifier.padding(vertical = 8.dp),
-                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
+                    Switch(
+                        checked = isHapticsEnabled,
+                        onCheckedChange = { enabled ->
+                            onSetHapticsEnabled(enabled)
+                            if (enabled) {
+                                HapticHelper.triggerHaptic(view = view, context = context, enabled = true, durationMs = 35L)
+                                Toast.makeText(context, "Haptic feedback enabled", Toast.LENGTH_SHORT).show()
+                            } else {
+                                Toast.makeText(context, "Haptic feedback disabled", Toast.LENGTH_SHORT).show()
+                            }
+                        }
                     )
+                }
 
-                    // Biometric / PIN Lock row
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                            Text(
-                                text = "Biometric / PIN Lock",
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = "Require device unlock on launch",
-                                fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
-                            )
-                        }
+                HorizontalDivider(color = dividerColor)
 
-                        Switch(
-                            checked = isBiometricEnabled,
-                            onCheckedChange = { targetState ->
-                                if (targetState) {
-                                    onTriggerBiometricAuth(
-                                        {
-                                            onSetBiometricLock(true)
-                                            Toast.makeText(context, "Biometric Lock Activated!", Toast.LENGTH_SHORT).show()
-                                        },
-                                        { err ->
-                                            onSetBiometricLock(false)
-                                            Toast.makeText(context, "Authentication Failed: $err", Toast.LENGTH_SHORT).show()
-                                        }
-                                    )
-                                } else {
-                                    onTriggerBiometricAuth(
-                                        {
-                                            onSetBiometricLock(false)
-                                            Toast.makeText(context, "Biometric verified. App lock disabled.", Toast.LENGTH_SHORT).show()
-                                        },
-                                        { err ->
-                                            Toast.makeText(context, "Authentication required to disable lock: $err", Toast.LENGTH_SHORT).show()
-                                        }
-                                    )
-                                }
-                            }
+                // Biometric / PIN Lock row
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                        Text(
+                            text = "Biometric / PIN Lock",
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = "Require device unlock on launch",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
                         )
                     }
+
+                    Switch(
+                        checked = isBiometricEnabled,
+                        onCheckedChange = { targetState ->
+                            if (targetState) {
+                                onTriggerBiometricAuth(
+                                    {
+                                        onSetBiometricLock(true)
+                                        Toast.makeText(context, "Biometric Lock Activated!", Toast.LENGTH_SHORT).show()
+                                    },
+                                    { err ->
+                                        onSetBiometricLock(false)
+                                        Toast.makeText(context, "Authentication Failed: $err", Toast.LENGTH_SHORT).show()
+                                    }
+                                )
+                            } else {
+                                onTriggerBiometricAuth(
+                                    {
+                                        onSetBiometricLock(false)
+                                        Toast.makeText(context, "Biometric verified. App lock disabled.", Toast.LENGTH_SHORT).show()
+                                    },
+                                    { err ->
+                                        Toast.makeText(context, "Authentication required to disable lock: $err", Toast.LENGTH_SHORT).show()
+                                    }
+                                )
+                            }
+                        }
+                    )
                 }
+
+                HorizontalDivider(color = dividerColor.copy(alpha = 0.8f))
             }
         }
 
-        // 3. App Updates (Open row without card wrapper)
+        // 3. Updates (Flat row, no icon, inline green Up to date before Check button)
         item(key = "settings_self_update") {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 4.dp, vertical = 6.dp)
-            ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = "UPDATES",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.8.sp,
+                    color = sectionLabelColor,
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                )
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                HorizontalDivider(color = dividerColor.copy(alpha = 0.8f))
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp, vertical = 10.dp)
+                ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            modifier = Modifier.weight(1f).padding(end = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.SystemUpdate,
-                                contentDescription = null,
-                                tint = AuroraRoyalViolet,
-                                modifier = Modifier.size(17.dp)
+                        Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                            Text(
+                                text = "App Updates",
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.SemiBold
                             )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Column {
-                                Text(
-                                    text = "App Updates",
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = "v$currentVersionName • Build $currentVersionCode",
-                                    fontSize = 11.sp,
-                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
-                                )
-                            }
+                            Text(
+                                text = "v$currentVersionName • Build $currentVersionCode",
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
+                            )
                         }
 
-                        OutlinedButton(
-                            onClick = { scanAndAutoPullUpdate() },
-                            enabled = !isScanningUpdate && !isDownloadingUpdate,
-                            shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                            border = BorderStroke(1.dp, AuroraRoyalViolet.copy(alpha = 0.45f))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            if (isScanningUpdate) {
-                                CircularProgressIndicator(
-                                    color = AuroraRoyalViolet,
-                                    strokeWidth = 2.dp,
-                                    modifier = Modifier.size(13.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Checking...", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = AuroraRoyalViolet)
-                            } else {
-                                Text("Check", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = AuroraRoyalViolet)
+                            if (scanResult is UpdateScanResult.UpToDate && !isScanningUpdate) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        imageVector = Icons.Default.CheckCircle,
+                                        contentDescription = null,
+                                        tint = Color(0xFF10B981),
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = "Up to date",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = Color(0xFF10B981),
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+
+                            OutlinedButton(
+                                onClick = { scanAndAutoPullUpdate() },
+                                enabled = !isScanningUpdate && !isDownloadingUpdate,
+                                shape = RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                colors = ButtonDefaults.outlinedButtonColors(containerColor = unselectedControlBg),
+                                border = BorderStroke(1.dp, unselectedControlBorder)
+                            ) {
+                                if (isScanningUpdate) {
+                                    CircularProgressIndicator(
+                                        color = AuroraRoyalViolet,
+                                        strokeWidth = 2.dp,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Checking...", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = AuroraRoyalViolet)
+                                } else {
+                                    Text(
+                                        "Check",
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isDarkTheme) Color(0xFFC296FD) else AuroraRoyalViolet
+                                    )
+                                }
                             }
                         }
                     }
 
                     when (val res = scanResult) {
                         is UpdateScanResult.UpToDate -> {
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = Color(0xFF10B981).copy(alpha = 0.10f),
-                                border = BorderStroke(1.dp, Color(0xFF10B981).copy(alpha = 0.35f)),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(8.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.CheckCircle,
-                                        contentDescription = null,
-                                        tint = Color(0xFF10B981),
-                                        modifier = Modifier.size(15.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = "Up to date (v${res.currentVersion})",
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = Color(0xFF10B981)
-                                    )
-                                }
-                            }
+                            // Shown inline before the Check button
                         }
 
                         is UpdateScanResult.UpdateAvailable -> {
@@ -670,36 +699,52 @@ fun SettingsScreen(
 
                         null -> {}
                     }
+                }
+
+                HorizontalDivider(color = dividerColor.copy(alpha = 0.8f))
             }
         }
 
-        // 4. About & Support (Individual list rows)
+        // 4. Help (Flat rows, ALL rows have leading icons for strict parity)
         item(key = "settings_guides_community") {
-            Card(
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    contentColor = MaterialTheme.colorScheme.onSurface
-                ),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-            ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = "HELP",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.8.sp,
+                    color = sectionLabelColor,
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                )
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                HorizontalDivider(color = dividerColor.copy(alpha = 0.8f))
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onOpenWelcomeTour)
+                        .padding(horizontal = 4.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable(onClick = onOpenWelcomeTour)
-                            .padding(horizontal = 12.dp, vertical = 11.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.weight(1f).padding(end = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                        Icon(
+                            imageVector = Icons.Default.MenuBook,
+                            contentDescription = null,
+                            tint = if (isDarkTheme) Color(0xFFC296FD) else AuroraRoyalViolet,
+                            modifier = Modifier.size(17.dp)
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column {
                             Text(
                                 text = "Welcome Tour",
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.SemiBold
                             )
                             Text(
                                 text = "Quick walkthrough of Aurora Notes",
@@ -707,235 +752,236 @@ fun SettingsScreen(
                                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
                             )
                         }
-                        Icon(
-                            imageVector = Icons.Default.ChevronRight,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
-                            modifier = Modifier.size(18.dp)
-                        )
                     }
-
-                    HorizontalDivider(
-                        modifier = Modifier.padding(horizontal = 12.dp),
-                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
+                    Icon(
+                        imageVector = Icons.Default.ChevronRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
+                        modifier = Modifier.size(18.dp)
                     )
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable(onClick = onOpenWhatsNew)
-                            .padding(horizontal = 12.dp, vertical = 11.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            modifier = Modifier.weight(1f).padding(end = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.History,
-                                contentDescription = null,
-                                tint = AuroraRoyalViolet,
-                                modifier = Modifier.size(17.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Column {
-                                Text(
-                                    text = "What's New",
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = "Recent changes and release notes",
-                                    fontSize = 11.sp,
-                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
-                                )
-                            }
-                        }
-                        Icon(
-                            imageVector = Icons.Default.ChevronRight,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-
-                    HorizontalDivider(
-                        modifier = Modifier.padding(horizontal = 12.dp),
-                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
-                    )
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                try {
-                                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/GithubAuroraNotes"))
-                                    context.startActivity(intent)
-                                } catch (_: Exception) {
-                                    Toast.makeText(context, "Could not open browser for community link", Toast.LENGTH_SHORT).show()
-                                }
-                            }
-                            .padding(horizontal = 12.dp, vertical = 11.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            modifier = Modifier.weight(1f).padding(end = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.Send,
-                                contentDescription = null,
-                                tint = AuroraRoyalViolet,
-                                modifier = Modifier.size(17.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Column {
-                                Text(
-                                    text = "Telegram Community",
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = "Release announcements and feedback",
-                                    fontSize = 11.sp,
-                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
-                                )
-                            }
-                        }
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
                 }
+
+                HorizontalDivider(color = dividerColor)
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onOpenWhatsNew)
+                        .padding(horizontal = 4.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f).padding(end = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.History,
+                            contentDescription = null,
+                            tint = if (isDarkTheme) Color(0xFFC296FD) else AuroraRoyalViolet,
+                            modifier = Modifier.size(17.dp)
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column {
+                            Text(
+                                text = "What's New",
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = "Recent changes and release notes",
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
+                            )
+                        }
+                    }
+                    Icon(
+                        imageVector = Icons.Default.ChevronRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+
+                HorizontalDivider(color = dividerColor)
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            try {
+                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/GithubAuroraNotes"))
+                                context.startActivity(intent)
+                            } catch (_: Exception) {
+                                Toast.makeText(context, "Could not open browser for community link", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                        .padding(horizontal = 4.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f).padding(end = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.Send,
+                            contentDescription = null,
+                            tint = if (isDarkTheme) Color(0xFFC296FD) else AuroraRoyalViolet,
+                            modifier = Modifier.size(17.dp)
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column {
+                            Text(
+                                text = "Telegram Community",
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = "Release announcements and feedback",
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
+                            )
+                        }
+                    }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+
+                HorizontalDivider(color = dividerColor.copy(alpha = 0.8f))
             }
         }
 
-        // 5. Danger Zone Roll-Down Box (+1 Security Step)
+        // 5. Danger Zone (Flat expandable row matching section rhythm)
         item(key = "settings_danger_zone") {
             val chevronRotation by animateFloatAsState(
                 targetValue = if (isDangerZoneExpanded) 180f else 0f,
                 animationSpec = tween(durationMillis = 220),
                 label = "dangerZoneChevronRotation"
             )
+            val dangerDividerColor = AuroraDangerRed.copy(alpha = if (isDarkTheme) 0.38f else 0.28f)
 
-            Card(
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = AuroraDangerRed.copy(alpha = 0.08f)
-                ),
-                border = BorderStroke(1.dp, AuroraDangerRed.copy(alpha = 0.4f)),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-            ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = "DANGER ZONE",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.8.sp,
+                    color = AuroraDangerRed.copy(alpha = 0.9f),
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                )
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                HorizontalDivider(color = dangerDividerColor)
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            isDangerZoneExpanded = !isDangerZoneExpanded
+                            HapticHelper.triggerHaptic(
+                                view = view,
+                                context = context,
+                                enabled = isHapticsEnabled,
+                                durationMs = 20L
+                            )
+                        }
+                        .padding(horizontal = 4.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Row(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                isDangerZoneExpanded = !isDangerZoneExpanded
-                                HapticHelper.triggerHaptic(
-                                    view = view,
-                                    context = context,
-                                    enabled = isHapticsEnabled,
-                                    durationMs = 20L
-                                )
-                            }
-                            .padding(horizontal = 12.dp, vertical = 11.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                            .weight(1f)
+                            .padding(end = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        Icon(
+                            imageVector = Icons.Default.Warning,
+                            contentDescription = null,
+                            tint = AuroraDangerRed,
+                            modifier = Modifier.size(17.dp)
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column {
+                            Text(
+                                text = "Delete All Data",
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = AuroraDangerRed
+                            )
+                            Text(
+                                text = "Permanently wipe notes and categories",
+                                fontSize = 11.sp,
+                                color = AuroraDangerRed.copy(alpha = 0.78f)
+                            )
+                        }
+                    }
+
+                    Icon(
+                        imageVector = Icons.Default.KeyboardArrowDown,
+                        contentDescription = if (isDangerZoneExpanded) "Collapse Danger Zone" else "Expand Danger Zone",
+                        tint = AuroraDangerRed,
+                        modifier = Modifier
+                            .size(20.dp)
+                            .rotate(chevronRotation)
+                    )
+                }
+
+                AnimatedVisibility(
+                    visible = isDangerZoneExpanded,
+                    enter = expandVertically(animationSpec = tween(240)) + fadeIn(animationSpec = tween(200)),
+                    exit = shrinkVertically(animationSpec = tween(240)) + fadeOut(animationSpec = tween(180))
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
                         Row(
                             modifier = Modifier
-                                .weight(1f)
-                                .padding(end = 8.dp),
+                                .fillMaxWidth()
+                                .padding(start = 4.dp, end = 4.dp, top = 2.dp, bottom = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.Warning,
-                                contentDescription = null,
-                                tint = AuroraDangerRed,
-                                modifier = Modifier.size(17.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Column {
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(end = 8.dp)
+                            ) {
                                 Text(
-                                    text = "Danger Zone",
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold,
+                                    text = "Wipe All Data",
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
                                     color = AuroraDangerRed
                                 )
                                 Text(
-                                    text = "Data Deletion",
+                                    text = "Requires biometric or PIN verification",
                                     fontSize = 11.sp,
-                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                                    color = AuroraDangerRed.copy(alpha = 0.78f)
                                 )
                             }
-                        }
 
-                        Icon(
-                            imageVector = Icons.Default.KeyboardArrowDown,
-                            contentDescription = if (isDangerZoneExpanded) "Collapse Danger Zone" else "Expand Danger Zone",
-                            tint = AuroraDangerRed,
-                            modifier = Modifier
-                                .size(20.dp)
-                                .rotate(chevronRotation)
-                        )
-                    }
-
-                    AnimatedVisibility(
-                        visible = isDangerZoneExpanded,
-                        enter = expandVertically(animationSpec = tween(240)) + fadeIn(animationSpec = tween(200)),
-                        exit = shrinkVertically(animationSpec = tween(200)) + fadeOut(animationSpec = tween(150))
-                    ) {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 11.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                            Button(
+                                onClick = { showWipeConfirmDialog = true },
+                                shape = RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = AuroraDangerRed)
                             ) {
-                                Column(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .padding(end = 8.dp)
-                                ) {
-                                    Text(
-                                        text = "Wipe All Data",
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = AuroraDangerRed
-                                    )
-                                    Text(
-                                        text = "Requires biometric or PIN verification",
-                                        fontSize = 11.sp,
-                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
-                                    )
-                                }
-
-                                Button(
-                                    onClick = { showWipeConfirmDialog = true },
-                                    shape = RoundedCornerShape(10.dp),
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                    colors = ButtonDefaults.buttonColors(containerColor = AuroraDangerRed)
-                                ) {
-                                    Text(
-                                        text = "Wipe",
-                                        fontSize = 11.5.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color.White
-                                    )
-                                }
+                                Text(
+                                    text = "Wipe",
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White
+                                )
                             }
                         }
                     }
                 }
+
+                HorizontalDivider(color = dangerDividerColor)
             }
         }
     }

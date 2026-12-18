@@ -8,8 +8,8 @@ import {
   Download,
   Smartphone,
   AlertTriangle,
-  RefreshCw,
   CheckCircle2,
+  BookOpen,
   History,
   Send,
   ExternalLink,
@@ -266,17 +266,17 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   };
 
   return (
-    <div className="max-w-2xl mx-auto px-4 sm:px-6 pt-2 pb-32 space-y-3">
+    <div className="max-w-2xl mx-auto px-4 sm:px-6 pt-2 pb-32 space-y-4">
       {/* Compact Header */}
-      <div className="pb-1">
+      <div className="pb-0.5">
         <h2 className="text-lg sm:text-xl font-bold text-[#1E1A24] dark:text-[#F7EEFC] tracking-tight">
           Settings
         </h2>
       </div>
 
-      {/* 1. Appearance (Open segmented control, breaks card-stack rhythm) */}
-      <div className="pt-1 pb-2 space-y-2">
-        <h3 className="text-[11px] font-bold uppercase tracking-wider text-[#797487] dark:text-[#A39BAC] px-1">
+      {/* 1. Appearance */}
+      <section className="space-y-2">
+        <h3 className="text-[11px] font-bold uppercase tracking-wider text-[#6E677D] dark:text-[#A39BAC] px-1">
           Appearance
         </h3>
 
@@ -289,10 +289,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 key={opt.id}
                 type="button"
                 onClick={() => onSelectTheme(opt.id)}
-                className={`py-2 px-2.5 rounded-xl border flex items-center justify-center gap-1.5 text-xs transition-all cursor-pointer ${
+                className={`py-2.5 px-2.5 rounded-xl border flex items-center justify-center gap-1.5 text-xs transition-all cursor-pointer ${
                   isSelected
-                    ? 'bg-[#F4EBFF] dark:bg-[#2B1E3E] border-[#5925DC] dark:border-[#9D5AF5] text-[#5925DC] dark:text-[#C296FD] font-bold shadow-xs'
-                    : 'bg-white dark:bg-[#1B1524] border-[#EADBFC] dark:border-[#322742] text-[#484455] dark:text-[#A39BAC] font-semibold hover:bg-[#FAF8FB] dark:hover:bg-[#231B2E]'
+                    ? 'bg-[#EFE4FF] dark:bg-[#3A2759] border-[#5925DC] dark:border-[#9D5AF5] text-[#5925DC] dark:text-[#DFC5FF] font-bold shadow-xs'
+                    : 'bg-white dark:bg-[#271F35] border-[#D6C6EC] dark:border-[#4A3B63] text-[#3B3447] dark:text-[#DCD4EB] font-semibold hover:bg-[#F7F3FC] dark:hover:bg-[#312743]'
                 }`}
               >
                 <Icon className="w-3.5 h-3.5 shrink-0" />
@@ -301,320 +301,354 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             );
           })}
         </div>
-      </div>
+      </section>
 
-      {/* 2. Preferences & Security (Grouped Haptics + Biometric Lock) */}
-      <div className="rounded-2xl px-3.5 py-2.5 border border-[#EADBFC] dark:border-[#322742] bg-white dark:bg-[#1B1524] shadow-xs divide-y divide-[#EADBFC]/60 dark:divide-[#322742]/70">
-        {/* Haptics Row */}
-        <div className="py-2 flex items-center justify-between gap-2">
-          <div className="min-w-0">
-            <div className="text-xs font-bold text-[#1E1A24] dark:text-[#F7EEFC]">Haptic Feedback</div>
-            <div className="text-[11px] text-[#797487] dark:text-[#A39BAC] truncate">
-              Subtle vibration on navigation taps
-            </div>
-          </div>
+      {/* 2. General (Flat rows, no icons) */}
+      <section className="space-y-1.5">
+        <h3 className="text-[11px] font-bold uppercase tracking-wider text-[#6E677D] dark:text-[#A39BAC] px-1">
+          General
+        </h3>
 
-          <button
-            type="button"
-            role="switch"
-            aria-checked={isHapticsEnabled}
-            aria-label="Toggle haptic feedback"
-            onClick={() => {
-              const nextState = !isHapticsEnabled;
-              onToggleHaptics?.(nextState);
-              if (nextState && typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-                navigator.vibrate(35);
-              }
-            }}
-            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer shrink-0 ${
-              isHapticsEnabled
-                ? 'bg-[#5925DC] dark:bg-[#9D5AF5] text-white border-transparent'
-                : 'bg-[#FAF8FB] dark:bg-[#120E17] text-[#484455] dark:text-[#A39BAC] border-[#EADBFC] dark:border-[#322742]'
-            }`}
-          >
-            {isHapticsEnabled ? 'On' : 'Off'}
-          </button>
-        </div>
-
-        {/* Biometric Lock Row */}
-        <div className="py-2 space-y-2">
-          <div className="flex items-center justify-between gap-2">
+        <div className="divide-y divide-[#E4D9F4] dark:divide-[#2D233D] border-y border-[#E4D9F4]/80 dark:border-[#2D233D]/80">
+          {/* Haptics Row */}
+          <div className="py-2.5 px-1 flex items-center justify-between gap-3">
             <div className="min-w-0">
-              <div className="text-xs font-bold text-[#1E1A24] dark:text-[#F7EEFC]">Biometric / PIN Lock</div>
+              <div className="text-[13px] font-semibold text-[#1E1A24] dark:text-[#F7EEFC]">Haptic Feedback</div>
               <div className="text-[11px] text-[#797487] dark:text-[#A39BAC] truncate">
-                Require device unlock on launch
+                Subtle vibration on navigation taps
               </div>
             </div>
 
             <button
               type="button"
               role="switch"
-              aria-checked={isNativeLockOn}
-              aria-label="Toggle biometric lock"
-              onClick={handleToggleNativeLock}
-              disabled={isLockChecking}
+              aria-checked={isHapticsEnabled}
+              aria-label="Toggle haptic feedback"
+              onClick={() => {
+                const nextState = !isHapticsEnabled;
+                onToggleHaptics?.(nextState);
+                if (nextState && typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+                  navigator.vibrate(35);
+                }
+              }}
               className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer shrink-0 ${
-                isNativeLockOn
+                isHapticsEnabled
                   ? 'bg-[#5925DC] dark:bg-[#9D5AF5] text-white border-transparent'
-                  : 'bg-[#FAF8FB] dark:bg-[#120E17] text-[#484455] dark:text-[#A39BAC] border-[#EADBFC] dark:border-[#322742]'
+                  : 'bg-white dark:bg-[#271F35] text-[#484455] dark:text-[#DCD4EB] border-[#D6C6EC] dark:border-[#4A3B63]'
               }`}
             >
-              {isNativeLockOn ? 'On' : 'Off'}
+              {isHapticsEnabled ? 'On' : 'Off'}
             </button>
           </div>
 
-          {lockStatusMsg && (
-            <div
-              className={`px-2.5 py-1.5 rounded-lg text-[11px] font-medium border ${
-                lockStatusMsg.isError
-                  ? 'bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 border-rose-200 dark:border-rose-900'
-                  : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 border-emerald-200 dark:border-emerald-900'
-              }`}
-            >
-              {lockStatusMsg.text}
-            </div>
-          )}
-        </div>
-      </div>
+          {/* Biometric Lock Row */}
+          <div className="py-2.5 px-1 space-y-2">
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <div className="text-[13px] font-semibold text-[#1E1A24] dark:text-[#F7EEFC]">Biometric / PIN Lock</div>
+                <div className="text-[11px] text-[#797487] dark:text-[#A39BAC] truncate">
+                  Require device unlock on launch
+                </div>
+              </div>
 
-      {/* 3. App Updates (Open row without card wrapper) */}
-      <div className="px-1 py-2.5 space-y-2.5">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <RefreshCw className={`w-4 h-4 text-[#5925DC] dark:text-[#C296FD] shrink-0 ${isScanningUpdate ? 'animate-spin' : ''}`} />
+              <button
+                type="button"
+                role="switch"
+                aria-checked={isNativeLockOn}
+                aria-label="Toggle biometric lock"
+                onClick={handleToggleNativeLock}
+                disabled={isLockChecking}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer shrink-0 ${
+                  isNativeLockOn
+                    ? 'bg-[#5925DC] dark:bg-[#9D5AF5] text-white border-transparent'
+                    : 'bg-white dark:bg-[#271F35] text-[#484455] dark:text-[#DCD4EB] border-[#D6C6EC] dark:border-[#4A3B63]'
+                }`}
+              >
+                {isNativeLockOn ? 'On' : 'Off'}
+              </button>
+            </div>
+
+            {lockStatusMsg && (
+              <div
+                className={`px-2.5 py-1.5 rounded-lg text-[11px] font-medium border ${
+                  lockStatusMsg.isError
+                    ? 'bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 border-rose-200 dark:border-rose-900'
+                    : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 border-emerald-200 dark:border-emerald-900'
+                }`}
+              >
+                {lockStatusMsg.text}
+              </div>
+            )}
+          </div>
+        </div>
+      </section>
+
+      {/* 3. Updates (Flat row, no icon, inline Up to date label before Check button) */}
+      <section className="space-y-1.5">
+        <h3 className="text-[11px] font-bold uppercase tracking-wider text-[#6E677D] dark:text-[#A39BAC] px-1">
+          Updates
+        </h3>
+
+        <div className="border-y border-[#E4D9F4]/80 dark:border-[#2D233D]/80 py-2.5 px-1 space-y-2.5">
+          <div className="flex items-center justify-between gap-3">
             <div className="min-w-0">
-              <div className="text-xs font-bold text-[#1E1A24] dark:text-[#F7EEFC]">App Updates</div>
+              <div className="text-[13px] font-semibold text-[#1E1A24] dark:text-[#F7EEFC]">App Updates</div>
               <div className="text-[11px] text-[#797487] dark:text-[#A39BAC] truncate">
                 v{installedVersion} • Build {installedBuildCode}
               </div>
             </div>
-          </div>
 
-          <button
-            type="button"
-            onClick={handleScanForUpdates}
-            disabled={isScanningUpdate || isPullingUpdate}
-            className="px-3 py-1.5 rounded-xl bg-[#FAF8FB] dark:bg-[#120E17] hover:bg-[#F4EBFF] dark:hover:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD] border border-[#EADBFC] dark:border-[#3E2F54] text-[11px] font-bold flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-60 shrink-0"
-          >
-            <span>{isScanningUpdate ? 'Checking...' : 'Check'}</span>
-          </button>
-        </div>
+            <div className="flex items-center gap-2.5 shrink-0">
+              {updateStatus?.type === 'uptodate' && !isScanningUpdate && (
+                <span
+                  data-testid="updates-uptodate-inline"
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 whitespace-nowrap"
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                  <span>Up to date</span>
+                </span>
+              )}
 
-        {isPullingUpdate && (
-          <div className="space-y-1">
-            <div className="flex items-center justify-between text-[11px] font-semibold text-[#5925DC] dark:text-[#C296FD]">
-              <span>Pulling latest release...</span>
-              <span>{pullProgress}%</span>
-            </div>
-            <div className="w-full h-1.5 rounded-full bg-[#F4EBFF] dark:bg-[#2B1E3E] overflow-hidden">
-              <div
-                className="h-full bg-[#5925DC] dark:bg-[#9D5AF5] transition-all duration-300"
-                style={{ width: `${pullProgress}%` }}
-              />
-            </div>
-          </div>
-        )}
-
-        {updateStatus && (
-          <div
-            className={`p-2.5 rounded-xl text-[11px] font-medium border space-y-1.5 ${
-              updateStatus.type === 'uptodate'
-                ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
-                : updateStatus.type === 'available'
-                ? 'bg-[#F4EBFF] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD] border-[#5925DC]/40'
-                : 'bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 border-rose-200 dark:border-rose-900'
-            }`}
-          >
-            <div className="flex items-center gap-1.5">
-              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-              <span>{updateStatus.message}</span>
-            </div>
-            {updateStatus.apkUrl && (
-              <a
-                href={updateStatus.apkUrl}
-                download="Aurora Notes.apk"
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#5925DC] text-white text-[11px] font-bold hover:bg-[#4A1FB8] transition-colors"
+              <button
+                type="button"
+                onClick={handleScanForUpdates}
+                disabled={isScanningUpdate || isPullingUpdate}
+                className="px-3 py-1.5 rounded-xl bg-white dark:bg-[#271F35] hover:bg-[#F4EBFF] dark:hover:bg-[#312743] text-[#5925DC] dark:text-[#C296FD] border border-[#D6C6EC] dark:border-[#4A3B63] text-[11px] font-bold flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-60 shrink-0"
               >
-                <Download className="w-3 h-3" />
-                <span>Download APK (v{updateStatus.latestVersion})</span>
-              </a>
-            )}
+                <span>{isScanningUpdate ? 'Checking...' : 'Check'}</span>
+              </button>
+            </div>
           </div>
-        )}
-      </div>
 
-      {/* 4. About & Support (Individual list rows) */}
-      <div className="rounded-2xl border border-[#EADBFC] dark:border-[#322742] bg-white dark:bg-[#1B1524] shadow-xs divide-y divide-[#EADBFC]/60 dark:divide-[#322742]/70 overflow-hidden">
-        {onOpenWelcomeTour && (
-          <button
-            type="button"
-            data-testid="settings-open-tour-btn"
-            onClick={onOpenWelcomeTour}
-            className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-[#FAF8FB] dark:hover:bg-[#231B2E] transition-colors cursor-pointer"
-          >
-            <div className="min-w-0">
-              <div className="text-xs font-bold text-[#1E1A24] dark:text-[#F7EEFC]">Welcome Tour</div>
-              <div className="text-[11px] text-[#797487] dark:text-[#A39BAC] truncate">
-                Quick walkthrough of Aurora Notes
+          {isPullingUpdate && (
+            <div className="space-y-1">
+              <div className="flex items-center justify-between text-[11px] font-semibold text-[#5925DC] dark:text-[#C296FD]">
+                <span>Pulling latest release...</span>
+                <span>{pullProgress}%</span>
+              </div>
+              <div className="w-full h-1.5 rounded-full bg-[#F4EBFF] dark:bg-[#2B1E3E] overflow-hidden">
+                <div
+                  className="h-full bg-[#5925DC] dark:bg-[#9D5AF5] transition-all duration-300"
+                  style={{ width: `${pullProgress}%` }}
+                />
               </div>
             </div>
-            <ChevronRight className="w-4 h-4 text-[#797487] dark:text-[#A39BAC] shrink-0" />
-          </button>
-        )}
+          )}
 
-        {onOpenWhatsNew && (
-          <button
-            type="button"
-            data-testid="settings-open-whats-new-btn"
-            onClick={onOpenWhatsNew}
-            className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-[#FAF8FB] dark:hover:bg-[#231B2E] transition-colors cursor-pointer"
+          {updateStatus && updateStatus.type !== 'uptodate' && (
+            <div
+              className={`p-2.5 rounded-xl text-[11px] font-medium border space-y-1.5 ${
+                updateStatus.type === 'available'
+                  ? 'bg-[#F4EBFF] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD] border-[#5925DC]/40'
+                  : 'bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 border-rose-200 dark:border-rose-900'
+              }`}
+            >
+              <div className="flex items-center gap-1.5">
+                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                <span>{updateStatus.message}</span>
+              </div>
+              {updateStatus.apkUrl && (
+                <a
+                  href={updateStatus.apkUrl}
+                  download="Aurora Notes.apk"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#5925DC] text-white text-[11px] font-bold hover:bg-[#4A1FB8] transition-colors"
+                >
+                  <Download className="w-3 h-3" />
+                  <span>Download APK (v{updateStatus.latestVersion})</span>
+                </a>
+              )}
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* 4. Help (Flat rows, ALL rows have leading icons for strict parity) */}
+      <section className="space-y-1.5">
+        <h3 className="text-[11px] font-bold uppercase tracking-wider text-[#6E677D] dark:text-[#A39BAC] px-1">
+          Help
+        </h3>
+
+        <div className="divide-y divide-[#E4D9F4] dark:divide-[#2D233D] border-y border-[#E4D9F4]/80 dark:border-[#2D233D]/80">
+          {onOpenWelcomeTour && (
+            <button
+              type="button"
+              data-testid="settings-open-tour-btn"
+              onClick={onOpenWelcomeTour}
+              className="w-full py-2.5 px-1 flex items-center justify-between gap-3 text-left hover:bg-[#F4EBFF]/40 dark:hover:bg-[#1F182A]/70 transition-colors cursor-pointer"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <BookOpen className="w-4 h-4 text-[#5925DC] dark:text-[#C296FD] shrink-0" />
+                <div className="min-w-0">
+                  <div className="text-[13px] font-semibold text-[#1E1A24] dark:text-[#F7EEFC]">Welcome Tour</div>
+                  <div className="text-[11px] text-[#797487] dark:text-[#A39BAC] truncate">
+                    Quick walkthrough of Aurora Notes
+                  </div>
+                </div>
+              </div>
+              <ChevronRight className="w-4 h-4 text-[#797487] dark:text-[#A39BAC] shrink-0" />
+            </button>
+          )}
+
+          {onOpenWhatsNew && (
+            <button
+              type="button"
+              data-testid="settings-open-whats-new-btn"
+              onClick={onOpenWhatsNew}
+              className="w-full py-2.5 px-1 flex items-center justify-between gap-3 text-left hover:bg-[#F4EBFF]/40 dark:hover:bg-[#1F182A]/70 transition-colors cursor-pointer"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <History className="w-4 h-4 text-[#5925DC] dark:text-[#C296FD] shrink-0" />
+                <div className="min-w-0">
+                  <div className="text-[13px] font-semibold text-[#1E1A24] dark:text-[#F7EEFC]">What&apos;s New</div>
+                  <div className="text-[11px] text-[#797487] dark:text-[#A39BAC] truncate">
+                    Recent changes and release notes
+                  </div>
+                </div>
+              </div>
+              <ChevronRight className="w-4 h-4 text-[#797487] dark:text-[#A39BAC] shrink-0" />
+            </button>
+          )}
+
+          <a
+            href="https://t.me/GithubAuroraNotes"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="w-full py-2.5 px-1 flex items-center justify-between gap-3 text-left hover:bg-[#F4EBFF]/40 dark:hover:bg-[#1F182A]/70 transition-colors cursor-pointer"
           >
-            <div className="flex items-center gap-2.5 min-w-0">
-              <History className="w-4 h-4 text-[#5925DC] dark:text-[#C296FD] shrink-0" />
+            <div className="flex items-center gap-3 min-w-0">
+              <Send className="w-4 h-4 text-[#5925DC] dark:text-[#C296FD] shrink-0" />
               <div className="min-w-0">
-                <div className="text-xs font-bold text-[#1E1A24] dark:text-[#F7EEFC]">What&apos;s New</div>
+                <div className="text-[13px] font-semibold text-[#1E1A24] dark:text-[#F7EEFC]">Telegram Community</div>
                 <div className="text-[11px] text-[#797487] dark:text-[#A39BAC] truncate">
-                  Recent changes and release notes
+                  Release announcements and feedback
                 </div>
               </div>
             </div>
-            <ChevronRight className="w-4 h-4 text-[#797487] dark:text-[#A39BAC] shrink-0" />
+            <ExternalLink className="w-3.5 h-3.5 text-[#797487] dark:text-[#A39BAC] shrink-0" />
+          </a>
+        </div>
+      </section>
+
+      {/* 5. Danger Zone (Flat expandable row matching section rhythm) */}
+      <section className="space-y-1.5">
+        <h3 className="text-[11px] font-bold uppercase tracking-wider text-rose-600/90 dark:text-rose-400/90 px-1">
+          Danger Zone
+        </h3>
+
+        <div className="border-y border-rose-200/80 dark:border-rose-900/50">
+          <button
+            type="button"
+            data-testid="danger-zone-roll-toggle"
+            aria-expanded={isDangerZoneExpanded}
+            onClick={() => {
+              setIsDangerZoneExpanded((prev) => {
+                const next = !prev;
+                if (!next) setShowWipeConfirm(false);
+                return next;
+              });
+            }}
+            className="w-full py-2.5 px-1 flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-rose-50/70 dark:hover:bg-rose-950/25 transition-colors"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
+              <div className="min-w-0">
+                <div className="text-[13px] font-semibold text-rose-700 dark:text-rose-400">Delete All Data</div>
+                <div className="text-[11px] text-rose-600/80 dark:text-rose-300/80 truncate">
+                  Permanently wipe notes and categories
+                </div>
+              </div>
+            </div>
+
+            <ChevronDown
+              className={`w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 transition-transform duration-200 ${
+                isDangerZoneExpanded ? 'rotate-180' : ''
+              }`}
+            />
           </button>
-        )}
 
-        <a
-          href="https://t.me/GithubAuroraNotes"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-[#FAF8FB] dark:hover:bg-[#231B2E] transition-colors cursor-pointer"
-        >
-          <div className="flex items-center gap-2.5 min-w-0">
-            <Send className="w-4 h-4 text-[#5925DC] dark:text-[#C296FD] shrink-0" />
-            <div className="min-w-0">
-              <div className="text-xs font-bold text-[#1E1A24] dark:text-[#F7EEFC]">Telegram Community</div>
-              <div className="text-[11px] text-[#797487] dark:text-[#A39BAC] truncate">
-                Release announcements and feedback
-              </div>
-            </div>
-          </div>
-          <ExternalLink className="w-3.5 h-3.5 text-[#797487] dark:text-[#A39BAC] shrink-0" />
-        </a>
-      </div>
-
-      {/* 5. Danger Zone Roll-Down Box (+1 Security Step) */}
-      <div className="rounded-2xl border border-rose-200 dark:border-rose-900/50 bg-rose-50/50 dark:bg-rose-950/20 shadow-xs overflow-hidden">
-        <button
-          type="button"
-          data-testid="danger-zone-roll-toggle"
-          aria-expanded={isDangerZoneExpanded}
-          onClick={() => {
-            setIsDangerZoneExpanded((prev) => {
-              const next = !prev;
-              if (!next) setShowWipeConfirm(false);
-              return next;
-            });
-          }}
-          className="w-full p-3.5 flex items-center justify-between gap-2 text-left cursor-pointer hover:bg-rose-100/40 dark:hover:bg-rose-950/35 transition-colors"
-        >
-          <div className="flex items-center gap-2.5 min-w-0">
-            <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
-            <div className="min-w-0">
-              <div className="text-xs font-bold text-rose-700 dark:text-rose-400">Danger Zone</div>
-              <div className="text-[11px] text-rose-600/80 dark:text-rose-300/80 truncate">
-                Data Deletion
-              </div>
-            </div>
-          </div>
-
-          <ChevronDown
-            className={`w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 transition-transform duration-200 ${
-              isDangerZoneExpanded ? 'rotate-180' : ''
-            }`}
-          />
-        </button>
-
-        <AnimatePresence initial={false}>
-          {isDangerZoneExpanded && (
-            <motion.div
-              key="danger-zone-roll-content"
-              data-testid="danger-zone-roll-content"
-              initial={{ height: 0, opacity: 0 }}
-              animate={{ height: 'auto', opacity: 1 }}
-              exit={{ height: 0, opacity: 0 }}
-              transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-              className="overflow-hidden"
-            >
-              <div className="p-3.5 space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="text-xs font-bold text-rose-700 dark:text-rose-400">Wipe All Data</div>
-                    <div className="text-[11px] text-rose-600/80 dark:text-rose-300/80 truncate">
-                      Requires biometric or PIN verification
+          <AnimatePresence initial={false}>
+            {isDangerZoneExpanded && (
+              <motion.div
+                key="danger-zone-roll-content"
+                data-testid="danger-zone-roll-content"
+                initial={{ height: 0, opacity: 0 }}
+                animate={{ height: 'auto', opacity: 1 }}
+                exit={{ height: 0, opacity: 0 }}
+                transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                className="overflow-hidden"
+              >
+                <div className="pt-0.5 pb-2.5 px-1 space-y-2.5">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="text-[13px] font-semibold text-rose-700 dark:text-rose-400">Wipe All Data</div>
+                      <div className="text-[11px] text-rose-600/80 dark:text-rose-300/80 truncate">
+                        Requires biometric or PIN verification
+                      </div>
                     </div>
+
+                    {!showWipeConfirm && (
+                      <button
+                        type="button"
+                        data-testid="settings-wipe-btn"
+                        onClick={() => setShowWipeConfirm(true)}
+                        className="px-3 py-1.5 rounded-xl bg-rose-600 text-white text-[11px] font-bold shadow-xs cursor-pointer active:scale-95 shrink-0"
+                      >
+                        Wipe
+                      </button>
+                    )}
                   </div>
 
-                  {!showWipeConfirm && (
-                    <button
-                      type="button"
-                      data-testid="settings-wipe-btn"
-                      onClick={() => setShowWipeConfirm(true)}
-                      className="px-3 py-1.5 rounded-xl bg-rose-600 text-white text-[11px] font-bold shadow-xs cursor-pointer active:scale-95 shrink-0"
-                    >
-                      Wipe
-                    </button>
+                  {showWipeConfirm && (
+                    <div className="space-y-2 pt-1">
+                      <div className="p-2.5 rounded-xl bg-rose-100/70 dark:bg-rose-950/60 border border-rose-300 dark:border-rose-800 text-[11px] text-rose-800 dark:text-rose-200 font-medium">
+                        Verify with biometric lock or device PIN to permanently wipe all notes.
+                      </div>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <button
+                          type="button"
+                          data-testid="settings-verify-wipe-btn"
+                          disabled={isLockChecking}
+                          onClick={async () => {
+                            setIsLockChecking(true);
+                            setLockStatusMsg(null);
+                            const authResult = isNativeLockEnabled()
+                              ? await verifyWithAndroidNativeLock()
+                              : await registerNativeDeviceLock();
+                            setIsLockChecking(false);
+
+                            if (authResult.success) {
+                              setShowWipeConfirm(false);
+                              setIsDangerZoneExpanded(false);
+                              onWipeData();
+                              setLockStatusMsg({ text: 'Biometric verified. All notes wiped.' });
+                            } else {
+                              setLockStatusMsg({
+                                text: authResult.error || 'Biometric verification required to wipe notes.',
+                                isError: true,
+                              });
+                            }
+                          }}
+                          className="px-3 py-1.5 rounded-xl bg-rose-600 text-white text-[11px] font-bold shadow-xs cursor-pointer active:scale-95 flex items-center gap-1"
+                        >
+                          <Smartphone className="w-3 h-3" />
+                          <span>Verify & Wipe</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setShowWipeConfirm(false)}
+                          className="px-3 py-1.5 rounded-xl bg-white dark:bg-[#271F35] text-[#484455] dark:text-[#DCD4EB] text-[11px] font-semibold border border-[#D6C6EC] dark:border-[#4A3B63] cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
                   )}
                 </div>
-
-                {showWipeConfirm && (
-                  <div className="space-y-2 pt-1">
-                    <div className="p-2 rounded-xl bg-rose-100/70 dark:bg-rose-950/60 border border-rose-300 dark:border-rose-800 text-[11px] text-rose-800 dark:text-rose-200 font-medium">
-                      Verify with biometric lock or device PIN to permanently wipe all notes.
-                    </div>
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <button
-                        type="button"
-                        data-testid="settings-verify-wipe-btn"
-                        disabled={isLockChecking}
-                        onClick={async () => {
-                          setIsLockChecking(true);
-                          setLockStatusMsg(null);
-                          const authResult = isNativeLockEnabled()
-                            ? await verifyWithAndroidNativeLock()
-                            : await registerNativeDeviceLock();
-                          setIsLockChecking(false);
-
-                          if (authResult.success) {
-                            setShowWipeConfirm(false);
-                            setIsDangerZoneExpanded(false);
-                            onWipeData();
-                            setLockStatusMsg({ text: 'Biometric verified. All notes wiped.' });
-                          } else {
-                            setLockStatusMsg({
-                              text: authResult.error || 'Biometric verification required to wipe notes.',
-                              isError: true,
-                            });
-                          }
-                        }}
-                        className="px-3 py-1.5 rounded-xl bg-rose-600 text-white text-[11px] font-bold shadow-xs cursor-pointer active:scale-95 flex items-center gap-1"
-                      >
-                        <Smartphone className="w-3 h-3" />
-                        <span>Verify & Wipe</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setShowWipeConfirm(false)}
-                        className="px-3 py-1.5 rounded-xl bg-white dark:bg-[#1B1524] text-[#484455] dark:text-[#A39BAC] text-[11px] font-semibold border border-[#EADBFC] dark:border-[#322742] cursor-pointer"
-                      >
-                        Cancel
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
+      </section>
     </div>
   );
 };
