@@ -552,9 +552,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             <div className="flex items-center gap-3 min-w-0">
               <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
               <div className="min-w-0">
-                <div className="text-[13px] font-semibold text-rose-700 dark:text-rose-400">Delete All Data</div>
+                <div className="text-[13px] font-semibold text-rose-700 dark:text-rose-400">Manage Data</div>
                 <div className="text-[11px] text-rose-600/80 dark:text-rose-300/80 truncate">
-                  Permanently wipe notes and categories
+                  Local storage and reset options
                 </div>
               </div>
             </div>
@@ -580,7 +580,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 <div className="pt-0.5 pb-2.5 px-1 space-y-2.5">
                   <div className="flex items-center justify-between gap-3">
                     <div className="min-w-0">
-                      <div className="text-[13px] font-semibold text-rose-700 dark:text-rose-400">Wipe All Data</div>
+                      <div className="text-[13px] font-semibold text-rose-700 dark:text-rose-400">Erase Everything</div>
                       <div className="text-[11px] text-rose-600/80 dark:text-rose-300/80 truncate">
                         Requires biometric or PIN verification
                       </div>

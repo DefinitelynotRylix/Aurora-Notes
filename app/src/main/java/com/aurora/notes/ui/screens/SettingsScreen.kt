@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.BrightnessAuto
@@ -28,7 +29,6 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.LightMode
-import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -734,7 +734,7 @@ fun SettingsScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
-                            imageVector = Icons.Default.MenuBook,
+                            imageVector = Icons.AutoMirrored.Filled.MenuBook,
                             contentDescription = null,
                             tint = if (isDarkTheme) Color(0xFFC296FD) else AuroraRoyalViolet,
                             modifier = Modifier.size(17.dp)
@@ -910,13 +910,13 @@ fun SettingsScreen(
                         Spacer(modifier = Modifier.width(12.dp))
                         Column {
                             Text(
-                                text = "Delete All Data",
+                                text = "Manage Data",
                                 fontSize = 13.5.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = AuroraDangerRed
                             )
                             Text(
-                                text = "Permanently wipe notes and categories",
+                                text = "Local storage and reset options",
                                 fontSize = 11.sp,
                                 color = AuroraDangerRed.copy(alpha = 0.78f)
                             )
@@ -952,7 +952,7 @@ fun SettingsScreen(
                                     .padding(end = 8.dp)
                             ) {
                                 Text(
-                                    text = "Wipe All Data",
+                                    text = "Erase Everything",
                                     fontSize = 13.5.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = AuroraDangerRed
