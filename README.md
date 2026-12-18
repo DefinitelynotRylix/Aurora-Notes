@@ -1,8 +1,8 @@
 # Aurora Notes — Native Android (Jetpack Compose)
 
-Aurora Notes is an offline, privacy-first note-taking app built with **Kotlin** and **Jetpack Compose**, protected by **AES-256-GCM encryption**, with rich text editing and native **finger & stylus handwriting** on phones and tablets.
+Aurora Notes is an offline, privacy-first note-taking app built with **Kotlin** and **Jetpack Compose**, combining rich text editing, adaptive pastel card colors, and native **finger & stylus handwriting** on phones and tablets.
 
-> **Privacy & Maintenance Notice:** Built with the help of **Gemini 4** and actively maintained with zero tracking or telemetry. All notes, checklists, images, tags, and handwriting strokes stay 100% locally on your device, encrypted at rest with **AndroidKeyStore AES-256-GCM**.
+> **Local-First & Zero Telemetry:** Built with the help of **Gemini 4** and actively maintained with zero tracking or cloud sync. All notes, checklists, images, tags, and handwriting strokes stay 100% locally on your device, encrypted at rest with **AndroidKeyStore AES-256-GCM**.
 
 ---
 
@@ -28,7 +28,7 @@ Open a dedicated paper canvas from the editor's **Paintbrush** button on any pho
 
 ## 🔐 Hidden Space & Capture Protection
 
-Keep sensitive notes in an isolated, **AES-256-GCM encrypted second space**:
+Keep sensitive notes in an isolated, hardware-encrypted private vault:
 
 - **Native Pull-Down Lock Trigger**: Hide single or selected notes from the Notes menu, then pull down at the top of Notes until the circular lock emblem appears and release to unlock directly via your **native Android lockscreen** (**Biometric or System PIN/Pattern/Password** via `BiometricPrompt` with `BIOMETRIC_STRONG | BIOMETRIC_WEAK | DEVICE_CREDENTIAL`).
 - **Screenshot & Screen Recording Prevention**: Automatically enables `WindowManager.LayoutParams.FLAG_SECURE` whenever Hidden Space or any hidden note is open so screenshots and screen recordings stay blocked silently.
@@ -38,9 +38,9 @@ Keep sensitive notes in an isolated, **AES-256-GCM encrypted second space**:
 
 ## Key Features
 
-- **Hardware-Backed Encryption & Hidden Space**: Room database records and mirrored private files are encrypted at rest with AES-256-GCM, complemented by optional Biometric / System PIN app lock, **Hidden Space**, and automatic cleanup of orphaned or temp files.
-- **Adaptive Jetpack Compose UI**: Material 3 interface across phones and tablets (Light, Dark, and System themes) featuring swipe navigation between **Notes → Archive → Trash → Settings**, Masonry/Column layouts, pinning, and custom tags.
-- **Note Editor & Formatting**: Auto-save, word-aware Undo/Redo, body-only word/letter counter, clickable links, H1/H2 headings, bold/italic, bullets, checklists, inline images, and combined title & tag editing.
+- **Hardware-Backed Privacy & Hidden Space**: Local Room storage and mirrored private attachments stay encrypted on-device, complemented by optional Biometric / System PIN app lock, **Hidden Space**, and automatic cleanup of orphaned or temp files.
+- **Adaptive Jetpack Compose UI**: Material 3 interface across phones and tablets (Light, Dark, and System themes) featuring swipe navigation between **Notes → Archive → Trash → Settings**, Masonry/Column layouts, pinning, pastel card colors, and custom tags.
+- **Note Editor & Formatting**: Auto-save, word-aware Undo/Redo, body-only word/letter counter, clickable links, H1/H2 headings, bold/italic, text alignment, inline highlights, bullets, checklists, inline images, and combined title & tag editing.
 - **Archive, Trash & Export**: Read-only Archive and Trash viewers with automatic unused-tag cleanup, one-tap restore or permanent delete, `.md` file opening, and Storage Access Framework export (`.md`, `.txt`, `.png`).
 
 ---
