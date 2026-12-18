@@ -17,18 +17,22 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BrightnessAuto
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Fingerprint
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -301,19 +305,11 @@ fun SettingsScreen(
     ) {
         // Compact Header
         item(key = "settings_header") {
-            Column(modifier = Modifier.padding(horizontal = 2.dp, vertical = 2.dp)) {
-                Text(
-                    text = "Settings",
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
-                )
-                Text(
-                    text = "Theme, lock, updates, and guides.",
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
-                        fontSize = 12.sp
-                    )
-                )
-            }
+            Text(
+                text = "Settings",
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                modifier = Modifier.padding(horizontal = 2.dp, vertical = 2.dp)
+            )
         }
 
         // 1. Appearance (Compact 3-option row)
@@ -415,7 +411,7 @@ fun SettingsScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
-                                imageVector = Icons.Default.AutoAwesome,
+                                imageVector = Icons.Default.Vibration,
                                 contentDescription = null,
                                 tint = AuroraRoyalViolet,
                                 modifier = Modifier.size(17.dp)
@@ -435,40 +431,18 @@ fun SettingsScreen(
                             }
                         }
 
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            if (isHapticsEnabled) {
-                                Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = AuroraRoyalViolet.copy(alpha = 0.12f),
-                                    modifier = Modifier.clickable {
-                                        HapticHelper.triggerHaptic(view = view, context = context, enabled = true, durationMs = 40L)
-                                    }
-                                ) {
-                                    Text(
-                                        text = "Test",
-                                        fontSize = 10.5.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = AuroraRoyalViolet,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
-                                    )
+                        Switch(
+                            checked = isHapticsEnabled,
+                            onCheckedChange = { enabled ->
+                                onSetHapticsEnabled(enabled)
+                                if (enabled) {
+                                    HapticHelper.triggerHaptic(view = view, context = context, enabled = true, durationMs = 35L)
+                                    Toast.makeText(context, "Haptic feedback enabled", Toast.LENGTH_SHORT).show()
+                                } else {
+                                    Toast.makeText(context, "Haptic feedback disabled", Toast.LENGTH_SHORT).show()
                                 }
                             }
-                            Switch(
-                                checked = isHapticsEnabled,
-                                onCheckedChange = { enabled ->
-                                    onSetHapticsEnabled(enabled)
-                                    if (enabled) {
-                                        HapticHelper.triggerHaptic(view = view, context = context, enabled = true, durationMs = 35L)
-                                        Toast.makeText(context, "Haptic feedback enabled", Toast.LENGTH_SHORT).show()
-                                    } else {
-                                        Toast.makeText(context, "Haptic feedback disabled", Toast.LENGTH_SHORT).show()
-                                    }
-                                }
-                            )
-                        }
+                        )
                     }
 
                     HorizontalDivider(
@@ -583,23 +557,23 @@ fun SettingsScreen(
                             }
                         }
 
-                        Button(
+                        OutlinedButton(
                             onClick = { scanAndAutoPullUpdate() },
                             enabled = !isScanningUpdate && !isDownloadingUpdate,
                             shape = RoundedCornerShape(10.dp),
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = AuroraRoyalViolet)
+                            border = BorderStroke(1.dp, AuroraRoyalViolet.copy(alpha = 0.45f))
                         ) {
                             if (isScanningUpdate) {
                                 CircularProgressIndicator(
-                                    color = Color.White,
+                                    color = AuroraRoyalViolet,
                                     strokeWidth = 2.dp,
                                     modifier = Modifier.size(13.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Checking...", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                Text("Checking...", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = AuroraRoyalViolet)
                             } else {
-                                Text("Check", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                Text("Check", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = AuroraRoyalViolet)
                             }
                         }
                     }
@@ -748,7 +722,7 @@ fun SettingsScreen(
             }
         }
 
-        // 4. Guides & Community (Combined compact card)
+        // 4. About & Support (Individual list rows)
         item(key = "settings_guides_community") {
             Card(
                 shape = RoundedCornerShape(16.dp),
@@ -761,70 +735,142 @@ fun SettingsScreen(
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(16.dp))
             ) {
-                Column(modifier = Modifier.padding(12.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(onClick = onOpenWelcomeTour)
+                            .padding(horizontal = 12.dp, vertical = 11.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            modifier = Modifier.weight(1f).padding(end = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.MenuBook,
+                                contentDescription = null,
+                                tint = AuroraRoyalViolet,
+                                modifier = Modifier.size(17.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Column {
+                                Text(
+                                    text = "Welcome Tour",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "Quick walkthrough of Aurora Notes",
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
+                                )
+                            }
+                        }
                         Icon(
-                            imageVector = Icons.Default.AutoAwesome,
+                            imageVector = Icons.Default.ChevronRight,
                             contentDescription = null,
-                            tint = AuroraRoyalViolet,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(7.dp))
-                        Text(
-                            text = "Guides & Community",
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
+                            tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
+                            modifier = Modifier.size(18.dp)
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(8.dp))
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 12.dp),
+                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
+                    )
 
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(onClick = onOpenWhatsNew)
+                            .padding(horizontal = 12.dp, vertical = 11.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        OutlinedButton(
-                            onClick = onOpenWelcomeTour,
-                            shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                            border = BorderStroke(1.dp, AuroraRoyalViolet.copy(alpha = 0.45f)),
-                            modifier = Modifier.weight(1f)
+                        Row(
+                            modifier = Modifier.weight(1f).padding(end = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("Tour", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = AuroraRoyalViolet, maxLines = 1)
+                            Icon(
+                                imageVector = Icons.Default.History,
+                                contentDescription = null,
+                                tint = AuroraRoyalViolet,
+                                modifier = Modifier.size(17.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Column {
+                                Text(
+                                    text = "What's New",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "Recent changes and release notes",
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
+                                )
+                            }
                         }
+                        Icon(
+                            imageVector = Icons.Default.ChevronRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
 
-                        OutlinedButton(
-                            onClick = onOpenWhatsNew,
-                            shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                            border = BorderStroke(1.dp, AuroraRoyalViolet.copy(alpha = 0.45f)),
-                            modifier = Modifier.weight(1.1f)
-                        ) {
-                            Text("What's New", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = AuroraRoyalViolet, maxLines = 1)
-                        }
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 12.dp),
+                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
+                    )
 
-                        Button(
-                            onClick = {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
                                 try {
                                     val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/GithubAuroraNotes"))
                                     context.startActivity(intent)
                                 } catch (_: Exception) {
                                     Toast.makeText(context, "Could not open browser for community link", Toast.LENGTH_SHORT).show()
                                 }
-                            },
-                            shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = AuroraRoyalViolet),
-                            modifier = Modifier.weight(1.1f)
+                            }
+                            .padding(horizontal = 12.dp, vertical = 11.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            modifier = Modifier.weight(1f).padding(end = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.Send,
                                 contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(13.dp)
+                                tint = AuroraRoyalViolet,
+                                modifier = Modifier.size(17.dp)
                             )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Telegram", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Column {
+                                Text(
+                                    text = "Telegram Community",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "Release announcements and feedback",
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
+                                )
+                            }
                         }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
+                            modifier = Modifier.size(16.dp)
+                        )
                     }
                 }
             }

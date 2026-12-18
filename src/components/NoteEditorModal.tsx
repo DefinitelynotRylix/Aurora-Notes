@@ -38,6 +38,9 @@ import {
   Tag,
   Pencil,
   Shield,
+  Palette,
+  Highlighter,
+  Eraser,
 } from 'lucide-react';
 import {
   convertPlainTextToLinkedHtml,
@@ -61,6 +64,12 @@ import {
   getNoteImageClassName,
   NoteTextAlign,
   normalizeNoteTextAlign,
+  NoteCardColor,
+  NOTE_CARD_COLORS,
+  normalizeNoteCardColor,
+  NoteHighlightColor,
+  NOTE_HIGHLIGHT_COLORS,
+  normalizeHighlightColor,
   EditorHistoryState,
 } from '../utils/editorRules';
 import {
@@ -257,6 +266,36 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
   const [textAlignMode, setTextAlignMode] = useState<NoteTextAlign>('left');
   const textAlignModeRef = useRef<NoteTextAlign>('left');
   textAlignModeRef.current = textAlignMode;
+  const [cardColor, setCardColor] = useState<NoteCardColor>(() =>
+    normalizeNoteCardColor(note.cardColor)
+  );
+  const cardColorRef = useRef<NoteCardColor>(cardColor);
+  cardColorRef.current = cardColor;
+  const baselineCardColorRef = useRef<NoteCardColor>(cardColor);
+  const [showColorPopover, setShowColorPopover] = useState(false);
+  const colorPopoverRef = useRef<HTMLDivElement | null>(null);
+  const [activeHighlightColor, setActiveHighlightColor] = useState<NoteHighlightColor | null>(null);
+  const [showHighlightPopover, setShowHighlightPopover] = useState(false);
+  const highlightPopoverRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!showColorPopover && !showHighlightPopover) return;
+    const handleOutside = (e: PointerEvent) => {
+      const target = e.target as Node;
+      if (showColorPopover && colorPopoverRef.current && !colorPopoverRef.current.contains(target)) {
+        setShowColorPopover(false);
+      }
+      if (
+        showHighlightPopover &&
+        highlightPopoverRef.current &&
+        !highlightPopoverRef.current.contains(target)
+      ) {
+        setShowHighlightPopover(false);
+      }
+    };
+    document.addEventListener('pointerdown', handleOutside);
+    return () => document.removeEventListener('pointerdown', handleOutside);
+  }, [showColorPopover, showHighlightPopover]);
 
   // Explicit active/inactive toggle states for Checkbox and Bullet List
   const [isCurrentLineChecklist, setIsCurrentLineChecklist] = useState(false);
@@ -730,6 +769,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
       contentHtml: initialHtml,
       plainText: initialPlainText,
     };
+    baselineCardColorRef.current = normalizeNoteCardColor(note.cardColor);
     const nextDepth = initialHtml.length > 40_000 ? 120 : 500;
     historyRef.current = createEditorHistory<EditorHistorySnapshot>(
       {
@@ -816,7 +856,8 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
       }
       const matchesBaseline =
         snapshot.title.trim() === baselineSnapshotRef.current.title &&
-        snapshot.contentHtml === baselineSnapshotRef.current.contentHtml;
+        snapshot.contentHtml === baselineSnapshotRef.current.contentHtml &&
+        cardColorRef.current === baselineCardColorRef.current;
       hasUnsavedChangesRef.current = !matchesBaseline;
       setIsSavedClean(matchesBaseline && isExistingSavedNote);
       setShowSavedIndicator(false);
@@ -1307,6 +1348,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
       content: rawHtml,
       tags: currentTags,
       category: derivedCategory,
+      cardColor: cardColorRef.current === 'default' ? undefined : cardColorRef.current,
       noteType: computedNoteType,
       inkPages: nextInkPages,
       inkStrokes: hasInkData ? currentStrokes : undefined,
@@ -1347,15 +1389,18 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
       isHandwritingModeRef.current && inkPageBackgroundRef.current !== 'BLANK';
     const tagsChanged =
       JSON.stringify(tagsRef.current) !== JSON.stringify(note.tags || []);
+    const colorChanged =
+      cardColorRef.current !== baselineCardColorRef.current;
 
-    // Discard note if user entered nothing, added no images, no new tags, and drew no ink
+    // Discard note if user entered nothing, added no images, no new tags, no color change, and drew no ink
     if (
       !cleanTitle &&
       !cleanText &&
       !hasEmbeddedImages &&
       !hasActiveInk &&
       !hasNonBlankHandwritingPage &&
-      !tagsChanged
+      !tagsChanged &&
+      !colorChanged
     ) {
       onClose();
       return;
@@ -1407,6 +1452,9 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
     const hasNonBlankHandwritingPage =
       isHandwritingModeRef.current && inkPageBackgroundRef.current !== 'BLANK';
 
+    const colorChanged =
+      cardColorRef.current !== baselineCardColorRef.current;
+
     if (
       hasUnsavedChangesRef.current &&
       (cleanTitle ||
@@ -1414,7 +1462,8 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
         hasEmbeddedImages ||
         hasActiveInk ||
         hasNonBlankHandwritingPage ||
-        tagsRef.current.length > 0)
+        tagsRef.current.length > 0 ||
+        colorChanged)
     ) {
       const updated = getConstructedNote();
       setDisplayedUpdatedAt(updated.updatedAt);
@@ -1424,6 +1473,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
         contentHtml: editorRef.current ? editorRef.current.innerHTML : updated.content,
         plainText: editorRef.current ? extractEditorPlainText(editorRef.current) : '',
       };
+      baselineCardColorRef.current = cardColorRef.current;
     }
 
     historyRef.current = breakEditorHistoryGroup(historyRef.current);
@@ -1467,7 +1517,8 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
     bold: boolean,
     italic: boolean,
     sizeMode: 'small' | 'medium' | 'large',
-    initialText: string = '\u200B'
+    initialText: string = '\u200B',
+    highlight: NoteHighlightColor | null = activeHighlightColor
   ): HTMLSpanElement => {
     const span = document.createElement('span');
     span.setAttribute('data-aurora-style', 'true');
@@ -1475,6 +1526,9 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
     span.style.fontWeight = bold ? '700' : '400';
     span.style.fontStyle = italic ? 'italic' : 'normal';
     span.style.lineHeight = '1.35';
+    if (highlight) {
+      span.setAttribute('data-highlight', highlight);
+    }
     span.textContent = initialText;
     return span;
   };
@@ -1611,7 +1665,8 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
       hasBullet,
       textAlign = textAlignModeRef.current,
     } = options;
-    const hasActiveInlineStyle = isBoldActive || isItalicActive || textSizeMode !== 'small';
+    const hasActiveInlineStyle =
+      isBoldActive || isItalicActive || textSizeMode !== 'small' || activeHighlightColor !== null;
 
     const populateLineTextContainer = (container: HTMLElement, frag: DocumentFragment) => {
       const hasVisibleText = (frag.textContent || '').replace(/\u200B/g, '').trim().length > 0;
@@ -1623,7 +1678,9 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
       if (frag.childNodes.length > 0 && (hasVisibleText || hasStyledSpan)) {
         container.appendChild(frag);
       } else if (hasActiveInlineStyle) {
-        container.appendChild(createActiveStyleSpan(isBoldActive, isItalicActive, textSizeMode));
+        container.appendChild(
+          createActiveStyleSpan(isBoldActive, isItalicActive, textSizeMode, '\u200B', activeHighlightColor)
+        );
       } else if (hasCheckbox || hasBullet) {
         container.textContent = '\u200B';
       } else {
@@ -1861,7 +1918,8 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
   const applyInlineStyleAtCursorOrSelection = (
     nextBold: boolean,
     nextItalic: boolean,
-    nextSizeMode: 'small' | 'medium' | 'large'
+    nextSizeMode: 'small' | 'medium' | 'large',
+    nextHighlight: NoteHighlightColor | null = activeHighlightColor
   ) => {
     const root = editorRef.current;
     if (!root || isReadOnly) return;
@@ -1911,7 +1969,13 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
       const selectedText = (range.toString() || '').replace(/\u200B/g, '');
       if (selectedText.length > 0) {
         range.deleteContents();
-        const styledSpan = createActiveStyleSpan(nextBold, nextItalic, nextSizeMode, selectedText);
+        const styledSpan = createActiveStyleSpan(
+          nextBold,
+          nextItalic,
+          nextSizeMode,
+          selectedText,
+          nextHighlight
+        );
         range.insertNode(styledSpan);
         const newRange = document.createRange();
         newRange.selectNodeContents(styledSpan);
@@ -1938,6 +2002,11 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
         existingStyleSpan.style.fontSize = sizePxMap[nextSizeMode];
         existingStyleSpan.style.fontWeight = nextBold ? '700' : '400';
         existingStyleSpan.style.fontStyle = nextItalic ? 'italic' : 'normal';
+        if (nextHighlight) {
+          existingStyleSpan.setAttribute('data-highlight', nextHighlight);
+        } else {
+          existingStyleSpan.removeAttribute('data-highlight');
+        }
         if (!existingStyleSpan.firstChild || existingStyleSpan.firstChild.nodeType !== Node.TEXT_NODE) {
           existingStyleSpan.textContent = '\u200B';
         }
@@ -1964,7 +2033,13 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
         trailingSpan.textContent = trailingText;
       }
 
-      const styledSpan = createActiveStyleSpan(nextBold, nextItalic, nextSizeMode, '\u200B');
+      const styledSpan = createActiveStyleSpan(
+        nextBold,
+        nextItalic,
+        nextSizeMode,
+        '\u200B',
+        nextHighlight
+      );
       const spanParent = existingStyleSpan.parentNode || editableTarget;
       spanParent.insertBefore(styledSpan, existingStyleSpan.nextSibling);
       if (trailingSpan) {
@@ -1994,7 +2069,13 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
       range.collapse(false);
     }
 
-    const styledSpan = createActiveStyleSpan(nextBold, nextItalic, nextSizeMode, '\u200B');
+    const styledSpan = createActiveStyleSpan(
+      nextBold,
+      nextItalic,
+      nextSizeMode,
+      '\u200B',
+      nextHighlight
+    );
     range.collapse(false);
     range.insertNode(styledSpan);
 
@@ -2034,6 +2115,21 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
 
     setTextSizeMode(nextMode);
     applyInlineStyleAtCursorOrSelection(isBoldActive, isItalicActive, nextMode);
+  };
+
+  const handleSelectHighlight = (color: NoteHighlightColor | null) => {
+    if (isReadOnly) return;
+    setActiveHighlightColor(color);
+    setShowHighlightPopover(false);
+    applyInlineStyleAtCursorOrSelection(isBoldActive, isItalicActive, textSizeMode, color);
+  };
+
+  const handleSelectCardColor = (nextColor: NoteCardColor) => {
+    if (isReadOnly) return;
+    setCardColor(nextColor);
+    cardColorRef.current = nextColor;
+    setShowColorPopover(false);
+    markNoteDirty();
   };
 
   const handleSelectAlign = (nextAlign: NoteTextAlign) => {
@@ -2531,7 +2627,11 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
           ? (range.startContainer as HTMLElement)
           : range.startContainer.parentElement;
       const currentStyleSpan = startEl?.closest('span[data-aurora-style="true"]') as HTMLElement | null;
-      const hasActiveInlineStyle = isBoldActive || isItalicActive || textSizeMode !== 'small';
+      const currentHighlight = normalizeHighlightColor(
+        currentStyleSpan?.getAttribute('data-highlight')
+      );
+      const hasActiveInlineStyle =
+        isBoldActive || isItalicActive || textSizeMode !== 'small' || activeHighlightColor !== null;
 
       if (hasActiveInlineStyle) {
         const expectedSize = sizePxMap[textSizeMode];
@@ -2543,18 +2643,25 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
           (currentStyleSpan.style.fontWeight === expectedWeight ||
             (isBoldActive && currentStyleSpan.style.fontWeight === 'bold') ||
             (!isBoldActive && currentStyleSpan.style.fontWeight === 'normal')) &&
-          currentStyleSpan.style.fontStyle === expectedStyle;
+          currentStyleSpan.style.fontStyle === expectedStyle &&
+          currentHighlight === activeHighlightColor;
 
         if (!matchesCurrent) {
-          applyInlineStyleAtCursorOrSelection(isBoldActive, isItalicActive, textSizeMode);
+          applyInlineStyleAtCursorOrSelection(
+            isBoldActive,
+            isItalicActive,
+            textSizeMode,
+            activeHighlightColor
+          );
         }
       } else if (currentStyleSpan) {
         const isDefaultSpan =
           currentStyleSpan.style.fontSize === sizePxMap.small &&
           (currentStyleSpan.style.fontWeight === '400' || currentStyleSpan.style.fontWeight === 'normal') &&
-          currentStyleSpan.style.fontStyle === 'normal';
+          currentStyleSpan.style.fontStyle === 'normal' &&
+          currentHighlight === null;
         if (!isDefaultSpan) {
-          applyInlineStyleAtCursorOrSelection(false, false, 'small');
+          applyInlineStyleAtCursorOrSelection(false, false, 'small', null);
         }
       }
     }
@@ -2934,7 +3041,8 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
       onPointerMove={handleEdgePointerMove}
       onPointerUp={handleEdgePointerUp}
       onPointerCancel={handleEdgePointerUp}
-      className="fixed inset-0 z-50 flex flex-col w-full h-full bg-white dark:bg-[#1B1524] overflow-hidden shadow-2xl"
+      data-card-color={cardColor !== 'default' ? cardColor : undefined}
+      className="fixed inset-0 z-50 flex flex-col w-full h-full bg-white dark:bg-[#1B1524] note-editor-tinted overflow-hidden shadow-2xl transition-colors duration-200"
     >
       {isHiddenNote && isEditorCaptureShield && (
         <div
@@ -2964,10 +3072,11 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
       */}
       {!isFullscreenFocus && (!isHandwritingMode || isReadOnly) && (
       <div
+        data-card-color={!isHandwritingMode && cardColor !== 'default' ? cardColor : undefined}
         className={
           isHandwritingMode
             ? 'pointer-events-none absolute top-0 inset-x-0 z-30 px-3 py-2 flex items-center justify-between gap-2 bg-transparent min-h-[48px]'
-            : 'px-3 py-2 border-b border-[#EADBFC] dark:border-[#322742] flex items-center justify-between gap-2 shrink-0 bg-white/95 dark:bg-[#1B1524]/95 shadow-xs min-h-[48px]'
+            : 'px-3 py-2 border-b border-[#EADBFC] dark:border-[#322742] flex items-center justify-between gap-2 shrink-0 bg-white/95 dark:bg-[#1B1524]/95 note-editor-chrome-tinted shadow-xs min-h-[48px] transition-colors duration-200 relative z-30'
         }
       >
         <div className="pointer-events-none flex items-center gap-1.5 min-w-0 flex-1 overflow-hidden">
@@ -3112,6 +3221,55 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
                   <span>Saved</span>
                 </span>
               )}
+
+              <div ref={colorPopoverRef} className="relative shrink-0">
+                <button
+                  type="button"
+                  data-testid="editor-card-color-btn"
+                  onClick={() => setShowColorPopover((prev) => !prev)}
+                  aria-label="Note card color"
+                  aria-expanded={showColorPopover}
+                  className={`w-7 h-7 sm:w-7.5 sm:h-7.5 rounded-lg backdrop-blur-sm border shadow-xs flex items-center justify-center transition-all active:scale-95 cursor-pointer shrink-0 ${
+                    showColorPopover || cardColor !== 'default'
+                      ? 'bg-[#F4EBFF] dark:bg-[#2B1E3E] border-[#5925DC]/60 dark:border-[#9D5AF5] text-[#5925DC] dark:text-[#C296FD]'
+                      : 'bg-white/92 dark:bg-[#1B1524]/92 border-[#EADBFC] dark:border-[#322742] text-[#5925DC] dark:text-[#C296FD] hover:bg-[#F4EBFF] dark:hover:bg-[#2B1E3E]'
+                  }`}
+                  title="Note color"
+                >
+                  <Palette className="w-3.5 h-3.5" />
+                </button>
+
+                {showColorPopover && (
+                  <div
+                    data-testid="editor-card-color-popover"
+                    role="menu"
+                    aria-label="Choose note color"
+                    className="absolute right-0 top-full mt-2 z-50 px-2.5 py-2 rounded-2xl bg-white/95 dark:bg-[#1B1524]/95 backdrop-blur-xl border border-[#EADBFC] dark:border-[#3A2D4D] shadow-[0_14px_34px_rgba(89,37,220,0.22)] dark:shadow-[0_14px_34px_rgba(0,0,0,0.65)] flex items-center gap-2"
+                  >
+                    {NOTE_CARD_COLORS.map((option) => {
+                      const isActive = cardColor === option.id;
+                      return (
+                        <button
+                          key={option.id}
+                          type="button"
+                          data-testid={`editor-card-color-swatch-${option.id}`}
+                          aria-label={`${option.label} card color`}
+                          aria-pressed={isActive}
+                          title={option.label}
+                          onClick={() => handleSelectCardColor(option.id)}
+                          className={`w-7 h-7 rounded-full border-2 flex items-center justify-center transition-transform cursor-pointer hover:scale-110 active:scale-95 ${
+                            option.swatchClass
+                          } ${isActive ? 'ring-2 ring-[#5925DC] dark:ring-[#C296FD] ring-offset-1 ring-offset-white dark:ring-offset-[#1B1524]' : ''}`}
+                        >
+                          {isActive && (
+                            <Check className="w-3.5 h-3.5 text-[#5925DC] dark:text-[#F7EEFC] stroke-[2.75]" />
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
 
               <button
                 type="button"
@@ -4023,11 +4181,56 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
       */}
       {!isReadOnly && !isFullscreenFocus && !isHandwritingMode && (
       <div
-        className={
-          isHandwritingMode
-            ? 'pointer-events-none absolute bottom-2.5 right-3 z-30 flex items-center justify-end'
-            : 'sticky bottom-0 z-30 p-2 sm:p-3 bg-white/95 dark:bg-[#1B1524]/95 backdrop-blur-md border-t border-[#EADBFC] dark:border-[#322742] flex items-center justify-between gap-1 overflow-x-auto custom-scrollbar shadow-lg shrink-0 max-w-3xl mx-auto w-full'
-        }
+        ref={highlightPopoverRef}
+        className="sticky bottom-0 z-30 shrink-0 max-w-3xl mx-auto w-full relative"
+      >
+        {showHighlightPopover && (
+          <div
+            data-testid="editor-highlight-popover"
+            role="menu"
+            aria-label="Choose text highlight color"
+            className="absolute bottom-full mb-2 left-3 z-50 px-2.5 py-2 rounded-2xl bg-white/95 dark:bg-[#1B1524]/95 backdrop-blur-xl border border-[#EADBFC] dark:border-[#3A2D4D] shadow-[0_14px_34px_rgba(89,37,220,0.22)] dark:shadow-[0_14px_34px_rgba(0,0,0,0.65)] flex items-center gap-2"
+          >
+            {NOTE_HIGHLIGHT_COLORS.map((option) => {
+              const isActive = activeHighlightColor === option.id;
+              return (
+                <button
+                  key={option.id}
+                  type="button"
+                  data-testid={`highlight-swatch-${option.id}`}
+                  aria-label={`Highlight ${option.label}`}
+                  aria-pressed={isActive}
+                  title={option.label}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => handleSelectHighlight(option.id)}
+                  className={`w-7 h-7 rounded-full border-2 flex items-center justify-center transition-transform cursor-pointer hover:scale-110 active:scale-95 ${
+                    option.swatchClass
+                  } ${isActive ? 'ring-2 ring-[#5925DC] dark:ring-[#C296FD] ring-offset-1 ring-offset-white dark:ring-offset-[#1B1524]' : ''}`}
+                >
+                  {isActive && (
+                    <Check className="w-3.5 h-3.5 text-[#1E1A24] stroke-[2.75]" />
+                  )}
+                </button>
+              );
+            })}
+            <div className="w-px h-5 bg-[#EADBFC] dark:bg-[#322742]" />
+            <button
+              type="button"
+              data-testid="highlight-clear-btn"
+              aria-label="Clear highlight"
+              title="Clear highlight"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => handleSelectHighlight(null)}
+              className="h-7 px-2 rounded-lg text-[11px] font-semibold text-[#484455] dark:text-[#D8CFE8] hover:bg-[#F4EBFF] dark:hover:bg-[#2B1E3E] hover:text-[#5925DC] dark:hover:text-[#C296FD] flex items-center gap-1 cursor-pointer transition-colors"
+            >
+              <Eraser className="w-3.5 h-3.5" />
+              <span>Clear</span>
+            </button>
+          </div>
+        )}
+      <div
+        data-card-color={cardColor !== 'default' ? cardColor : undefined}
+        className="p-2 sm:p-3 bg-white/95 dark:bg-[#1B1524]/95 note-editor-chrome-tinted backdrop-blur-md border-t border-[#EADBFC] dark:border-[#322742] flex items-center justify-between gap-1 overflow-x-auto custom-scrollbar shadow-lg w-full transition-colors duration-200"
       >
         {isHandwritingMode ? (
           <div className="pointer-events-auto flex items-center gap-2">
@@ -4132,6 +4335,31 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
               <span>H1</span>
             </button>
           </div>
+
+          {/* Text Highlight Button */}
+          <button
+            type="button"
+            data-testid="highlight-toolbar-btn"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => setShowHighlightPopover((prev) => !prev)}
+            aria-label="Text highlight color"
+            aria-expanded={showHighlightPopover}
+            className={`w-8.5 h-9 rounded-xl border flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer active:scale-95 shrink-0 ${
+              showHighlightPopover || activeHighlightColor !== null
+                ? 'bg-[#F4EBFF] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD] border-[#5925DC] dark:border-[#9D5AF5] shadow-xs'
+                : 'bg-[#FAF8FB] dark:bg-[#120E17] hover:bg-[#F4EBFF] dark:hover:bg-[#2B1E3E] text-[#1E1A24] dark:text-[#F7EEFC] hover:text-[#5925DC] dark:hover:text-[#C296FD] border-[#EADBFC] dark:border-[#322742]'
+            }`}
+            title="Highlight text"
+          >
+            <Highlighter className="w-3.5 h-3.5" />
+            <span
+              className={`w-3.5 h-1 rounded-full ${
+                activeHighlightColor
+                  ? NOTE_HIGHLIGHT_COLORS.find((c) => c.id === activeHighlightColor)?.swatchClass.split(' ')[0] || 'bg-[#FDE047]'
+                  : 'bg-[#EADBFC] dark:bg-[#4B3D60]'
+              }`}
+            />
+          </button>
 
           {/* Text Alignment (Left, Center, Right) */}
           <div
@@ -4257,6 +4485,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
         )}
         </div>
         )}
+      </div>
       </div>
       )}
     </motion.div>

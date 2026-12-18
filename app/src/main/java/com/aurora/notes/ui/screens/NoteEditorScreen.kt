@@ -11,11 +11,13 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -26,6 +28,8 @@ import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.FormatAlignLeft
+import androidx.compose.material.icons.automirrored.filled.FormatAlignRight
 import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
 import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.automirrored.filled.Undo
@@ -39,14 +43,15 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FormatAlignCenter
-import androidx.compose.material.icons.filled.FormatAlignLeft
-import androidx.compose.material.icons.filled.FormatAlignRight
 import androidx.compose.material.icons.filled.FormatBold
+import androidx.compose.material.icons.filled.FormatColorReset
 import androidx.compose.material.icons.filled.FormatItalic
+import androidx.compose.material.icons.filled.Highlight
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.OpenInFull
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Tag
@@ -115,6 +120,8 @@ import com.aurora.notes.ui.components.rememberAuroraAdaptiveLayout
 import com.aurora.notes.ui.theme.AuroraDangerRed
 import com.aurora.notes.ui.theme.AuroraRoyalViolet
 import com.aurora.notes.ui.theme.LocalAuroraDarkTheme
+import com.aurora.notes.ui.theme.NoteCardColor
+import com.aurora.notes.ui.theme.NoteHighlightColor
 import com.aurora.notes.util.InkStrokeRenderer
 import com.aurora.notes.util.LinkHelper
 import com.aurora.notes.util.PrivateStorageManager
@@ -511,7 +518,8 @@ data class StyledCharSpan(
     val end: Int,
     val sizeMode: TextSizeMode,
     val isBold: Boolean,
-    val isItalic: Boolean
+    val isItalic: Boolean,
+    val highlight: String? = null
 )
 
 private data class LineAlignmentEntry(
@@ -820,7 +828,8 @@ private fun mergeSpans(spans: List<StyledCharSpan>): List<StyledCharSpan> {
         if (next.start <= current.end &&
             next.sizeMode == current.sizeMode &&
             next.isBold == current.isBold &&
-            next.isItalic == current.isItalic
+            next.isItalic == current.isItalic &&
+            next.highlight == current.highlight
         ) {
             current = current.copy(end = maxOf(current.end, next.end))
         } else {
@@ -838,7 +847,8 @@ private fun applyTextEditToSpans(
     oldSpans: List<StyledCharSpan>,
     activeSizeMode: TextSizeMode,
     isBoldActive: Boolean,
-    isItalicActive: Boolean
+    isItalicActive: Boolean,
+    activeHighlight: String? = null
 ): List<StyledCharSpan> {
     if (newText.isEmpty()) return emptyList()
     if (oldText == newText) return oldSpans
@@ -881,14 +891,16 @@ private fun applyTextEditToSpans(
     }
 
     // Add a span for newly typed text if a non-default style is active
-    if (insEnd > insStart && (activeSizeMode != TextSizeMode.SMALL || isBoldActive || isItalicActive)) {
+    val normalizedHighlight = activeHighlight?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+    if (insEnd > insStart && (activeSizeMode != TextSizeMode.SMALL || isBoldActive || isItalicActive || normalizedHighlight != null)) {
         adjusted.add(
             StyledCharSpan(
                 start = insStart,
                 end = insEnd,
                 sizeMode = activeSizeMode,
                 isBold = isBoldActive,
-                isItalic = isItalicActive
+                isItalic = isItalicActive,
+                highlight = normalizedHighlight
             )
         )
     }
@@ -906,9 +918,11 @@ private fun applyStyleToSelectionRange(
     rangeEnd: Int,
     targetSizeMode: TextSizeMode,
     targetBold: Boolean,
-    targetItalic: Boolean
+    targetItalic: Boolean,
+    targetHighlight: String? = null
 ): List<StyledCharSpan> {
     if (rangeEnd <= rangeStart) return oldSpans
+    val normalizedHighlight = targetHighlight?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
     val result = ArrayList<StyledCharSpan>(oldSpans.size + 3)
 
     for (sp in oldSpans) {
@@ -925,14 +939,15 @@ private fun applyStyleToSelectionRange(
         }
     }
 
-    if (targetSizeMode != TextSizeMode.SMALL || targetBold || targetItalic) {
+    if (targetSizeMode != TextSizeMode.SMALL || targetBold || targetItalic || normalizedHighlight != null) {
         result.add(
             StyledCharSpan(
                 start = rangeStart,
                 end = rangeEnd,
                 sizeMode = targetSizeMode,
                 isBold = targetBold,
-                isItalic = targetItalic
+                isItalic = targetItalic,
+                highlight = normalizedHighlight
             )
         )
     }
@@ -949,30 +964,98 @@ private data class RichNoteVisualTransformation(
     val links: List<com.aurora.notes.util.DetectedUrlRange> = emptyList(),
     val baseOffset: Int = 0,
     val lineAlignments: Map<Int, NoteTextAlign> = emptyMap(),
-    val baseLineIndex: Int = 0
+    val baseLineIndex: Int = 0,
+    val isDarkTheme: Boolean = false
 ) : VisualTransformation {
     override fun filter(text: AnnotatedString): TransformedText {
         val raw = text.text
         val len = raw.length
-        val annotated = buildAnnotatedString {
-            append(raw)
+        // Group consecutive lines with the same alignment into contiguous ParagraphStyle runs.
+        // In Android's StaticLayout, a Paragraph whose substring ends with '\n' adds a phantom
+        // empty trailing line (causing double-spaced gaps between every line). Replacing only the
+        // '\n' delimiter at a boundary between two different alignments with a zero-width space
+        // ('\u200B') preserves exact 1:1 OffsetMapping.Identity while keeping single-line spacing.
+        var displayText = raw
+        val alignRuns = ArrayList<Triple<Int, Int, NoteTextAlign>>()
+        if (len > 0 && lineAlignments.values.any { it != NoteTextAlign.LEFT }) {
+            val lineStarts = ArrayList<Int>()
+            val lineEnds = ArrayList<Int>()
+            val lineAlignList = ArrayList<NoteTextAlign>()
+            var scanPos = 0
+            var scanLineIdx = 0
+            while (scanPos <= len) {
+                val nlPos = findLineEnd(raw, scanPos)
+                lineStarts.add(scanPos)
+                lineEnds.add(nlPos)
+                lineAlignList.add(lineAlignments[baseLineIndex + scanLineIdx] ?: NoteTextAlign.LEFT)
+                if (nlPos >= len) break
+                scanPos = nlPos + 1
+                scanLineIdx++
+            }
 
-            // Apply per-paragraph Left / Center / Right alignment without overlapping ParagraphStyles
-            var pStart = 0
-            var localLineIdx = 0
-            while (pStart < len) {
-                val pEnd = findLineEnd(raw, pStart)
-                val paraEnd = if (pEnd < len) pEnd + 1 else pEnd
-                if (pStart < paraEnd) {
-                    val align = lineAlignments[baseLineIndex + localLineIdx] ?: NoteTextAlign.LEFT
-                    addStyle(
-                        style = ParagraphStyle(textAlign = align.toComposeTextAlign()),
-                        start = pStart,
-                        end = paraEnd
-                    )
+            val chars = raw.toCharArray()
+            var replacedAny = false
+            var i = 0
+            while (i < lineStarts.size) {
+                val isTrailingEmpty = (i == lineStarts.lastIndex && lineStarts[i] == len && len > 0)
+                if (isTrailingEmpty && alignRuns.isNotEmpty() && alignRuns.last().second >= len) {
+                    break
                 }
-                pStart = pEnd + 1
-                localLineIdx++
+                val runStart = if (isTrailingEmpty) len - 1 else lineStarts[i]
+                val runAlign = lineAlignList[i]
+                var j = i
+                while (j + 1 < lineStarts.size && lineAlignList[j + 1] == runAlign) {
+                    j++
+                }
+                val isLastRun = (j == lineStarts.lastIndex)
+                val isNextEmptyTrailing =
+                    (j + 1 == lineStarts.lastIndex && lineStarts[j + 1] == len)
+                val canSplitNextEmptyTrailing =
+                    isNextEmptyTrailing && lineEnds[j] > runStart
+                val runEnd = when {
+                    isLastRun -> len
+                    canSplitNextEmptyTrailing -> lineEnds[j]
+                    else -> (lineEnds[j] + 1).coerceAtMost(len)
+                }
+                if (runStart < runEnd) {
+                    alignRuns.add(Triple(runStart, runEnd, runAlign))
+                    val endsOnRealTrailingEmpty = isNextEmptyTrailing && !canSplitNextEmptyTrailing
+                    if (
+                        !isLastRun &&
+                        !canSplitNextEmptyTrailing &&
+                        !endsOnRealTrailingEmpty &&
+                        runEnd - 1 in chars.indices &&
+                        chars[runEnd - 1] == '\n'
+                    ) {
+                        chars[runEnd - 1] = '\u200B'
+                        replacedAny = true
+                    }
+                    if (isTrailingEmpty && runStart in chars.indices && chars[runStart] == '\n') {
+                        chars[runStart] = '\u200B'
+                        replacedAny = true
+                    }
+                }
+                i = j + 1
+            }
+
+            if (replacedAny && !(alignRuns.size == 1 && raw == "\n")) {
+                displayText = String(chars)
+            }
+        }
+
+        val annotated = buildAnnotatedString {
+            append(displayText)
+
+            if (alignRuns.size > 1 || (alignRuns.size == 1 && alignRuns[0].third != NoteTextAlign.LEFT)) {
+                for ((rStart, rEnd, rAlign) in alignRuns) {
+                    if (rStart < rEnd) {
+                        addStyle(
+                            style = ParagraphStyle(textAlign = rAlign.toComposeTextAlign()),
+                            start = rStart,
+                            end = rEnd
+                        )
+                    }
+                }
             }
 
             for (span in spans) {
@@ -984,11 +1067,14 @@ private data class RichNoteVisualTransformation(
                         TextSizeMode.MEDIUM -> 19.sp
                         TextSizeMode.LARGE -> 24.sp
                     }
+                    val highlightBg = NoteHighlightColor.fromId(span.highlight)?.backgroundColor(isDarkTheme)
+                        ?: Color.Unspecified
                     addStyle(
                         style = SpanStyle(
                             fontSize = fontSize,
                             fontWeight = if (span.isBold) FontWeight.Bold else FontWeight.Normal,
-                            fontStyle = if (span.isItalic) FontStyle.Italic else FontStyle.Normal
+                            fontStyle = if (span.isItalic) FontStyle.Italic else FontStyle.Normal,
+                            background = highlightBg
                         ),
                         start = localStart,
                         end = localEnd
@@ -1221,6 +1307,11 @@ fun NoteEditorScreen(
     var isBoldActive by remember { mutableStateOf(false) }
     var isItalicActive by remember { mutableStateOf(false) }
     var activeSizeMode by remember { mutableStateOf(TextSizeMode.SMALL) }
+    var activeHighlight by remember { mutableStateOf<NoteHighlightColor?>(null) }
+    var showHighlightPopover by remember { mutableStateOf(false) }
+    var cardColorId by remember(note.id) { mutableStateOf(note.cardColor) }
+    var showCardColorPopover by remember { mutableStateOf(false) }
+    val activeCardColorToken = remember(cardColorId) { NoteCardColor.fromId(cardColorId) }
 
     // Explicit active / inactive toggle states for Bullet List and Checkbox
     var isBulletModeActive by remember(note.id) { mutableStateOf(false) }
@@ -1269,6 +1360,7 @@ fun NoteEditorScreen(
     }
     var baselineImages by remember(note.id) { mutableStateOf(note.images.toList()) }
     var baselineTags by remember(note.id) { mutableStateOf(note.tags.toList()) }
+    var baselineCardColor by remember(note.id) { mutableStateOf(note.cardColor) }
     var baselinePinned by remember(note.id) { mutableStateOf(note.isPinned) }
 
     fun hasActualNonPinChanges(): Boolean {
@@ -1282,7 +1374,8 @@ fun NoteEditorScreen(
             lineAlignments != baselineLineAlignments ||
             validChecklists != baselineChecklists ||
             noteImages.toList() != baselineImages ||
-            tags.toList() != baselineTags
+            tags.toList() != baselineTags ||
+            cardColorId != baselineCardColor
     }
 
     fun hasActualContentChanges(): Boolean {
@@ -1362,7 +1455,8 @@ fun NoteEditorScreen(
                         oldSpans = charSpans,
                         activeSizeMode = activeSizeMode,
                         isBoldActive = isBoldActive,
-                        isItalicActive = isItalicActive
+                        isItalicActive = isItalicActive,
+                        activeHighlight = activeHighlight?.id
                     )
                     captureCurrentSnapshot().copy(
                         bodyText = completedText,
@@ -1436,6 +1530,7 @@ fun NoteEditorScreen(
             validChecklists == baselineChecklists &&
             snapshot.images == baselineImages &&
             tags.toList() == baselineTags &&
+            cardColorId == baselineCardColor &&
             isPinned == baselinePinned
         hasUnsavedModifications = !matchesBaseline
         isSavedClean = matchesBaseline && isExistingSavedNote
@@ -1476,6 +1571,7 @@ fun NoteEditorScreen(
             images = noteImages.toList(),
             tags = tags.toList(),
             category = tags.firstOrNull() ?: "",
+            cardColor = cardColorId,
             isPinned = isPinned,
             updatedAt = timestamp
         )
@@ -1849,13 +1945,14 @@ fun NoteEditorScreen(
     }
 
     // Value-based VisualTransformation keeps IME typing 100% lag-free and immediately reflects charSpans & alignment updates
-    val richVisualTransformation = remember(charSpans, detectedBodyLinks, lineAlignments) {
+    val richVisualTransformation = remember(charSpans, detectedBodyLinks, lineAlignments, isAuroraDark) {
         RichNoteVisualTransformation(
             spans = charSpans.toList(),
             links = detectedBodyLinks,
             baseOffset = 0,
             lineAlignments = lineAlignments,
-            baseLineIndex = 0
+            baseLineIndex = 0,
+            isDarkTheme = isAuroraDark
         )
     }
 
@@ -1873,7 +1970,7 @@ fun NoteEditorScreen(
         val hasActiveInk = inkStrokes.any { !it.isErased }
 
         // If user created a note and added nothing (neither text, checklist, images, tags, nor ink), discard it
-        if (cleanTitle.isEmpty() && cleanBody.isEmpty() && validChecklists.isEmpty() && noteImages.isEmpty() && !hasActiveInk && tags.toList() == baselineTags) {
+        if (cleanTitle.isEmpty() && cleanBody.isEmpty() && validChecklists.isEmpty() && noteImages.isEmpty() && !hasActiveInk && tags.toList() == baselineTags && cardColorId == baselineCardColor) {
             onDiscardAndClose()
             return
         }
@@ -1913,7 +2010,7 @@ fun NoteEditorScreen(
         val hasActiveInk = inkStrokes.any { !it.isErased }
 
         if (hasActualContentChanges() &&
-            (cleanTitle.isNotEmpty() || cleanBody.isNotEmpty() || validChecklists.isNotEmpty() || noteImages.isNotEmpty() || hasActiveInk || tags.isNotEmpty() || currentNoteType == NoteType.HANDWRITING)
+            (cleanTitle.isNotEmpty() || cleanBody.isNotEmpty() || validChecklists.isNotEmpty() || noteImages.isNotEmpty() || hasActiveInk || tags.isNotEmpty() || cardColorId != baselineCardColor || currentNoteType == NoteType.HANDWRITING)
         ) {
             val nextUpdatedAt = if (hasActualNonPinChanges()) System.currentTimeMillis() else displayedUpdatedAt
             displayedUpdatedAt = nextUpdatedAt
@@ -1940,6 +2037,7 @@ fun NoteEditorScreen(
             baselineChecklists = validChecklists
             baselineImages = noteImages.toList()
             baselineTags = tags.toList()
+            baselineCardColor = cardColorId
             baselinePinned = isPinned
             inkModifiedSinceOpen = false
         }
@@ -2255,6 +2353,11 @@ fun NoteEditorScreen(
     }
 
     Scaffold(
+        containerColor = if (isHandwritingMode) {
+            MaterialTheme.colorScheme.background
+        } else {
+            activeCardColorToken.editorBackground(isAuroraDark)
+        },
         modifier = Modifier.onPreviewKeyEvent {
             // Strictly block all hardware/software key input while Handwriting Canvas Mode is active
             isHandwritingMode && !isReadOnly && !isSubDialogOpen && !showShareDialog
@@ -2273,8 +2376,23 @@ fun NoteEditorScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .statusBarsPadding(),
-                    color = if (isHandwritingMode) Color.Transparent else MaterialTheme.colorScheme.surface,
-                    border = if (isHandwritingMode) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
+                    color = if (isHandwritingMode) {
+                        Color.Transparent
+                    } else {
+                        activeCardColorToken.editorChrome(isAuroraDark)
+                    },
+                    border = if (isHandwritingMode) {
+                        null
+                    } else {
+                        BorderStroke(
+                            1.dp,
+                            if (activeCardColorToken != NoteCardColor.DEFAULT) {
+                                activeCardColorToken.cardBorder(isAuroraDark)
+                            } else {
+                                MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
+                            }
+                        )
+                    }
                 ) {
                     Box(
                         modifier = Modifier.fillMaxWidth(),
@@ -2619,6 +2737,90 @@ fun NoteEditorScreen(
                                 }
                             }
 
+                            // Card Color Palette Picker (popover anchored cleanly to button)
+                            Box {
+                                if (isHandwritingMode) {
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = topBarChipBg,
+                                        border = BorderStroke(
+                                            1.dp,
+                                            if (activeCardColorToken != NoteCardColor.DEFAULT || showCardColorPopover) AuroraRoyalViolet else topBarChipBorder
+                                        ),
+                                        shadowElevation = 3.dp,
+                                        modifier = Modifier
+                                            .size(28.dp)
+                                            .clickable { showCardColorPopover = !showCardColorPopover }
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = Icons.Default.Palette,
+                                                contentDescription = "Note Color",
+                                                tint = AuroraRoyalViolet,
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    IconButton(
+                                        onClick = { showCardColorPopover = !showCardColorPopover },
+                                        modifier = Modifier.size(28.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Palette,
+                                            contentDescription = "Note Color",
+                                            tint = if (activeCardColorToken != NoteCardColor.DEFAULT || showCardColorPopover) {
+                                                AuroraRoyalViolet
+                                            } else {
+                                                AuroraRoyalViolet.copy(alpha = 0.85f)
+                                            },
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+
+                                DropdownMenu(
+                                    expanded = showCardColorPopover,
+                                    onDismissRequest = { showCardColorPopover = false }
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        NoteCardColor.entries.forEach { option ->
+                                            val isSelected = activeCardColorToken == option
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(28.dp)
+                                                    .clip(CircleShape)
+                                                    .background(option.swatchColor(isAuroraDark))
+                                                    .border(
+                                                        width = if (isSelected) 2.dp else 1.dp,
+                                                        color = if (isSelected) AuroraRoyalViolet else option.cardBorder(isAuroraDark),
+                                                        shape = CircleShape
+                                                    )
+                                                    .clickable {
+                                                        cardColorId = option.id
+                                                        showCardColorPopover = false
+                                                        markNoteDirty()
+                                                    },
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                if (isSelected) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.Check,
+                                                        contentDescription = option.label,
+                                                        tint = if (isAuroraDark) Color.White else AuroraRoyalViolet,
+                                                        modifier = Modifier.size(14.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
                             if (isHandwritingMode) {
                                 Surface(
                                     shape = RoundedCornerShape(8.dp),
@@ -2779,9 +2981,16 @@ fun NoteEditorScreen(
                         .fillMaxWidth()
                         .navigationBarsPadding()
                         .imePadding(),
-                    color = MaterialTheme.colorScheme.surface,
+                    color = activeCardColorToken.editorChrome(isAuroraDark),
                     tonalElevation = 8.dp,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
+                    border = BorderStroke(
+                        1.dp,
+                        if (activeCardColorToken != NoteCardColor.DEFAULT) {
+                            activeCardColorToken.cardBorder(isAuroraDark)
+                        } else {
+                            MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
+                        }
+                    )
                 ) {
                     Box(
                         modifier = Modifier.fillMaxWidth(),
@@ -2823,7 +3032,8 @@ fun NoteEditorScreen(
                                             rangeEnd = e,
                                             targetSizeMode = activeSizeMode,
                                             targetBold = nextBold,
-                                            targetItalic = isItalicActive
+                                            targetItalic = isItalicActive,
+                                            targetHighlight = activeHighlight?.id
                                         )
                                     }
                                     markNoteDirty()
@@ -2863,7 +3073,8 @@ fun NoteEditorScreen(
                                             rangeEnd = e,
                                             targetSizeMode = activeSizeMode,
                                             targetBold = isBoldActive,
-                                            targetItalic = nextItalic
+                                            targetItalic = nextItalic,
+                                            targetHighlight = activeHighlight?.id
                                         )
                                     }
                                     markNoteDirty()
@@ -2910,7 +3121,8 @@ fun NoteEditorScreen(
                                             rangeEnd = e,
                                             targetSizeMode = nextMode,
                                             targetBold = isBoldActive,
-                                            targetItalic = isItalicActive
+                                            targetItalic = isItalicActive,
+                                            targetHighlight = activeHighlight?.id
                                         )
                                     }
                                     markNoteDirty()
@@ -2936,12 +3148,155 @@ fun NoteEditorScreen(
                                             rangeEnd = e,
                                             targetSizeMode = nextMode,
                                             targetBold = isBoldActive,
-                                            targetItalic = isItalicActive
+                                            targetItalic = isItalicActive,
+                                            targetHighlight = activeHighlight?.id
                                         )
                                     }
                                     markNoteDirty()
                                 }
                             )
+                        }
+
+                        // Text Highlight Popover Button (5 soft colors + Clear)
+                        Box {
+                            val isHighlightHighlighted = showHighlightPopover || activeHighlight != null
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = if (isHighlightHighlighted) AuroraRoyalViolet.copy(alpha = 0.15f) else Color.Transparent,
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (isHighlightHighlighted) AuroraRoyalViolet else MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
+                                ),
+                                modifier = Modifier
+                                    .height(34.dp)
+                                    .width(34.dp)
+                                    .clickable { showHighlightPopover = !showHighlightPopover }
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Highlight,
+                                        contentDescription = "Highlight Text",
+                                        tint = if (isHighlightHighlighted) AuroraRoyalViolet else MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Spacer(modifier = Modifier.height(1.dp))
+                                    Box(
+                                        modifier = Modifier
+                                            .width(14.dp)
+                                            .height(3.dp)
+                                            .clip(RoundedCornerShape(2.dp))
+                                            .background(
+                                                activeHighlight?.swatch
+                                                    ?: MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
+                                            )
+                                    )
+                                }
+                            }
+
+                            DropdownMenu(
+                                expanded = showHighlightPopover,
+                                onDismissRequest = { showHighlightPopover = false }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    NoteHighlightColor.entries.forEach { option ->
+                                        val isOptionSelected = activeHighlight == option
+                                        Box(
+                                            modifier = Modifier
+                                                .size(26.dp)
+                                                .clip(CircleShape)
+                                                .background(option.swatch)
+                                                .border(
+                                                    width = if (isOptionSelected) 2.dp else 1.dp,
+                                                    color = if (isOptionSelected) AuroraRoyalViolet else Color.Black.copy(alpha = 0.16f),
+                                                    shape = CircleShape
+                                                )
+                                                .clickable {
+                                                    activeHighlight = option
+                                                    showHighlightPopover = false
+                                                    if (!bodyValue.selection.collapsed) {
+                                                        recordHistoryBeforeEdit(forceNew = true)
+                                                        val s = bodyValue.selection.min.coerceIn(0, bodyValue.text.length)
+                                                        val e = bodyValue.selection.max.coerceIn(0, bodyValue.text.length)
+                                                        charSpans = applyStyleToSelectionRange(
+                                                            oldSpans = charSpans,
+                                                            rangeStart = s,
+                                                            rangeEnd = e,
+                                                            targetSizeMode = activeSizeMode,
+                                                            targetBold = isBoldActive,
+                                                            targetItalic = isItalicActive,
+                                                            targetHighlight = option.id
+                                                        )
+                                                    }
+                                                    markNoteDirty()
+                                                },
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            if (isOptionSelected) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Check,
+                                                    contentDescription = option.label,
+                                                    tint = Color(0xFF1E1A24),
+                                                    modifier = Modifier.size(13.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    Box(
+                                        modifier = Modifier
+                                            .width(1.dp)
+                                            .height(18.dp)
+                                            .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
+                                    )
+
+                                    Row(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .clickable {
+                                                activeHighlight = null
+                                                showHighlightPopover = false
+                                                if (!bodyValue.selection.collapsed) {
+                                                    recordHistoryBeforeEdit(forceNew = true)
+                                                    val s = bodyValue.selection.min.coerceIn(0, bodyValue.text.length)
+                                                    val e = bodyValue.selection.max.coerceIn(0, bodyValue.text.length)
+                                                    charSpans = applyStyleToSelectionRange(
+                                                        oldSpans = charSpans,
+                                                        rangeStart = s,
+                                                        rangeEnd = e,
+                                                        targetSizeMode = activeSizeMode,
+                                                        targetBold = isBoldActive,
+                                                        targetItalic = isItalicActive,
+                                                        targetHighlight = null
+                                                    )
+                                                }
+                                                markNoteDirty()
+                                            }
+                                            .padding(horizontal = 6.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.FormatColorReset,
+                                            contentDescription = "Clear highlight",
+                                            tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f),
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                        Text(
+                                            text = "Clear",
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f)
+                                        )
+                                    }
+                                }
+                            }
                         }
 
                         // Text Alignment Buttons (Left, Center, Right)
@@ -2981,9 +3336,9 @@ fun NoteEditorScreen(
                             horizontalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
                             listOf(
-                                Triple(NoteTextAlign.LEFT, Icons.Default.FormatAlignLeft, "Align Left"),
+                                Triple(NoteTextAlign.LEFT, Icons.AutoMirrored.Filled.FormatAlignLeft, "Align Left"),
                                 Triple(NoteTextAlign.CENTER, Icons.Default.FormatAlignCenter, "Align Center"),
-                                Triple(NoteTextAlign.RIGHT, Icons.Default.FormatAlignRight, "Align Right")
+                                Triple(NoteTextAlign.RIGHT, Icons.AutoMirrored.Filled.FormatAlignRight, "Align Right")
                             ).forEach { (alignOption, iconVec, desc) ->
                                 val isAlignSelected = activeTextAlign == alignOption
                                 Surface(
@@ -3936,7 +4291,8 @@ fun NoteEditorScreen(
                                     oldSpans = charSpans,
                                     activeSizeMode = activeSizeMode,
                                     isBoldActive = isBoldActive,
-                                    isItalicActive = isItalicActive
+                                    isItalicActive = isItalicActive,
+                                    activeHighlight = activeHighlight?.id
                                 )
                                 val updatedAlignments = applyTextEditToLineAlignments(
                                     oldText = oldText,
@@ -4135,7 +4491,8 @@ fun NoteEditorScreen(
                                 oldSpans = charSpans,
                                 activeSizeMode = activeSizeMode,
                                 isBoldActive = isBoldActive,
-                                isItalicActive = isItalicActive
+                                isItalicActive = isItalicActive,
+                                activeHighlight = activeHighlight?.id
                             )
                             val updatedAlignments = applyTextEditToLineAlignments(
                                 oldText = oldFull,
@@ -4172,13 +4529,14 @@ fun NoteEditorScreen(
                             val segBaseLineIndex = remember(bodyValue.text, segStartOffset) {
                                 getLineIndexAtOffset(bodyValue.text, segStartOffset.coerceIn(0, bodyValue.text.length))
                             }
-                            val segVisualTransformation = remember(charSpans, detectedBodyLinks, segStartOffset, lineAlignments, segBaseLineIndex) {
+                            val segVisualTransformation = remember(charSpans, detectedBodyLinks, segStartOffset, lineAlignments, segBaseLineIndex, isAuroraDark) {
                                 RichNoteVisualTransformation(
                                     spans = charSpans.toList(),
                                     links = detectedBodyLinks,
                                     baseOffset = segStartOffset,
                                     lineAlignments = lineAlignments,
-                                    baseLineIndex = segBaseLineIndex
+                                    baseLineIndex = segBaseLineIndex,
+                                    isDarkTheme = isAuroraDark
                                 )
                             }
                             var segLayoutResult by remember(note.id, segIdx, noteImages.size) {

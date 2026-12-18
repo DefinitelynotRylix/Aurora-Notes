@@ -22,6 +22,11 @@ import {
   toggleTagMembership,
   addTagToNoteList,
   formatHandwrittenHeaderTagSummary,
+  NOTE_CARD_COLORS,
+  NOTE_HIGHLIGHT_COLORS,
+  normalizeNoteCardColor,
+  normalizeHighlightColor,
+  applyCardColorToNotes,
 } from './editorRules';
 
 test('toggleLineCheckboxAtCursor enables and disables checkbox on every specific line with -1 rule', () => {
@@ -1549,4 +1554,33 @@ test('applyTextEditToLineAlignments preserves, inherits across newlines, and shi
   assert.deepEqual(afterClearAll, { 0: 'center' });
 });
 
+test('note card colors and highlight color helpers normalize values and update selected notes cleanly', () => {
+  assert.equal(NOTE_CARD_COLORS.length, 7);
+  assert.equal(NOTE_CARD_COLORS[0].id, 'default');
+  assert.equal(NOTE_HIGHLIGHT_COLORS.length, 5);
 
+  assert.equal(normalizeNoteCardColor(undefined), 'default');
+  assert.equal(normalizeNoteCardColor(''), 'default');
+  assert.equal(normalizeNoteCardColor('SKY'), 'sky');
+  assert.equal(normalizeNoteCardColor('peach'), 'peach');
+  assert.equal(normalizeNoteCardColor('unknown'), 'default');
+
+  assert.equal(normalizeHighlightColor(null), null);
+  assert.equal(normalizeHighlightColor(''), null);
+  assert.equal(normalizeHighlightColor('Yellow'), 'yellow');
+  assert.equal(normalizeHighlightColor('purple'), 'purple');
+  assert.equal(normalizeHighlightColor('orange'), null);
+
+  const sample = [
+    { id: 'a', title: 'One', cardColor: undefined as undefined | 'sage' | 'rose' },
+    { id: 'b', title: 'Two', cardColor: 'rose' as undefined | 'sage' | 'rose' },
+  ];
+
+  const tinted = applyCardColorToNotes(sample, ['a'], 'sage');
+  assert.equal(tinted[0].cardColor, 'sage');
+  assert.equal(tinted[1].cardColor, 'rose');
+
+  const cleared = applyCardColorToNotes(tinted, ['a', 'b'], 'default');
+  assert.equal(cleared[0].cardColor, undefined);
+  assert.equal(cleared[1].cardColor, undefined);
+});

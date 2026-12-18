@@ -2612,3 +2612,90 @@ export function applyTextEditToLineAlignments(
   return next;
 }
 
+export type NoteCardColor =
+  | 'default'
+  | 'lavender'
+  | 'sky'
+  | 'sage'
+  | 'amber'
+  | 'rose'
+  | 'peach';
+
+export interface NoteCardColorOption {
+  id: NoteCardColor;
+  label: string;
+  swatchClass: string;
+}
+
+export const NOTE_CARD_COLORS: readonly NoteCardColorOption[] = [
+  { id: 'default', label: 'Default', swatchClass: 'bg-white dark:bg-[#1B1524] border-[#D8CEEA] dark:border-[#4B3D60]' },
+  { id: 'lavender', label: 'Lavender', swatchClass: 'bg-[#E3D5FF] dark:bg-[#49326E] border-[#C6AEFB] dark:border-[#6D4EA3]' },
+  { id: 'sky', label: 'Sky', swatchClass: 'bg-[#D6E9FF] dark:bg-[#234060] border-[#A8CEFB] dark:border-[#3D6591]' },
+  { id: 'sage', label: 'Sage', swatchClass: 'bg-[#D7F0E1] dark:bg-[#234636] border-[#A9DCBF] dark:border-[#3B6D55]' },
+  { id: 'amber', label: 'Amber', swatchClass: 'bg-[#FCE8BC] dark:bg-[#524020] border-[#ECCB82] dark:border-[#7B6132]' },
+  { id: 'rose', label: 'Rose', swatchClass: 'bg-[#FAD6E3] dark:bg-[#522B3C] border-[#EFAAC4] dark:border-[#7D455C]' },
+  { id: 'peach', label: 'Peach', swatchClass: 'bg-[#FDE0CE] dark:bg-[#543627] border-[#F0BC9E] dark:border-[#805540]' },
+] as const;
+
+export function normalizeNoteCardColor(raw?: string | null): NoteCardColor {
+  const clean = (raw || '').trim().toLowerCase();
+  switch (clean) {
+    case 'lavender':
+    case 'sky':
+    case 'sage':
+    case 'amber':
+    case 'rose':
+    case 'peach':
+      return clean;
+    default:
+      return 'default';
+  }
+}
+
+export function applyCardColorToNotes<T extends { id: string; cardColor?: NoteCardColor }>(
+  notes: T[],
+  ids: string[],
+  color: NoteCardColor
+): T[] {
+  if (ids.length === 0) return notes;
+  const idSet = new Set(ids);
+  const normalized = normalizeNoteCardColor(color);
+  return notes.map((note) => {
+    if (!idSet.has(note.id)) return note;
+    if (normalizeNoteCardColor(note.cardColor) === normalized) return note;
+    return {
+      ...note,
+      cardColor: normalized === 'default' ? undefined : normalized,
+    };
+  });
+}
+
+export type NoteHighlightColor = 'yellow' | 'purple' | 'green' | 'blue' | 'pink';
+
+export interface NoteHighlightColorOption {
+  id: NoteHighlightColor;
+  label: string;
+  swatchClass: string;
+}
+
+export const NOTE_HIGHLIGHT_COLORS: readonly NoteHighlightColorOption[] = [
+  { id: 'yellow', label: 'Yellow', swatchClass: 'bg-[#FDE047] border-[#EAB308]' },
+  { id: 'purple', label: 'Purple', swatchClass: 'bg-[#C4B5FD] border-[#8B5CF6]' },
+  { id: 'green', label: 'Green', swatchClass: 'bg-[#86EFAC] border-[#22C55E]' },
+  { id: 'blue', label: 'Blue', swatchClass: 'bg-[#93C5FD] border-[#3B82F6]' },
+  { id: 'pink', label: 'Pink', swatchClass: 'bg-[#F9A8D4] border-[#EC4899]' },
+] as const;
+
+export function normalizeHighlightColor(raw?: string | null): NoteHighlightColor | null {
+  const clean = (raw || '').trim().toLowerCase();
+  switch (clean) {
+    case 'yellow':
+    case 'purple':
+    case 'green':
+    case 'blue':
+    case 'pink':
+      return clean;
+    default:
+      return null;
+  }
+}

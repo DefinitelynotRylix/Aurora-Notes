@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Note, ThemeOption, ActiveTab } from './types';
+import { Note, ThemeOption, ActiveTab, NoteCardColor } from './types';
 import { LiquidHeader } from './components/LiquidHeader';
 import { CategoryFilterBar } from './components/CategoryFilterBar';
 import { NoteCard } from './components/NoteCard';
@@ -49,6 +49,8 @@ import {
   saveTagsRailExpandedState,
   computeArchiveTagSummary,
   resolveActiveCategoryAfterChange,
+  applyCardColorToNotes,
+  normalizeNoteCardColor,
 } from './utils/editorRules';
 import { FileText, Plus, Fingerprint, Smartphone, X, Archive, Tag, Pin, Check, ChevronRight } from 'lucide-react';
 
@@ -1038,7 +1040,7 @@ export default function App() {
 
 
   const isInitialNotesMountRef = useRef(true);
-  const lastSyncedPrivateMapRef = useRef<Map<string, number>>(new Map());
+  const lastSyncedPrivateMapRef = useRef<Map<string, string>>(new Map());
   const [secondaryTabsReady, setSecondaryTabsReady] = useState(false);
 
   // Warm up hidden tabs right after first paint so Frame 0 renders instantaneously
@@ -1069,15 +1071,16 @@ export default function App() {
       nonDeleted.forEach((n) => {
         const safeId = n.id.replace(/[^a-zA-Z0-9_-]/g, '_');
         const key = `${PRIVATE_EXTERNAL_FILE_PREFIX}${safeId}.json`;
-        const prevUpdatedAt = lastSyncedPrivateMapRef.current.get(n.id);
-        const existingVal = !forceRewriteAll && prevUpdatedAt === n.updatedAt ? localStorage.getItem(key) : null;
+        const syncSignature = `${n.updatedAt}|${normalizeNoteCardColor(n.cardColor)}`;
+        const prevSignature = lastSyncedPrivateMapRef.current.get(n.id);
+        const existingVal = !forceRewriteAll && prevSignature === syncSignature ? localStorage.getItem(key) : null;
         if (existingVal && (!encryptFiles || existingVal.startsWith('ENCv1:'))) {
           return;
         }
         const rawJson = JSON.stringify(n);
         const diskPayload = encryptFiles ? encryptStoragePayload(rawJson) : rawJson;
         localStorage.setItem(key, diskPayload);
-        lastSyncedPrivateMapRef.current.set(n.id, n.updatedAt);
+        lastSyncedPrivateMapRef.current.set(n.id, syncSignature);
       });
 
       const snapshot: Record<string, string> = {};
@@ -1427,6 +1430,7 @@ export default function App() {
         existing.isPinned === savedNote.isPinned &&
         Boolean(existing.isHidden) === Boolean(savedNote.isHidden) &&
         (existing.noteType || 'TEXT') === (savedNote.noteType || 'TEXT') &&
+        normalizeNoteCardColor(existing.cardColor) === normalizeNoteCardColor(savedNote.cardColor) &&
         JSON.stringify(existing.tags || []) === JSON.stringify(savedNote.tags || []) &&
         JSON.stringify(existing.checklist || []) === JSON.stringify(savedNote.checklist || []) &&
         JSON.stringify(existing.images || []) === JSON.stringify(savedNote.images || []) &&
@@ -1471,6 +1475,12 @@ export default function App() {
   const handleArchiveNotesBatch = (ids: string[]) => {
     applyArchiveWithTagReconciliation(ids);
     setSelectedNoteIds([]);
+  };
+
+  // Batch update soft pastel card color for selected notes
+  const handleColorNotesBatch = (ids: string[], color: NoteCardColor) => {
+    if (ids.length === 0) return;
+    setNotes((prevNotes) => applyCardColorToNotes(prevNotes, ids, color));
   };
 
   // Hide note(s) into Hidden Space
@@ -2905,6 +2915,20 @@ export default function App() {
           }
         }}
         onTagSelected={handleOpenBatchTagModal}
+        selectedCardColor={(() => {
+          const activeIds = isHiddenSpaceOpen ? hiddenSelectedIds : selectedNoteIds;
+          const pool = isHiddenSpaceOpen ? hiddenFilteredNotes : currentTabNotes;
+          const selected = pool.filter((n) => activeIds.includes(n.id));
+          if (selected.length === 0) return 'default';
+          const first = normalizeNoteCardColor(selected[0].cardColor);
+          return selected.every((n) => normalizeNoteCardColor(n.cardColor) === first)
+            ? first
+            : 'default';
+        })()}
+        onColorSelected={(color) => {
+          const activeIds = isHiddenSpaceOpen ? hiddenSelectedIds : selectedNoteIds;
+          handleColorNotesBatch(activeIds, color);
+        }}
         onHideSelected={() => handleHideNotesBatch(selectedNoteIds)}
         onArchiveOrRestoreSelected={() => {
           if (isHiddenSpaceOpen) {

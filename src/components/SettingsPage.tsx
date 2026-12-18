@@ -11,8 +11,12 @@ import {
   AlertTriangle,
   RefreshCw,
   CheckCircle2,
-  Sparkles,
+  Vibrate,
+  BookOpen,
+  History,
   Send,
+  ExternalLink,
+  ChevronRight,
   Fingerprint,
   ChevronDown,
   Lock
@@ -273,9 +277,6 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         <h2 className="text-lg sm:text-xl font-bold text-[#1E1A24] dark:text-[#F7EEFC] tracking-tight">
           Settings
         </h2>
-        <p className="text-xs text-[#797487] dark:text-[#A39BAC] mt-0.5">
-          Theme, lock, updates, and guides.
-        </p>
       </div>
 
       {/* 1. Appearance (Compact 3-column segmented row) */}
@@ -313,7 +314,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         {/* Haptics Row */}
         <div className="py-2 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
-            <Sparkles className="w-4 h-4 text-[#5925DC] dark:text-[#C296FD] shrink-0" />
+            <Vibrate className="w-4 h-4 text-[#5925DC] dark:text-[#C296FD] shrink-0" />
             <div className="min-w-0">
               <div className="text-xs font-bold text-[#1E1A24] dark:text-[#F7EEFC]">Haptic Feedback</div>
               <div className="text-[11px] text-[#797487] dark:text-[#A39BAC] truncate">
@@ -322,41 +323,26 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
-            {isHapticsEnabled && (
-              <button
-                type="button"
-                onClick={() => {
-                  if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-                    navigator.vibrate(40);
-                  }
-                }}
-                className="px-2.5 py-1 rounded-lg bg-[#F4EBFF] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD] text-[11px] font-bold hover:opacity-90 active:scale-95 transition-all cursor-pointer"
-              >
-                Test
-              </button>
-            )}
-            <button
-              type="button"
-              role="switch"
-              aria-checked={isHapticsEnabled}
-              aria-label="Toggle haptic feedback"
-              onClick={() => {
-                const nextState = !isHapticsEnabled;
-                onToggleHaptics?.(nextState);
-                if (nextState && typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-                  navigator.vibrate(35);
-                }
-              }}
-              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
-                isHapticsEnabled
-                  ? 'bg-[#5925DC] dark:bg-[#9D5AF5] text-white border-transparent'
-                  : 'bg-[#FAF8FB] dark:bg-[#120E17] text-[#484455] dark:text-[#A39BAC] border-[#EADBFC] dark:border-[#322742]'
-              }`}
-            >
-              {isHapticsEnabled ? 'On' : 'Off'}
-            </button>
-          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={isHapticsEnabled}
+            aria-label="Toggle haptic feedback"
+            onClick={() => {
+              const nextState = !isHapticsEnabled;
+              onToggleHaptics?.(nextState);
+              if (nextState && typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+                navigator.vibrate(35);
+              }
+            }}
+            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer shrink-0 ${
+              isHapticsEnabled
+                ? 'bg-[#5925DC] dark:bg-[#9D5AF5] text-white border-transparent'
+                : 'bg-[#FAF8FB] dark:bg-[#120E17] text-[#484455] dark:text-[#A39BAC] border-[#EADBFC] dark:border-[#322742]'
+            }`}
+          >
+            {isHapticsEnabled ? 'On' : 'Off'}
+          </button>
         </div>
 
         {/* Biometric Lock Row */}
@@ -420,7 +406,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             type="button"
             onClick={handleScanForUpdates}
             disabled={isScanningUpdate || isPullingUpdate}
-            className="px-3 py-1.5 rounded-xl bg-[#5925DC] hover:bg-[#4A1FB8] text-white text-[11px] font-bold flex items-center gap-1.5 shadow-xs transition-all cursor-pointer disabled:opacity-60 shrink-0"
+            className="px-3 py-1.5 rounded-xl bg-[#FAF8FB] dark:bg-[#120E17] hover:bg-[#F4EBFF] dark:hover:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD] border border-[#EADBFC] dark:border-[#3E2F54] text-[11px] font-bold flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-60 shrink-0"
           >
             <span>{isScanningUpdate ? 'Checking...' : 'Check'}</span>
           </button>
@@ -469,44 +455,65 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         )}
       </div>
 
-      {/* 4. Guides & Community (Combined compact card) */}
-      <div className="rounded-2xl p-3.5 border border-[#EADBFC] dark:border-[#322742] bg-white dark:bg-[#1B1524] shadow-xs space-y-2.5">
-        <h3 className="text-xs font-bold text-[#1E1A24] dark:text-[#F7EEFC] flex items-center gap-1.5">
-          <Sparkles className="w-3.5 h-3.5 text-[#5925DC] dark:text-[#C296FD]" />
-          <span>Guides & Community</span>
-        </h3>
-
-        <div className="grid grid-cols-3 gap-2">
-          {onOpenWelcomeTour && (
-            <button
-              type="button"
-              data-testid="settings-open-tour-btn"
-              onClick={onOpenWelcomeTour}
-              className="py-2 px-2 rounded-xl bg-[#FAF8FB] dark:bg-[#120E17] text-[#5925DC] dark:text-[#C296FD] text-xs font-bold border border-[#EADBFC] dark:border-[#322742] hover:bg-[#F4EBFF] dark:hover:bg-[#2B1E3E] transition-all cursor-pointer active:scale-95"
-            >
-              Tour
-            </button>
-          )}
-          {onOpenWhatsNew && (
-            <button
-              type="button"
-              data-testid="settings-open-whats-new-btn"
-              onClick={onOpenWhatsNew}
-              className="py-2 px-2 rounded-xl bg-[#FAF8FB] dark:bg-[#120E17] text-[#5925DC] dark:text-[#C296FD] text-xs font-bold border border-[#EADBFC] dark:border-[#322742] hover:bg-[#F4EBFF] dark:hover:bg-[#2B1E3E] transition-all cursor-pointer active:scale-95"
-            >
-              What&apos;s New
-            </button>
-          )}
-          <a
-            href="https://t.me/GithubAuroraNotes"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="py-2 px-2 rounded-xl bg-gradient-to-r from-[#5925DC] to-[#9B51E0] dark:from-[#9D5AF5] dark:to-[#C296FD] text-white text-xs font-bold shadow-xs flex items-center justify-center gap-1 hover:opacity-95 active:scale-95 transition-all cursor-pointer"
+      {/* 4. About & Support (Individual list rows) */}
+      <div className="rounded-2xl border border-[#EADBFC] dark:border-[#322742] bg-white dark:bg-[#1B1524] shadow-xs divide-y divide-[#EADBFC]/60 dark:divide-[#322742]/70 overflow-hidden">
+        {onOpenWelcomeTour && (
+          <button
+            type="button"
+            data-testid="settings-open-tour-btn"
+            onClick={onOpenWelcomeTour}
+            className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-[#FAF8FB] dark:hover:bg-[#231B2E] transition-colors cursor-pointer"
           >
-            <Send className="w-3 h-3 shrink-0" />
-            <span>Telegram</span>
-          </a>
-        </div>
+            <div className="flex items-center gap-2.5 min-w-0">
+              <BookOpen className="w-4 h-4 text-[#5925DC] dark:text-[#C296FD] shrink-0" />
+              <div className="min-w-0">
+                <div className="text-xs font-bold text-[#1E1A24] dark:text-[#F7EEFC]">Welcome Tour</div>
+                <div className="text-[11px] text-[#797487] dark:text-[#A39BAC] truncate">
+                  Quick walkthrough of Aurora Notes
+                </div>
+              </div>
+            </div>
+            <ChevronRight className="w-4 h-4 text-[#797487] dark:text-[#A39BAC] shrink-0" />
+          </button>
+        )}
+
+        {onOpenWhatsNew && (
+          <button
+            type="button"
+            data-testid="settings-open-whats-new-btn"
+            onClick={onOpenWhatsNew}
+            className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-[#FAF8FB] dark:hover:bg-[#231B2E] transition-colors cursor-pointer"
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <History className="w-4 h-4 text-[#5925DC] dark:text-[#C296FD] shrink-0" />
+              <div className="min-w-0">
+                <div className="text-xs font-bold text-[#1E1A24] dark:text-[#F7EEFC]">What&apos;s New</div>
+                <div className="text-[11px] text-[#797487] dark:text-[#A39BAC] truncate">
+                  Recent changes and release notes
+                </div>
+              </div>
+            </div>
+            <ChevronRight className="w-4 h-4 text-[#797487] dark:text-[#A39BAC] shrink-0" />
+          </button>
+        )}
+
+        <a
+          href="https://t.me/GithubAuroraNotes"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-[#FAF8FB] dark:hover:bg-[#231B2E] transition-colors cursor-pointer"
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <Send className="w-4 h-4 text-[#5925DC] dark:text-[#C296FD] shrink-0" />
+            <div className="min-w-0">
+              <div className="text-xs font-bold text-[#1E1A24] dark:text-[#F7EEFC]">Telegram Community</div>
+              <div className="text-[11px] text-[#797487] dark:text-[#A39BAC] truncate">
+                Release announcements and feedback
+              </div>
+            </div>
+          </div>
+          <ExternalLink className="w-3.5 h-3.5 text-[#797487] dark:text-[#A39BAC] shrink-0" />
+        </a>
       </div>
 
       {/* 5. Danger Zone Roll-Down Box (+1 Security Step) */}

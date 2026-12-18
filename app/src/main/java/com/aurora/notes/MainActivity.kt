@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.FormatAlignLeft
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Brush
@@ -36,7 +37,10 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Fingerprint
+import androidx.compose.material.icons.filled.Highlight
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Tag
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -599,6 +603,7 @@ fun AuroraApp(
                         onSaveNoteDetails = { updatedNote -> viewModel.saveNote(updatedNote) },
                         onReorderNotes = { orderedIds -> viewModel.reorderNotes(orderedIds, isHidden = true) },
                         onTagNotesBatch = { ids, tags -> viewModel.tagNotesBatch(ids, tags, isHidden = true) },
+                        onColorNotesBatch = { ids, color -> viewModel.setNotesCardColorBatch(ids, color) },
                         onCreateTag = { newTag -> viewModel.addHiddenUserTag(newTag) },
                         onDeleteTag = { tag -> viewModel.deleteHiddenTagAndDetach(tag) },
                         isArchiveTab = false,
@@ -692,6 +697,7 @@ fun AuroraApp(
                             onSaveNoteDetails = { updatedNote -> viewModel.saveNote(updatedNote) },
                             onReorderNotes = { orderedIds -> viewModel.reorderNotes(orderedIds, isArchive = false) },
                             onTagNotesBatch = { ids, tags -> viewModel.tagNotesBatch(ids, tags, isArchive = false) },
+                            onColorNotesBatch = { ids, color -> viewModel.setNotesCardColorBatch(ids, color) },
                             onCreateTag = { newTag -> viewModel.addUserTag(newTag) },
                             onDeleteTag = { tag -> viewModel.deleteTagAndDetachFromNotes(tag) },
                             isArchiveTab = false,
@@ -727,6 +733,7 @@ fun AuroraApp(
                             },
                             onReorderNotes = { orderedIds -> viewModel.reorderNotes(orderedIds, isArchive = true) },
                             onTagNotesBatch = { ids, tags -> viewModel.tagNotesBatch(ids, tags, isArchive = true) },
+                            onColorNotesBatch = { ids, color -> viewModel.setNotesCardColorBatch(ids, color) },
                             onCreateTag = { newTag -> viewModel.addUserTag(newTag) },
                             onDeleteTag = null,
                             isArchiveTab = true,
@@ -1168,28 +1175,28 @@ private fun WhatsNewDialog(
     val features = remember {
         listOf(
             WhatsNewFeatureItem(
-                title = "Hidden Space & Screen Capture Protection",
-                badge = "PRIVACY VAULT",
-                description = "Hide sensitive notes into an AES-256 encrypted second space. Pull down on Notes until the lock circle appears, unlock directly with your native Android lockscreen (biometric or device PIN/pattern), and create regular or handwritten notes, filter by isolated tags, or restore notes anytime—with automatic FLAG_SECURE screenshot & screen-recording prevention.",
-                icon = Icons.Default.Lock
+                title = "Adaptive Note Card Colors",
+                badge = "CUSTOMIZE",
+                description = "Pick from 7 soft pastel colors (including Default) that subtly tint both note cards and the editor in light and dark mode—accessible from the editor header and the multi-select bar.",
+                icon = Icons.Default.Palette
             ),
             WhatsNewFeatureItem(
-                title = "Cleaner Interface & Trash Confirmations",
+                title = "Inline Text Highlights",
+                badge = "EDITOR",
+                description = "Highlight text directly from the editor toolbar with a compact popover offering 5 soft adaptive highlight colors plus a quick Clear option.",
+                icon = Icons.Default.Highlight
+            ),
+            WhatsNewFeatureItem(
+                title = "Text Alignment & Line Spacing Fixes",
+                badge = "FIXES",
+                description = "Fixed text alignment behavior across Web and Android, eliminated extra blank spacing between aligned lines in the Android editor, resolved deprecated icon warnings, and ensured color changes save reliably.",
+                icon = Icons.AutoMirrored.Filled.FormatAlignLeft
+            ),
+            WhatsNewFeatureItem(
+                title = "Cleaner Settings Page",
                 badge = "UI UPDATE",
-                description = "Removed extra subtitles from the header, Share window, and Read-Only archive badges, fixed the horizontal Share close button, renamed selection delete to Trash, and added per-note delete confirmations in Trash.",
-                icon = Icons.Default.CheckCircle
-            ),
-            WhatsNewFeatureItem(
-                title = "Collapsible TAGS Sidebar",
-                badge = "NAVIGATION",
-                description = "Collapse or expand the left TAGS sidebar anytime in tablet and landscape mode for a cleaner, more spacious workspace.",
-                icon = Icons.Default.Tag
-            ),
-            WhatsNewFeatureItem(
-                title = "Handwriting Mode (Phone & Tablet)",
-                badge = "INK & ERASER",
-                description = "Tap the Paintbrush button on any phone or tablet to write naturally with your finger or stylus on blank, ruled, or grid paper—with instant canvas saving, a 3-size circular area eraser, and .png-only export.",
-                icon = Icons.Default.Edit
+                description = "Removed the redundant Settings subtitle and haptics \"Test\" chip, replaced decorative sparkles with meaningful icons, outlined the Check update button, and turned Welcome Tour, What's New, and Telegram Community into clean list rows.",
+                icon = Icons.Default.Settings
             )
         )
     }

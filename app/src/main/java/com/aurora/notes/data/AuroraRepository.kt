@@ -203,6 +203,12 @@ class AuroraRepository(
         cleanupOrphanedStorageFiles()
     }
 
+    suspend fun setNotesCardColorBatch(ids: List<String>, cardColor: String) {
+        if (ids.isEmpty()) return
+        noteDao.updateCardColorBatch(ids, cardColor)
+        ids.forEach { syncSingleNoteFile(it) }
+    }
+
     suspend fun hideNote(id: String) {
         noteDao.hideNote(id, System.currentTimeMillis())
         syncSingleNoteFile(id)

@@ -35,6 +35,7 @@ data class Note(
     val images: List<NoteImage> = emptyList(),
     val tags: List<String> = emptyList(),
     val category: String = "",
+    val cardColor: String = "",
     val isPinned: Boolean = false,
     val isArchived: Boolean = false,
     val isHidden: Boolean = false,

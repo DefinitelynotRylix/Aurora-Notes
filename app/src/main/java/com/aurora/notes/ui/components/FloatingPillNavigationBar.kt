@@ -12,6 +12,8 @@ import androidx.compose.animation.core.tween
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -20,16 +22,19 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Archive
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Tag
 import androidx.compose.material.icons.filled.Unarchive
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.*
+import com.aurora.notes.ui.theme.NoteCardColor
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -74,6 +79,8 @@ data class SelectionActionBarState(
     val isHiddenSpace: Boolean = false,
     val onShareSelected: () -> Unit = {},
     val onTagSelected: () -> Unit = {},
+    val selectedCardColor: String = "",
+    val onColorSelected: (String) -> Unit = {},
     val onArchiveOrRestoreSelected: () -> Unit = {},
     val onHideSelected: () -> Unit = {},
     val onEditSelected: () -> Unit = {},
@@ -180,16 +187,22 @@ fun FloatingSelectionActionBar(
     val showTrashButton = !state.isHiddenSpace
     val showEditButton = !state.isArchiveTab && effectiveCount == 1
 
+    var showColorPopover by remember { mutableStateOf(false) }
+    LaunchedEffect(state.isVisible) {
+        if (!state.isVisible) showColorPopover = false
+    }
+    val activeCardColor = remember(state.selectedCardColor) { NoteCardColor.fromId(state.selectedCardColor) }
+
     val barMaxWidth by animateDpAsState(
         targetValue = when {
             showEditButton && showHideButton ->
-                if (adaptive.isCompactHeightLandscape) 392.dp else 430.dp
+                if (adaptive.isCompactHeightLandscape) 432.dp else 468.dp
             showEditButton ->
-                if (adaptive.isCompactHeightLandscape) 360.dp else 396.dp
+                if (adaptive.isCompactHeightLandscape) 400.dp else 434.dp
             showHideButton ->
-                if (adaptive.isCompactHeightLandscape) 334.dp else 368.dp
+                if (adaptive.isCompactHeightLandscape) 374.dp else 408.dp
             else ->
-                if (adaptive.isCompactHeightLandscape) 290.dp else 320.dp
+                if (adaptive.isCompactHeightLandscape) 330.dp else 360.dp
         },
         animationSpec = spring(
             dampingRatio = 0.78f,
@@ -207,16 +220,62 @@ fun FloatingSelectionActionBar(
         label = "selection_bar_edit_btn_progress"
     )
 
-    Box(
+    Column(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
             .padding(
-                horizontal = if (adaptive.isCompactHeightLandscape) 14.dp else 20.dp,
+                horizontal = if (adaptive.isCompactHeightLandscape) 12.dp else 16.dp,
                 vertical = if (adaptive.isCompactHeightLandscape) 5.dp else 12.dp
             ),
-        contentAlignment = Alignment.Center
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
+        if (showColorPopover && state.isVisible) {
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = pillSurfaceColor,
+                shadowElevation = 10.dp,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)),
+                modifier = Modifier.padding(bottom = 8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    NoteCardColor.entries.forEach { option ->
+                        val isOptionSelected = activeCardColor == option
+                        Box(
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clip(CircleShape)
+                                .background(option.swatchColor(isDarkTheme))
+                                .border(
+                                    width = if (isOptionSelected) 2.dp else 1.dp,
+                                    color = if (isOptionSelected) AuroraRoyalViolet else option.cardBorder(isDarkTheme),
+                                    shape = CircleShape
+                                )
+                                .clickable {
+                                    triggerNavbarHaptic(view, context, isHapticsEnabled)
+                                    state.onColorSelected(option.id)
+                                    showColorPopover = false
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (isOptionSelected) {
+                                Icon(
+                                    imageVector = Icons.Default.Check,
+                                    contentDescription = option.label,
+                                    tint = if (isDarkTheme) Color.White else AuroraRoyalViolet,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         Surface(
             shape = RoundedCornerShape(100.dp),
             color = pillSurfaceColor,
@@ -293,6 +352,19 @@ fun FloatingSelectionActionBar(
                         } else {
                             state.onTagSelected()
                         }
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+
+                // Card Color picker button
+                SelectionPillActionItem(
+                    label = "Color",
+                    icon = Icons.Default.Palette,
+                    tint = if (showColorPopover) AuroraRoyalViolet else itemColor,
+                    compactStacked = useCompactStack,
+                    onClick = {
+                        triggerNavbarHaptic(view, context, isHapticsEnabled)
+                        showColorPopover = !showColorPopover
                     },
                     modifier = Modifier.weight(1f)
                 )

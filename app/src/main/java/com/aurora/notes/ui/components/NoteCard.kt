@@ -44,6 +44,8 @@ import com.aurora.notes.model.Note
 import com.aurora.notes.model.NoteType
 import com.aurora.notes.ui.theme.AuroraDangerRed
 import com.aurora.notes.ui.theme.AuroraRoyalViolet
+import com.aurora.notes.ui.theme.LocalAuroraDarkTheme
+import com.aurora.notes.ui.theme.NoteCardColor
 import com.aurora.notes.util.LinkHelper
 import com.aurora.notes.util.PrivateStorageManager
 import kotlinx.coroutines.Dispatchers
@@ -137,13 +139,20 @@ fun NoteCard(
         buildBoundedNoteCardPreview(note.content)
     }
 
+    val isDarkTheme = LocalAuroraDarkTheme.current
+    val cardColorToken = remember(note.cardColor) { NoteCardColor.fromId(note.cardColor) }
+
     val cardBorder = if (isSelected) {
         BorderStroke(2.dp, AuroraRoyalViolet)
+    } else if (cardColorToken != NoteCardColor.DEFAULT) {
+        BorderStroke(1.dp, cardColorToken.cardBorder(isDarkTheme))
     } else {
         BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f))
     }
 
-    val cardContainerColor = if (isSelected) {
+    val cardContainerColor = if (cardColorToken != NoteCardColor.DEFAULT) {
+        cardColorToken.cardSurface(isDarkTheme)
+    } else if (isSelected) {
         AuroraRoyalViolet.copy(alpha = 0.10f)
     } else {
         MaterialTheme.colorScheme.surface

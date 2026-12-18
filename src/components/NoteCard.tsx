@@ -17,7 +17,7 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { parseTextWithLinks, openUrlInDefaultBrowser } from '../utils/linkUtils';
-import { extractBoundedCardPreview } from '../utils/editorRules';
+import { extractBoundedCardPreview, normalizeNoteCardColor } from '../utils/editorRules';
 
 interface NoteCardProps {
   note: Note;
@@ -66,6 +66,7 @@ const NoteCardInner: React.FC<NoteCardProps> = ({
   const [pendingDeleteTag, setPendingDeleteTag] = useState<string | null>(null);
   const [isHolding, setIsHolding] = useState(false);
   const isArchived = Boolean(note.isArchived);
+  const cardColor = normalizeNoteCardColor(note.cardColor);
 
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const startPosRef = useRef<{ x: number; y: number } | null>(null);
@@ -212,9 +213,12 @@ const NoteCardInner: React.FC<NoteCardProps> = ({
             setShowDeleteConfirm(true);
           }
         }}
+        data-card-color={cardColor !== 'default' ? cardColor : undefined}
         className={`w-full glass-card rounded-xl sm:rounded-2xl p-3 sm:p-3.5 cursor-pointer relative group flex flex-col justify-between select-none focus:outline-none focus:ring-2 focus:ring-[#5925DC]/30 active:scale-[0.98] ${
           isSelected
-            ? 'ring-2 ring-[#5925DC] dark:ring-[#9D5AF5] bg-[#F4EBFF]/60 dark:bg-[#2B1E3E]/60 shadow-md'
+            ? cardColor !== 'default'
+              ? 'ring-2 ring-[#5925DC] dark:ring-[#9D5AF5] shadow-md'
+              : 'ring-2 ring-[#5925DC] dark:ring-[#9D5AF5] bg-[#F4EBFF]/60 dark:bg-[#2B1E3E]/60 shadow-md'
             : ''
         } ${
           isHolding ? 'scale-[0.97] ring-2 ring-[#5925DC]/50 shadow-md transition-transform duration-150' : ''
@@ -757,6 +761,7 @@ const NoteCardInner: React.FC<NoteCardProps> = ({
 export const NoteCard = React.memo(NoteCardInner, (prev, next) => {
   return (
     prev.note === next.note &&
+    prev.note.cardColor === next.note.cardColor &&
     prev.note.noteType === next.note.noteType &&
     prev.note.inkPages === next.note.inkPages &&
     prev.note.inkStrokes === next.note.inkStrokes &&

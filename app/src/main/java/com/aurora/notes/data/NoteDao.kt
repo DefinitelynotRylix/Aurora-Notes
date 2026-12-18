@@ -69,6 +69,9 @@ interface NoteDao {
     @Query("UPDATE notes SET isHidden = 0, updatedAt = :timestamp WHERE id IN (:ids)")
     suspend fun unhideNotesBatch(ids: List<String>, timestamp: Long)
 
+    @Query("UPDATE notes SET cardColor = :cardColor WHERE id IN (:ids)")
+    suspend fun updateCardColorBatch(ids: List<String>, cardColor: String)
+
     @Query("UPDATE notes SET isDeleted = 1, deletedAt = :timestamp WHERE id = :id")
     suspend fun moveToTrash(id: String, timestamp: Long)
 

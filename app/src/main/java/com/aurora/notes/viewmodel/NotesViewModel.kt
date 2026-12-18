@@ -597,6 +597,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
             cleanContent.isBlank() &&
             !hasChecklistContent &&
             note.images.isEmpty() &&
+            note.cardColor.isBlank() &&
             note.noteType == NoteType.TEXT
         ) {
             return
@@ -608,7 +609,8 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
 
         // Do not overwrite updatedAt or re-save to Room if an existing note was not modified at all
         val existingNote = (allActiveNotes.value + allHiddenNotes.value).firstOrNull { it.id == finalNote.id }
-        val nonPinUnchanged = existingNote != null &&
+        val (onlyPinChanged, noteToPersist) = if (
+            existingNote != null &&
             existingNote.title == finalNote.title &&
             existingNote.noteType == finalNote.noteType &&
             existingNote.content == finalNote.content &&
@@ -617,17 +619,15 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
             existingNote.images == finalNote.images &&
             existingNote.tags == finalNote.tags &&
             existingNote.category == finalNote.category &&
+            existingNote.cardColor == finalNote.cardColor &&
             existingNote.isHidden == finalNote.isHidden
-
-        if (nonPinUnchanged && existingNote?.isPinned == finalNote.isPinned) {
-            return
-        }
-
-        val onlyPinChanged = nonPinUnchanged && existingNote?.isPinned != finalNote.isPinned
-        val noteToPersist = if (onlyPinChanged && existingNote != null) {
-            finalNote.copy(updatedAt = existingNote.updatedAt)
+        ) {
+            if (existingNote.isPinned == finalNote.isPinned) {
+                return
+            }
+            true to finalNote.copy(updatedAt = existingNote.updatedAt)
         } else {
-            finalNote
+            false to finalNote
         }
 
         registerTagsFromNote(noteToPersist)
@@ -862,6 +862,13 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch(Dispatchers.IO) {
             repository.unarchiveNotesBatch(ids)
             _storageStats.value = repository.getStorageStats()
+        }
+    }
+
+    fun setNotesCardColorBatch(ids: List<String>, cardColor: String) {
+        if (ids.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.setNotesCardColorBatch(ids, cardColor)
         }
     }
 

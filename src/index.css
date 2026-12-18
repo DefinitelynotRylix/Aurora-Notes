@@ -104,3 +104,177 @@
   -webkit-touch-callout: none;
 }
 
+/* Adaptive Soft Pastel Note Card Colors (Light & Dark) */
+.glass-card[data-card-color="lavender"] {
+  background: #F4EEFF;
+  border-color: #D9C8FC;
+}
+.dark .glass-card[data-card-color="lavender"] {
+  background: #251B36;
+  border-color: #493469;
+}
+.glass-card[data-card-color="sky"] {
+  background: #EDF5FF;
+  border-color: #C3DDFC;
+}
+.dark .glass-card[data-card-color="sky"] {
+  background: #182433;
+  border-color: #2F4B6C;
+}
+.glass-card[data-card-color="sage"] {
+  background: #EDF7F1;
+  border-color: #C1E2CE;
+}
+.dark .glass-card[data-card-color="sage"] {
+  background: #182620;
+  border-color: #2E4D3E;
+}
+.glass-card[data-card-color="amber"] {
+  background: #FFF6E5;
+  border-color: #F2DBAE;
+}
+.dark .glass-card[data-card-color="amber"] {
+  background: #2B2316;
+  border-color: #564528;
+}
+.glass-card[data-card-color="rose"] {
+  background: #FDEEF3;
+  border-color: #F2C6D6;
+}
+.dark .glass-card[data-card-color="rose"] {
+  background: #2D1A23;
+  border-color: #5A3346;
+}
+.glass-card[data-card-color="peach"] {
+  background: #FFF1EA;
+  border-color: #F4CDBB;
+}
+.dark .glass-card[data-card-color="peach"] {
+  background: #2D1F18;
+  border-color: #5A3C2E;
+}
+
+/* Subtle Adaptive Editor Surface & Chrome Tints */
+.note-editor-tinted[data-card-color="lavender"] {
+  background-color: #F8F4FF;
+}
+.dark .note-editor-tinted[data-card-color="lavender"] {
+  background-color: #21182F;
+}
+.note-editor-tinted[data-card-color="sky"] {
+  background-color: #F3F8FF;
+}
+.dark .note-editor-tinted[data-card-color="sky"] {
+  background-color: #16202D;
+}
+.note-editor-tinted[data-card-color="sage"] {
+  background-color: #F2F9F5;
+}
+.dark .note-editor-tinted[data-card-color="sage"] {
+  background-color: #16221C;
+}
+.note-editor-tinted[data-card-color="amber"] {
+  background-color: #FFF9EE;
+}
+.dark .note-editor-tinted[data-card-color="amber"] {
+  background-color: #251E14;
+}
+.note-editor-tinted[data-card-color="rose"] {
+  background-color: #FEF4F7;
+}
+.dark .note-editor-tinted[data-card-color="rose"] {
+  background-color: #26171F;
+}
+.note-editor-tinted[data-card-color="peach"] {
+  background-color: #FFF6F1;
+}
+.dark .note-editor-tinted[data-card-color="peach"] {
+  background-color: #261B15;
+}
+
+.note-editor-chrome-tinted[data-card-color="lavender"] {
+  background-color: rgba(244, 238, 255, 0.94);
+  border-color: #DFD0FC;
+}
+.dark .note-editor-chrome-tinted[data-card-color="lavender"] {
+  background-color: rgba(37, 27, 54, 0.94);
+  border-color: #463264;
+}
+.note-editor-chrome-tinted[data-card-color="sky"] {
+  background-color: rgba(237, 245, 255, 0.94);
+  border-color: #C9E0FC;
+}
+.dark .note-editor-chrome-tinted[data-card-color="sky"] {
+  background-color: rgba(24, 36, 51, 0.94);
+  border-color: #2E4868;
+}
+.note-editor-chrome-tinted[data-card-color="sage"] {
+  background-color: rgba(237, 247, 241, 0.94);
+  border-color: #C5E5D1;
+}
+.dark .note-editor-chrome-tinted[data-card-color="sage"] {
+  background-color: rgba(24, 38, 32, 0.94);
+  border-color: #2D4A3B;
+}
+.note-editor-chrome-tinted[data-card-color="amber"] {
+  background-color: rgba(255, 246, 229, 0.94);
+  border-color: #F3DEB4;
+}
+.dark .note-editor-chrome-tinted[data-card-color="amber"] {
+  background-color: rgba(43, 35, 22, 0.94);
+  border-color: #524126;
+}
+.note-editor-chrome-tinted[data-card-color="rose"] {
+  background-color: rgba(253, 238, 243, 0.94);
+  border-color: #F4CBD9;
+}
+.dark .note-editor-chrome-tinted[data-card-color="rose"] {
+  background-color: rgba(45, 26, 35, 0.94);
+  border-color: #563042;
+}
+.note-editor-chrome-tinted[data-card-color="peach"] {
+  background-color: rgba(255, 241, 234, 0.94);
+  border-color: #F5D2C1;
+}
+.dark .note-editor-chrome-tinted[data-card-color="peach"] {
+  background-color: rgba(45, 31, 24, 0.94);
+  border-color: #563A2C;
+}
+
+/* Adaptive Text Highlight Spans (Light & Dark) */
+span[data-aurora-style="true"][data-highlight] {
+  border-radius: 4px;
+  padding: 0 2px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+span[data-aurora-style="true"][data-highlight="yellow"] {
+  background-color: rgba(253, 224, 71, 0.45);
+}
+.dark span[data-aurora-style="true"][data-highlight="yellow"] {
+  background-color: rgba(250, 204, 21, 0.30);
+}
+span[data-aurora-style="true"][data-highlight="purple"] {
+  background-color: rgba(196, 181, 253, 0.50);
+}
+.dark span[data-aurora-style="true"][data-highlight="purple"] {
+  background-color: rgba(167, 139, 250, 0.34);
+}
+span[data-aurora-style="true"][data-highlight="green"] {
+  background-color: rgba(134, 239, 172, 0.46);
+}
+.dark span[data-aurora-style="true"][data-highlight="green"] {
+  background-color: rgba(74, 222, 128, 0.28);
+}
+span[data-aurora-style="true"][data-highlight="blue"] {
+  background-color: rgba(147, 197, 253, 0.48);
+}
+.dark span[data-aurora-style="true"][data-highlight="blue"] {
+  background-color: rgba(96, 165, 250, 0.32);
+}
+span[data-aurora-style="true"][data-highlight="pink"] {
+  background-color: rgba(249, 168, 212, 0.48);
+}
+.dark span[data-aurora-style="true"][data-highlight="pink"] {
+  background-color: rgba(244, 114, 182, 0.32);
+}

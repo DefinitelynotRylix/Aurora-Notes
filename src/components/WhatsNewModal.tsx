@@ -1,11 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import {
+  Palette,
+  Highlighter,
+  AlignLeft,
+  SlidersHorizontal,
   Sparkles,
-  Tablet,
   Check,
   X,
-  Paintbrush,
-  ShieldCheck
 } from 'lucide-react';
 import { getAppVersion, VERSION_CHANGE_EVENT } from '../utils/appVersion';
 
@@ -33,32 +34,32 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({
 
   const highlights = [
     {
-      icon: <ShieldCheck className="w-5 h-5 text-[#5925DC] dark:text-[#C296FD]" />,
-      title: 'Hidden Space & Screen Capture Protection',
-      badge: 'PRIVACY VAULT',
+      icon: <Palette className="w-5 h-5 text-[#5925DC] dark:text-[#C296FD]" />,
+      title: 'Adaptive Note Card Colors',
+      badge: 'CUSTOMIZE',
       description:
-        'Hide sensitive notes into an AES-256 encrypted second space. Pull down from the top of the Notes menu until the lock emblem appears and unlock directly with your native device lockscreen (biometric or system PIN/pattern)—with automatic screenshot & screen-recording prevention, regular or handwritten notes, isolated tags, search, and one-tap restore.',
+        'Pick from 7 soft pastel colors (including Default) that subtly tint both note cards and the editor in light and dark mode—accessible from the editor header and the multi-select bar.',
     },
     {
-      icon: <Sparkles className="w-5 h-5 text-[#5925DC] dark:text-[#C296FD]" />,
-      title: 'Cleaner Interface & Confirmations',
+      icon: <Highlighter className="w-5 h-5 text-[#5925DC] dark:text-[#C296FD]" />,
+      title: 'Inline Text Highlights',
+      badge: 'EDITOR',
+      description:
+        'Highlight text straight from the editor toolbar with a compact popover offering 5 soft adaptive highlight colors plus a quick Clear option.',
+    },
+    {
+      icon: <AlignLeft className="w-5 h-5 text-[#5925DC] dark:text-[#C296FD]" />,
+      title: 'Text Alignment & Line Spacing Fixes',
+      badge: 'FIXES',
+      description:
+        'Fixed text alignment behavior across Web and Android, eliminated extra blank spacing between aligned lines in the Android editor, and cleaned up color save persistence across reloads.',
+    },
+    {
+      icon: <SlidersHorizontal className="w-5 h-5 text-[#5925DC] dark:text-[#C296FD]" />,
+      title: 'Cleaner Settings Page',
       badge: 'UI UPDATE',
       description:
-        'Streamlined header, Share window, Read-Only archive badges, and selection bar ("Trash"), fixed the horizontal Share close button, and added a confirmation dialog before permanently deleting individual notes in Trash.',
-    },
-    {
-      icon: <Tablet className="w-5 h-5 text-[#5925DC] dark:text-[#C296FD]" />,
-      title: 'Collapsible TAGS Sidebar',
-      badge: 'NAVIGATION',
-      description:
-        'Collapse or expand the left TAGS rail anytime in tablet and landscape mode for a cleaner, more spacious notes workspace.',
-    },
-    {
-      icon: <Paintbrush className="w-5 h-5 text-[#5925DC] dark:text-[#C296FD]" />,
-      title: 'Handwriting Mode (Phone & Tablet)',
-      badge: 'INK & ERASER',
-      description:
-        'Tap the paintbrush button on any phone or tablet to write naturally with your finger or stylus on blank, ruled, or grid paper—with instant canvas saving, a 3-size circular area eraser, and PNG-only sharing.',
+        'Removed the redundant Settings subtitle and haptics "Test" chip, swapped decorative sparkles for meaningful icons, outlined the Check update button, and turned Welcome Tour, What\'s New, and Telegram Community into clean list rows.',
     },
   ];
 

@@ -1,6 +1,7 @@
 import type { InkPoint, NoteType, PageBackground, StrokeTool } from './utils/handwriting';
+import type { NoteCardColor, NoteHighlightColor } from './utils/editorRules';
 
-export type { InkPoint, NoteType, PageBackground, StrokeTool };
+export type { InkPoint, NoteType, PageBackground, StrokeTool, NoteCardColor, NoteHighlightColor };
 
 export interface ChecklistItem {
   id: string;
@@ -45,6 +46,7 @@ export interface Note {
   inkStrokes?: SerializedInkStroke[];
   tags: string[];
   category: string;
+  cardColor?: NoteCardColor;
   isPinned: boolean;
   isArchived?: boolean;
   isHidden?: boolean;
