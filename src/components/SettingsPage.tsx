@@ -7,19 +7,14 @@ import {
   Monitor,
   Download,
   Smartphone,
-  Sliders,
   AlertTriangle,
   RefreshCw,
   CheckCircle2,
-  Vibrate,
-  BookOpen,
   History,
   Send,
   ExternalLink,
   ChevronRight,
-  Fingerprint,
   ChevronDown,
-  Lock
 } from 'lucide-react';
 import {
   isNativeLockEnabled,
@@ -279,11 +274,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         </h2>
       </div>
 
-      {/* 1. Appearance (Compact 3-column segmented row) */}
-      <div className="rounded-2xl p-3.5 border border-[#EADBFC] dark:border-[#322742] bg-white dark:bg-[#1B1524] shadow-xs space-y-2.5">
-        <h3 className="text-xs font-bold text-[#1E1A24] dark:text-[#F7EEFC] flex items-center gap-1.5">
-          <Sliders className="w-3.5 h-3.5 text-[#5925DC] dark:text-[#C296FD]" />
-          <span>Appearance</span>
+      {/* 1. Appearance (Open segmented control, breaks card-stack rhythm) */}
+      <div className="pt-1 pb-2 space-y-2">
+        <h3 className="text-[11px] font-bold uppercase tracking-wider text-[#797487] dark:text-[#A39BAC] px-1">
+          Appearance
         </h3>
 
         <div className="grid grid-cols-3 gap-2">
@@ -298,7 +292,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 className={`py-2 px-2.5 rounded-xl border flex items-center justify-center gap-1.5 text-xs transition-all cursor-pointer ${
                   isSelected
                     ? 'bg-[#F4EBFF] dark:bg-[#2B1E3E] border-[#5925DC] dark:border-[#9D5AF5] text-[#5925DC] dark:text-[#C296FD] font-bold shadow-xs'
-                    : 'bg-[#FAF8FB] dark:bg-[#120E17] border-[#EADBFC] dark:border-[#322742] text-[#484455] dark:text-[#A39BAC] font-semibold hover:bg-white dark:hover:bg-[#1B1524]'
+                    : 'bg-white dark:bg-[#1B1524] border-[#EADBFC] dark:border-[#322742] text-[#484455] dark:text-[#A39BAC] font-semibold hover:bg-[#FAF8FB] dark:hover:bg-[#231B2E]'
                 }`}
               >
                 <Icon className="w-3.5 h-3.5 shrink-0" />
@@ -313,13 +307,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       <div className="rounded-2xl px-3.5 py-2.5 border border-[#EADBFC] dark:border-[#322742] bg-white dark:bg-[#1B1524] shadow-xs divide-y divide-[#EADBFC]/60 dark:divide-[#322742]/70">
         {/* Haptics Row */}
         <div className="py-2 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <Vibrate className="w-4 h-4 text-[#5925DC] dark:text-[#C296FD] shrink-0" />
-            <div className="min-w-0">
-              <div className="text-xs font-bold text-[#1E1A24] dark:text-[#F7EEFC]">Haptic Feedback</div>
-              <div className="text-[11px] text-[#797487] dark:text-[#A39BAC] truncate">
-                Subtle vibration on navigation taps
-              </div>
+          <div className="min-w-0">
+            <div className="text-xs font-bold text-[#1E1A24] dark:text-[#F7EEFC]">Haptic Feedback</div>
+            <div className="text-[11px] text-[#797487] dark:text-[#A39BAC] truncate">
+              Subtle vibration on navigation taps
             </div>
           </div>
 
@@ -348,13 +339,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         {/* Biometric Lock Row */}
         <div className="py-2 space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <Fingerprint className="w-4 h-4 text-[#5925DC] dark:text-[#C296FD] shrink-0" />
-              <div className="min-w-0">
-                <div className="text-xs font-bold text-[#1E1A24] dark:text-[#F7EEFC]">Biometric / PIN Lock</div>
-                <div className="text-[11px] text-[#797487] dark:text-[#A39BAC] truncate">
-                  Require device unlock on launch
-                </div>
+            <div className="min-w-0">
+              <div className="text-xs font-bold text-[#1E1A24] dark:text-[#F7EEFC]">Biometric / PIN Lock</div>
+              <div className="text-[11px] text-[#797487] dark:text-[#A39BAC] truncate">
+                Require device unlock on launch
               </div>
             </div>
 
@@ -389,8 +377,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         </div>
       </div>
 
-      {/* 3. App Updates (Compact) */}
-      <div className="rounded-2xl p-3.5 border border-[#EADBFC] dark:border-[#322742] bg-white dark:bg-[#1B1524] shadow-xs space-y-2.5">
+      {/* 3. App Updates (Open row without card wrapper) */}
+      <div className="px-1 py-2.5 space-y-2.5">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             <RefreshCw className={`w-4 h-4 text-[#5925DC] dark:text-[#C296FD] shrink-0 ${isScanningUpdate ? 'animate-spin' : ''}`} />
@@ -464,13 +452,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             onClick={onOpenWelcomeTour}
             className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-[#FAF8FB] dark:hover:bg-[#231B2E] transition-colors cursor-pointer"
           >
-            <div className="flex items-center gap-2.5 min-w-0">
-              <BookOpen className="w-4 h-4 text-[#5925DC] dark:text-[#C296FD] shrink-0" />
-              <div className="min-w-0">
-                <div className="text-xs font-bold text-[#1E1A24] dark:text-[#F7EEFC]">Welcome Tour</div>
-                <div className="text-[11px] text-[#797487] dark:text-[#A39BAC] truncate">
-                  Quick walkthrough of Aurora Notes
-                </div>
+            <div className="min-w-0">
+              <div className="text-xs font-bold text-[#1E1A24] dark:text-[#F7EEFC]">Welcome Tour</div>
+              <div className="text-[11px] text-[#797487] dark:text-[#A39BAC] truncate">
+                Quick walkthrough of Aurora Notes
               </div>
             </div>
             <ChevronRight className="w-4 h-4 text-[#797487] dark:text-[#A39BAC] shrink-0" />
@@ -532,7 +517,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           className="w-full p-3.5 flex items-center justify-between gap-2 text-left cursor-pointer hover:bg-rose-100/40 dark:hover:bg-rose-950/35 transition-colors"
         >
           <div className="flex items-center gap-2.5 min-w-0">
-            <Lock className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
+            <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
             <div className="min-w-0">
               <div className="text-xs font-bold text-rose-700 dark:text-rose-400">Danger Zone</div>
               <div className="text-[11px] text-rose-600/80 dark:text-rose-300/80 truncate">
@@ -561,13 +546,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             >
               <div className="p-3.5 space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
-                    <div className="min-w-0">
-                      <div className="text-xs font-bold text-rose-700 dark:text-rose-400">Wipe All Data</div>
-                      <div className="text-[11px] text-rose-600/80 dark:text-rose-300/80 truncate">
-                        Requires biometric or PIN verification
-                      </div>
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-rose-700 dark:text-rose-400">Wipe All Data</div>
+                    <div className="text-[11px] text-rose-600/80 dark:text-rose-300/80 truncate">
+                      Requires biometric or PIN verification
                     </div>
                   </div>
 

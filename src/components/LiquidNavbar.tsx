@@ -12,10 +12,8 @@ import {
   X,
   EyeOff,
   RotateCcw,
-  Palette,
-  Check,
 } from 'lucide-react';
-import { computeSyncedPillStep, NOTE_CARD_COLORS, NoteCardColor } from '../utils/editorRules';
+import { computeSyncedPillStep } from '../utils/editorRules';
 
 interface LiquidNavbarProps {
   activeTab: ActiveTab;
@@ -32,8 +30,6 @@ interface LiquidNavbarProps {
   onTagSelected?: () => void;
   onHideSelected?: () => void;
   onArchiveOrRestoreSelected?: () => void;
-  selectedCardColor?: NoteCardColor;
-  onColorSelected?: (color: NoteCardColor) => void;
   onEditSelected?: () => void;
   onDeleteSelected?: () => void;
   onClearSelection?: () => void;
@@ -73,8 +69,6 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
   onTagSelected,
   onHideSelected,
   onArchiveOrRestoreSelected,
-  selectedCardColor = 'default',
-  onColorSelected,
   onEditSelected,
   onDeleteSelected,
   onClearSelection,
@@ -83,25 +77,6 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
 }) => {
   const isSelectionMode = selectedCount > 0;
   const effectiveTab = isNavTransitionPending && pendingTab ? pendingTab : activeTab;
-  const [showColorPicker, setShowColorPicker] = useState(false);
-  const colorPickerRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!isSelectionMode) {
-      setShowColorPicker(false);
-    }
-  }, [isSelectionMode]);
-
-  useEffect(() => {
-    if (!showColorPicker) return;
-    const handleOutside = (e: PointerEvent) => {
-      if (colorPickerRef.current && !colorPickerRef.current.contains(e.target as Node)) {
-        setShowColorPicker(false);
-      }
-    };
-    document.addEventListener('pointerdown', handleOutside);
-    return () => document.removeEventListener('pointerdown', handleOutside);
-  }, [showColorPicker]);
 
   const items: NavItem[] = [
     { id: 'notes', label: 'Notes', icon: FileText },
@@ -459,7 +434,6 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
   const effectiveSelectedCount = selectedCount > 0 ? selectedCount : lastActiveCountRef.current;
   const showEditButton = !isArchiveTab && effectiveSelectedCount === 1;
   const showHideButton = !isHiddenSpace && !isArchiveTab && Boolean(onHideSelected);
-  const showColorButton = Boolean(onColorSelected);
 
   if (isHiddenSpace && !isSelectionMode) {
     return null;
@@ -467,8 +441,8 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
 
   const selectionActionCls = compactLandscape
     ? 'py-1.5 text-[10px] flex-row gap-1'
-    : (showHideButton && showEditButton) || showColorButton
-      ? 'py-1 sm:py-2 text-[9px] sm:text-[10.5px] flex-col gap-0.5'
+    : showHideButton && showEditButton
+      ? 'py-1 sm:py-2 text-[9.5px] sm:text-[10.5px] flex-col gap-0.5'
       : 'py-2 text-[11px] flex-row gap-1';
 
   return (
@@ -477,8 +451,8 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
       className={`fixed left-1/2 -translate-x-1/2 z-40 px-2 pointer-events-none transition-all ${
         compactLandscape
           ? 'bottom-2 w-[94%] max-w-sm sm:max-w-md'
-          : isSelectionMode && (showColorButton || (showHideButton && showEditButton))
-            ? 'bottom-5 w-[97%] sm:w-[94%] max-w-lg'
+          : isSelectionMode && showHideButton && showEditButton
+            ? 'bottom-5 w-[96%] sm:w-[92%] max-w-md'
             : 'bottom-5 w-[92%] max-w-sm sm:max-w-md'
       }`}
     >
@@ -586,7 +560,6 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
 
         {/* Selection Action Navbar (pops up from under the screen to replace original navbar when holding a note) */}
         <nav
-          ref={colorPickerRef}
           aria-label="Note Selection Actions"
           aria-hidden={!isSelectionMode}
           data-testid="selection-action-navbar"
@@ -596,45 +569,10 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
               : 'translate-y-28 opacity-0 pointer-events-none'
           }`}
         >
-          {showColorPicker && isSelectionMode && onColorSelected && (
-            <div
-              data-testid="selection-color-popover"
-              role="menu"
-              aria-label="Choose note color"
-              className="absolute bottom-full mb-2.5 left-1/2 -translate-x-1/2 z-50 px-2.5 py-2 rounded-2xl bg-white/95 dark:bg-[#1B1524]/95 backdrop-blur-xl border border-[#EADBFC] dark:border-[#3A2D4D] shadow-[0_14px_34px_rgba(89,37,220,0.22)] dark:shadow-[0_14px_34px_rgba(0,0,0,0.65)] flex items-center gap-2 pointer-events-auto"
-            >
-              {NOTE_CARD_COLORS.map((option) => {
-                const isActive = selectedCardColor === option.id;
-                return (
-                  <button
-                    key={option.id}
-                    type="button"
-                    data-testid={`selection-color-swatch-${option.id}`}
-                    aria-label={`${option.label} card color`}
-                    aria-pressed={isActive}
-                    title={option.label}
-                    onClick={() => {
-                      triggerWebHaptic(isHapticsEnabled);
-                      onColorSelected(option.id);
-                      setShowColorPicker(false);
-                    }}
-                    className={`w-7 h-7 rounded-full border-2 flex items-center justify-center transition-transform cursor-pointer hover:scale-110 active:scale-95 ${
-                      option.swatchClass
-                    } ${isActive ? 'ring-2 ring-[#5925DC] dark:ring-[#C296FD] ring-offset-1 ring-offset-white dark:ring-offset-[#1B1524]' : ''}`}
-                  >
-                    {isActive && (
-                      <Check className="w-3.5 h-3.5 text-[#5925DC] dark:text-[#F7EEFC] stroke-[2.75]" />
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-
           <div
             className={`glass-floating w-full rounded-full flex items-center justify-between gap-1 shadow-[0_16px_36px_-4px_rgba(89,37,220,0.32)] dark:shadow-[0_16px_36px_-4px_rgba(0,0,0,0.8)] border border-[#5925DC]/45 dark:border-[#9D5AF5]/45 bg-white/95 dark:bg-[#140E21]/95 backdrop-blur-2xl overflow-hidden transition-[max-width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
               compactLandscape ? 'h-[44px] p-1' : 'p-1.5'
-            } ${showColorButton ? (showEditButton && showHideButton ? 'max-w-[490px]' : 'max-w-[436px]') : showEditButton ? (showHideButton ? 'max-w-[430px]' : 'max-w-[396px]') : showHideButton ? 'max-w-[360px]' : 'max-w-[316px]'}`}
+            } ${showEditButton ? (showHideButton ? 'max-w-[430px]' : 'max-w-[396px]') : showHideButton ? 'max-w-[360px]' : 'max-w-[316px]'}`}
           >
             {/* Clear / Exit Hold Selection Mode Button */}
             <button
@@ -685,27 +623,6 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
                 </button>
               )}
 
-              {/* Color Button */}
-              {showColorButton && (
-                <button
-                  type="button"
-                  aria-label="Change card color"
-                  aria-expanded={showColorPicker}
-                  data-testid="selection-navbar-color-btn"
-                  onClick={() => {
-                    triggerWebHaptic(isHapticsEnabled);
-                    setShowColorPicker((prev) => !prev);
-                  }}
-                  className={`flex-1 px-1 rounded-full flex items-center justify-center font-bold transition-all cursor-pointer active:scale-95 ${
-                    showColorPicker
-                      ? 'bg-[#F4EBFF] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD]'
-                      : 'text-[#2B194D] dark:text-[#D8CFE8] hover:bg-[#F4EBFF]/70 dark:hover:bg-[#2B1E3E]/70 hover:text-[#5925DC] dark:hover:text-[#C296FD]'
-                  } ${selectionActionCls}`}
-                >
-                  <Palette className="w-3.5 h-3.5 shrink-0" />
-                  <span className="truncate">Color</span>
-                </button>
-              )}
 
               {/* Hide Button (regular Notes tab) */}
               {showHideButton && (

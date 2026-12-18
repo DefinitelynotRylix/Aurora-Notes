@@ -603,7 +603,6 @@ fun AuroraApp(
                         onSaveNoteDetails = { updatedNote -> viewModel.saveNote(updatedNote) },
                         onReorderNotes = { orderedIds -> viewModel.reorderNotes(orderedIds, isHidden = true) },
                         onTagNotesBatch = { ids, tags -> viewModel.tagNotesBatch(ids, tags, isHidden = true) },
-                        onColorNotesBatch = { ids, color -> viewModel.setNotesCardColorBatch(ids, color) },
                         onCreateTag = { newTag -> viewModel.addHiddenUserTag(newTag) },
                         onDeleteTag = { tag -> viewModel.deleteHiddenTagAndDetach(tag) },
                         isArchiveTab = false,
@@ -697,7 +696,6 @@ fun AuroraApp(
                             onSaveNoteDetails = { updatedNote -> viewModel.saveNote(updatedNote) },
                             onReorderNotes = { orderedIds -> viewModel.reorderNotes(orderedIds, isArchive = false) },
                             onTagNotesBatch = { ids, tags -> viewModel.tagNotesBatch(ids, tags, isArchive = false) },
-                            onColorNotesBatch = { ids, color -> viewModel.setNotesCardColorBatch(ids, color) },
                             onCreateTag = { newTag -> viewModel.addUserTag(newTag) },
                             onDeleteTag = { tag -> viewModel.deleteTagAndDetachFromNotes(tag) },
                             isArchiveTab = false,
@@ -733,7 +731,6 @@ fun AuroraApp(
                             },
                             onReorderNotes = { orderedIds -> viewModel.reorderNotes(orderedIds, isArchive = true) },
                             onTagNotesBatch = { ids, tags -> viewModel.tagNotesBatch(ids, tags, isArchive = true) },
-                            onColorNotesBatch = { ids, color -> viewModel.setNotesCardColorBatch(ids, color) },
                             onCreateTag = { newTag -> viewModel.addUserTag(newTag) },
                             onDeleteTag = null,
                             isArchiveTab = true,
@@ -1177,7 +1174,7 @@ private fun WhatsNewDialog(
             WhatsNewFeatureItem(
                 title = "Adaptive Note Card Colors",
                 badge = "CUSTOMIZE",
-                description = "Pick from 7 soft pastel colors (including Default) that subtly tint both note cards and the editor in light and dark mode—accessible from the editor header and the multi-select bar.",
+                description = "Pick from 7 soft pastel colors (including Default) that subtly tint both note cards and the editor in light and dark mode—accessible right from the editor header.",
                 icon = Icons.Default.Palette
             ),
             WhatsNewFeatureItem(
@@ -1195,7 +1192,7 @@ private fun WhatsNewDialog(
             WhatsNewFeatureItem(
                 title = "Cleaner Settings Page",
                 badge = "UI UPDATE",
-                description = "Removed the redundant Settings subtitle and haptics \"Test\" chip, replaced decorative sparkles with meaningful icons, outlined the Check update button, and turned Welcome Tour, What's New, and Telegram Community into clean list rows.",
+                description = "Removed the redundant subtitle, haptics \"Test\" chip, and uniform card rhythm, trimmed unnecessary row icons, swapped Danger Zone to a warning triangle, outlined the Check update button, and turned Welcome Tour, What's New, and Telegram Community into clean list rows.",
                 icon = Icons.Default.Settings
             )
         )

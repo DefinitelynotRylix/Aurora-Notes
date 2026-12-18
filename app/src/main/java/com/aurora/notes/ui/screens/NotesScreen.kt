@@ -91,7 +91,6 @@ fun NotesScreen(
     onSaveNoteDetails: (Note) -> Unit = {},
     onReorderNotes: (List<String>) -> Unit = {},
     onTagNotesBatch: (List<String>, List<String>) -> Unit = { _, _ -> },
-    onColorNotesBatch: (List<String>, String) -> Unit = { _, _ -> },
     onCreateTag: (String) -> Unit = {},
     onDeleteTag: ((String) -> Unit)? = null,
     isArchiveTab: Boolean = false,
@@ -191,13 +190,7 @@ fun NotesScreen(
 
     // Report bottom selection action bar state whenever selection changes on the active tab
     val currentNotes by rememberUpdatedState(notes)
-    val selectedColorsKey = if (isSelectionMode) {
-        selectedNoteIds.joinToString(",") { id ->
-            val color = currentNotes.firstOrNull { it.id == id }?.cardColor.orEmpty()
-            "$id:$color"
-        }
-    } else ""
-    LaunchedEffect(isActiveTab, isSelectionMode, selectedNoteIds.size, selectedColorsKey, isArchiveTab, isHiddenSpace) {
+    LaunchedEffect(isActiveTab, isSelectionMode, selectedNoteIds.size, isArchiveTab, isHiddenSpace) {
         val currentlyActive = selectedTabFlow?.let { it.value == tabIndex } ?: isActiveTab
         if (currentlyActive) {
             onSelectionBarStateChange(
@@ -228,18 +221,6 @@ fun NotesScreen(
                             batchSelectedTags.addAll(common)
                         }
                         showBatchTagDialog = true
-                    },
-                    selectedCardColor = run {
-                        val selectedNotes = currentNotes.filter { it.id in selectedNoteIds }
-                        val firstColor = selectedNotes.firstOrNull()?.cardColor.orEmpty()
-                        if (selectedNotes.isNotEmpty() && selectedNotes.all { it.cardColor == firstColor }) {
-                            firstColor
-                        } else {
-                            ""
-                        }
-                    },
-                    onColorSelected = { colorId ->
-                        onColorNotesBatch(selectedNoteIds.toList(), colorId)
                     },
                     onArchiveOrRestoreSelected = {
                         val ids = selectedNoteIds.toList()

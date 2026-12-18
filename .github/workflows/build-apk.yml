@@ -169,10 +169,10 @@ jobs:
               "Automated signed release build (#${{ github.run_number }}) of **Aurora Notes.apk** (${VERSION_TAG})." \
               '' \
               '### What'\''s New' \
-              '- **Adaptive Note Card Colors**: Choose from 7 soft pastel colors (including Default) that subtly tint both note cards and the editor in light and dark mode, available in the editor header and the multi-select bar.' \
+              '- **Adaptive Note Card Colors**: Choose from 7 soft pastel colors (including Default) that subtly tint both note cards and the editor in light and dark mode, available right in the editor header.' \
               '- **Inline Text Highlights**: Added a compact highlight popover in the editor toolbar with 5 soft adaptive highlight colors plus a quick Clear option.' \
               '- **Text Alignment & Line Spacing Fixes**: Fixed text alignment handling across Web and Android, eliminated extra blank spaces between aligned lines in the Android editor, resolved deprecated icon warnings, and fixed color-only saves across cards, editor, and reloads.' \
-              '- **Cleaner Settings Page**: Removed the redundant Settings subtitle and haptics "Test" button, replaced decorative sparkles with meaningful icons, outlined the Check update button, and turned Welcome Tour, What'\''s New, and Telegram Community into individual list rows.' \
+              '- **Cleaner Settings Page**: Removed the redundant subtitle, haptics "Test" button, and uniform card rhythm, trimmed unnecessary row icons, switched Danger Zone to a warning triangle, outlined the Check update button, and turned Welcome Tour, What'\''s New, and Telegram Community into individual list rows.' \
               '- **Signed Release Builds & Reliable In-App Updates**: Release APKs are signed with the persistent release certificate so in-app updates install seamlessly.' \
               '' \
               'If upgrading from an older debug build for the first time, uninstall the old debug build once before installing this signed release. All future release updates install seamlessly in-app.' > /tmp/release_notes.md

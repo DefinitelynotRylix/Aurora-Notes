@@ -38,7 +38,7 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({
       title: 'Adaptive Note Card Colors',
       badge: 'CUSTOMIZE',
       description:
-        'Pick from 7 soft pastel colors (including Default) that subtly tint both note cards and the editor in light and dark mode—accessible from the editor header and the multi-select bar.',
+        'Pick from 7 soft pastel colors (including Default) that subtly tint both note cards and the editor in light and dark mode—accessible right from the editor header.',
     },
     {
       icon: <Highlighter className="w-5 h-5 text-[#5925DC] dark:text-[#C296FD]" />,
@@ -59,7 +59,7 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({
       title: 'Cleaner Settings Page',
       badge: 'UI UPDATE',
       description:
-        'Removed the redundant Settings subtitle and haptics "Test" chip, swapped decorative sparkles for meaningful icons, outlined the Check update button, and turned Welcome Tour, What\'s New, and Telegram Community into clean list rows.',
+        'Removed the redundant subtitle, haptics "Test" chip, and uniform card rhythm, trimmed unnecessary row icons, swapped Danger Zone to a warning triangle, outlined the Check update button, and turned Welcome Tour, What\'s New, and Telegram Community into clean list rows.',
     },
   ];
 
