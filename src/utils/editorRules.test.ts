@@ -1230,9 +1230,10 @@ test('computeNavbarGlowState tracks active pill center across slots, clamps boun
 
   const held = computeNavbarGlowState(1, 2, 4, true);
   assert.ok(held.borderOpacity > secondTab.borderOpacity);
-  assert.equal(secondTab.haloOpacity, 0);
+  assert.ok(held.borderOpacity < 0.85, 'border highlight remains softened rather than harsh');
+  assert.ok(secondTab.haloOpacity > 0 && secondTab.haloOpacity < 0.5, 'thin transparent rim glow stays subtle');
+  assert.ok(held.haloOpacity > secondTab.haloOpacity);
   assert.equal(secondTab.trackOpacity, 0);
-  assert.equal(held.haloOpacity, 0);
   assert.equal(held.trackOpacity, 0);
 });
 

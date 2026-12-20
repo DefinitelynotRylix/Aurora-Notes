@@ -45,6 +45,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalConfiguration
@@ -53,12 +54,15 @@ import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Density
@@ -72,6 +76,7 @@ import androidx.fragment.app.FragmentActivity
 import com.aurora.notes.model.Note
 import com.aurora.notes.model.NoteType
 import com.aurora.notes.ui.components.AnimatedBottomPillBar
+import com.aurora.notes.ui.components.AuroraBackdropState
 import com.aurora.notes.ui.components.SelectionActionBarState
 import com.aurora.notes.ui.components.rememberAuroraAdaptiveLayout
 import kotlinx.coroutines.CancellationException
@@ -620,6 +625,8 @@ fun AuroraApp(
                     )
                 }
             } else {
+            val backdropLayer = rememberGraphicsLayer()
+            val backdropState = remember(backdropLayer) { AuroraBackdropState(backdropLayer) }
             Scaffold(
                 floatingActionButton = {
                     AuroraFabHost(
@@ -643,7 +650,8 @@ fun AuroraApp(
                         trashCount = trashCount,
                         isHapticsEnabled = isHapticsEnabled,
                         selectionState = selectionBarState,
-                        swipeTabPositionProvider = { liveSwipeTabPos.value }
+                        swipeTabPositionProvider = { liveSwipeTabPos.value },
+                        backdropState = backdropState
                     )
                 }
             ) { paddingValues ->
@@ -655,6 +663,16 @@ fun AuroraApp(
                     onLiveSwipeTabPositionChange = { pos -> liveSwipeTabPos.value = pos },
                     modifier = Modifier
                         .fillMaxSize()
+                        .onGloballyPositioned { coords ->
+                            backdropState.originInWindow = coords.positionInWindow()
+                        }
+                        .drawWithContent {
+                            backdropState.layer.record {
+                                this@drawWithContent.drawContent()
+                            }
+                            backdropState.isReady = true
+                            drawLayer(backdropState.layer)
+                        }
                         .padding(top = paddingValues.calculateTopPadding()),
                     tab0 = {
                         NotesScreen(
@@ -1590,7 +1608,8 @@ private fun AuroraBottomBarHost(
     trashCount: Int,
     isHapticsEnabled: Boolean,
     selectionState: SelectionActionBarState,
-    swipeTabPositionProvider: () -> Float? = { null }
+    swipeTabPositionProvider: () -> Float? = { null },
+    backdropState: AuroraBackdropState? = null
 ) {
     val selectedTab by selectedTabFlow.collectAsState()
     AnimatedBottomPillBar(
@@ -1602,7 +1621,8 @@ private fun AuroraBottomBarHost(
         trashCount = trashCount,
         isHapticsEnabled = isHapticsEnabled,
         selectionState = selectionState,
-        swipeTabPositionProvider = swipeTabPositionProvider
+        swipeTabPositionProvider = swipeTabPositionProvider,
+        backdropState = backdropState
     )
 }
 

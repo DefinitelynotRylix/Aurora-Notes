@@ -1,6 +1,7 @@
 package com.aurora.notes.ui.components
 
 import android.content.Context
+import android.os.Build
 import android.view.View
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -12,6 +13,7 @@ import androidx.compose.animation.core.tween
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -34,22 +36,30 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aurora.notes.ui.theme.AuroraAmethyst
@@ -85,6 +95,11 @@ fun triggerNavbarHaptic(view: View, context: Context, enabled: Boolean = true) {
     HapticHelper.triggerHaptic(view = view, context = context, enabled = enabled, durationMs = 30L)
 }
 
+class AuroraBackdropState(val layer: GraphicsLayer) {
+    var originInWindow: Offset = Offset.Zero
+    var isReady: Boolean = false
+}
+
 /**
  * Animated bottom pill bar container that swaps between the standard 4-tab FloatingPillNavigationBar
  * and the FloatingSelectionActionBar when holding down a note.
@@ -102,6 +117,7 @@ fun AnimatedBottomPillBar(
     isHapticsEnabled: Boolean = true,
     selectionState: SelectionActionBarState = SelectionActionBarState(),
     swipeTabPositionProvider: () -> Float? = { null },
+    backdropState: AuroraBackdropState? = null,
     modifier: Modifier = Modifier
 ) {
     val density = LocalDensity.current
@@ -135,6 +151,7 @@ fun AnimatedBottomPillBar(
                 trashCount = trashCount,
                 isHapticsEnabled = isHapticsEnabled,
                 swipeTabPositionProvider = swipeTabPositionProvider,
+                backdropState = backdropState,
                 modifier = Modifier.graphicsLayer {
                     val p = selectionProgressState.value
                     translationY = p * slideDistancePx
@@ -147,6 +164,7 @@ fun AnimatedBottomPillBar(
             FloatingSelectionActionBar(
                 state = selectionState,
                 isHapticsEnabled = isHapticsEnabled,
+                backdropState = backdropState,
                 modifier = Modifier.graphicsLayer {
                     val p = selectionProgressState.value
                     translationY = (1f - p) * slideDistancePx
@@ -161,14 +179,30 @@ fun AnimatedBottomPillBar(
 fun FloatingSelectionActionBar(
     state: SelectionActionBarState,
     isHapticsEnabled: Boolean = true,
+    backdropState: AuroraBackdropState? = null,
     modifier: Modifier = Modifier
 ) {
     val view = LocalView.current
     val context = LocalContext.current
+    val density = LocalDensity.current
     val isDarkTheme = LocalAuroraDarkTheme.current
     val adaptive = rememberAuroraAdaptiveLayout()
-    val pillSurfaceColor = if (isDarkTheme) Color(0xFF1B1524) else Color(0xFFFFFFFF)
-    val itemColor = if (isDarkTheme) Color(0xFFD8CFE8) else Color(0xFF2B194D)
+    val pillGlassTop = if (isDarkTheme) Color(0x6B221836) else Color(0x5CFFFFFF)
+    val pillGlassMid = if (isDarkTheme) Color(0x42120D1D) else Color(0x38FFFFFF)
+    val pillGlassBottom = if (isDarkTheme) Color(0x571A122B) else Color(0x4CFBF8FF)
+    val itemColor = if (isDarkTheme) Color(0xFFE6DEFA) else Color(0xFF2B194D)
+    val selectionBlurLayer = rememberGraphicsLayer()
+    val selectionCapsuleWindowOrigin = remember { FloatArray(2) }
+    val blurRadiusPx = with(density) { 9.dp.toPx() }
+    val selectionBlurEffect = remember(blurRadiusPx) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            android.graphics.RenderEffect
+                .createBlurEffect(blurRadiusPx, blurRadiusPx, android.graphics.Shader.TileMode.CLAMP)
+                .asComposeRenderEffect()
+        } else {
+            null
+        }
+    }
 
     // Keep track of the last active count so the bar doesn't change width mid-exit when count drops to 0
     var lastActiveCount by remember { mutableIntStateOf(1) }
@@ -219,17 +253,17 @@ fun FloatingSelectionActionBar(
     ) {
         Surface(
             shape = RoundedCornerShape(100.dp),
-            color = pillSurfaceColor,
+            color = Color.Transparent,
             contentColor = itemColor,
             tonalElevation = 0.dp,
-            shadowElevation = if (adaptive.isCompactHeightLandscape) 6.dp else 12.dp,
+            shadowElevation = 0.dp,
             border = BorderStroke(
                 width = 1.5.dp,
                 brush = Brush.horizontalGradient(
                     listOf(
-                        AuroraRoyalViolet.copy(alpha = 0.65f),
-                        AuroraAmethyst.copy(alpha = 0.85f),
-                        AuroraRoyalViolet.copy(alpha = 0.65f)
+                        AuroraRoyalViolet.copy(alpha = 0.55f),
+                        AuroraAmethyst.copy(alpha = 0.72f),
+                        AuroraRoyalViolet.copy(alpha = 0.55f)
                     )
                 )
             ),
@@ -237,7 +271,33 @@ fun FloatingSelectionActionBar(
                 .widthIn(max = barMaxWidth)
                 .fillMaxWidth()
                 .height(if (adaptive.isCompactHeightLandscape) 46.dp else 62.dp)
+                .onGloballyPositioned { coords ->
+                    val pos = coords.positionInWindow()
+                    selectionCapsuleWindowOrigin[0] = pos.x
+                    selectionCapsuleWindowOrigin[1] = pos.y
+                }
                 .clip(RoundedCornerShape(100.dp))
+                .drawBehind {
+                    if (backdropState != null && backdropState.isReady && selectionBlurEffect != null) {
+                        val wPx = size.width.toInt().coerceAtLeast(1)
+                        val hPx = size.height.toInt().coerceAtLeast(1)
+                        val origin = backdropState.originInWindow
+                        val dx = -(selectionCapsuleWindowOrigin[0] - origin.x)
+                        val dy = -(selectionCapsuleWindowOrigin[1] - origin.y)
+                        selectionBlurLayer.renderEffect = selectionBlurEffect
+                        selectionBlurLayer.record(size = IntSize(wPx, hPx)) {
+                            translate(left = dx, top = dy) {
+                                drawLayer(backdropState.layer)
+                            }
+                        }
+                        drawLayer(selectionBlurLayer)
+                    }
+                }
+                .background(
+                    Brush.verticalGradient(
+                        listOf(pillGlassTop, pillGlassMid, pillGlassBottom)
+                    )
+                )
         ) {
             Row(
                 modifier = Modifier
@@ -449,10 +509,12 @@ fun FloatingPillNavigationBar(
     trashCount: Int = 0,
     isHapticsEnabled: Boolean = true,
     swipeTabPositionProvider: () -> Float? = { null },
+    backdropState: AuroraBackdropState? = null,
     modifier: Modifier = Modifier
 ) {
     val view = LocalView.current
     val context = LocalContext.current
+    val density = LocalDensity.current
     val isDarkTheme = LocalAuroraDarkTheme.current
     val currentOnTabSelected by rememberUpdatedState(onTabSelected)
     val currentHapticsEnabled by rememberUpdatedState(isHapticsEnabled)
@@ -563,12 +625,31 @@ fun FloatingPillNavigationBar(
         }
     }
 
-    val pillSurfaceColor = if (isDarkTheme) Color(0xD91B1524) else Color(0xDEFFFFFF)
-    val unselectedItemColor = if (isDarkTheme) Color(0xFFD8CFE8) else Color(0xFF2B194D)
-    val baseRimColor = if (isDarkTheme) Color(0xFFC296FD).copy(alpha = 0.18f) else AuroraRoyalViolet.copy(alpha = 0.18f)
-    val rimPeakColor = if (isDarkTheme) Color(0xFFE9D5FF) else AuroraAmethyst
-    val rimMidColor = if (isDarkTheme) Color(0xFFC296FD).copy(alpha = 0.94f) else Color(0xFF7C3AED).copy(alpha = 0.92f)
-    val rimEdgeColor = if (isDarkTheme) Color(0xFF8B5CF6).copy(alpha = 0.46f) else AuroraRoyalViolet.copy(alpha = 0.42f)
+    val glassTopColor = if (isDarkTheme) Color(0x61221836) else Color(0x52FFFFFF)
+    val glassMidColor = if (isDarkTheme) Color(0x36120D1D) else Color(0x2EFFFFFF)
+    val glassBottomColor = if (isDarkTheme) Color(0x4A1A122B) else Color(0x42FBF8FF)
+    val glassSheenBrush = remember(isDarkTheme) {
+        Brush.verticalGradient(listOf(glassTopColor, glassMidColor, glassBottomColor))
+    }
+    val innerSpecularRimColor = if (isDarkTheme) Color(0x2EFFFFFF) else Color(0xB8FFFFFF)
+    val unselectedItemColor = if (isDarkTheme) Color(0xFFEBE4FA) else Color(0xFF2B194D)
+    val baseRimColor = if (isDarkTheme) Color(0xFFC296FD).copy(alpha = 0.14f) else AuroraRoyalViolet.copy(alpha = 0.14f)
+    val rimPeakColor = if (isDarkTheme) Color(0xFFDDD6FE).copy(alpha = 0.82f) else AuroraAmethyst.copy(alpha = 0.78f)
+    val rimMidColor = if (isDarkTheme) Color(0xFFC296FD).copy(alpha = 0.68f) else Color(0xFF7C3AED).copy(alpha = 0.66f)
+    val rimEdgeColor = if (isDarkTheme) Color(0xFF8B5CF6).copy(alpha = 0.32f) else AuroraRoyalViolet.copy(alpha = 0.28f)
+
+    val pillBlurLayer = rememberGraphicsLayer()
+    val capsuleWindowOrigin = remember { FloatArray(2) }
+    val blurRadiusPx = with(density) { 9.dp.toPx() }
+    val pillBlurEffect = remember(blurRadiusPx) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            android.graphics.RenderEffect
+                .createBlurEffect(blurRadiusPx, blurRadiusPx, android.graphics.Shader.TileMode.CLAMP)
+                .asComposeRenderEffect()
+        } else {
+            null
+        }
+    }
 
     val adaptive = rememberAuroraAdaptiveLayout()
 
@@ -596,6 +677,8 @@ fun FloatingPillNavigationBar(
                     val rimWidthPx = 1.5.dp.toPx()
                     val rimInsetPx = rimWidthPx * 0.5f
                     val rimStroke = Stroke(width = rimWidthPx)
+                    val glowInnerStroke = Stroke(width = 3.2.dp.toPx())
+                    val glowOuterStroke = Stroke(width = 5.5.dp.toPx())
                     val rimSize = Size((w - rimWidthPx).coerceAtLeast(1f), (h - rimWidthPx).coerceAtLeast(1f))
                     val rimCornerRadius = CornerRadius(h * 0.5f, h * 0.5f)
                     val rimHalfSpanPx = (w * 0.28f).coerceAtLeast(h * 1.1f)
@@ -641,7 +724,27 @@ fun FloatingPillNavigationBar(
                         val glowCenterX = resolveGlowCenterX()
                         val holdT = pillHoldExpandState.value
 
-                        // Draw the floating Surface and its contents without any outer halo box
+                        // Thin transparent feathered glow hugging strictly around the capsule border line
+                        translate(left = glowCenterX, top = 0f) {
+                            drawRoundRect(
+                                brush = movingRimBrush,
+                                topLeft = Offset(-glowCenterX + rimInsetPx, rimInsetPx),
+                                size = rimSize,
+                                cornerRadius = rimCornerRadius,
+                                alpha = 0.12f + 0.06f * holdT,
+                                style = glowOuterStroke
+                            )
+                            drawRoundRect(
+                                brush = movingRimBrush,
+                                topLeft = Offset(-glowCenterX + rimInsetPx, rimInsetPx),
+                                size = rimSize,
+                                cornerRadius = rimCornerRadius,
+                                alpha = 0.24f + 0.10f * holdT,
+                                style = glowInnerStroke
+                            )
+                        }
+
+                        // Draw the floating Surface and its contents
                         drawContent()
 
                         // Subtle base violet border line around the entire capsule
@@ -653,14 +756,14 @@ fun FloatingPillNavigationBar(
                             style = rimStroke
                         )
 
-                        // Luminous moving purpleish highlight sweeping above, under, behind & in front along the capsule border lines
+                        // Softened moving purple highlight sweeping above, under, behind & in front along the 1.5dp border line
                         translate(left = glowCenterX, top = 0f) {
                             drawRoundRect(
                                 brush = movingRimBrush,
                                 topLeft = Offset(-glowCenterX + rimInsetPx, rimInsetPx),
                                 size = rimSize,
                                 cornerRadius = rimCornerRadius,
-                                alpha = 0.88f + 0.12f * holdT,
+                                alpha = 0.64f + 0.14f * holdT,
                                 style = rimStroke
                             )
                         }
@@ -669,13 +772,36 @@ fun FloatingPillNavigationBar(
         ) {
         Surface(
             shape = RoundedCornerShape(100.dp),
-            color = pillSurfaceColor,
+            color = Color.Transparent,
             contentColor = unselectedItemColor,
             tonalElevation = 0.dp,
-            shadowElevation = if (adaptive.isCompactHeightLandscape) 4.dp else 6.dp,
+            shadowElevation = 0.dp,
+            border = BorderStroke(width = 1.dp, color = innerSpecularRimColor),
             modifier = Modifier
                 .fillMaxSize()
+                .onGloballyPositioned { coords ->
+                    val pos = coords.positionInWindow()
+                    capsuleWindowOrigin[0] = pos.x
+                    capsuleWindowOrigin[1] = pos.y
+                }
                 .clip(RoundedCornerShape(100.dp))
+                .drawBehind {
+                    if (backdropState != null && backdropState.isReady && pillBlurEffect != null) {
+                        val wPx = size.width.toInt().coerceAtLeast(1)
+                        val hPx = size.height.toInt().coerceAtLeast(1)
+                        val origin = backdropState.originInWindow
+                        val dx = -(capsuleWindowOrigin[0] - origin.x)
+                        val dy = -(capsuleWindowOrigin[1] - origin.y)
+                        pillBlurLayer.renderEffect = pillBlurEffect
+                        pillBlurLayer.record(size = IntSize(wPx, hPx)) {
+                            translate(left = dx, top = dy) {
+                                drawLayer(backdropState.layer)
+                            }
+                        }
+                        drawLayer(pillBlurLayer)
+                    }
+                }
+                .background(glassSheenBrush)
         ) {
             BoxWithConstraints(
                 modifier = Modifier
