@@ -22,9 +22,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ChevronLeft
-import androidx.compose.material.icons.automirrored.filled.ChevronRight
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
@@ -1332,7 +1332,7 @@ fun NotesScreen(
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.ChevronLeft,
+                                        imageVector = Icons.Default.ChevronLeft,
                                         contentDescription = "Hide tags",
                                         tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f),
                                         modifier = Modifier.size(16.dp)
@@ -1462,7 +1462,7 @@ fun NotesScreen(
                                     )
                                     Spacer(modifier = Modifier.width(3.dp))
                                     Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.ChevronRight,
+                                        imageVector = Icons.Default.ChevronRight,
                                         contentDescription = "Open tags",
                                         tint = AuroraRoyalViolet,
                                         modifier = Modifier.size(15.dp)
