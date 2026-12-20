@@ -28,20 +28,18 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.FormatAlignLeft
+import androidx.compose.material.icons.automirrored.filled.Sort
+import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Fingerprint
-import androidx.compose.material.icons.filled.Highlight
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Tag
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -101,6 +99,7 @@ import com.aurora.notes.ui.screens.TrashScreen
 import com.aurora.notes.ui.theme.AuroraRoyalViolet
 import com.aurora.notes.ui.theme.AuroraTheme
 import com.aurora.notes.util.NoteShareHelper
+import com.aurora.notes.util.sortNotesForDisplay
 import com.aurora.notes.viewmodel.NotesViewModel
 
 class MainActivity : FragmentActivity() {
@@ -239,6 +238,8 @@ fun AuroraApp(
     val selectedCategory by viewModel.selectedCategory.collectAsState()
     val selectedArchiveCategory by viewModel.selectedArchiveCategory.collectAsState()
     val isGridView by viewModel.isGridView.collectAsState()
+    val sortOption by viewModel.sortOption.collectAsState()
+    val pendingUndo by viewModel.pendingUndo.collectAsState()
     val filteredTrashedNotes by viewModel.filteredTrashedNotes.collectAsState()
     val allActiveNotes by viewModel.allActiveNotes.collectAsState()
     val allHiddenNotes by viewModel.allHiddenNotes.collectAsState()
@@ -259,7 +260,7 @@ fun AuroraApp(
     val isTagsRailExpanded by viewModel.isTagsRailExpanded.collectAsState()
 
     // Synchronously compute Active Notes (Tab 0) and Archived Notes (Tab 1)
-    val allFilteredNotes = remember(allActiveNotes, searchQuery, selectedCategory) {
+    val allFilteredNotes = remember(allActiveNotes, searchQuery, selectedCategory, sortOption) {
         var list = allActiveNotes
         if (selectedCategory != "All") {
             list = list.filter { note ->
@@ -276,7 +277,7 @@ fun AuroraApp(
                     note.checklist.any { it.text.lowercase().contains(q) }
             }
         }
-        list
+        sortNotesForDisplay(list, sortOption, keepPinnedFirst = true)
     }
 
     val archiveAvailableTags = remember(allArchivedNotes) {
@@ -306,7 +307,7 @@ fun AuroraApp(
         }
     }
 
-    val archivedFilteredNotes = remember(allArchivedNotes, searchQuery, selectedArchiveCategory) {
+    val archivedFilteredNotes = remember(allArchivedNotes, searchQuery, selectedArchiveCategory, sortOption) {
         var list = allArchivedNotes
         if (selectedArchiveCategory != "All") {
             list = list.filter { note ->
@@ -323,7 +324,7 @@ fun AuroraApp(
                     note.checklist.any { it.text.lowercase().contains(q) }
             }
         }
-        list
+        sortNotesForDisplay(list, sortOption, keepPinnedFirst = false)
     }
 
     val hiddenFilteredNotes = remember(allHiddenNotes, hiddenSearchQuery, selectedHiddenCategory) {
@@ -624,6 +625,7 @@ fun AuroraApp(
                     AuroraFabHost(
                         selectedTabFlow = viewModel.selectedTab,
                         isSelectionVisible = selectionBarState.isVisible,
+                        isUndoVisible = pendingUndo != null,
                         onCreateTextNote = { viewModel.openNewNote(NoteType.TEXT, lockMethodImmediately = true) },
                         onCreateHandwritingNote = { viewModel.openNewNote(NoteType.HANDWRITING, lockMethodImmediately = true) },
                         onFabPositioned = { cx, cy, r ->
@@ -664,6 +666,8 @@ fun AuroraApp(
                             onSelectCategory = { viewModel.setSelectedCategory(it) },
                             isGridView = isGridView,
                             onSelectGridView = { viewModel.setGridView(it) },
+                            sortOption = sortOption,
+                            onSelectSortOption = { viewModel.setSortOption(it) },
                             onSelectNote = { viewModel.openEditNote(it) },
                             onTogglePin = { viewModel.togglePin(it) },
                             onDeleteNote = { viewModel.moveToTrash(it) },
@@ -720,6 +724,8 @@ fun AuroraApp(
                             onSelectCategory = { viewModel.setSelectedArchiveCategory(it) },
                             isGridView = isGridView,
                             onSelectGridView = { viewModel.setGridView(it) },
+                            sortOption = sortOption,
+                            onSelectSortOption = { viewModel.setSortOption(it) },
                             onSelectNote = { viewModel.openEditNote(it) },
                             onTogglePin = { viewModel.togglePin(it) },
                             onDeleteNote = { viewModel.moveToTrash(it) },
@@ -763,6 +769,12 @@ fun AuroraApp(
                     tab3 = {
                         val settingsStorageStats by viewModel.storageStats.collectAsState()
                         val settingsLastCleanupSummary by viewModel.lastCleanupSummary.collectAsState()
+                        val allTrashedNotesForBackup by viewModel.allTrashedNotes.collectAsState()
+                        val totalNoteCount =
+                            allActiveNotes.size +
+                                allArchivedNotes.size +
+                                allHiddenNotes.size +
+                                allTrashedNotesForBackup.size
                         SettingsScreen(
                             themeMode = themeMode,
                             onSelectThemeMode = { mode -> viewModel.setThemeMode(mode) },
@@ -787,12 +799,65 @@ fun AuroraApp(
                             },
                             onOpenWelcomeTour = { viewModel.reopenWelcome() },
                             onOpenWhatsNew = { viewModel.reopenWhatsNew() },
+                            totalNoteCount = totalNoteCount,
+                            onExportBackupJson = { passphrase -> viewModel.exportBackupJson(passphrase) },
+                            onImportBackupPayload = { payload, mode, onComplete ->
+                                viewModel.importBackupPayload(payload, mode, onComplete)
+                            },
                             onTriggerBiometricAuth = onTriggerBiometricAuth
                         )
                     }
                 )
             }
             }
+            }
+
+            val currentUndo = pendingUndo
+            AnimatedVisibility(
+                visible = currentUndo != null && displayedEditorNote == null,
+                enter = slideInVertically(initialOffsetY = { it / 2 }) + fadeIn(),
+                exit = slideOutVertically(targetOffsetY = { it / 2 }) + fadeOut(),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 104.dp)
+            ) {
+                if (currentUndo != null) {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = Color(0xFF211B2B),
+                        border = BorderStroke(1.dp, AuroraRoyalViolet.copy(alpha = 0.55f)),
+                        shadowElevation = 10.dp,
+                        modifier = Modifier.widthIn(max = 380.dp).fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = currentUndo.message,
+                                color = Color(0xFFF7EEFC),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.weight(1f).padding(end = 8.dp)
+                            )
+                            TextButton(
+                                onClick = { viewModel.undoPendingAction() },
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                            ) {
+                                Text(
+                                    text = "Undo",
+                                    color = Color(0xFFC296FD),
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 13.sp
+                                )
+                            }
+                        }
+                    }
+                }
             }
 
             // Full-Screen Note Editor Overlay:
@@ -978,23 +1043,23 @@ private fun WelcomeTourDialog(
     val titles = listOf(
         "Welcome to Aurora Notes",
         "Handwriting Mode (Phone & Tablet)",
-        "Fast Rich Editor & Reordering",
-        "Offline Encryption & Safe Viewers",
-        "Biometric Lock & Data Deletion"
+        "Fast Rich Editor, Sort & Quick Undo",
+        "Offline Encryption & Portable Backups",
+        "Biometric Lock & Manage Data Guard"
     )
     val subtitles = listOf(
-        "Swipe Menus, Stretch Pill & Rollable Layout Views",
+        "Swipe Menus, Moving Pill Glow & Rollable Views",
         "Finger & Stylus Ink • Instant Save • 3-Size Circular Eraser",
-        "Word-Aware Undo/Redo, .md Files, Checklists & Tagging",
-        "Read-Only Archive & Trash • .png / .md / .txt Exports",
+        "Word-Aware Undo/Redo, Sorting, Checklists & Undo Bar",
+        "Optional Encrypted Backup • Auto Passphrase • Safe Exports",
         "Native Device Unlock + Danger Zone Roll-Down Guard"
     )
     val descriptions = listOf(
-        "Aurora Notes scales cleanly across phones and tablets with preloaded pages, interactive finger-swipe navigation, a hold-to-thicken floating pill, and rollable Grid-to-Column morphing.",
-        "Tap the Paintbrush button on any phone or tablet to draw with your finger or stylus on Blank, Ruled, or Grid paper. Lines save instantly on touch down with a 3-size circular area eraser, zero text conversion, and .png-only export.",
-        "Write faster with word-aware Undo & Redo, 3 text sizes, clickable purple links, line-isolated checklists, opening .md files directly, home-screen New Note shortcuts, and hold-to-drag note reordering.",
-        "Every note, checklist, and vector ink stroke stays 100% offline under AES-256-GCM cryptography. Archived and trashed notes open safely in read-only mode with one-tap Restore and Delete.",
-        "Enable Biometric / System PIN Lock in Settings to protect app launch with your fingerprint, face unlock, or PIN—plus a collapsible Danger Zone Data Deletion box guarding Wipe All Data."
+        "Aurora Notes scales cleanly across phones and tablets with preloaded pages, interactive finger-swipe navigation, a smooth moving glow on the floating pill, and instant Grid-to-Column morphing.",
+        "Tap the Paintbrush button on any phone or tablet to draw with your finger or stylus on Blank, Ruled, or Grid paper. Lines save instantly on touch down with a 3-size circular area eraser, zero text conversion, and color-matched .png export.",
+        "Write faster with word-aware Undo & Redo, 3 text sizes, clickable purple links, line-isolated checklists, opening .md files directly, a rollable Sort menu (date, title, color), hold-to-drag reordering, and an Undo snackbar after archiving or trashing notes.",
+        "Every note, checklist, and vector ink stroke stays 100% offline under device encryption. Export or restore full backups in Settings as plain JSON or encrypted files using generated-only passphrases—save the passphrase .txt file first to unlock Export Encrypted.",
+        "Enable Biometric / System PIN Lock in Settings to protect app launch with your fingerprint, face unlock, or PIN—plus a collapsible Danger Zone Manage Data box guarding Erase Everything."
     )
     val icons = listOf(
         Icons.Default.AutoAwesome,
@@ -1172,28 +1237,28 @@ private fun WhatsNewDialog(
     val features = remember {
         listOf(
             WhatsNewFeatureItem(
-                title = "Adaptive Note Card Colors",
-                badge = "CUSTOMIZE",
-                description = "Pick from 7 soft pastel colors (including Default) that subtly tint both note cards and the editor in light and dark mode—accessible right from the editor header.",
-                icon = Icons.Default.Palette
+                title = "Local Backup & Restore + Save Passphrase",
+                badge = "BACKUP",
+                description = "Export and restore full backups (including tags and handwriting ink) right from Settings. Encrypted backups use generated-only passphrases that can be regenerated and saved as a .txt file—exporting the passphrase unlocks Export Encrypted.",
+                icon = Icons.Default.Download
             ),
             WhatsNewFeatureItem(
-                title = "Inline Text Highlights",
-                badge = "EDITOR",
-                description = "Highlight text directly from the editor toolbar with a compact popover offering 5 soft adaptive highlight colors plus a quick Clear option.",
-                icon = Icons.Default.Highlight
+                title = "Rollable Sort Menu",
+                badge = "ORGANIZE",
+                description = "Sort notes from the header by Manual order, Last updated, Date created, Title (A–Z), or Card color while always keeping pinned notes prioritized at the top.",
+                icon = Icons.AutoMirrored.Filled.Sort
             ),
             WhatsNewFeatureItem(
-                title = "Text Alignment & Line Spacing Fixes",
-                badge = "FIXES",
-                description = "Fixed text alignment behavior across Web and Android, eliminated extra blank spacing between aligned lines in the Android editor, resolved deprecated icon warnings, and ensured color changes save reliably.",
-                icon = Icons.AutoMirrored.Filled.FormatAlignLeft
+                title = "Undo Snackbar for Trash & Archive",
+                badge = "SAFETY",
+                description = "Archiving or moving notes to Trash now shows a quick Undo snackbar cleanly positioned above the navigation bar so accidental moves can be reversed instantly.",
+                icon = Icons.AutoMirrored.Filled.Undo
             ),
             WhatsNewFeatureItem(
-                title = "Cleaner Settings Page",
-                badge = "UI UPDATE",
-                description = "Removed the redundant subtitle, haptics \"Test\" chip, and uniform card rhythm, trimmed unnecessary row icons, swapped Danger Zone to a warning triangle, outlined the Check update button, and turned Welcome Tour, What's New, and Telegram Community into clean list rows.",
-                icon = Icons.Default.Settings
+                title = "Smoother Views, Navbar Glow & Color PNGs",
+                badge = "POLISH",
+                description = "Eliminated the first-switch lag between Grid and Column views, added a smooth moving glow effect across the navigation bar pill, and applied selected note card colors to exported PNG images.",
+                icon = Icons.Default.AutoAwesome
             )
         )
     }
@@ -1381,6 +1446,7 @@ private fun WhatsNewDialog(
 private fun AuroraFabHost(
     selectedTabFlow: StateFlow<Int>,
     isSelectionVisible: Boolean,
+    isUndoVisible: Boolean = false,
     onCreateTextNote: () -> Unit,
     onCreateHandwritingNote: () -> Unit,
     onFabPositioned: (Float, Float, Float) -> Unit
@@ -1390,12 +1456,14 @@ private fun AuroraFabHost(
     var isExpanded by remember { mutableStateOf(false) }
 
     if (selectedTab == 0 && !isSelectionVisible) {
+        val baseBottom = if (adaptive.isCompactHeightLandscape) 2.dp else if (adaptive.isTablet) 6.dp else 0.dp
+        val undoOffset = if (isUndoVisible && !adaptive.isTablet) 68.dp else 0.dp
         Column(
             horizontalAlignment = Alignment.End,
             verticalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier.padding(
                 end = if (adaptive.isTablet) 12.dp else 0.dp,
-                bottom = if (adaptive.isCompactHeightLandscape) 2.dp else if (adaptive.isTablet) 6.dp else 0.dp
+                bottom = baseBottom + undoOffset
             )
         ) {
             AnimatedVisibility(

@@ -22,9 +22,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ChevronLeft
+import androidx.compose.material.icons.automirrored.filled.ChevronRight
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ChevronLeft
-import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
@@ -46,8 +46,10 @@ import com.aurora.notes.ui.components.MorphingNotesGrid
 import com.aurora.notes.ui.components.NoteCard
 import com.aurora.notes.ui.components.SelectionActionBarState
 import com.aurora.notes.ui.components.ShareNoteDialog
+import com.aurora.notes.ui.components.SortMenuRollableButton
 import com.aurora.notes.ui.components.ViewModeRollableButton
 import com.aurora.notes.ui.components.rememberAuroraAdaptiveLayout
+import com.aurora.notes.util.NoteSortOption
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.material.icons.filled.Lock
@@ -76,6 +78,8 @@ fun NotesScreen(
     onSelectCategory: (String) -> Unit,
     isGridView: Boolean,
     onSelectGridView: (Boolean) -> Unit,
+    sortOption: NoteSortOption = NoteSortOption.MANUAL,
+    onSelectSortOption: ((NoteSortOption) -> Unit)? = null,
     onSelectNote: (Note) -> Unit,
     onTogglePin: (Note) -> Unit,
     onDeleteNote: (String) -> Unit,
@@ -862,6 +866,15 @@ fun NotesScreen(
 
                     Spacer(modifier = Modifier.width(6.dp))
 
+                    if (onSelectSortOption != null) {
+                        SortMenuRollableButton(
+                            sortOption = sortOption,
+                            onSelectSortOption = onSelectSortOption,
+                            buttonSize = if (adaptive.isCompactHeightLandscape) 38.dp else 44.dp
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                    }
+
                     ViewModeRollableButton(
                         isGridView = isGridView,
                         onSelectGridView = onSelectGridView,
@@ -920,6 +933,15 @@ fun NotesScreen(
                 )
 
                 Spacer(modifier = Modifier.width(8.dp))
+
+                if (onSelectSortOption != null) {
+                    SortMenuRollableButton(
+                        sortOption = sortOption,
+                        onSelectSortOption = onSelectSortOption,
+                        buttonSize = 44.dp
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                }
 
                 ViewModeRollableButton(
                     isGridView = isGridView,
@@ -1310,7 +1332,7 @@ fun NotesScreen(
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
-                                        imageVector = Icons.Default.ChevronLeft,
+                                        imageVector = Icons.AutoMirrored.Filled.ChevronLeft,
                                         contentDescription = "Hide tags",
                                         tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f),
                                         modifier = Modifier.size(16.dp)
@@ -1440,7 +1462,7 @@ fun NotesScreen(
                                     )
                                     Spacer(modifier = Modifier.width(3.dp))
                                     Icon(
-                                        imageVector = Icons.Default.ChevronRight,
+                                        imageVector = Icons.AutoMirrored.Filled.ChevronRight,
                                         contentDescription = "Open tags",
                                         tint = AuroraRoyalViolet,
                                         modifier = Modifier.size(15.dp)

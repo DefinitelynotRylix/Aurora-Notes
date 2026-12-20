@@ -2801,7 +2801,25 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
     if (plainText && /((?:https?:\/\/|www\.)[^\s<>"']+)/i.test(plainText)) {
       e.preventDefault();
       const linkedHtml = convertPlainTextToLinkedHtml(plainText);
-      document.execCommand('insertHTML', false, `${linkedHtml}&nbsp;`);
+      const selection = window.getSelection();
+      if (selection && selection.rangeCount > 0) {
+        const range = selection.getRangeAt(0);
+        range.deleteContents();
+        const fragment = range.createContextualFragment(`${linkedHtml}\u00A0`);
+        const lastInserted = fragment.lastChild;
+        range.insertNode(fragment);
+        if (lastInserted) {
+          const nextRange = document.createRange();
+          nextRange.setStartAfter(lastInserted);
+          nextRange.collapse(true);
+          selection.removeAllRanges();
+          selection.addRange(nextRange);
+        }
+      } else if (editorRef.current) {
+        const range = document.createRange();
+        const fragment = range.createContextualFragment(`${linkedHtml}\u00A0`);
+        editorRef.current.appendChild(fragment);
+      }
       isBodyPasteRef.current = false;
       if (editorRef.current) {
         syncBodyTextSnapshot(editorRef.current);

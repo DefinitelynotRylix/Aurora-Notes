@@ -100,8 +100,9 @@ fun ViewModeRollableButton(
             )
             isPopupMounted = false
             isCommittingSelection = false
-            // Run Grid <-> Column relayout cleanly after the rollable window finishes closing
+            // Yield one frame so Android finishes destroying the Popup window before relayout + RenderNode creation
             if (isChanging) {
+                withFrameNanos { }
                 onSelectGridView(targetIsGrid)
             }
         }

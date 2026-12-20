@@ -13,13 +13,19 @@ import com.aurora.notes.model.InkPage
 import com.aurora.notes.model.InkStroke
 import com.aurora.notes.model.Note
 import com.aurora.notes.model.NoteType
+import com.aurora.notes.util.BackupImportMode
+import com.aurora.notes.util.BackupManager
+import com.aurora.notes.util.BackupPayload
 import com.aurora.notes.util.MarkdownNoteParser
+import com.aurora.notes.util.NoteSortOption
 import com.aurora.notes.util.PrivateStorageStats
 import com.aurora.notes.util.StorageCleanupReport
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -44,8 +50,23 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         private const val KEY_HAPTICS_ENABLED = "key_haptics_enabled_v1"
         private const val KEY_DB_ENCRYPTION_ENABLED = "key_room_db_encryption_enabled_v1"
         private const val KEY_TAGS_RAIL_EXPANDED = "key_tags_rail_expanded_v1"
+        private const val KEY_SORT_OPTION = "key_sort_option_v1"
         private val HTML_TAG_REGEX = Regex("<[^>]*>")
     }
+
+    enum class UndoActionKind {
+        TRASH,
+        ARCHIVE
+    }
+
+    data class PendingUndoAction(
+        val id: Long,
+        val kind: UndoActionKind,
+        val message: String,
+        val previousNotes: List<Note>,
+        val previousUserTags: List<String>,
+        val previousSelectedCategory: String
+    )
 
     private val prefs = application.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     private val gson = Gson()
@@ -123,6 +144,13 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _isTagsRailExpanded = MutableStateFlow(prefs.getBoolean(KEY_TAGS_RAIL_EXPANDED, true))
     val isTagsRailExpanded: StateFlow<Boolean> = _isTagsRailExpanded.asStateFlow()
+
+    private val _sortOption = MutableStateFlow(NoteSortOption.fromId(prefs.getString(KEY_SORT_OPTION, null)))
+    val sortOption: StateFlow<NoteSortOption> = _sortOption.asStateFlow()
+
+    private val _pendingUndo = MutableStateFlow<PendingUndoAction?>(null)
+    val pendingUndo: StateFlow<PendingUndoAction?> = _pendingUndo.asStateFlow()
+    private var undoDismissJob: Job? = null
 
     private val _storageStats = MutableStateFlow(
         PrivateStorageStats(
@@ -327,6 +355,69 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
             _isTagsRailExpanded.value = expanded
         }
         prefs.edit().putBoolean(KEY_TAGS_RAIL_EXPANDED, expanded).apply()
+    }
+
+    fun setSortOption(option: NoteSortOption) {
+        if (_sortOption.value != option) {
+            _sortOption.value = option
+        }
+        prefs.edit().putString(KEY_SORT_OPTION, option.id).apply()
+    }
+
+    private fun pushUndoAction(
+        kind: UndoActionKind,
+        affectedNotes: List<Note>,
+        previousTags: List<String>,
+        previousCategory: String
+    ) {
+        if (affectedNotes.isEmpty()) return
+        undoDismissJob?.cancel()
+        val count = affectedNotes.size
+        val hasHidden = affectedNotes.any { it.isHidden }
+        val message = when (kind) {
+            UndoActionKind.ARCHIVE -> when {
+                hasHidden -> if (count == 1) "Note archived" else "$count notes archived"
+                else -> if (count == 1) "Moved to Archive" else "$count notes archived"
+            }
+            UndoActionKind.TRASH -> when {
+                hasHidden -> if (count == 1) "Note moved to Trash" else "$count notes moved to Trash"
+                else -> if (count == 1) "Moved to Trash" else "$count notes moved to Trash"
+            }
+        }
+        val action = PendingUndoAction(
+            id = System.currentTimeMillis(),
+            kind = kind,
+            message = message,
+            previousNotes = affectedNotes,
+            previousUserTags = previousTags,
+            previousSelectedCategory = previousCategory
+        )
+        _pendingUndo.value = action
+        undoDismissJob = viewModelScope.launch {
+            delay(5200L)
+            if (_pendingUndo.value?.id == action.id) {
+                _pendingUndo.value = null
+            }
+        }
+    }
+
+    fun dismissPendingUndo() {
+        undoDismissJob?.cancel()
+        undoDismissJob = null
+        _pendingUndo.value = null
+    }
+
+    fun undoPendingAction() {
+        val action = _pendingUndo.value ?: return
+        dismissPendingUndo()
+        if (action.kind == UndoActionKind.ARCHIVE) {
+            persistUserTags(action.previousUserTags)
+            _selectedCategory.value = action.previousSelectedCategory
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.restoreNotesSnapshot(action.previousNotes)
+            _storageStats.value = repository.getStorageStats()
+        }
     }
 
     private fun checkAndConsumeWhatsNewOnce(): Boolean {
@@ -832,6 +923,12 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun archiveNote(id: String) {
+        val snapshot = allActiveNotes.value.filter { it.id == id }
+        val prevTags = _userTags.value
+        val prevCategory = _selectedCategory.value
+        if (snapshot.isNotEmpty()) {
+            pushUndoAction(UndoActionKind.ARCHIVE, snapshot, prevTags, prevCategory)
+        }
         reconcileTagsOnArchive(setOf(id))
         viewModelScope.launch(Dispatchers.IO) {
             repository.archiveNote(id)
@@ -841,7 +938,14 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
 
     fun archiveNotesBatch(ids: List<String>) {
         if (ids.isEmpty()) return
-        reconcileTagsOnArchive(ids.toSet())
+        val idSet = ids.toSet()
+        val snapshot = allActiveNotes.value.filter { it.id in idSet }
+        val prevTags = _userTags.value
+        val prevCategory = _selectedCategory.value
+        if (snapshot.isNotEmpty()) {
+            pushUndoAction(UndoActionKind.ARCHIVE, snapshot, prevTags, prevCategory)
+        }
+        reconcileTagsOnArchive(idSet)
         viewModelScope.launch(Dispatchers.IO) {
             repository.archiveNotesBatch(ids)
             _storageStats.value = repository.getStorageStats()
@@ -1004,6 +1108,11 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun moveToTrash(id: String) {
+        val snapshot = (allActiveNotes.value + allArchivedNotes.value + allHiddenNotes.value)
+            .filter { it.id == id && !it.isDeleted }
+        if (snapshot.isNotEmpty()) {
+            pushUndoAction(UndoActionKind.TRASH, snapshot, _userTags.value, _selectedCategory.value)
+        }
         viewModelScope.launch(Dispatchers.IO) {
             repository.moveToTrash(id)
             _storageStats.value = repository.getStorageStats()
@@ -1012,9 +1121,78 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
 
     fun moveToTrashBatch(ids: List<String>) {
         if (ids.isEmpty()) return
+        val idSet = ids.toSet()
+        val snapshot = (allActiveNotes.value + allArchivedNotes.value + allHiddenNotes.value)
+            .filter { it.id in idSet && !it.isDeleted }
+        if (snapshot.isNotEmpty()) {
+            pushUndoAction(UndoActionKind.TRASH, snapshot, _userTags.value, _selectedCategory.value)
+        }
         viewModelScope.launch(Dispatchers.IO) {
             repository.moveToTrashBatch(ids)
             _storageStats.value = repository.getStorageStats()
+        }
+    }
+
+    suspend fun exportBackupJson(passphrase: String): Pair<String, Boolean> =
+        withContext(Dispatchers.IO) {
+            val allNotesSnapshot = repository.getAllNotesDecryptedSnapshot()
+            val inkSnapshot = repository.getAllInkSnapshot()
+            val payload = BackupPayload(
+                notes = allNotesSnapshot,
+                customCategories = _userTags.value,
+                hiddenCategories = _hiddenUserTags.value,
+                inkData = inkSnapshot
+            )
+            BackupManager.exportBackupToJson(payload, passphrase)
+        }
+
+    fun importBackupPayload(
+        payload: BackupPayload,
+        mode: BackupImportMode,
+        onComplete: (String) -> Unit
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val existingNotes = repository.getAllNotesDecryptedSnapshot()
+            val mergeResult = BackupManager.mergeNotes(existingNotes, payload.notes, mode)
+            val nextRegularTags = BackupManager.mergeTags(_userTags.value, payload.customCategories, mode)
+            val nextHiddenTags = BackupManager.mergeTags(_hiddenUserTags.value, payload.hiddenCategories, mode)
+
+            val existingInk = if (mode == BackupImportMode.REPLACE) {
+                com.aurora.notes.util.BackupInkData()
+            } else {
+                repository.getAllInkSnapshot()
+            }
+            val combinedPages = (existingInk.pages + payload.inkData.pages).distinctBy { it.id }
+            val combinedStrokes = (existingInk.strokes + payload.inkData.strokes).distinctBy { it.id }
+
+            repository.importBackupNotesAndInk(
+                notes = mergeResult.notes,
+                inkData = com.aurora.notes.util.BackupInkData(
+                    pages = combinedPages,
+                    strokes = combinedStrokes
+                ),
+                mode = mode
+            )
+            val stats = repository.getStorageStats()
+
+            withContext(Dispatchers.Main) {
+                persistUserTags(nextRegularTags)
+                persistHiddenUserTags(nextHiddenTags)
+                _storageStats.value = stats
+                if (mode == BackupImportMode.REPLACE) {
+                    _selectedCategory.value = "All"
+                    _selectedArchiveCategory.value = "All"
+                    _selectedHiddenCategory.value = "All"
+                    dismissPendingUndo()
+                    onComplete(
+                        "Replaced with ${mergeResult.addedCount} ${if (mergeResult.addedCount == 1) "note" else "notes"} from backup."
+                    )
+                } else {
+                    onComplete(
+                        "Merged backup: ${mergeResult.addedCount} added, ${mergeResult.updatedCount} updated, ${mergeResult.keptExistingCount} kept."
+                    )
+                }
+            }
         }
     }
 

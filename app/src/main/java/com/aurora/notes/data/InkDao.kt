@@ -78,4 +78,16 @@ interface InkDao {
             }
         }
     }
+
+    @Query("SELECT * FROM inkPages ORDER BY noteId ASC, pageIndex ASC")
+    suspend fun getAllPagesSnapshot(): List<InkPage>
+
+    @Query("SELECT * FROM inkStrokes ORDER BY pageId ASC, zOrder ASC")
+    suspend fun getAllStrokesSnapshot(): List<InkStroke>
+
+    @Upsert
+    suspend fun upsertPages(pages: List<InkPage>)
+
+    @Query("DELETE FROM inkPages")
+    suspend fun deleteAllPages()
 }

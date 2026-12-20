@@ -1,6 +1,8 @@
 import React from 'react';
 import { Search } from 'lucide-react';
 import { ViewModeRollableButton } from './ViewModeRollableButton';
+import { SortMenuRollableButton } from './SortMenuRollableButton';
+import { NoteSortOption } from '../utils/editorRules';
 
 interface LiquidHeaderProps {
   searchQuery: string;
@@ -8,6 +10,9 @@ interface LiquidHeaderProps {
   isGridView: boolean;
   onSelectGridView: (isGrid: boolean) => void;
   showViewModeSwitcher?: boolean;
+  sortOption?: NoteSortOption;
+  onSelectSortOption?: (option: NoteSortOption) => void;
+  showSortMenu?: boolean;
   noteCount: number;
   compactLandscape?: boolean;
 }
@@ -18,6 +23,9 @@ export const LiquidHeader: React.FC<LiquidHeaderProps> = ({
   isGridView,
   onSelectGridView,
   showViewModeSwitcher = true,
+  sortOption = 'manual',
+  onSelectSortOption,
+  showSortMenu = false,
   noteCount,
   compactLandscape = false,
 }) => {
@@ -31,7 +39,7 @@ export const LiquidHeader: React.FC<LiquidHeaderProps> = ({
       <div
         className="max-w-6xl mx-auto flex items-center justify-between gap-2.5"
       >
-        {/* Search Bar & Rollable View Switcher */}
+        {/* Search Bar & Rollable Sort / View Switchers */}
         <div className="flex items-center gap-2 w-full">
           <div className="relative flex-1">
             <Search className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#797487] dark:text-[#A39BAC] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -57,13 +65,22 @@ export const LiquidHeader: React.FC<LiquidHeaderProps> = ({
             )}
           </div>
 
-          {showViewModeSwitcher && (
+          {(showSortMenu || showViewModeSwitcher) && (
             <div className="flex items-center gap-1.5 shrink-0">
-              <ViewModeRollableButton
-                isGridView={isGridView}
-                onSelectGridView={onSelectGridView}
-                compact={compactLandscape}
-              />
+              {showSortMenu && onSelectSortOption && (
+                <SortMenuRollableButton
+                  sortOption={sortOption}
+                  onSelectSortOption={onSelectSortOption}
+                  compact={compactLandscape}
+                />
+              )}
+              {showViewModeSwitcher && (
+                <ViewModeRollableButton
+                  isGridView={isGridView}
+                  onSelectGridView={onSelectGridView}
+                  compact={compactLandscape}
+                />
+              )}
             </div>
           )}
         </div>

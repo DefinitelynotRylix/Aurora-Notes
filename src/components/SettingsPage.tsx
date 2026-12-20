@@ -6,6 +6,7 @@ import {
   Moon,
   Monitor,
   Download,
+  Upload,
   Smartphone,
   AlertTriangle,
   CheckCircle2,
@@ -22,7 +23,13 @@ import {
   verifyWithAndroidNativeLock,
   setNativeLockEnabled,
 } from '../utils/nativeAuth';
-import { compareReleaseVersions, extractReleaseRunNumber } from '../utils/editorRules';
+import {
+  BackupImportMode,
+  BackupPayload,
+  compareReleaseVersions,
+  extractReleaseRunNumber,
+} from '../utils/editorRules';
+import { ExportBackupModal, ImportBackupModal } from './BackupDialogs';
 import {
   getAppVersion,
   getAppBuildCode,
@@ -50,6 +57,9 @@ interface SettingsPageProps {
   onAddCategory: (category: string) => void;
   onRemoveCategory: (category: string) => void;
   notes: Note[];
+  allNotes?: Note[];
+  hiddenCategories?: string[];
+  onImportBackup?: (payload: BackupPayload<Note>, mode: BackupImportMode) => string;
   onWipeData: () => void;
   onOpenWelcomeTour?: () => void;
   onOpenWhatsNew?: () => void;
@@ -60,12 +70,20 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   onSelectTheme,
   isHapticsEnabled = true,
   onToggleHaptics,
+  customCategories,
+  notes,
+  allNotes,
+  hiddenCategories = [],
+  onImportBackup,
   onWipeData,
   onOpenWelcomeTour,
   onOpenWhatsNew,
 }) => {
   const [isDangerZoneExpanded, setIsDangerZoneExpanded] = useState(false);
   const [showWipeConfirm, setShowWipeConfirm] = useState(false);
+  const [showExportBackupModal, setShowExportBackupModal] = useState(false);
+  const [showImportBackupModal, setShowImportBackupModal] = useState(false);
+  const [backupStatusMsg, setBackupStatusMsg] = useState<string | null>(null);
 
   // App Version & Self-Update State
   const [installedVersion, setInstalledVersion] = useState<string>(() => getAppVersion());
@@ -462,7 +480,77 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         </div>
       </section>
 
-      {/* 4. Help (Flat rows, ALL rows have leading icons for strict parity) */}
+      {/* 4. Backup & Restore (Flat rows, ALL rows have leading icons for strict parity) */}
+      <section className="space-y-1.5" data-testid="settings-backup-section">
+        <h3 className="text-[11px] font-bold uppercase tracking-wider text-[#6E677D] dark:text-[#A39BAC] px-1">
+          Backup
+        </h3>
+
+        <div className="divide-y divide-[#E4D9F4] dark:divide-[#2D233D] border-y border-[#E4D9F4]/80 dark:border-[#2D233D]/80">
+          <button
+            type="button"
+            data-testid="settings-export-backup-btn"
+            disabled={(allNotes?.length ?? 0) === 0}
+            onClick={() => {
+              if ((allNotes?.length ?? 0) === 0) return;
+              setBackupStatusMsg(null);
+              setShowExportBackupModal(true);
+            }}
+            className="w-full py-2.5 px-1 flex items-center justify-between gap-3 text-left transition-colors enabled:hover:bg-[#F4EBFF]/40 enabled:dark:hover:bg-[#1F182A]/70 enabled:cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <Download className="w-4 h-4 text-[#5925DC] dark:text-[#C296FD] shrink-0" />
+              <div className="min-w-0">
+                <div className="text-[13px] font-semibold text-[#1E1A24] dark:text-[#F7EEFC]">
+                  Export Backup
+                </div>
+                <div className="text-[11px] text-[#797487] dark:text-[#A39BAC] truncate">
+                  {(allNotes?.length ?? 0) === 0
+                    ? 'Create a note first to export a backup'
+                    : 'Save all notes as JSON or encrypted backup file'}
+                </div>
+              </div>
+            </div>
+            <ChevronRight className="w-4 h-4 text-[#797487] dark:text-[#A39BAC] shrink-0" />
+          </button>
+
+          <button
+            type="button"
+            data-testid="settings-import-backup-btn"
+            onClick={() => {
+              setBackupStatusMsg(null);
+              setShowImportBackupModal(true);
+            }}
+            className="w-full py-2.5 px-1 flex items-center justify-between gap-3 text-left hover:bg-[#F4EBFF]/40 dark:hover:bg-[#1F182A]/70 transition-colors cursor-pointer"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <Upload className="w-4 h-4 text-[#5925DC] dark:text-[#C296FD] shrink-0" />
+              <div className="min-w-0">
+                <div className="text-[13px] font-semibold text-[#1E1A24] dark:text-[#F7EEFC]">
+                  Import Backup
+                </div>
+                <div className="text-[11px] text-[#797487] dark:text-[#A39BAC] truncate">
+                  Merge or restore from a saved backup file
+                </div>
+              </div>
+            </div>
+            <ChevronRight className="w-4 h-4 text-[#797487] dark:text-[#A39BAC] shrink-0" />
+          </button>
+        </div>
+
+        {backupStatusMsg && (
+          <div
+            role="status"
+            data-testid="settings-backup-status"
+            className="p-2.5 rounded-xl bg-[#F4EBFF] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD] border border-[#D8C5F8] dark:border-[#4B3966] text-[11px] font-medium flex items-center gap-1.5"
+          >
+            <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+            <span>{backupStatusMsg}</span>
+          </div>
+        )}
+      </section>
+
+      {/* 5. Help (Flat rows, ALL rows have leading icons for strict parity) */}
       <section className="space-y-1.5">
         <h3 className="text-[11px] font-bold uppercase tracking-wider text-[#6E677D] dark:text-[#A39BAC] px-1">
           Help
@@ -649,6 +737,26 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           </AnimatePresence>
         </div>
       </section>
+
+      <ExportBackupModal
+        isOpen={showExportBackupModal}
+        onClose={() => setShowExportBackupModal(false)}
+        allNotes={allNotes ?? notes}
+        customCategories={customCategories}
+        hiddenCategories={hiddenCategories}
+        onExportComplete={(msg) => setBackupStatusMsg(msg)}
+      />
+
+      <ImportBackupModal
+        isOpen={showImportBackupModal}
+        onClose={() => setShowImportBackupModal(false)}
+        onImportPayload={(payload, mode) => {
+          if (onImportBackup) {
+            const summary = onImportBackup(payload, mode);
+            setBackupStatusMsg(summary);
+          }
+        }}
+      />
     </div>
   );
 };

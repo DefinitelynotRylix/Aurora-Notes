@@ -190,10 +190,30 @@ fun MorphingNotesGrid(
     val slotBoundsMap = remember { HashMap<Int, Rect>() }
     val cardBoundsMap = remember { HashMap<String, Rect>() }
 
+    // Latch view mode per tab so switching Grid <-> Column on the active tab never
+    // forces hidden preloaded tabs (Archive / Trash) to recompose and re-measure all cards.
+    var effectiveGridView by remember { mutableStateOf(isGridView) }
+    var pendingHiddenModeSync by remember { mutableStateOf(false) }
+    val isTabCurrentlyVisibleNow = selectedTabFlow == null || tabIndex < 0 || selectedTabFlow.value == tabIndex
+    if (isTabCurrentlyVisibleNow && effectiveGridView != isGridView) {
+        effectiveGridView = isGridView
+    } else if (!isTabCurrentlyVisibleNow && effectiveGridView != isGridView) {
+        pendingHiddenModeSync = true
+    }
+    LaunchedEffect(selectedTabFlow, tabIndex, isGridView) {
+        if (selectedTabFlow != null && tabIndex >= 0) {
+            selectedTabFlow.collect { activeTabIdx ->
+                if (activeTabIdx == tabIndex && effectiveGridView != isGridView) {
+                    effectiveGridView = isGridView
+                }
+            }
+        }
+    }
+
     // True GPU FLIP Grid <-> Column morph state (captured synchronously before Layout measures)
     val morphAnim = remember { Animatable(1f) }
     val morphStartRectMap = remember { HashMap<String, Rect>() }
-    var lastGridViewMode by remember { mutableStateOf(isGridView) }
+    var lastGridViewMode by remember { mutableStateOf(effectiveGridView) }
     var morphActive by remember { mutableStateOf(false) }
     var morphNeedsSnap by remember { mutableStateOf(false) }
     var previousLayoutHeight by remember { mutableIntStateOf(0) }
@@ -201,11 +221,12 @@ fun MorphingNotesGrid(
     var previousCount by remember { mutableIntStateOf(-1) }
 
     // Capture old full card bounds BEFORE Layout measures at the new mode so Frame 0 has ZERO snap.
-    // Skip morph animations on hidden preloaded tabs so toggling Grid <-> Column never animates invisible screens.
-    if (isGridView != lastGridViewMode) {
+    // Skip morph animations on hidden preloaded tabs so returning to a tab settles immediately.
+    if (effectiveGridView != lastGridViewMode) {
         val isTabCurrentlyVisible = selectedTabFlow == null || tabIndex < 0 || selectedTabFlow.value == tabIndex
+        val shouldAnimateMorph = isTabCurrentlyVisible && !pendingHiddenModeSync
         morphStartRectMap.clear()
-        if (isTabCurrentlyVisible) {
+        if (shouldAnimateMorph) {
             for ((id, rect) in cardBoundsMap) {
                 if (rect.width > 0f && rect.height > 0f) {
                     morphStartRectMap[id] = rect
@@ -213,8 +234,9 @@ fun MorphingNotesGrid(
             }
         }
         morphStartLayoutHeight = previousLayoutHeight
-        lastGridViewMode = isGridView
-        if (isTabCurrentlyVisible && morphStartRectMap.isNotEmpty()) {
+        lastGridViewMode = effectiveGridView
+        pendingHiddenModeSync = false
+        if (shouldAnimateMorph && morphStartRectMap.isNotEmpty()) {
             morphActive = true
             morphNeedsSnap = true
         } else {
@@ -248,10 +270,13 @@ fun MorphingNotesGrid(
         }
     }
 
-    // Run true FLIP morph animation whenever Grid <-> Column toggles (cancels cleanly on rapid taps)
-    LaunchedEffect(isGridView) {
+    // Run true FLIP morph animation whenever effectiveGridView toggles (cancels cleanly on rapid taps).
+    // Yield one frame after snapTo(0f) so cold card width measurement and hardware layer allocation
+    // complete cleanly before the easing clock begins.
+    LaunchedEffect(effectiveGridView) {
         if (morphActive) {
             morphAnim.snapTo(0f)
+            withFrameNanos { }
             morphNeedsSnap = false
             morphAnim.animateTo(
                 targetValue = 1f,
@@ -696,12 +721,12 @@ fun MorphingNotesGrid(
             val vGap = verticalSpacing.roundToPx()
 
             val totalWidthDp = totalWidth / density.density
-            val colCount = computeAdaptiveGridColumnsDp(totalWidthDp, isGridView)
+            val colCount = computeAdaptiveGridColumnsDp(totalWidthDp, effectiveGridView)
             val singleColMaxPx = with(density) { 760.dp.roundToPx() }
             val gridItemWidth = ((totalWidth - hGap * (colCount - 1)) / colCount).coerceAtLeast(1)
             val singleColumnWidth = min(totalWidth, singleColMaxPx).coerceAtLeast(1)
             val singleColumnOffsetX = ((totalWidth - singleColumnWidth) / 2).coerceAtLeast(0)
-            val targetItemWidth = if (isGridView) gridItemWidth else singleColumnWidth
+            val targetItemWidth = if (effectiveGridView) gridItemWidth else singleColumnWidth
 
             val itemConstraints = Constraints.fixedWidth(targetItemWidth)
             val placeables = measurables.map { measurable ->
@@ -730,7 +755,7 @@ fun MorphingNotesGrid(
             val slotTargetY = IntArray(effectiveOrderIds.size)
             slotBoundsMap.clear()
 
-            val targetTotalHeight: Int = if (isGridView) {
+            val targetTotalHeight: Int = if (effectiveGridView) {
                 val colHeights = IntArray(colCount) { 0 }
                 for (slotIdx in effectiveOrderIds.indices) {
                     val origIdx = idToOrigIndex[effectiveOrderIds[slotIdx]] ?: slotIdx
@@ -824,6 +849,9 @@ fun MorphingNotesGrid(
                     }
                 }
                 val maxWaveRadius = max(totalWidth * 1.15f, minGlowRadiusPx)
+                val scrollTop = if (isMorphRunning) scrollState.value.toFloat() else 0f
+                val visMinY = scrollTop - viewportSpanPx * 0.75f
+                val visMaxY = scrollTop + viewportSpanPx * 1.75f
 
                 for (slotIdx in effectiveOrderIds.indices) {
                     val id = effectiveOrderIds[slotIdx]
@@ -908,12 +936,14 @@ fun MorphingNotesGrid(
                     val finalDrawX = (drawXf + wavePushX).roundToInt()
                     val finalDrawY = (drawYf + wavePushY).roundToInt()
 
-                    cardBoundsMap[id] = Rect(
-                        left = drawXf + wavePushX,
-                        top = drawYf + wavePushY,
-                        right = drawXf + wavePushX + targetItemWidth.toFloat(),
-                        bottom = drawYf + wavePushY + itemH.toFloat()
-                    )
+                    if (!isMorphRunning || id == activeDragId || id == activeDropId) {
+                        cardBoundsMap[id] = Rect(
+                            left = drawXf + wavePushX,
+                            top = drawYf + wavePushY,
+                            right = drawXf + wavePushX + targetItemWidth.toFloat(),
+                            bottom = drawYf + wavePushY + itemH.toFloat()
+                        )
+                    }
 
                     when {
                         id == activeDragId -> {
@@ -949,9 +979,6 @@ fun MorphingNotesGrid(
                         }
                         isMorphRunning -> {
                             val startRect = morphStartRectMap[id]
-                            val scrollTop = scrollState.value.toFloat()
-                            val visMinY = scrollTop - viewportSpanPx * 0.75f
-                            val visMaxY = scrollTop + viewportSpanPx * 1.75f
                             val intersectsStart = startRect != null &&
                                 startRect.bottom >= visMinY && startRect.top <= visMaxY
                             val intersectsTarget = (ty + itemH) >= visMinY && ty <= visMaxY

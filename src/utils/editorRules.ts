@@ -1893,6 +1893,48 @@ export function computeSyncedPillStep(
   };
 }
 
+export interface NavbarGlowState {
+  /** Normalized horizontal center [0, 1] across the full navbar width */
+  centerFraction: number;
+  /** Spread fraction relative to navbar width for the moving rim/halo */
+  spreadFraction: number;
+  /** Border highlight opacity multiplier [0, 1] */
+  borderOpacity: number;
+  /** Outer ambient halo opacity multiplier [0, 1] */
+  haloOpacity: number;
+  /** Subtle inner glass track blush opacity multiplier [0, 1] */
+  trackOpacity: number;
+}
+
+/**
+ * Computes normalized glow coordinates and intensities so the purpleish border rim,
+ * outer ambient halo, and inner track tint glide smoothly in lockstep with the active
+ * navigation pill during taps, hold-drags, and horizontal page swipes.
+ */
+export function computeNavbarGlowState(
+  leftSlot: number,
+  rightSlot: number,
+  tabCount: number,
+  isHeld = false
+): NavbarGlowState {
+  const safeCount = Math.max(1, Number.isFinite(tabCount) ? tabCount : 4);
+  const safeLeft = Number.isFinite(leftSlot) ? leftSlot : 0;
+  const safeRight = Number.isFinite(rightSlot) ? rightSlot : safeLeft + 1;
+  const rawCenter = (safeLeft + safeRight) * 0.5 / safeCount;
+  const centerFraction = Math.max(0, Math.min(1, rawCenter));
+  const spanSlots = Math.max(0.92, safeRight - safeLeft);
+  const stretchBonus = Math.max(0, Math.min(0.18, (spanSlots - 1) * 0.45));
+  const spreadFraction = Math.max(0.32, Math.min(0.75, 0.52 + stretchBonus + (isHeld ? 0.08 : 0)));
+
+  return {
+    centerFraction,
+    spreadFraction,
+    borderOpacity: isHeld ? 1 : 0.88,
+    haloOpacity: isHeld ? 0.92 : 0.68,
+    trackOpacity: isHeld ? 0.85 : 0.6,
+  };
+}
+
 export const TAGS_RAIL_EXPANDED_STORAGE_KEY = 'aurora_tags_rail_expanded_v1';
 
 /**
@@ -2670,6 +2712,276 @@ export function applyCardColorToNotes<T extends { id: string; cardColor?: NoteCa
   });
 }
 
+export interface NotePngExportPalette {
+  outerBg: string;
+  cardBg: string;
+  cardBorder: string;
+  divider: string;
+  tagBg: string;
+  tagBorder: string;
+  tagText: string;
+  titleText: string;
+  dateText: string;
+  bodyText: string;
+  checkedText: string;
+  checkboxFill: string;
+  checkboxStroke: string;
+  bullet: string;
+  footerText: string;
+}
+
+const DARK_PNG_PALETTES: Record<NoteCardColor, NotePngExportPalette> = {
+  default: {
+    outerBg: '#0D0B14',
+    cardBg: '#161224',
+    cardBorder: '#4C2E85',
+    divider: '#2A243D',
+    tagBg: '#24193C',
+    tagBorder: '#6D28D9',
+    tagText: '#C4B5FD',
+    titleText: '#F5F3FF',
+    dateText: '#9CA3AF',
+    bodyText: '#EDE9FE',
+    checkedText: '#9CA3AF',
+    checkboxFill: '#7C3AED',
+    checkboxStroke: '#A78BFA',
+    bullet: '#A78BFA',
+    footerText: '#7C3AED',
+  },
+  lavender: {
+    outerBg: '#130E1D',
+    cardBg: '#251B36',
+    cardBorder: '#493469',
+    divider: '#3A2954',
+    tagBg: '#2F2245',
+    tagBorder: '#5B4083',
+    tagText: '#D8C7FC',
+    titleText: '#F5F3FF',
+    dateText: '#B5ACC6',
+    bodyText: '#ECE7F6',
+    checkedText: '#9C93AE',
+    checkboxFill: '#7C3AED',
+    checkboxStroke: '#A78BFA',
+    bullet: '#A78BFA',
+    footerText: '#A78BFA',
+  },
+  sky: {
+    outerBg: '#0D151F',
+    cardBg: '#182433',
+    cardBorder: '#2F4B6C',
+    divider: '#263D59',
+    tagBg: '#203247',
+    tagBorder: '#3C628E',
+    tagText: '#BBD9FB',
+    titleText: '#F2F7FD',
+    dateText: '#A6B8CC',
+    bodyText: '#E4EEF9',
+    checkedText: '#8EA0B5',
+    checkboxFill: '#7C3AED',
+    checkboxStroke: '#A78BFA',
+    bullet: '#A78BFA',
+    footerText: '#A78BFA',
+  },
+  sage: {
+    outerBg: '#0D1612',
+    cardBg: '#182620',
+    cardBorder: '#2E4D3E',
+    divider: '#253F33',
+    tagBg: '#20342B',
+    tagBorder: '#3B6752',
+    tagText: '#BBE6D0',
+    titleText: '#F2FAF5',
+    dateText: '#A6BEB1',
+    bodyText: '#E3F2EA',
+    checkedText: '#8DA598',
+    checkboxFill: '#7C3AED',
+    checkboxStroke: '#A78BFA',
+    bullet: '#A78BFA',
+    footerText: '#A78BFA',
+  },
+  amber: {
+    outerBg: '#18130C',
+    cardBg: '#2B2316',
+    cardBorder: '#564528',
+    divider: '#453720',
+    tagBg: '#3A2F1C',
+    tagBorder: '#6F5832',
+    tagText: '#F6DCAA',
+    titleText: '#FDF8EE',
+    dateText: '#C7BBA5',
+    bodyText: '#F4ECDD',
+    checkedText: '#ABA08C',
+    checkboxFill: '#7C3AED',
+    checkboxStroke: '#A78BFA',
+    bullet: '#A78BFA',
+    footerText: '#A78BFA',
+  },
+  rose: {
+    outerBg: '#190E14',
+    cardBg: '#2D1A23',
+    cardBorder: '#5A3346',
+    divider: '#482938',
+    tagBg: '#3C222F',
+    tagBorder: '#74425A',
+    tagText: '#F6C7DA',
+    titleText: '#FDF2F6',
+    dateText: '#C8ADB9',
+    bodyText: '#F5E5EC',
+    checkedText: '#AC929E',
+    checkboxFill: '#7C3AED',
+    checkboxStroke: '#A78BFA',
+    bullet: '#A78BFA',
+    footerText: '#A78BFA',
+  },
+  peach: {
+    outerBg: '#19110D',
+    cardBg: '#2D1F18',
+    cardBorder: '#5A3C2E',
+    divider: '#483024',
+    tagBg: '#3D2A20',
+    tagBorder: '#744D3B',
+    tagText: '#F8CEB8',
+    titleText: '#FDF5F1',
+    dateText: '#C8B3A7',
+    bodyText: '#F5E9E2',
+    checkedText: '#AC988C',
+    checkboxFill: '#7C3AED',
+    checkboxStroke: '#A78BFA',
+    bullet: '#A78BFA',
+    footerText: '#A78BFA',
+  },
+};
+
+const LIGHT_PNG_PALETTES: Record<NoteCardColor, NotePngExportPalette> = {
+  default: {
+    outerBg: '#F2EEF8',
+    cardBg: '#FFFFFF',
+    cardBorder: '#EADBFC',
+    divider: '#EADBFC',
+    tagBg: '#F4EBFF',
+    tagBorder: '#D9C8FC',
+    tagText: '#5925DC',
+    titleText: '#1E1A24',
+    dateText: '#6B6578',
+    bodyText: '#2C2736',
+    checkedText: '#797487',
+    checkboxFill: '#6D28D9',
+    checkboxStroke: '#7C3AED',
+    bullet: '#7C3AED',
+    footerText: '#6D28D9',
+  },
+  lavender: {
+    outerBg: '#E7DAFF',
+    cardBg: '#F4EEFF',
+    cardBorder: '#D9C8FC',
+    divider: '#DFD0FC',
+    tagBg: '#E9DDFD',
+    tagBorder: '#C9B2F7',
+    tagText: '#4D1FB8',
+    titleText: '#1E1A24',
+    dateText: '#5F5770',
+    bodyText: '#2C2736',
+    checkedText: '#726A82',
+    checkboxFill: '#6D28D9',
+    checkboxStroke: '#7C3AED',
+    bullet: '#7C3AED',
+    footerText: '#6D28D9',
+  },
+  sky: {
+    outerBg: '#D8EAFF',
+    cardBg: '#EDF5FF',
+    cardBorder: '#C3DDFC',
+    divider: '#C9E0FC',
+    tagBg: '#DCEBFF',
+    tagBorder: '#ADCFF9',
+    tagText: '#1E4E8C',
+    titleText: '#17212E',
+    dateText: '#516275',
+    bodyText: '#243242',
+    checkedText: '#67778A',
+    checkboxFill: '#6D28D9',
+    checkboxStroke: '#7C3AED',
+    bullet: '#7C3AED',
+    footerText: '#6D28D9',
+  },
+  sage: {
+    outerBg: '#D9F0E2',
+    cardBg: '#EDF7F1',
+    cardBorder: '#C1E2CE',
+    divider: '#C5E5D1',
+    tagBg: '#DBEFE3',
+    tagBorder: '#A6D6B9',
+    tagText: '#1E5C3B',
+    titleText: '#18261F',
+    dateText: '#50665B',
+    bodyText: '#24362C',
+    checkedText: '#677B71',
+    checkboxFill: '#6D28D9',
+    checkboxStroke: '#7C3AED',
+    bullet: '#7C3AED',
+    footerText: '#6D28D9',
+  },
+  amber: {
+    outerBg: '#FBE8C0',
+    cardBg: '#FFF6E5',
+    cardBorder: '#F2DBAE',
+    divider: '#F3DEB4',
+    tagBg: '#FAEBC9',
+    tagBorder: '#E7C88B',
+    tagText: '#7A4F0B',
+    titleText: '#261F14',
+    dateText: '#6B5E49',
+    bodyText: '#362D1E',
+    checkedText: '#80735E',
+    checkboxFill: '#6D28D9',
+    checkboxStroke: '#7C3AED',
+    bullet: '#7C3AED',
+    footerText: '#6D28D9',
+  },
+  rose: {
+    outerBg: '#FAD8E4',
+    cardBg: '#FDEEF3',
+    cardBorder: '#F2C6D6',
+    divider: '#F4CBD9',
+    tagBg: '#F9DCE6',
+    tagBorder: '#EBB1C6',
+    tagText: '#8A2448',
+    titleText: '#26171E',
+    dateText: '#6B525D',
+    bodyText: '#36232C',
+    checkedText: '#806873',
+    checkboxFill: '#6D28D9',
+    checkboxStroke: '#7C3AED',
+    bullet: '#7C3AED',
+    footerText: '#6D28D9',
+  },
+  peach: {
+    outerBg: '#FCE0CF',
+    cardBg: '#FFF1EA',
+    cardBorder: '#F4CDBB',
+    divider: '#F5D2C1',
+    tagBg: '#FBE2D4',
+    tagBorder: '#ECB8A0',
+    tagText: '#8F3D1A',
+    titleText: '#261B15',
+    dateText: '#6B564A',
+    bodyText: '#362820',
+    checkedText: '#806C60',
+    checkboxFill: '#6D28D9',
+    checkboxStroke: '#7C3AED',
+    bullet: '#7C3AED',
+    footerText: '#6D28D9',
+  },
+};
+
+export function getNotePngExportPalette(
+  cardColor?: string | null,
+  isDark: boolean = true
+): NotePngExportPalette {
+  const normalized = normalizeNoteCardColor(cardColor);
+  return isDark ? DARK_PNG_PALETTES[normalized] : LIGHT_PNG_PALETTES[normalized];
+}
+
 export type NoteHighlightColor = 'yellow' | 'purple' | 'green' | 'blue' | 'pink';
 
 export interface NoteHighlightColorOption {
@@ -2699,3 +3011,429 @@ export function normalizeHighlightColor(raw?: string | null): NoteHighlightColor
       return null;
   }
 }
+
+/* ============================================================================
+ * Note Sorting Options & Pure Sorter
+ * ========================================================================== */
+
+export type NoteSortOption =
+  | 'manual'
+  | 'updated_desc'
+  | 'created_desc'
+  | 'title_asc'
+  | 'color';
+
+export interface NoteSortOptionMeta {
+  id: NoteSortOption;
+  label: string;
+  shortLabel: string;
+}
+
+export const NOTE_SORT_OPTIONS: readonly NoteSortOptionMeta[] = [
+  { id: 'manual', label: 'Manual order', shortLabel: 'Manual' },
+  { id: 'updated_desc', label: 'Last updated', shortLabel: 'Updated' },
+  { id: 'created_desc', label: 'Date created', shortLabel: 'Created' },
+  { id: 'title_asc', label: 'Title (A–Z)', shortLabel: 'Title' },
+  { id: 'color', label: 'Card color', shortLabel: 'Color' },
+] as const;
+
+const COLOR_SORT_RANK: Record<NoteCardColor, number> = {
+  lavender: 0,
+  sky: 1,
+  sage: 2,
+  amber: 3,
+  rose: 4,
+  peach: 5,
+  default: 6,
+};
+
+export function normalizeNoteSortOption(raw?: string | null): NoteSortOption {
+  const clean = (raw || '').trim().toLowerCase();
+  switch (clean) {
+    case 'updated_desc':
+    case 'created_desc':
+    case 'title_asc':
+    case 'color':
+    case 'manual':
+      return clean;
+    default:
+      return 'manual';
+  }
+}
+
+export interface SortableNoteLike {
+  id: string;
+  title?: string;
+  cardColor?: string | null;
+  isPinned?: boolean;
+  sortOrder?: number;
+  createdAt?: number;
+  updatedAt?: number;
+}
+
+export function sortNotesForDisplay<T extends SortableNoteLike>(
+  notes: T[],
+  sortOption: NoteSortOption,
+  keepPinnedFirst: boolean = true
+): T[] {
+  if (notes.length <= 1) return notes.slice();
+
+  const compareByOption = (a: T, b: T): number => {
+    switch (sortOption) {
+      case 'updated_desc': {
+        const diff = (b.updatedAt ?? 0) - (a.updatedAt ?? 0);
+        if (diff !== 0) return diff;
+        return (a.title || '').localeCompare(b.title || '', undefined, { sensitivity: 'base' });
+      }
+      case 'created_desc': {
+        const diff = (b.createdAt ?? 0) - (a.createdAt ?? 0);
+        if (diff !== 0) return diff;
+        return (b.updatedAt ?? 0) - (a.updatedAt ?? 0);
+      }
+      case 'title_asc': {
+        const titleA = (a.title || 'Untitled Note').trim();
+        const titleB = (b.title || 'Untitled Note').trim();
+        const cmp = titleA.localeCompare(titleB, undefined, { sensitivity: 'base' });
+        if (cmp !== 0) return cmp;
+        return (b.updatedAt ?? 0) - (a.updatedAt ?? 0);
+      }
+      case 'color': {
+        const rankA = COLOR_SORT_RANK[normalizeNoteCardColor(a.cardColor)];
+        const rankB = COLOR_SORT_RANK[normalizeNoteCardColor(b.cardColor)];
+        if (rankA !== rankB) return rankA - rankB;
+        const diff = (b.updatedAt ?? 0) - (a.updatedAt ?? 0);
+        if (diff !== 0) return diff;
+        return (a.title || '').localeCompare(b.title || '', undefined, { sensitivity: 'base' });
+      }
+      case 'manual':
+      default: {
+        // Preserve caller order when sortOrder is identical (stable tie-break)
+        return 0;
+      }
+    }
+  };
+
+  if (!keepPinnedFirst) {
+    if (sortOption === 'manual') return notes.slice();
+    return notes.slice().sort(compareByOption);
+  }
+
+  const pinned = notes.filter((n) => Boolean(n.isPinned));
+  const unpinned = notes.filter((n) => !n.isPinned);
+
+  if (sortOption === 'manual') {
+    return [...pinned, ...unpinned];
+  }
+
+  pinned.sort(compareByOption);
+  unpinned.sort(compareByOption);
+  return [...pinned, ...unpinned];
+}
+
+/* ============================================================================
+ * Undo Action Snackbar Copy Helper
+ * ========================================================================== */
+
+export type UndoActionKind = 'trash' | 'archive';
+
+export function formatUndoActionMessage(
+  kind: UndoActionKind,
+  count: number,
+  isHiddenSpace: boolean = false
+): string {
+  const safeCount = Math.max(1, Math.floor(count));
+  if (kind === 'archive') {
+    if (isHiddenSpace) {
+      return safeCount === 1 ? 'Note archived' : `${safeCount} notes archived`;
+    }
+    return safeCount === 1 ? 'Moved to Archive' : `${safeCount} notes archived`;
+  }
+  if (isHiddenSpace) {
+    return safeCount === 1 ? 'Note moved to Trash' : `${safeCount} notes moved to Trash`;
+  }
+  return safeCount === 1 ? 'Moved to Trash' : `${safeCount} notes moved to Trash`;
+}
+
+/* ============================================================================
+ * Local Backup Envelope, Validation & Merge Rules
+ * (Shared format with Android BackupManager.kt)
+ * ========================================================================== */
+
+export const BACKUP_FORMAT = 'aurora-notes-backup' as const;
+export const BACKUP_VERSION = 1 as const;
+export const BACKUP_KDF_ITERATIONS = 210_000;
+
+export type BackupImportMode = 'merge' | 'replace';
+
+export interface BackupNoteLike {
+  id: string;
+  updatedAt: number;
+  createdAt?: number;
+  isHidden?: boolean;
+  isDeleted?: boolean;
+  isArchived?: boolean;
+  isPinned?: boolean;
+  tags?: string[];
+  category?: string;
+}
+
+export interface BackupPayload<TNote extends BackupNoteLike = BackupNoteLike> {
+  notes: TNote[];
+  customCategories: string[];
+  hiddenCategories?: string[];
+  androidInkData?: unknown;
+}
+
+export interface BackupPlainEnvelope<TNote extends BackupNoteLike = BackupNoteLike> {
+  format: typeof BACKUP_FORMAT;
+  version: typeof BACKUP_VERSION;
+  encrypted: false;
+  exportedAt: number;
+  data: BackupPayload<TNote>;
+}
+
+export interface BackupEncryptedEnvelope {
+  format: typeof BACKUP_FORMAT;
+  version: typeof BACKUP_VERSION;
+  encrypted: true;
+  exportedAt: number;
+  kdf: {
+    name: 'PBKDF2';
+    hash: 'SHA-256';
+    iterations: number;
+    saltBase64: string;
+  };
+  cipher: {
+    name: 'AES-GCM';
+    ivBase64: string;
+  };
+  ciphertextBase64: string;
+}
+
+export type BackupEnvelope<TNote extends BackupNoteLike = BackupNoteLike> =
+  | BackupPlainEnvelope<TNote>
+  | BackupEncryptedEnvelope;
+
+export interface ParsedBackupEnvelopeResult<TNote extends BackupNoteLike = BackupNoteLike> {
+  ok: boolean;
+  envelope?: BackupEnvelope<TNote>;
+  error?: string;
+}
+
+export function buildBackupFilename(
+  date: Date = new Date(),
+  encrypted: boolean = false
+): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  const suffix = encrypted ? 'encrypted' : 'backup';
+  return `aurora-notes-${suffix}-${year}-${month}-${day}.json`;
+}
+
+export function validateBackupPayload<TNote extends BackupNoteLike = BackupNoteLike>(
+  raw: unknown
+): { ok: boolean; payload?: BackupPayload<TNote>; error?: string } {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { ok: false, error: 'Backup content is not a valid object.' };
+  }
+  const obj = raw as Record<string, unknown>;
+  if (!Array.isArray(obj.notes)) {
+    return { ok: false, error: 'Backup is missing a valid notes list.' };
+  }
+
+  for (const item of obj.notes) {
+    if (!item || typeof item !== 'object' || typeof (item as Record<string, unknown>).id !== 'string') {
+      return { ok: false, error: 'Backup contains an invalid note entry.' };
+    }
+  }
+
+  const customCategories = Array.isArray(obj.customCategories)
+    ? obj.customCategories.filter((t): t is string => typeof t === 'string' && t.trim().length > 0)
+    : [];
+  const hiddenCategories = Array.isArray(obj.hiddenCategories)
+    ? obj.hiddenCategories.filter((t): t is string => typeof t === 'string' && t.trim().length > 0)
+    : [];
+
+  return {
+    ok: true,
+    payload: {
+      notes: obj.notes as TNote[],
+      customCategories,
+      hiddenCategories,
+      ...(obj.androidInkData !== undefined ? { androidInkData: obj.androidInkData } : {}),
+    },
+  };
+}
+
+export function parseBackupEnvelope<TNote extends BackupNoteLike = BackupNoteLike>(
+  rawText: string
+): ParsedBackupEnvelopeResult<TNote> {
+  if (!rawText || !rawText.trim()) {
+    return { ok: false, error: 'Selected file is empty.' };
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawText);
+  } catch {
+    return { ok: false, error: 'Selected file is not valid JSON.' };
+  }
+
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return { ok: false, error: 'Unrecognized backup file format.' };
+  }
+
+  const obj = parsed as Record<string, unknown>;
+  if (obj.format !== BACKUP_FORMAT) {
+    return { ok: false, error: 'This file is not an Aurora Notes backup.' };
+  }
+  if (obj.version !== BACKUP_VERSION) {
+    return { ok: false, error: 'Unsupported backup file version.' };
+  }
+
+  const exportedAt = typeof obj.exportedAt === 'number' && Number.isFinite(obj.exportedAt)
+    ? obj.exportedAt
+    : Date.now();
+
+  if (obj.encrypted === true) {
+    const kdf = obj.kdf as Record<string, unknown> | undefined;
+    const cipher = obj.cipher as Record<string, unknown> | undefined;
+    if (
+      !kdf ||
+      kdf.name !== 'PBKDF2' ||
+      kdf.hash !== 'SHA-256' ||
+      typeof kdf.iterations !== 'number' ||
+      kdf.iterations < 10_000 ||
+      typeof kdf.saltBase64 !== 'string' ||
+      !kdf.saltBase64 ||
+      !cipher ||
+      cipher.name !== 'AES-GCM' ||
+      typeof cipher.ivBase64 !== 'string' ||
+      !cipher.ivBase64 ||
+      typeof obj.ciphertextBase64 !== 'string' ||
+      !obj.ciphertextBase64
+    ) {
+      return { ok: false, error: 'Encrypted backup header is incomplete or corrupted.' };
+    }
+
+    return {
+      ok: true,
+      envelope: {
+        format: BACKUP_FORMAT,
+        version: BACKUP_VERSION,
+        encrypted: true,
+        exportedAt,
+        kdf: {
+          name: 'PBKDF2',
+          hash: 'SHA-256',
+          iterations: Math.floor(kdf.iterations),
+          saltBase64: kdf.saltBase64,
+        },
+        cipher: {
+          name: 'AES-GCM',
+          ivBase64: cipher.ivBase64,
+        },
+        ciphertextBase64: obj.ciphertextBase64,
+      },
+    };
+  }
+
+  const payloadCheck = validateBackupPayload<TNote>(obj.data);
+  if (!payloadCheck.ok || !payloadCheck.payload) {
+    return { ok: false, error: payloadCheck.error || 'Backup data could not be validated.' };
+  }
+
+  return {
+    ok: true,
+    envelope: {
+      format: BACKUP_FORMAT,
+      version: BACKUP_VERSION,
+      encrypted: false,
+      exportedAt,
+      data: payloadCheck.payload,
+    },
+  };
+}
+
+export interface BackupMergeResult<TNote extends BackupNoteLike> {
+  notes: TNote[];
+  addedCount: number;
+  updatedCount: number;
+  keptExistingCount: number;
+}
+
+export function mergeNotesFromBackup<TNote extends BackupNoteLike>(
+  existing: TNote[],
+  incoming: TNote[],
+  mode: BackupImportMode
+): BackupMergeResult<TNote> {
+  if (mode === 'replace') {
+    const deduped = new Map<string, TNote>();
+    for (const note of incoming) {
+      const prev = deduped.get(note.id);
+      if (!prev || (note.updatedAt ?? 0) >= (prev.updatedAt ?? 0)) {
+        deduped.set(note.id, note);
+      }
+    }
+    return {
+      notes: Array.from(deduped.values()),
+      addedCount: deduped.size,
+      updatedCount: 0,
+      keptExistingCount: 0,
+    };
+  }
+
+  const merged = new Map<string, TNote>();
+  for (const note of existing) {
+    merged.set(note.id, note);
+  }
+
+  let addedCount = 0;
+  let updatedCount = 0;
+  let keptExistingCount = 0;
+
+  for (const note of incoming) {
+    const current = merged.get(note.id);
+    if (!current) {
+      merged.set(note.id, note);
+      addedCount += 1;
+    } else if ((note.updatedAt ?? 0) > (current.updatedAt ?? 0)) {
+      merged.set(note.id, note);
+      updatedCount += 1;
+    } else {
+      keptExistingCount += 1;
+    }
+  }
+
+  return {
+    notes: Array.from(merged.values()),
+    addedCount,
+    updatedCount,
+    keptExistingCount,
+  };
+}
+
+export function mergeTagsFromBackup(
+  existing: string[],
+  incoming: string[],
+  mode: BackupImportMode
+): string[] {
+  const clean = (list: string[]) =>
+    list
+      .map((t) => t.trim().replace(/^#+/, '').trim())
+      .filter((t) => t.length > 0 && t.toLowerCase() !== 'all');
+
+  const source = mode === 'replace' ? clean(incoming) : [...clean(existing), ...clean(incoming)];
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const tag of source) {
+    const key = tag.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      result.push(tag);
+    }
+  }
+  return result;
+}
+

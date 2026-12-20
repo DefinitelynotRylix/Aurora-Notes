@@ -1,10 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import {
-  Palette,
-  Highlighter,
-  AlignLeft,
-  SlidersHorizontal,
+  Download,
+  ArrowUpDown,
+  RotateCcw,
   Sparkles,
+  Wand2,
   Check,
   X,
 } from 'lucide-react';
@@ -34,32 +34,32 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({
 
   const highlights = [
     {
-      icon: <Palette className="w-5 h-5 text-[#5925DC] dark:text-[#C296FD]" />,
-      title: 'Adaptive Note Card Colors',
-      badge: 'CUSTOMIZE',
+      icon: <Download className="w-5 h-5 text-[#5925DC] dark:text-[#C296FD]" />,
+      title: 'Local Backup & Restore + Save Passphrase',
+      badge: 'BACKUP',
       description:
-        'Pick from 7 soft pastel colors (including Default) that subtly tint both note cards and the editor in light and dark mode—accessible right from the editor header.',
+        'Export and restore full backups (including tags and handwriting ink) right from Settings. Encrypted backups use generated-only passphrases that can be regenerated and saved as a .txt file—exporting the passphrase unlocks Export Encrypted.',
     },
     {
-      icon: <Highlighter className="w-5 h-5 text-[#5925DC] dark:text-[#C296FD]" />,
-      title: 'Inline Text Highlights',
-      badge: 'EDITOR',
+      icon: <ArrowUpDown className="w-5 h-5 text-[#5925DC] dark:text-[#C296FD]" />,
+      title: 'Rollable Sort Menu',
+      badge: 'ORGANIZE',
       description:
-        'Highlight text straight from the editor toolbar with a compact popover offering 5 soft adaptive highlight colors plus a quick Clear option.',
+        'Sort notes from the header by Manual order, Last updated, Date created, Title (A–Z), or Card color while always keeping pinned notes prioritized at the top.',
     },
     {
-      icon: <AlignLeft className="w-5 h-5 text-[#5925DC] dark:text-[#C296FD]" />,
-      title: 'Text Alignment & Line Spacing Fixes',
-      badge: 'FIXES',
+      icon: <RotateCcw className="w-5 h-5 text-[#5925DC] dark:text-[#C296FD]" />,
+      title: 'Undo Snackbar for Trash & Archive',
+      badge: 'SAFETY',
       description:
-        'Fixed text alignment behavior across Web and Android, eliminated extra blank spacing between aligned lines in the Android editor, and cleaned up color save persistence across reloads.',
+        'Archiving or moving notes to Trash now shows a quick Undo snackbar cleanly positioned above the navigation bar so accidental moves can be reversed instantly.',
     },
     {
-      icon: <SlidersHorizontal className="w-5 h-5 text-[#5925DC] dark:text-[#C296FD]" />,
-      title: 'Cleaner Settings Page',
-      badge: 'UI UPDATE',
+      icon: <Wand2 className="w-5 h-5 text-[#5925DC] dark:text-[#C296FD]" />,
+      title: 'Smoother Views, Navbar Glow & Color PNGs',
+      badge: 'POLISH',
       description:
-        'Removed the redundant subtitle, haptics "Test" chip, and uniform card rhythm, trimmed unnecessary row icons, swapped Danger Zone to a warning triangle, outlined the Check update button, and turned Welcome Tour, What\'s New, and Telegram Community into clean list rows.',
+        'Eliminated the first-switch lag between Grid and Column views, added a smooth moving glow effect across the navigation bar pill, and applied selected note card colors to exported PNG images.',
     },
   ];
 

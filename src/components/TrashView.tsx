@@ -18,6 +18,7 @@ interface TrashViewProps {
   searchQuery?: string;
   onSearchChange?: (query: string) => void;
   isGridView?: boolean;
+  isActiveTab?: boolean;
   onSelectNote?: (note: Note) => void;
   onRestoreNote: (id: string) => void;
   onPermanentDelete: (id: string) => void;
@@ -33,12 +34,17 @@ export const TrashView: React.FC<TrashViewProps> = ({
   searchQuery: externalSearchQuery,
   onSearchChange: externalOnSearchChange,
   isGridView = true,
+  isActiveTab = true,
   onSelectNote,
   onRestoreNote,
   onPermanentDelete,
   onEmptyTrash,
   compactLandscape = false,
 }) => {
+  const [effectiveGridView, setEffectiveGridView] = useState(isGridView);
+  if (isActiveTab && effectiveGridView !== isGridView) {
+    setEffectiveGridView(isGridView);
+  }
   const [internalSearchQuery, setInternalSearchQuery] = useState('');
   const [confirmEmptyOpen, setConfirmEmptyOpen] = useState(false);
   const [itemToDeleteConfirm, setItemToDeleteConfirm] = useState<string | null>(null);
@@ -318,10 +324,10 @@ export const TrashView: React.FC<TrashViewProps> = ({
         </div>
       ) : (
         <motion.div
-          layout
+          layout={isActiveTab}
           transition={{ layout: { type: 'spring', stiffness: 185, damping: 24 } }}
           className={`w-full grid gap-2.5 sm:gap-4 items-start ${
-            isGridView
+            effectiveGridView
               ? 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4'
               : 'grid-cols-1 max-w-3xl mx-auto'
           }`}
@@ -348,8 +354,8 @@ export const TrashView: React.FC<TrashViewProps> = ({
                     onSelectNote?.(note);
                   }
                 }}
-                layout
-                initial={{ opacity: 0.92, scaleX: !isGridView && isFirstNote ? 0.88 : 0.96, scaleY: 0.97 }}
+                layout={isActiveTab}
+                initial={{ opacity: 0.92, scaleX: !effectiveGridView && isFirstNote ? 0.88 : 0.96, scaleY: 0.97 }}
                 animate={{ opacity: 1, scaleX: 1, scaleY: 1 }}
                 style={{ originX: 0, originY: 0.5 }}
                 transition={{
@@ -359,7 +365,7 @@ export const TrashView: React.FC<TrashViewProps> = ({
                   opacity: { duration: 0.22 },
                 }}
                 className={`w-full glass-card rounded-2xl sm:rounded-3xl p-4 sm:p-5 flex flex-col justify-between border border-[#EADBFC]/80 dark:border-[#322742]/80 bg-white/70 dark:bg-[#1A1423]/70 hover:border-[#D6BBFB] dark:hover:border-[#5925DC]/60 hover:shadow-md transition-all cursor-pointer relative group ${
-                  !isGridView ? 'col-span-full' : ''
+                  !effectiveGridView ? 'col-span-full' : ''
                 }`}
               >
                 <div>

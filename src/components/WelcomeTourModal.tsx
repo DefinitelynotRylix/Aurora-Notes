@@ -128,9 +128,9 @@ export const WelcomeTourModal: React.FC<WelcomeTourModalProps> = ({
               <div className="w-8 h-8 rounded-full bg-[#F4EBFF] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD] flex items-center justify-center mx-auto mb-2">
                 <Trash2 className="w-4 h-4" />
               </div>
-              <span className="font-bold text-[#1E1A24] dark:text-[#F7EEFC] block mb-0.5">Hold to Reorder &amp; Batch Actions</span>
+              <span className="font-bold text-[#1E1A24] dark:text-[#F7EEFC] block mb-0.5">Sort, Reorder &amp; Quick Undo</span>
               <p className="text-[11px] text-[#797487] dark:text-[#A39BAC]">
-                Long-press notes to drag them into place, pin, tag, archive, share, or move cleanly into Trash.
+                Sort by manual order, updated date, created date, title A–Z, or card color, hold to drag notes into place, and undo trash or archive right from the snackbar.
               </p>
             </div>
           </div>
@@ -139,27 +139,27 @@ export const WelcomeTourModal: React.FC<WelcomeTourModalProps> = ({
     },
     {
       id: 'local-privacy',
-      title: 'Offline Encryption & Safe Viewers',
-      subtitle: 'Read-Only Archive & Trash • .png / .md / .txt Exports',
+      title: 'Offline Encryption & Portable Backups',
+      subtitle: 'Optional Encrypted Backup • Auto Passphrase • Safe Exports',
       icon: <ShieldCheck className="w-6 h-6 text-emerald-600 dark:text-emerald-400" />,
-      badge: 'Privacy First',
+      badge: 'Privacy & Backups',
       content: (
         <div className="space-y-4">
           <p className="text-sm text-[#484455] dark:text-[#C5BECD] leading-relaxed">
-            Every text note and vector ink drawing stays 100% offline with hardware-backed protection:
+            Every text note and vector ink drawing stays 100% offline with hardware-backed protection and portable backups:
           </p>
           <div className="space-y-2.5">
             <div className="p-3 rounded-xl bg-emerald-50/80 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 flex items-center gap-2.5 text-xs text-emerald-900 dark:text-emerald-200 font-medium">
               <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-              <span>Always-On AES-256-GCM Encryption: Notes, ink strokes, and tags stay encrypted at rest automatically.</span>
+              <span>Always-On Device Encryption: Notes, ink strokes, and tags stay encrypted at rest automatically.</span>
             </div>
             <div className="p-3 rounded-xl bg-emerald-50/80 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 flex items-center gap-2.5 text-xs text-emerald-900 dark:text-emerald-200 font-medium">
               <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-              <span>Read-Only Archive &amp; Trash: Safely view archived or trashed notes anytime with one-tap Restore or Delete.</span>
+              <span>Backup &amp; Restore: Export plain or encrypted backups in Settings using generated-only passphrases—save the passphrase file first to unlock Export Encrypted.</span>
             </div>
             <div className="p-3 rounded-xl bg-emerald-50/80 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 flex items-center gap-2.5 text-xs text-emerald-900 dark:text-emerald-200 font-medium">
               <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-              <span>Flexible Local Exports: Export typed notes as .md/.txt or handwritten notes strictly as crisp .png images.</span>
+              <span>Safe Viewers &amp; Exports: Read-only Archive/Trash with one-tap Restore, plus .md/.txt and color-matched .png exports.</span>
             </div>
           </div>
         </div>
@@ -167,7 +167,7 @@ export const WelcomeTourModal: React.FC<WelcomeTourModalProps> = ({
     },
     {
       id: 'native-security',
-      title: 'Biometric Lock & Data Deletion Guard',
+      title: 'Biometric Lock & Manage Data Guard',
       subtitle: 'Device Unlock + Collapsible Danger Zone Protection',
       icon: <Smartphone className="w-6 h-6 text-[#5925DC] dark:text-[#C296FD]" />,
       badge: 'Device Security',
@@ -186,7 +186,7 @@ export const WelcomeTourModal: React.FC<WelcomeTourModalProps> = ({
             <div className="p-3.5 rounded-2xl bg-white dark:bg-[#1B1524] border border-[#EADBFC] dark:border-[#322742]">
               <span className="font-bold text-[#1E1A24] dark:text-[#F7EEFC] block mb-1">Danger Zone Roll-Down Box</span>
               <p className="text-[#797487] dark:text-[#A39BAC]">
-                Wipe All Data stays tucked inside the Data Deletion roll-down box in Settings and still requires biometric/PIN confirmation.
+                Erase Everything stays tucked inside the Manage Data roll-down box in Settings and still requires biometric/PIN confirmation.
               </p>
             </div>
           </div>

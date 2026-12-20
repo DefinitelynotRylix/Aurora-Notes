@@ -3,6 +3,8 @@ package com.aurora.notes.ui.screens
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -17,29 +19,42 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ChevronRight
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.BrightnessAuto
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Upload
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -50,12 +65,19 @@ import com.aurora.notes.ui.theme.AuroraDangerRed
 import com.aurora.notes.ui.theme.AuroraRoyalViolet
 import com.aurora.notes.ui.theme.LocalAuroraDarkTheme
 import com.aurora.notes.util.AppUpdateManager
+import com.aurora.notes.util.BackupEncryptedHeader
+import com.aurora.notes.util.BackupImportMode
+import com.aurora.notes.util.BackupManager
+import com.aurora.notes.util.BackupPayload
 import com.aurora.notes.util.HapticHelper
 import com.aurora.notes.util.InstallLaunchResult
+import com.aurora.notes.util.ParsedBackupResult
 import com.aurora.notes.util.PrivateStorageStats
 import com.aurora.notes.util.StorageCleanupReport
 import com.aurora.notes.util.UpdateScanResult
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 private data class ThemeOptionItem(
@@ -85,6 +107,9 @@ fun SettingsScreen(
     onSetBiometricLock: (Boolean) -> Unit = {},
     onOpenWelcomeTour: () -> Unit = {},
     onOpenWhatsNew: () -> Unit = {},
+    totalNoteCount: Int = 0,
+    onExportBackupJson: (suspend (String) -> Pair<String, Boolean>)? = null,
+    onImportBackupPayload: ((BackupPayload, BackupImportMode, (String) -> Unit) -> Unit)? = null,
     onTriggerBiometricAuth: (onSuccess: () -> Unit, onError: (String) -> Unit) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
@@ -94,6 +119,134 @@ fun SettingsScreen(
 
     var isDangerZoneExpanded by remember { mutableStateOf(false) }
     var showWipeConfirmDialog by remember { mutableStateOf(false) }
+
+    // Backup & Restore dialog states
+    var showExportBackupDialog by remember { mutableStateOf(false) }
+    var encryptBackupExport by remember { mutableStateOf(true) }
+    var recommendedExportPassphrase by remember { mutableStateOf("") }
+    var exportedPassphraseValue by remember { mutableStateOf<String?>(null) }
+    var pendingSavePassphraseText by remember { mutableStateOf<String?>(null) }
+    var pendingSavePassphraseValue by remember { mutableStateOf<String?>(null) }
+    var exportErrorMsg by remember { mutableStateOf<String?>(null) }
+    var pendingExportJson by remember { mutableStateOf<String?>(null) }
+    var pendingExportEncrypted by remember { mutableStateOf(false) }
+    var isExportBusy by remember { mutableStateOf(false) }
+
+    var showImportBackupDialog by remember { mutableStateOf(false) }
+    var importEncryptedHeader by remember { mutableStateOf<BackupEncryptedHeader?>(null) }
+    var importReadyPayload by remember { mutableStateOf<BackupPayload?>(null) }
+    var importPassphrase by remember { mutableStateOf("") }
+    var showImportPassphrase by remember { mutableStateOf(false) }
+    var importMode by remember { mutableStateOf(BackupImportMode.MERGE) }
+    var importErrorMsg by remember { mutableStateOf<String?>(null) }
+    var isDecryptBusy by remember { mutableStateOf(false) }
+    var backupStatusMsg by remember { mutableStateOf<String?>(null) }
+
+    val exportDocLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        val json = pendingExportJson
+        val wasEncrypted = pendingExportEncrypted
+        pendingExportJson = null
+        if (uri != null && json != null) {
+            coroutineScope.launch(Dispatchers.IO) {
+                val ok = try {
+                    context.contentResolver.openOutputStream(uri)?.use { stream ->
+                        stream.write(json.toByteArray(Charsets.UTF_8))
+                        stream.flush()
+                    }
+                    true
+                } catch (_: Exception) {
+                    false
+                }
+                withContext(Dispatchers.Main) {
+                    if (ok) {
+                        val msg = if (wasEncrypted) {
+                            "Encrypted backup saved."
+                        } else {
+                            "Backup file saved."
+                        }
+                        backupStatusMsg = msg
+                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                    } else {
+                        Toast.makeText(context, "Could not save backup file.", Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+        }
+    }
+
+    val exportPassphraseDocLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/plain")
+    ) { uri ->
+        val txt = pendingSavePassphraseText
+        val savedValue = pendingSavePassphraseValue
+        pendingSavePassphraseText = null
+        pendingSavePassphraseValue = null
+        if (uri != null && txt != null && savedValue != null) {
+            coroutineScope.launch(Dispatchers.IO) {
+                val ok = try {
+                    context.contentResolver.openOutputStream(uri)?.use { stream ->
+                        stream.write(txt.toByteArray(Charsets.UTF_8))
+                        stream.flush()
+                    }
+                    true
+                } catch (_: Exception) {
+                    false
+                }
+                withContext(Dispatchers.Main) {
+                    if (ok) {
+                        exportedPassphraseValue = savedValue
+                        exportErrorMsg = null
+                        Toast.makeText(context, "Passphrase file saved.", Toast.LENGTH_SHORT).show()
+                    } else {
+                        Toast.makeText(context, "Could not save passphrase file.", Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+        }
+    }
+
+    val importDocLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        coroutineScope.launch(Dispatchers.IO) {
+            val rawText = try {
+                context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use {
+                    it.readText()
+                }
+            } catch (_: Exception) {
+                null
+            }
+            withContext(Dispatchers.Main) {
+                importEncryptedHeader = null
+                importReadyPayload = null
+                importPassphrase = ""
+                importErrorMsg = null
+                importMode = BackupImportMode.MERGE
+                if (rawText == null) {
+                    importErrorMsg = "Could not read selected file."
+                    showImportBackupDialog = true
+                    return@withContext
+                }
+                when (val parsed = BackupManager.parseBackupEnvelope(rawText)) {
+                    is ParsedBackupResult.Plain -> {
+                        importReadyPayload = parsed.payload
+                        showImportBackupDialog = true
+                    }
+                    is ParsedBackupResult.Encrypted -> {
+                        importEncryptedHeader = parsed.header
+                        showImportBackupDialog = true
+                    }
+                    is ParsedBackupResult.Error -> {
+                        importErrorMsg = parsed.message
+                        showImportBackupDialog = true
+                    }
+                }
+            }
+        }
+    }
 
     // App Version & Self-Update states
     val currentVersionName = remember { AppUpdateManager.currentVersionName }
@@ -221,6 +374,589 @@ fun SettingsScreen(
     val unselectedControlBg = if (isDarkTheme) Color(0xFF271F35) else Color(0xFFFFFFFF)
     val unselectedControlBorder = if (isDarkTheme) Color(0xFF4A3B63) else Color(0xFFD6C6EC)
     val unselectedControlText = if (isDarkTheme) Color(0xFFDCD4EB) else Color(0xFF3B3447)
+
+    val hasExportableNotes = totalNoteCount > 0
+
+    if (showExportBackupDialog) {
+        val isPassphraseSaved =
+            recommendedExportPassphrase.isNotEmpty() &&
+                exportedPassphraseValue == recommendedExportPassphrase
+        val canExport = hasExportableNotes && BackupManager.canExportEncryptedBackup(
+            encrypted = encryptBackupExport,
+            generatedPassphrase = recommendedExportPassphrase,
+            exportedPassphrase = exportedPassphraseValue
+        )
+        AlertDialog(
+            modifier = Modifier.widthIn(max = adaptive.dialogMaxWidth),
+            onDismissRequest = {
+                if (!isExportBusy) {
+                    showExportBackupDialog = false
+                    exportErrorMsg = null
+                    exportedPassphraseValue = null
+                }
+            },
+            title = {
+                Column {
+                    Text(
+                        text = "Export Backup",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp
+                    )
+                    Text(
+                        text = "$totalNoteCount ${if (totalNoteCount == 1) "note" else "notes"} · ${userTags.size} ${if (userTags.size == 1) "tag" else "tags"}",
+                        fontSize = 11.5.sp,
+                        color = sectionLabelColor
+                    )
+                }
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    // Format segmented toggle (mirrors Settings Appearance)
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = "FORMAT",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.8.sp,
+                            color = sectionLabelColor
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (encryptBackupExport) {
+                                    if (isDarkTheme) Color(0xFF3A2759) else Color(0xFFEFE4FF)
+                                } else {
+                                    unselectedControlBg
+                                },
+                                border = BorderStroke(
+                                    width = if (encryptBackupExport) 1.5.dp else 1.dp,
+                                    color = if (encryptBackupExport) AuroraRoyalViolet else unselectedControlBorder
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clickable {
+                                        encryptBackupExport = true
+                                        exportErrorMsg = null
+                                    }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Lock,
+                                        contentDescription = null,
+                                        tint = if (encryptBackupExport) {
+                                            if (isDarkTheme) Color(0xFFDFC5FF) else AuroraRoyalViolet
+                                        } else {
+                                            unselectedControlText
+                                        },
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "Encrypted",
+                                        fontSize = 12.sp,
+                                        fontWeight = if (encryptBackupExport) FontWeight.Bold else FontWeight.SemiBold,
+                                        color = if (encryptBackupExport) {
+                                            if (isDarkTheme) Color(0xFFDFC5FF) else AuroraRoyalViolet
+                                        } else {
+                                            unselectedControlText
+                                        },
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (!encryptBackupExport) {
+                                    if (isDarkTheme) Color(0xFF3A2759) else Color(0xFFEFE4FF)
+                                } else {
+                                    unselectedControlBg
+                                },
+                                border = BorderStroke(
+                                    width = if (!encryptBackupExport) 1.5.dp else 1.dp,
+                                    color = if (!encryptBackupExport) AuroraRoyalViolet else unselectedControlBorder
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clickable {
+                                        encryptBackupExport = false
+                                        exportErrorMsg = null
+                                    }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Description,
+                                        contentDescription = null,
+                                        tint = if (!encryptBackupExport) {
+                                            if (isDarkTheme) Color(0xFFDFC5FF) else AuroraRoyalViolet
+                                        } else {
+                                            unselectedControlText
+                                        },
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "Plain JSON",
+                                        fontSize = 12.sp,
+                                        fontWeight = if (!encryptBackupExport) FontWeight.Bold else FontWeight.SemiBold,
+                                        color = if (!encryptBackupExport) {
+                                            if (isDarkTheme) Color(0xFFDFC5FF) else AuroraRoyalViolet
+                                        } else {
+                                            unselectedControlText
+                                        },
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (encryptBackupExport) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Text(
+                                text = "PASSPHRASE",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 0.8.sp,
+                                color = sectionLabelColor
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            HorizontalDivider(color = dividerColor.copy(alpha = 0.8f))
+
+                            // Row 1: Generated passphrase value + New
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(end = 10.dp)
+                                ) {
+                                    Text(
+                                        text = recommendedExportPassphrase,
+                                        fontFamily = FontFamily.Monospace,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "Generated passphrase",
+                                        fontSize = 11.sp,
+                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
+                                    )
+                                }
+
+                                OutlinedButton(
+                                    onClick = {
+                                        recommendedExportPassphrase = BackupManager.generateRecommendedPassphrase()
+                                        exportedPassphraseValue = null
+                                        exportErrorMsg = null
+                                    },
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                    colors = ButtonDefaults.outlinedButtonColors(containerColor = unselectedControlBg),
+                                    border = BorderStroke(1.dp, unselectedControlBorder)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Refresh,
+                                        contentDescription = "Generate new passphrase",
+                                        tint = if (isDarkTheme) Color(0xFFC296FD) else AuroraRoyalViolet,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = "New",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isDarkTheme) Color(0xFFC296FD) else AuroraRoyalViolet
+                                    )
+                                }
+                            }
+
+                            HorizontalDivider(color = dividerColor)
+
+                            // Row 2: Passphrase File + Save / Saved
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(end = 10.dp)
+                                ) {
+                                    Text(
+                                        text = "Passphrase File",
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = when {
+                                            !hasExportableNotes -> "Create a note first to export"
+                                            isPassphraseSaved -> "Saved · ready to export"
+                                            else -> "Save .txt file before exporting"
+                                        },
+                                        fontSize = 11.sp,
+                                        fontWeight = if (isPassphraseSaved && hasExportableNotes) FontWeight.Medium else FontWeight.Normal,
+                                        color = if (isPassphraseSaved && hasExportableNotes) {
+                                            if (isDarkTheme) Color(0xFF6EE7B7) else Color(0xFF059669)
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
+                                        },
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+
+                                OutlinedButton(
+                                    enabled = hasExportableNotes,
+                                    onClick = {
+                                        if (!hasExportableNotes) return@OutlinedButton
+                                        val backupName = BackupManager.buildFilename(encrypted = true)
+                                        val passFileName = BackupManager.buildPassphraseFilename()
+                                        pendingSavePassphraseValue = recommendedExportPassphrase
+                                        pendingSavePassphraseText = BackupManager.formatPassphraseExportContent(
+                                            passphrase = recommendedExportPassphrase,
+                                            backupFilename = backupName
+                                        )
+                                        exportPassphraseDocLauncher.launch(passFileName)
+                                    },
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                    colors = ButtonDefaults.outlinedButtonColors(
+                                        containerColor = if (isPassphraseSaved) {
+                                            if (isDarkTheme) Color(0xFF064E3B).copy(alpha = 0.45f) else Color(0xFFECFDF5)
+                                        } else {
+                                            unselectedControlBg
+                                        }
+                                    ),
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (isPassphraseSaved) {
+                                            if (isDarkTheme) Color(0xFF059669) else Color(0xFF6EE7B7)
+                                        } else {
+                                            unselectedControlBorder
+                                        }
+                                    )
+                                ) {
+                                    Icon(
+                                        imageVector = if (isPassphraseSaved) Icons.Default.Check else Icons.Default.Download,
+                                        contentDescription = null,
+                                        tint = if (isPassphraseSaved) {
+                                            if (isDarkTheme) Color(0xFF6EE7B7) else Color(0xFF047857)
+                                        } else if (isDarkTheme) {
+                                            Color(0xFFC296FD)
+                                        } else {
+                                            AuroraRoyalViolet
+                                        },
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = if (isPassphraseSaved) "Saved" else "Save",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isPassphraseSaved) {
+                                            if (isDarkTheme) Color(0xFF6EE7B7) else Color(0xFF047857)
+                                        } else if (isDarkTheme) {
+                                            Color(0xFFC296FD)
+                                        } else {
+                                            AuroraRoyalViolet
+                                        }
+                                    )
+                                }
+                            }
+
+                            HorizontalDivider(color = dividerColor.copy(alpha = 0.8f))
+                        }
+                    } else {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Text(
+                                text = "DETAILS",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 0.8.sp,
+                                color = sectionLabelColor
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            HorizontalDivider(color = dividerColor.copy(alpha = 0.8f))
+                            Column(modifier = Modifier.padding(vertical = 10.dp)) {
+                                Text(
+                                    text = "Unencrypted Backup",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = if (hasExportableNotes) {
+                                        "Readable JSON including tags and handwriting · store privately"
+                                    } else {
+                                        "Create a note first to export a backup"
+                                    },
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
+                                )
+                            }
+                            HorizontalDivider(color = dividerColor.copy(alpha = 0.8f))
+                        }
+                    }
+
+                    exportErrorMsg?.let { err ->
+                        Text(text = err, fontSize = 11.5.sp, color = AuroraDangerRed)
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = !isExportBusy && hasExportableNotes && onExportBackupJson != null && (!encryptBackupExport || canExport),
+                    colors = ButtonDefaults.buttonColors(containerColor = AuroraRoyalViolet),
+                    onClick = {
+                        if (!hasExportableNotes) {
+                            exportErrorMsg = "No notes available to export."
+                            return@Button
+                        }
+                        if (encryptBackupExport && !canExport) {
+                            exportErrorMsg = "Save the generated passphrase file before exporting an encrypted backup."
+                            return@Button
+                        }
+                        isExportBusy = true
+                        exportErrorMsg = null
+                        coroutineScope.launch {
+                            try {
+                                val exporter = onExportBackupJson ?: return@launch
+                                val passToUse = if (encryptBackupExport) recommendedExportPassphrase else ""
+                                val (json, isEncrypted) = exporter(passToUse)
+                                pendingExportJson = json
+                                pendingExportEncrypted = isEncrypted
+                                showExportBackupDialog = false
+                                exportedPassphraseValue = null
+                                exportDocLauncher.launch(BackupManager.buildFilename(isEncrypted))
+                            } catch (e: Exception) {
+                                exportErrorMsg = e.message ?: "Could not create backup."
+                            } finally {
+                                isExportBusy = false
+                            }
+                        }
+                    }
+                ) {
+                    Text(
+                        text = when {
+                            isExportBusy -> "Preparing..."
+                            encryptBackupExport -> "Export Encrypted"
+                            else -> "Export Backup"
+                        },
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !isExportBusy,
+                    onClick = {
+                        showExportBackupDialog = false
+                        exportErrorMsg = null
+                        exportedPassphraseValue = null
+                    }
+                ) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
+    if (showImportBackupDialog) {
+        val encHeader = importEncryptedHeader
+        val ready = importReadyPayload
+        AlertDialog(
+            modifier = Modifier.widthIn(max = adaptive.dialogMaxWidth),
+            onDismissRequest = {
+                if (!isDecryptBusy) {
+                    showImportBackupDialog = false
+                    importErrorMsg = null
+                }
+            },
+            icon = {
+                Icon(
+                    imageVector = if (encHeader != null && ready == null) Icons.Default.Lock else Icons.Default.Upload,
+                    contentDescription = null,
+                    tint = if (isDarkTheme) Color(0xFFC296FD) else AuroraRoyalViolet
+                )
+            },
+            title = { Text("Import Backup", fontWeight = FontWeight.Bold, fontSize = 16.sp) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (encHeader != null && ready == null) {
+                        Text(
+                            text = "This backup is encrypted. Enter its passphrase to unlock.",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f)
+                        )
+                        OutlinedTextField(
+                            value = importPassphrase,
+                            onValueChange = {
+                                importPassphrase = it
+                                importErrorMsg = null
+                            },
+                            label = { Text("Passphrase", fontSize = 12.sp) },
+                            singleLine = true,
+                            visualTransformation = if (showImportPassphrase) VisualTransformation.None else PasswordVisualTransformation(),
+                            trailingIcon = {
+                                IconButton(onClick = { showImportPassphrase = !showImportPassphrase }) {
+                                    Icon(
+                                        imageVector = if (showImportPassphrase) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                        contentDescription = if (showImportPassphrase) "Hide passphrase" else "Show passphrase"
+                                    )
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    } else if (ready != null) {
+                        Text(
+                            text = "Ready to restore ${ready.notes.size} ${if (ready.notes.size == 1) "note" else "notes"} and ${ready.customCategories.size} ${if (ready.customCategories.size == 1) "tag" else "tags"}.",
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = { importMode = BackupImportMode.MERGE },
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(10.dp),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = if (importMode == BackupImportMode.MERGE) AuroraRoyalViolet.copy(alpha = 0.14f) else Color.Transparent
+                                ),
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (importMode == BackupImportMode.MERGE) AuroraRoyalViolet else dividerColor
+                                )
+                            ) {
+                                Text("Merge", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            }
+                            OutlinedButton(
+                                onClick = { importMode = BackupImportMode.REPLACE },
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(10.dp),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = if (importMode == BackupImportMode.REPLACE) AuroraDangerRed.copy(alpha = 0.12f) else Color.Transparent
+                                ),
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (importMode == BackupImportMode.REPLACE) AuroraDangerRed else dividerColor
+                                )
+                            ) {
+                                Text(
+                                    "Replace all",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (importMode == BackupImportMode.REPLACE) AuroraDangerRed else MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+                        Text(
+                            text = if (importMode == BackupImportMode.MERGE) {
+                                "Merge keeps existing notes and chooses the newest version by ID."
+                            } else {
+                                "Replace all overwrites your current local notes and tags."
+                            },
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
+                        )
+                    }
+                    importErrorMsg?.let { err ->
+                        Text(text = err, fontSize = 11.5.sp, color = AuroraDangerRed)
+                    }
+                }
+            },
+            confirmButton = {
+                when {
+                    encHeader != null && ready == null -> {
+                        Button(
+                            enabled = !isDecryptBusy,
+                            colors = ButtonDefaults.buttonColors(containerColor = AuroraRoyalViolet),
+                            onClick = {
+                                isDecryptBusy = true
+                                importErrorMsg = null
+                                coroutineScope.launch(Dispatchers.IO) {
+                                    val res = BackupManager.decryptBackupEnvelope(encHeader, importPassphrase)
+                                    withContext(Dispatchers.Main) {
+                                        isDecryptBusy = false
+                                        res.onSuccess { unlocked ->
+                                            importReadyPayload = unlocked
+                                        }.onFailure { err ->
+                                            importErrorMsg = err.message ?: "Incorrect passphrase."
+                                        }
+                                    }
+                                }
+                            }
+                        ) {
+                            Text(if (isDecryptBusy) "Decrypting..." else "Unlock", fontWeight = FontWeight.Bold, color = Color.White)
+                        }
+                    }
+                    ready != null -> {
+                        Button(
+                            enabled = onImportBackupPayload != null,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (importMode == BackupImportMode.REPLACE) AuroraDangerRed else AuroraRoyalViolet
+                            ),
+                            onClick = {
+                                val importer = onImportBackupPayload ?: return@Button
+                                showImportBackupDialog = false
+                                importer(ready, importMode) { summary ->
+                                    backupStatusMsg = summary
+                                    Toast.makeText(context, summary, Toast.LENGTH_LONG).show()
+                                }
+                                importReadyPayload = null
+                                importEncryptedHeader = null
+                                importPassphrase = ""
+                            }
+                        ) {
+                            Text(
+                                text = if (importMode == BackupImportMode.REPLACE) "Replace All" else "Import & Merge",
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
+                            )
+                        }
+                    }
+                    else -> {}
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !isDecryptBusy,
+                    onClick = {
+                        showImportBackupDialog = false
+                        importErrorMsg = null
+                    }
+                ) {
+                    Text(if (ready == null && encHeader == null) "Close" else "Cancel")
+                }
+            }
+        )
+    }
 
     if (showWipeConfirmDialog) {
         AlertDialog(
@@ -705,7 +1441,135 @@ fun SettingsScreen(
             }
         }
 
-        // 4. Help (Flat rows, ALL rows have leading icons for strict parity)
+        // 4. Backup & Restore (Flat rows, ALL rows have leading icons for strict parity)
+        item(key = "settings_backup_restore") {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = "BACKUP",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.8.sp,
+                    color = sectionLabelColor,
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                )
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                HorizontalDivider(color = dividerColor.copy(alpha = 0.8f))
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .alpha(if (hasExportableNotes) 1f else 0.5f)
+                        .clickable(enabled = hasExportableNotes) {
+                            backupStatusMsg = null
+                            exportErrorMsg = null
+                            encryptBackupExport = true
+                            recommendedExportPassphrase = BackupManager.generateRecommendedPassphrase()
+                            exportedPassphraseValue = null
+                            showExportBackupDialog = true
+                        }
+                        .padding(horizontal = 4.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f).padding(end = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Download,
+                            contentDescription = null,
+                            tint = if (isDarkTheme) Color(0xFFC296FD) else AuroraRoyalViolet,
+                            modifier = Modifier.size(17.dp)
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column {
+                            Text(
+                                text = "Export Backup",
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = if (hasExportableNotes) {
+                                    "Save all notes as JSON or encrypted backup file"
+                                } else {
+                                    "Create a note first to export a backup"
+                                },
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
+                            )
+                        }
+                    }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ChevronRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+
+                HorizontalDivider(color = dividerColor)
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            backupStatusMsg = null
+                            importDocLauncher.launch(arrayOf("application/json", "*/*"))
+                        }
+                        .padding(horizontal = 4.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f).padding(end = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Upload,
+                            contentDescription = null,
+                            tint = if (isDarkTheme) Color(0xFFC296FD) else AuroraRoyalViolet,
+                            modifier = Modifier.size(17.dp)
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column {
+                            Text(
+                                text = "Import Backup",
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = "Merge or restore from a saved backup file",
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
+                            )
+                        }
+                    }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ChevronRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+
+                HorizontalDivider(color = dividerColor.copy(alpha = 0.8f))
+
+                backupStatusMsg?.let { status ->
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = status,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = if (isDarkTheme) Color(0xFFC296FD) else AuroraRoyalViolet,
+                        modifier = Modifier.padding(horizontal = 4.dp)
+                    )
+                }
+            }
+        }
+
+        // 5. Help (Flat rows, ALL rows have leading icons for strict parity)
         item(key = "settings_guides_community") {
             Column(modifier = Modifier.fillMaxWidth()) {
                 Text(
@@ -754,7 +1618,7 @@ fun SettingsScreen(
                         }
                     }
                     Icon(
-                        imageVector = Icons.Default.ChevronRight,
+                        imageVector = Icons.AutoMirrored.Filled.ChevronRight,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
                         modifier = Modifier.size(18.dp)
@@ -796,7 +1660,7 @@ fun SettingsScreen(
                         }
                     }
                     Icon(
-                        imageVector = Icons.Default.ChevronRight,
+                        imageVector = Icons.AutoMirrored.Filled.ChevronRight,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
                         modifier = Modifier.size(18.dp)

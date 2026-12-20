@@ -40,6 +40,7 @@ import com.aurora.notes.model.Note
 import com.aurora.notes.model.NoteType
 import com.aurora.notes.model.PageBackground
 import com.aurora.notes.ui.theme.AuroraRoyalViolet
+import com.aurora.notes.ui.theme.LocalAuroraDarkTheme
 import com.aurora.notes.util.NoteShareHelper
 import com.aurora.notes.util.PrivateStorageManager
 import com.aurora.notes.util.ShareNoteFormat
@@ -56,6 +57,7 @@ fun ShareNoteDialog(
     if (notes.isEmpty()) return
 
     val context = LocalContext.current
+    val isDarkTheme = LocalAuroraDarkTheme.current
 
     // Hard single-note guard: strictly export ONLY the firstly selected note even under fast tap races.
     val plainNotes = remember(notes) {
@@ -101,12 +103,13 @@ fun ShareNoteDialog(
         }
     }
 
-    val fullLengthNoteBitmap = remember(plainNotes, effectiveFormat, resolvedInkByNoteId) {
+    val fullLengthNoteBitmap = remember(plainNotes, effectiveFormat, resolvedInkByNoteId, isDarkTheme) {
         if (effectiveFormat == ShareNoteFormat.NOTE_IMAGE) {
             runCatching {
                 NoteShareHelper.renderNotesToFullLengthBitmap(
                     notes = plainNotes,
-                    inkByNoteId = resolvedInkByNoteId
+                    inkByNoteId = resolvedInkByNoteId,
+                    isDarkTheme = isDarkTheme
                 ).asImageBitmap()
             }.getOrNull()
         } else {
@@ -128,7 +131,8 @@ fun ShareNoteDialog(
                 uri = targetUri,
                 notes = plainNotes,
                 format = effectiveFormat,
-                inkByNoteId = resolvedInkByNoteId
+                inkByNoteId = resolvedInkByNoteId,
+                isDarkTheme = isDarkTheme
             )
             if (ok) {
                 Toast.makeText(
@@ -371,7 +375,7 @@ fun ShareNoteDialog(
                     // Primary action for Note Image: Save directly into Android Gallery
                     Button(
                         onClick = {
-                            if (NoteShareHelper.saveNoteImageToGallery(context, plainNotes, resolvedInkByNoteId)) {
+                            if (NoteShareHelper.saveNoteImageToGallery(context, plainNotes, resolvedInkByNoteId, isDarkTheme)) {
                                 onDismiss()
                             }
                         },
@@ -403,7 +407,8 @@ fun ShareNoteDialog(
                                 notes = plainNotes,
                                 format = ShareNoteFormat.NOTE_IMAGE,
                                 asFileAttachment = true,
-                                inkByNoteId = resolvedInkByNoteId
+                                inkByNoteId = resolvedInkByNoteId,
+                                isDarkTheme = isDarkTheme
                             )
                             onDismiss()
                         },
@@ -434,7 +439,8 @@ fun ShareNoteDialog(
                                 notes = plainNotes,
                                 format = effectiveFormat,
                                 asFileAttachment = true,
-                                inkByNoteId = resolvedInkByNoteId
+                                inkByNoteId = resolvedInkByNoteId,
+                                isDarkTheme = isDarkTheme
                             )
                             onDismiss()
                         },

@@ -110,6 +110,11 @@ export const MorphingNotesGrid: React.FC<MorphingNotesGridProps> = ({
   const lastGridViewRef = useRef<boolean>(isGridView);
   const lastTotalHeightRef = useRef<number>(0);
   const lastDragRotRef = useRef<number>(0);
+  const containerWidthRef = useRef<number>(containerWidth);
+  containerWidthRef.current = containerWidth;
+  const isActiveTabRef = useRef<boolean>(isActiveTab);
+  isActiveTabRef.current = isActiveTab;
+  const dirtyHiddenLayoutRef = useRef<boolean>(false);
 
   const morphRafRef = useRef<number | null>(null);
   const dragRafRef = useRef<number | null>(null);
@@ -341,25 +346,33 @@ export const MorphingNotesGrid: React.FC<MorphingNotesGridProps> = ({
     }
   };
 
-  // Observe container width & child height changes (debounced via rAF, paused during animations)
+  // Observe container width & child height changes (debounced via rAF, paused during animations or hidden tabs)
   useLayoutEffect(() => {
     const el = containerRef.current;
     if (!el) return;
 
     const updateWidth = () => {
-      if (el.clientWidth > 0) {
-        setContainerWidth((prev) => (prev !== el.clientWidth ? el.clientWidth : prev));
+      if (!isActiveTabRef.current) return;
+      if (el.clientWidth > 0 && el.clientWidth !== containerWidthRef.current) {
+        setContainerWidth(el.clientWidth);
       }
     };
     updateWidth();
 
     const ro = new ResizeObserver(() => {
-      if (isMorphAnimatingRef.current || draggedIdRef.current || droppingIdRef.current) return;
+      if (
+        !isActiveTabRef.current ||
+        isMorphAnimatingRef.current ||
+        draggedIdRef.current ||
+        droppingIdRef.current
+      ) {
+        return;
+      }
       if (resizeRafRef.current !== null) return;
       resizeRafRef.current = requestAnimationFrame(() => {
         resizeRafRef.current = null;
-        if (!containerRef.current) return;
-        const wChanged = containerRef.current.clientWidth !== containerWidth;
+        if (!containerRef.current || !isActiveTabRef.current) return;
+        const wChanged = containerRef.current.clientWidth !== containerWidthRef.current;
         const hChanged = measureCardHeights();
         if (wChanged && containerRef.current.clientWidth > 0) {
           setContainerWidth(containerRef.current.clientWidth);
@@ -382,17 +395,31 @@ export const MorphingNotesGrid: React.FC<MorphingNotesGridProps> = ({
         resizeRafRef.current = null;
       }
     };
-  }, [items.length, containerWidth, resolvedIds]);
+  }, [items.length, resolvedIds]);
 
   // True GPU FLIP morph when toggling Grid <-> Column (smooth scaleX/scaleY + translate3d, zero width pop!)
   useLayoutEffect(() => {
     if (containerWidth <= 0) return;
 
     const didModeChange = lastGridViewRef.current !== isGridView;
+
+    // Defer layout & DOM measurement for hidden preloaded tabs so toggling Grid <-> Column
+    // on the active tab never causes competing reflows or style writes offscreen.
+    if (!isActiveTab) {
+      if (didModeChange) {
+        lastGridViewRef.current = isGridView;
+      }
+      dirtyHiddenLayoutRef.current = true;
+      return;
+    }
+
+    const wasHiddenDirty = dirtyHiddenLayoutRef.current;
+    dirtyHiddenLayoutRef.current = false;
+
     const prevRects: Record<string, FlipRect> = {};
     const prevTotalHeight = lastTotalHeightRef.current;
 
-    if (didModeChange) {
+    if (didModeChange && !wasHiddenDirty) {
       resolvedIds.forEach((id) => {
         const bounds = cardBoundsRef.current[id];
         if (bounds && bounds.width > 0 && bounds.height > 0) {
@@ -417,6 +444,8 @@ export const MorphingNotesGrid: React.FC<MorphingNotesGridProps> = ({
       });
       morphStartRectsRef.current = prevRects;
       lastGridViewRef.current = isGridView;
+    } else if (didModeChange) {
+      lastGridViewRef.current = isGridView;
     }
 
     // Measure heights once at the new target width before painting
@@ -430,12 +459,18 @@ export const MorphingNotesGrid: React.FC<MorphingNotesGridProps> = ({
       return;
     }
 
-    if (didModeChange && isActiveTab && Object.keys(prevRects).length > 0) {
+    if (didModeChange && !wasHiddenDirty && Object.keys(prevRects).length > 0) {
       if (morphRafRef.current !== null) {
         cancelAnimationFrame(morphRafRef.current);
       }
       clearAllGlowOverlays();
       isMorphAnimatingRef.current = true;
+
+      // Read geometry BEFORE mutating container height to avoid a second forced synchronous layout
+      const containerTop = containerRef.current ? containerRef.current.getBoundingClientRect().top : 0;
+      const viewportH = typeof window !== 'undefined' ? window.innerHeight : 900;
+      const visibleTop = -containerTop - 700;
+      const visibleBottom = -containerTop + viewportH + 700;
 
       const startHeight = prevTotalHeight > 0 ? prevTotalHeight : layout.totalHeight;
       const targetHeight = layout.totalHeight;
@@ -443,12 +478,6 @@ export const MorphingNotesGrid: React.FC<MorphingNotesGridProps> = ({
       if (containerRef.current) {
         containerRef.current.style.height = `${Math.round(Math.max(startHeight, targetHeight))}px`;
       }
-
-      // Limit GPU FLIP animation to cards near the visible viewport; far-offscreen cards snap cleanly
-      const containerTop = containerRef.current ? containerRef.current.getBoundingClientRect().top : 0;
-      const viewportH = typeof window !== 'undefined' ? window.innerHeight : 900;
-      const visibleTop = -containerTop - 700;
-      const visibleBottom = -containerTop + viewportH + 700;
 
       const animatedIds: string[] = [];
       for (let i = 0; i < order.length; i++) {
@@ -471,7 +500,13 @@ export const MorphingNotesGrid: React.FC<MorphingNotesGridProps> = ({
           el.style.zIndex = String(order.length - i);
         } else {
           // Far offscreen: settle directly without allocating GPU transform layers
-          animPosRef.current[id] = { x: target.left, y: target.top };
+          const pos = animPosRef.current[id];
+          if (pos) {
+            pos.x = target.left;
+            pos.y = target.top;
+          } else {
+            animPosRef.current[id] = { x: target.left, y: target.top };
+          }
           cardBoundsRef.current[id] = target;
           el.style.willChange = 'auto';
           el.style.transformOrigin = '';
@@ -482,7 +517,7 @@ export const MorphingNotesGrid: React.FC<MorphingNotesGridProps> = ({
       }
 
       const durationMs = 280;
-      const startTime = performance.now();
+      let startTime: number | null = null;
 
       const applyMorphFrame = (p: number) => {
         for (let i = 0; i < animatedIds.length; i++) {
@@ -497,18 +532,37 @@ export const MorphingNotesGrid: React.FC<MorphingNotesGridProps> = ({
             height: target.height,
           };
           const flip = computeFlipMorphTransform(startRect, target, p);
-          animPosRef.current[id] = { x: flip.x, y: flip.y };
-          cardBoundsRef.current[id] = {
-            ...target,
-            left: flip.x,
-            top: flip.y,
-            width: target.width * flip.scaleX,
-            height: target.height * flip.scaleY,
-            right: flip.x + target.width * flip.scaleX,
-            bottom: flip.y + target.height * flip.scaleY,
-            cx: flip.x + target.width * flip.scaleX * 0.5,
-            cy: flip.y + target.height * flip.scaleY * 0.5,
-          };
+          const pos = animPosRef.current[id];
+          if (pos) {
+            pos.x = flip.x;
+            pos.y = flip.y;
+          } else {
+            animPosRef.current[id] = { x: flip.x, y: flip.y };
+          }
+          const scaledW = target.width * flip.scaleX;
+          const scaledH = target.height * flip.scaleY;
+          const existingBounds = cardBoundsRef.current[id];
+          if (existingBounds && existingBounds !== target) {
+            existingBounds.left = flip.x;
+            existingBounds.top = flip.y;
+            existingBounds.width = scaledW;
+            existingBounds.height = scaledH;
+            existingBounds.right = flip.x + scaledW;
+            existingBounds.bottom = flip.y + scaledH;
+            existingBounds.cx = flip.x + scaledW * 0.5;
+            existingBounds.cy = flip.y + scaledH * 0.5;
+          } else {
+            cardBoundsRef.current[id] = {
+              left: flip.x,
+              top: flip.y,
+              width: scaledW,
+              height: scaledH,
+              right: flip.x + scaledW,
+              bottom: flip.y + scaledH,
+              cx: flip.x + scaledW * 0.5,
+              cy: flip.y + scaledH * 0.5,
+            };
+          }
           el.style.transform = `translate3d(${flip.x.toFixed(2)}px, ${flip.y.toFixed(2)}px, 0) scale(${flip.scaleX.toFixed(4)}, ${flip.scaleY.toFixed(4)})`;
         }
       };
@@ -517,6 +571,11 @@ export const MorphingNotesGrid: React.FC<MorphingNotesGridProps> = ({
       applyMorphFrame(0);
 
       const step = (now: number) => {
+        if (startTime === null) {
+          startTime = now;
+          morphRafRef.current = requestAnimationFrame(step);
+          return;
+        }
         const rawT = Math.min(1, Math.max(0, (now - startTime) / durationMs));
         const eased = easeOutCubic(rawT);
         applyMorphFrame(eased);

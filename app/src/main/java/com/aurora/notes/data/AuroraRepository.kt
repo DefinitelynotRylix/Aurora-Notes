@@ -323,4 +323,81 @@ class AuroraRepository(
             encryptFileContent = isDatabaseEncryptionEnabled
         )
     }
+
+    suspend fun getAllNotesDecryptedSnapshot(): List<Note> = writeMutex.withLock {
+        noteDao.getAllNotesSnapshot().map { PrivateStorageManager.decryptNoteFromRoom(it) }
+    }
+
+    suspend fun getAllInkSnapshot(): com.aurora.notes.util.BackupInkData = writeMutex.withLock {
+        val dao = inkDao ?: return@withLock com.aurora.notes.util.BackupInkData()
+        com.aurora.notes.util.BackupInkData(
+            pages = dao.getAllPagesSnapshot(),
+            strokes = dao.getAllStrokesSnapshot()
+        )
+    }
+
+    suspend fun restoreNotesSnapshot(notes: List<Note>) = writeMutex.withLock {
+        if (notes.isEmpty()) return@withLock
+        val roomEntities = notes.map { plain ->
+            PrivateStorageManager.encryptNoteForRoom(
+                note = plain,
+                encryptionEnabled = isDatabaseEncryptionEnabled
+            )
+        }
+        noteDao.insertAll(roomEntities)
+        notes.forEach { plain ->
+            if (plain.isDeleted) {
+                PrivateStorageManager.deleteNoteFromPrivateStorage(context, plain.id)
+            } else {
+                PrivateStorageManager.writeNoteToPrivateStorage(
+                    context = context,
+                    note = plain,
+                    encryptFileContent = isDatabaseEncryptionEnabled
+                )
+            }
+        }
+    }
+
+    suspend fun importBackupNotesAndInk(
+        notes: List<Note>,
+        inkData: com.aurora.notes.util.BackupInkData,
+        mode: com.aurora.notes.util.BackupImportMode
+    ) = writeMutex.withLock {
+        if (mode == com.aurora.notes.util.BackupImportMode.REPLACE) {
+            inkDao?.deleteAllPages()
+            noteDao.wipeAllNotes()
+        }
+        if (notes.isNotEmpty()) {
+            val roomEntities = notes.map { plain ->
+                PrivateStorageManager.encryptNoteForRoom(
+                    note = plain,
+                    encryptionEnabled = isDatabaseEncryptionEnabled
+                )
+            }
+            noteDao.insertAll(roomEntities)
+        }
+        val validNoteIds = notes.map { it.id }.toSet()
+        val pagesToWrite = inkData.pages.filter { it.noteId in validNoteIds }
+        val validPageIds = pagesToWrite.map { it.id }.toSet()
+        val strokesToWrite = inkData.strokes.filter { it.pageId in validPageIds }
+        if (pagesToWrite.isNotEmpty()) {
+            inkDao?.upsertPages(pagesToWrite)
+        }
+        if (strokesToWrite.isNotEmpty()) {
+            for (batch in strokesToWrite.chunked(500)) {
+                inkDao?.upsertStrokes(batch)
+            }
+        }
+        val activeIds = notes.filter { !it.isDeleted }.map { it.id }.toSet()
+        notes.forEach { plain ->
+            if (!plain.isDeleted) {
+                PrivateStorageManager.writeNoteToPrivateStorage(
+                    context = context,
+                    note = plain,
+                    encryptFileContent = isDatabaseEncryptionEnabled
+                )
+            }
+        }
+        PrivateStorageManager.cleanupOrphanedFiles(context, activeIds)
+    }
 }

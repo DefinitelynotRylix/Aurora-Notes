@@ -10,7 +10,12 @@ import {
   Copy,
   Download
 } from 'lucide-react';
-import { decryptStoragePayload, ENC_STORAGE_PREFIX } from '../utils/editorRules';
+import {
+  decryptStoragePayload,
+  ENC_STORAGE_PREFIX,
+  getNotePngExportPalette,
+  NotePngExportPalette,
+} from '../utils/editorRules';
 import { getAllowedShareFormats } from '../utils/handwriting';
 import { renderInkPageToCanvasContext } from './HandwritingCanvas';
 
@@ -300,8 +305,15 @@ function wrapCanvasText(
   return lines.length > 0 ? lines : [''];
 }
 
-export async function renderNotesToFullLengthPngDataUrl(rawNotes: Note[]): Promise<string> {
+export async function renderNotesToFullLengthPngDataUrl(
+  rawNotes: Note[],
+  options?: { isDark?: boolean }
+): Promise<string> {
   const plainNotes = rawNotes.map(decryptNoteFields);
+  const isDark =
+    options?.isDark ??
+    (typeof document !== 'undefined' &&
+      document.documentElement.classList.contains('dark'));
   const width = 900;
   const outerPad = 36;
   const cardPad = 36;
@@ -312,6 +324,7 @@ export async function renderNotesToFullLengthPngDataUrl(rawNotes: Note[]): Promi
   if (!mCtx) return '';
 
   interface MeasuredCard {
+    palette: NotePngExportPalette;
     titleLines: string[];
     dateStr: string;
     tagsStr: string;
@@ -438,6 +451,7 @@ export async function renderNotesToFullLengthPngDataUrl(rawNotes: Note[]): Promi
 
     cardH += cardPad + 32; // footer watermark
     measuredCards.push({
+      palette: getNotePngExportPalette(note.cardColor, isDark),
       titleLines,
       dateStr,
       tagsStr,
@@ -455,14 +469,17 @@ export async function renderNotesToFullLengthPngDataUrl(rawNotes: Note[]): Promi
   if (!ctx) return '';
 
   // Background
-  ctx.fillStyle = '#0D0B14';
+  const canvasPalette =
+    measuredCards[0]?.palette ?? getNotePngExportPalette(undefined, isDark);
+  ctx.fillStyle = canvasPalette.outerBg;
   ctx.fillRect(0, 0, width, totalCanvasHeight);
 
   let curTop = outerPad;
   for (const card of measuredCards) {
+    const p = card.palette;
     // Card background
-    ctx.fillStyle = '#161224';
-    ctx.strokeStyle = '#4C2E85';
+    ctx.fillStyle = p.cardBg;
+    ctx.strokeStyle = p.cardBorder;
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.roundRect(outerPad, curTop, width - outerPad * 2, card.cardHeight, 28);
@@ -474,7 +491,7 @@ export async function renderNotesToFullLengthPngDataUrl(rawNotes: Note[]): Promi
     const rightX = width - outerPad - cardPad;
 
     // Title
-    ctx.fillStyle = '#F5F3FF';
+    ctx.fillStyle = p.titleText;
     ctx.font = 'bold 34px Inter, system-ui, sans-serif';
     for (const tLine of card.titleLines) {
       y += 34;
@@ -484,7 +501,7 @@ export async function renderNotesToFullLengthPngDataUrl(rawNotes: Note[]): Promi
     y += 10;
 
     // Date
-    ctx.fillStyle = '#9CA3AF';
+    ctx.fillStyle = p.dateText;
     ctx.font = '500 18px Inter, system-ui, sans-serif';
     ctx.fillText(card.dateStr, leftX, y + 16);
     y += 30;
@@ -493,21 +510,21 @@ export async function renderNotesToFullLengthPngDataUrl(rawNotes: Note[]): Promi
     if (card.tagsStr) {
       ctx.font = 'bold 18px Inter, system-ui, sans-serif';
       const pillW = Math.min(contentWidth, ctx.measureText(card.tagsStr).width + 26);
-      ctx.fillStyle = '#24193C';
-      ctx.strokeStyle = '#6D28D9';
+      ctx.fillStyle = p.tagBg;
+      ctx.strokeStyle = p.tagBorder;
       ctx.lineWidth = 1.5;
       ctx.beginPath();
       ctx.roundRect(leftX, y, pillW, 32, 10);
       ctx.fill();
       ctx.stroke();
-      ctx.fillStyle = '#C4B5FD';
+      ctx.fillStyle = p.tagText;
       ctx.fillText(card.tagsStr, leftX + 13, y + 22);
       y += 40;
     }
 
     // Divider
     y += 8;
-    ctx.strokeStyle = '#2A243D';
+    ctx.strokeStyle = p.divider;
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.moveTo(leftX, y);
@@ -525,7 +542,7 @@ export async function renderNotesToFullLengthPngDataUrl(rawNotes: Note[]): Promi
           ctx.beginPath();
           ctx.roundRect(lineX, boxY, boxSize, boxSize, 6);
           if (item.checked) {
-            ctx.fillStyle = '#7C3AED';
+            ctx.fillStyle = p.checkboxFill;
             ctx.fill();
             ctx.strokeStyle = '#FFFFFF';
             ctx.lineWidth = 2.5;
@@ -535,7 +552,7 @@ export async function renderNotesToFullLengthPngDataUrl(rawNotes: Note[]): Promi
             ctx.lineTo(lineX + 17, boxY + 6);
             ctx.stroke();
           } else {
-            ctx.strokeStyle = '#A78BFA';
+            ctx.strokeStyle = p.checkboxStroke;
             ctx.lineWidth = 2.2;
             ctx.stroke();
           }
@@ -543,7 +560,7 @@ export async function renderNotesToFullLengthPngDataUrl(rawNotes: Note[]): Promi
         }
 
         if (item.hasBullet) {
-          ctx.fillStyle = '#A78BFA';
+          ctx.fillStyle = p.bullet;
           ctx.beginPath();
           ctx.arc(lineX + 8, y + 15, 4.5, 0, Math.PI * 2);
           ctx.fill();
@@ -551,12 +568,12 @@ export async function renderNotesToFullLengthPngDataUrl(rawNotes: Note[]): Promi
         }
 
         ctx.font = '500 23px Inter, system-ui, sans-serif';
-        ctx.fillStyle = item.checked ? '#9CA3AF' : '#EDE9FE';
+        ctx.fillStyle = item.checked ? p.checkedText : p.bodyText;
         for (const lText of item.lines) {
           ctx.fillText(lText, lineX, y + 23);
           if (item.checked && lText) {
             const tw = ctx.measureText(lText).width;
-            ctx.strokeStyle = '#9CA3AF';
+            ctx.strokeStyle = p.checkedText;
             ctx.lineWidth = 2;
             ctx.beginPath();
             ctx.moveTo(lineX, y + 15);
@@ -573,7 +590,7 @@ export async function renderNotesToFullLengthPngDataUrl(rawNotes: Note[]): Promi
         ctx.clip();
         ctx.drawImage(item.img, leftX, y + 4, item.drawW, item.drawH);
         ctx.restore();
-        ctx.strokeStyle = '#4C2E85';
+        ctx.strokeStyle = p.cardBorder;
         ctx.lineWidth = 1.5;
         ctx.beginPath();
         ctx.roundRect(leftX, y + 4, item.drawW, item.drawH, 16);
@@ -598,7 +615,7 @@ export async function renderNotesToFullLengthPngDataUrl(rawNotes: Note[]): Promi
           ctx.clip();
           ctx.drawImage(inkCanvas, leftX, y + 4, item.drawW, item.drawH);
           ctx.restore();
-          ctx.strokeStyle = '#4C2E85';
+          ctx.strokeStyle = p.cardBorder;
           ctx.lineWidth = 1.5;
           ctx.beginPath();
           ctx.roundRect(leftX, y + 4, item.drawW, item.drawH, 16);
@@ -609,7 +626,7 @@ export async function renderNotesToFullLengthPngDataUrl(rawNotes: Note[]): Promi
     }
 
     // Footer watermark
-    ctx.fillStyle = '#7C3AED';
+    ctx.fillStyle = p.footerText;
     ctx.font = 'bold 17px Inter, system-ui, sans-serif';
     ctx.fillText('Aurora Notes', leftX, curTop + card.cardHeight - 18);
 
@@ -660,15 +677,19 @@ export const ShareNoteModal: React.FC<ShareNoteModalProps> = ({ notes, onClose }
     [singleNoteList, format]
   );
 
+  const isDarkTheme =
+    typeof document !== 'undefined' &&
+    document.documentElement.classList.contains('dark');
+
   useEffect(() => {
     let active = true;
-    renderNotesToFullLengthPngDataUrl(singleNoteList).then((dataUrl) => {
+    renderNotesToFullLengthPngDataUrl(singleNoteList, { isDark: isDarkTheme }).then((dataUrl) => {
       if (active) setFullLengthImageDataUrl(dataUrl);
     });
     return () => {
       active = false;
     };
-  }, [singleNoteList]);
+  }, [singleNoteList, isDarkTheme]);
 
   if (!singleNoteList.length) return null;
 

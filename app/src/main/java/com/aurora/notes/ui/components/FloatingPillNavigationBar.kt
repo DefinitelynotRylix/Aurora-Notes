@@ -566,15 +566,14 @@ fun FloatingPillNavigationBar(
 
     val pillSurfaceColor = if (isDarkTheme) Color(0xFF1B1524) else Color(0xFFFFFFFF)
     val unselectedItemColor = if (isDarkTheme) Color(0xFFD8CFE8) else Color(0xFF2B194D)
-    val borderBrush = remember {
-        Brush.horizontalGradient(
-            listOf(
-                AuroraRoyalViolet.copy(alpha = 0.55f),
-                AuroraAmethyst.copy(alpha = 0.75f),
-                AuroraRoyalViolet.copy(alpha = 0.55f)
-            )
-        )
-    }
+    val baseRimColor = if (isDarkTheme) Color(0xFFC296FD).copy(alpha = 0.18f) else AuroraRoyalViolet.copy(alpha = 0.20f)
+    val rimPeakColor = if (isDarkTheme) Color(0xFFE9D5FF).copy(alpha = 0.98f) else Color(0xFFD8B4FE).copy(alpha = 0.98f)
+    val rimMidColor = if (isDarkTheme) Color(0xFFC296FD).copy(alpha = 0.90f) else AuroraAmethyst.copy(alpha = 0.92f)
+    val rimEdgeColor = if (isDarkTheme) Color(0xFF8B5CF6).copy(alpha = 0.62f) else AuroraRoyalViolet.copy(alpha = 0.66f)
+    val haloPeakColor = if (isDarkTheme) Color(0xFFB078FF).copy(alpha = 0.44f) else Color(0xFF9D5AF5).copy(alpha = 0.42f)
+    val haloMidColor = if (isDarkTheme) Color(0xFF7B35E8).copy(alpha = 0.24f) else Color(0xFF7B35E8).copy(alpha = 0.22f)
+    val trackBlushPeakColor = if (isDarkTheme) Color(0xFFC296FD).copy(alpha = 0.22f) else Color(0xFF9D5AF5).copy(alpha = 0.18f)
+    val trackBlushMidColor = if (isDarkTheme) Color(0xFF7B35E8).copy(alpha = 0.12f) else Color(0xFF7B35E8).copy(alpha = 0.09f)
 
     val adaptive = rememberAuroraAdaptiveLayout()
 
@@ -588,20 +587,121 @@ fun FloatingPillNavigationBar(
             ),
         contentAlignment = Alignment.Center
     ) {
+        val tabCountOuter = items.size.coerceAtLeast(1)
+        Box(
+            modifier = Modifier
+                .widthIn(max = if (adaptive.isCompactHeightLandscape) 360.dp else if (adaptive.isTablet) 420.dp else 380.dp)
+                .fillMaxWidth()
+                .height(if (adaptive.isCompactHeightLandscape) 46.dp else 62.dp)
+                .drawWithCache {
+                    val w = size.width.coerceAtLeast(1f)
+                    val h = size.height.coerceAtLeast(1f)
+                    val trackHorizPadPx = 3.dp.toPx()
+                    val trackWidthPx = (w - trackHorizPadPx * 2f).coerceAtLeast(1f)
+                    val rimWidthPx = 1.5.dp.toPx()
+                    val rimInsetPx = rimWidthPx * 0.5f
+                    val rimStroke = Stroke(width = rimWidthPx)
+                    val rimSize = Size((w - rimWidthPx).coerceAtLeast(1f), (h - rimWidthPx).coerceAtLeast(1f))
+                    val rimCornerRadius = CornerRadius(h * 0.5f, h * 0.5f)
+                    val rimRadiusPx = (w * 0.34f).coerceAtLeast(h * 1.4f)
+                    val haloRadiusPx = (w * 0.38f).coerceAtLeast(h * 1.8f)
+                    val haloPadXPx = 18.dp.toPx()
+                    val haloPadYPx = 12.dp.toPx()
+                    val haloSize = Size(w + haloPadXPx * 2f, h + haloPadYPx * 2f)
+                    val haloCornerRadius = CornerRadius((h + haloPadYPx * 2f) * 0.5f, (h + haloPadYPx * 2f) * 0.5f)
+                    val movingRimBrush = Brush.radialGradient(
+                        0.0f to rimPeakColor,
+                        0.32f to rimMidColor,
+                        0.60f to rimEdgeColor,
+                        0.92f to rimEdgeColor.copy(alpha = 0f),
+                        1.0f to rimEdgeColor.copy(alpha = 0f),
+                        center = Offset.Zero,
+                        radius = rimRadiusPx
+                    )
+                    val movingHaloBrush = Brush.radialGradient(
+                        0.0f to haloPeakColor,
+                        0.42f to haloMidColor,
+                        0.88f to haloMidColor.copy(alpha = 0f),
+                        1.0f to haloMidColor.copy(alpha = 0f),
+                        center = Offset.Zero,
+                        radius = haloRadiusPx
+                    )
+                    val bounds = FloatArray(2)
+
+                    fun resolveGlowCenterX(): Float {
+                        val externalSwipePos = swipeTabPositionProvider()
+                        val clampedExternal = if (!isHoldingPill) {
+                            externalSwipePos?.coerceIn(0f, (tabCountOuter - 1).toFloat())
+                        } else {
+                            null
+                        }
+                        val holdingPos = if (isHoldingPill) {
+                            dragTabPos.coerceIn(0f, (tabCountOuter - 1).toFloat())
+                        } else {
+                            null
+                        }
+                        val drawDropPos = holdingPos ?: clampedExternal ?: dropAnim.value
+                        val drawBodyPos = holdingPos ?: clampedExternal ?: bodyAnim.value
+                        FluidDropPathBuilder.computeCapsuleBounds(
+                            dropPos = drawDropPos,
+                            bodyPos = drawBodyPos,
+                            tabCount = tabCountOuter,
+                            containerWidthPx = trackWidthPx,
+                            containerHeightPx = h,
+                            outBounds = bounds
+                        )
+                        return trackHorizPadPx + (bounds[0] + bounds[1]) * 0.5f
+                    }
+
+                    onDrawWithContent {
+                        val glowCenterX = resolveGlowCenterX()
+                        val holdT = pillHoldExpandState.value
+
+                        // 1) Soft outer ambient purple halo following the active pill
+                        translate(left = glowCenterX, top = h * 0.5f) {
+                            drawRoundRect(
+                                brush = movingHaloBrush,
+                                topLeft = Offset(-glowCenterX - haloPadXPx, -h * 0.5f - haloPadYPx),
+                                size = haloSize,
+                                cornerRadius = haloCornerRadius,
+                                alpha = 0.72f + 0.28f * holdT
+                            )
+                        }
+
+                        // 2) Draw the floating Surface and its contents
+                        drawContent()
+
+                        // 3) Subtle base violet border rim around the entire capsule
+                        drawRoundRect(
+                            color = baseRimColor,
+                            topLeft = Offset(rimInsetPx, rimInsetPx),
+                            size = rimSize,
+                            cornerRadius = rimCornerRadius,
+                            style = rimStroke
+                        )
+
+                        // 4) Luminous moving purpleish highlight sweeping smoothly along the capsule border
+                        translate(left = glowCenterX, top = h * 0.5f) {
+                            drawRoundRect(
+                                brush = movingRimBrush,
+                                topLeft = Offset(-glowCenterX + rimInsetPx, -h * 0.5f + rimInsetPx),
+                                size = rimSize,
+                                cornerRadius = rimCornerRadius,
+                                alpha = 0.88f + 0.12f * holdT,
+                                style = rimStroke
+                            )
+                        }
+                    }
+                }
+        ) {
         Surface(
             shape = RoundedCornerShape(100.dp),
             color = pillSurfaceColor,
             contentColor = unselectedItemColor,
             tonalElevation = 0.dp,
             shadowElevation = if (adaptive.isCompactHeightLandscape) 6.dp else 10.dp,
-            border = BorderStroke(
-                width = 1.5.dp,
-                brush = borderBrush
-            ),
             modifier = Modifier
-                .widthIn(max = if (adaptive.isCompactHeightLandscape) 360.dp else if (adaptive.isTablet) 420.dp else 380.dp)
-                .fillMaxWidth()
-                .height(if (adaptive.isCompactHeightLandscape) 46.dp else 62.dp)
+                .fillMaxSize()
                 .clip(RoundedCornerShape(100.dp))
         ) {
             BoxWithConstraints(
@@ -730,6 +830,15 @@ fun FloatingPillNavigationBar(
                                 endY = h
                             )
                             val rimStroke = Stroke(width = 1.dp.toPx())
+                            val trackBlushRadiusPx = (tabWidthPx * 1.45f).coerceAtLeast(h * 1.3f)
+                            val trackBlushBrush = Brush.radialGradient(
+                                0.0f to trackBlushPeakColor,
+                                0.45f to trackBlushMidColor,
+                                0.85f to trackBlushMidColor.copy(alpha = 0f),
+                                1.0f to trackBlushMidColor.copy(alpha = 0f),
+                                center = Offset.Zero,
+                                radius = trackBlushRadiusPx
+                            )
                             val bounds = FloatArray(2)
 
                             onDrawBehind {
@@ -767,6 +876,18 @@ fun FloatingPillNavigationBar(
                                 val pillWidth = (clampedRight - clampedLeft).coerceAtLeast(minPillWidth)
                                 val pillSize = Size(pillWidth, pillHeightPx)
                                 val dynamicCornerRadius = CornerRadius(pillHeightPx / 2f, pillHeightPx / 2f)
+                                val glowCenterX = (clampedLeft + clampedRight) * 0.5f
+
+                                // Soft amethyst blush gliding inside the glass track right behind the pill
+                                translate(left = glowCenterX, top = h * 0.5f) {
+                                    drawRoundRect(
+                                        brush = trackBlushBrush,
+                                        topLeft = Offset(-glowCenterX, -h * 0.5f),
+                                        size = size,
+                                        cornerRadius = CornerRadius(h * 0.5f, h * 0.5f),
+                                        alpha = 0.65f + 0.35f * holdT
+                                    )
+                                }
 
                                 translate(left = clampedLeft, top = vertInset) {
                                     // Single GPU-accelerated rounded rect fill (zero Path/Brush allocations per frame)
@@ -867,6 +988,7 @@ fun FloatingPillNavigationBar(
                     }
                 }
             }
+        }
         }
     }
 }

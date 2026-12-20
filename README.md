@@ -38,10 +38,11 @@ Keep sensitive notes in an isolated, hardware-encrypted private vault:
 
 ## Key Features
 
-- **Hardware-Backed Privacy & Hidden Space**: Local Room storage and mirrored private attachments stay encrypted on-device, complemented by optional Biometric / System PIN app lock, **Hidden Space**, and automatic cleanup of orphaned or temp files.
-- **Adaptive Jetpack Compose UI**: Material 3 interface across phones and tablets (Light, Dark, and System themes) featuring swipe navigation between **Notes → Archive → Trash → Settings**, Masonry/Column layouts, pinning, pastel card colors, and custom tags.
-- **Note Editor & Formatting**: Auto-save, word-aware Undo/Redo, body-only word/letter counter, clickable links, H1/H2 headings, bold/italic, text alignment, inline highlights, bullets, checklists, inline images, and combined title & tag editing.
-- **Archive, Trash & Export**: Read-only Archive and Trash viewers with automatic unused-tag cleanup, one-tap restore or permanent delete, `.md` file opening, and Storage Access Framework export (`.md`, `.txt`, `.png`).
+- **Hardware-Backed Privacy & Hidden Space**: Local Room storage and mirrored private attachments stay encrypted on-device, complemented by optional Biometric / System PIN app lock, **Hidden Space**, a collapsible **Manage Data** danger zone guarding **Erase Everything**, and automatic cleanup of orphaned or temp files.
+- **Full Backup & Restore**: Export and import complete local backups (notes, tags, and handwriting ink) via Storage Access Framework as plain JSON or encrypted files using **generated-only passphrases**—save the generated passphrase `.txt` file first to unlock encrypted export, with **Merge** or **Replace all** restore modes.
+- **Adaptive Jetpack Compose UI**: Material 3 interface across phones and tablets (Light, Dark, and System themes) featuring swipe navigation between **Notes → Archive → Trash → Settings**, a smooth moving glow effect across the navigation pill, instant Masonry/Column view switching, pinning, pastel card colors, and custom tags.
+- **Sort, Quick Undo & Rich Editor**: Rollable **Sort menu** (manual order, last updated, date created, title A–Z, or card color), an **Undo snackbar** after archiving or trashing notes, auto-save, word-aware Undo/Redo, body-only word/letter counter, clickable links, H1/H2 headings, bold/italic, text alignment, inline highlights, bullets, checklists, and inline images.
+- **Archive, Trash & Export**: Read-only Archive and Trash viewers with automatic unused-tag cleanup, one-tap restore or permanent delete, `.md` file opening, and `.md`, `.txt`, and color-matched `.png` exports.
 
 ---
 

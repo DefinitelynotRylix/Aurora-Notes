@@ -27,7 +27,27 @@ import {
   normalizeNoteCardColor,
   normalizeHighlightColor,
   applyCardColorToNotes,
+  getNotePngExportPalette,
+  NOTE_SORT_OPTIONS,
+  normalizeNoteSortOption,
+  sortNotesForDisplay,
+  formatUndoActionMessage,
+  BACKUP_FORMAT,
+  BACKUP_VERSION,
+  buildBackupFilename,
+  parseBackupEnvelope,
+  mergeNotesFromBackup,
+  mergeTagsFromBackup,
 } from './editorRules';
+import {
+  createBackupFileContent,
+  decryptBackupEnvelope,
+  generateRecommendedPassphrase,
+  isGeneratedBackupPassphrase,
+  canExportEncryptedBackup,
+  buildPassphraseFilename,
+  formatPassphraseExportContent,
+} from './backup';
 
 test('toggleLineCheckboxAtCursor enables and disables checkbox on every specific line with -1 rule', () => {
   const initial = 'First line\nSecond line\nThird line';
@@ -1185,10 +1205,34 @@ test('computeSyncedPillStep smoothly starts from hand-swipe release with zero ba
 });
 
 import {
+  computeNavbarGlowState,
   TAGS_RAIL_EXPANDED_STORAGE_KEY,
   loadTagsRailExpandedState,
   saveTagsRailExpandedState,
 } from './editorRules';
+
+test('computeNavbarGlowState tracks active pill center across slots, clamps bounds, and intensifies when held', () => {
+  const firstTab = computeNavbarGlowState(0, 1, 4, false);
+  const secondTab = computeNavbarGlowState(1, 2, 4, false);
+  const lastTab = computeNavbarGlowState(3, 4, 4, false);
+  assert.ok(Math.abs(firstTab.centerFraction - 0.125) < 0.001);
+  assert.ok(Math.abs(secondTab.centerFraction - 0.375) < 0.001);
+  assert.ok(Math.abs(lastTab.centerFraction - 0.875) < 0.001);
+
+  const clampedLow = computeNavbarGlowState(-2, -1, 4, false);
+  const clampedHigh = computeNavbarGlowState(5, 6, 4, false);
+  assert.equal(clampedLow.centerFraction, 0);
+  assert.equal(clampedHigh.centerFraction, 1);
+
+  const stretched = computeNavbarGlowState(1, 2.24, 4, false);
+  assert.ok(stretched.spreadFraction > secondTab.spreadFraction, 'stretch widens glow softly');
+  assert.ok(stretched.centerFraction > secondTab.centerFraction, 'center tracks stretching pill');
+
+  const held = computeNavbarGlowState(1, 2, 4, true);
+  assert.ok(held.borderOpacity > secondTab.borderOpacity);
+  assert.ok(held.haloOpacity > secondTab.haloOpacity);
+  assert.ok(held.trackOpacity > secondTab.trackOpacity);
+});
 
 test('loadTagsRailExpandedState and saveTagsRailExpandedState persist collapsed and reopened states', () => {
   const backing = new Map<string, string>();
@@ -1584,3 +1628,314 @@ test('note card colors and highlight color helpers normalize values and update s
   assert.equal(cleared[0].cardColor, undefined);
   assert.equal(cleared[1].cardColor, undefined);
 });
+
+test('getNotePngExportPalette returns distinct light and dark palettes matching each note card color', () => {
+  // Default dark keeps the original Aurora dark export aesthetic
+  const defaultDark = getNotePngExportPalette(undefined, true);
+  assert.equal(defaultDark.outerBg, '#0D0B14');
+  assert.equal(defaultDark.cardBg, '#161224');
+  assert.equal(defaultDark.cardBorder, '#4C2E85');
+
+  // Unknown values fall back to default cleanly
+  assert.deepEqual(getNotePngExportPalette('unknown-color', true), defaultDark);
+  assert.deepEqual(getNotePngExportPalette('', false), getNotePngExportPalette('default', false));
+
+  // Case-insensitive lookup matches canonical color
+  assert.deepEqual(getNotePngExportPalette('SAGE', false), getNotePngExportPalette('sage', false));
+
+  // Every non-default card color differs from default in both modes
+  const defaultLight = getNotePngExportPalette('default', false);
+  const darkCardColors = new Set<string>();
+  const lightCardColors = new Set<string>();
+
+  for (const option of NOTE_CARD_COLORS) {
+    const darkPalette = getNotePngExportPalette(option.id, true);
+    const lightPalette = getNotePngExportPalette(option.id, false);
+    darkCardColors.add(darkPalette.cardBg);
+    lightCardColors.add(lightPalette.cardBg);
+
+    if (option.id !== 'default') {
+      assert.notEqual(darkPalette.cardBg, defaultDark.cardBg);
+      assert.notEqual(darkPalette.outerBg, defaultDark.outerBg);
+      assert.notEqual(darkPalette.cardBorder, defaultDark.cardBorder);
+      assert.notEqual(lightPalette.cardBg, defaultLight.cardBg);
+      assert.notEqual(lightPalette.outerBg, defaultLight.outerBg);
+      assert.notEqual(lightPalette.cardBorder, defaultLight.cardBorder);
+    }
+    // Light and dark palettes never collide for the same note color
+    assert.notEqual(lightPalette.cardBg, darkPalette.cardBg);
+  }
+
+  assert.equal(darkCardColors.size, 7);
+  assert.equal(lightCardColors.size, 7);
+});
+
+test('sortNotesForDisplay keeps pinned notes first and sorts accurately across all 5 modes', () => {
+  assert.equal(NOTE_SORT_OPTIONS.length, 5);
+  assert.equal(normalizeNoteSortOption('TITLE_ASC'), 'title_asc');
+  assert.equal(normalizeNoteSortOption('invalid'), 'manual');
+
+  const sample = [
+    { id: '1', title: 'Zebra', cardColor: 'peach', isPinned: false, createdAt: 100, updatedAt: 500 },
+    { id: '2', title: 'Mango', cardColor: 'lavender', isPinned: true, createdAt: 200, updatedAt: 200 },
+    { id: '3', title: 'Alpha', cardColor: 'sky', isPinned: false, createdAt: 400, updatedAt: 300 },
+    { id: '4', title: 'Berry', cardColor: 'default', isPinned: true, createdAt: 300, updatedAt: 400 },
+    { id: '5', title: 'Coral', cardColor: 'sage', isPinned: false, createdAt: 50, updatedAt: 700 },
+  ];
+
+  // Manual preserves original relative order with pinned first
+  assert.deepEqual(
+    sortNotesForDisplay(sample, 'manual', true).map((n) => n.id),
+    ['2', '4', '1', '3', '5']
+  );
+
+  // Last updated (newest first) with pinned first
+  assert.deepEqual(
+    sortNotesForDisplay(sample, 'updated_desc', true).map((n) => n.id),
+    ['4', '2', '5', '1', '3']
+  );
+
+  // Date created (newest first) with pinned first
+  assert.deepEqual(
+    sortNotesForDisplay(sample, 'created_desc', true).map((n) => n.id),
+    ['4', '2', '3', '1', '5']
+  );
+
+  // Title (A-Z) with pinned first
+  assert.deepEqual(
+    sortNotesForDisplay(sample, 'title_asc', true).map((n) => n.id),
+    ['4', '2', '3', '5', '1']
+  );
+
+  // Color order (lavender -> sky -> sage -> amber -> rose -> peach -> default) with pinned first
+  assert.deepEqual(
+    sortNotesForDisplay(sample, 'color', true).map((n) => n.id),
+    ['2', '4', '3', '5', '1']
+  );
+
+  // Without pinned priority (e.g. Archive)
+  assert.deepEqual(
+    sortNotesForDisplay(sample, 'title_asc', false).map((n) => n.id),
+    ['3', '4', '5', '2', '1']
+  );
+});
+
+test('formatUndoActionMessage returns concise safe copy for single, batch, and hidden space actions', () => {
+  assert.equal(formatUndoActionMessage('trash', 1, false), 'Moved to Trash');
+  assert.equal(formatUndoActionMessage('trash', 3, false), '3 notes moved to Trash');
+  assert.equal(formatUndoActionMessage('archive', 1, false), 'Moved to Archive');
+  assert.equal(formatUndoActionMessage('archive', 2, false), '2 notes archived');
+  assert.equal(formatUndoActionMessage('trash', 1, true), 'Note moved to Trash');
+  assert.equal(formatUndoActionMessage('archive', 1, true), 'Note archived');
+});
+
+test('mergeNotesFromBackup and mergeTagsFromBackup resolve merge conflicts by newest updatedAt and support replace', () => {
+  const existing = [
+    { id: 'a', title: 'Local Newer', updatedAt: 500 },
+    { id: 'b', title: 'Local Older', updatedAt: 200 },
+  ];
+  const incoming = [
+    { id: 'a', title: 'Backup Older', updatedAt: 300 },
+    { id: 'b', title: 'Backup Newer', updatedAt: 800 },
+    { id: 'c', title: 'Brand New', updatedAt: 400 },
+  ];
+
+  const merged = mergeNotesFromBackup(existing, incoming, 'merge');
+  assert.equal(merged.addedCount, 1);
+  assert.equal(merged.updatedCount, 1);
+  assert.equal(merged.keptExistingCount, 1);
+  assert.equal(merged.notes.find((n) => n.id === 'a')?.title, 'Local Newer');
+  assert.equal(merged.notes.find((n) => n.id === 'b')?.title, 'Backup Newer');
+  assert.equal(merged.notes.find((n) => n.id === 'c')?.title, 'Brand New');
+
+  const replaced = mergeNotesFromBackup(existing, incoming, 'replace');
+  assert.equal(replaced.notes.length, 3);
+  assert.equal(replaced.notes.find((n) => n.id === 'a')?.title, 'Backup Older');
+
+  assert.deepEqual(
+    mergeTagsFromBackup(['Work', 'Personal'], ['work', '#Ideas', 'All'], 'merge'),
+    ['Work', 'Personal', 'Ideas']
+  );
+  assert.deepEqual(
+    mergeTagsFromBackup(['Work'], ['Study', 'STUDY'], 'replace'),
+    ['Study']
+  );
+});
+
+test('backup export and import round-trip works for both plain JSON and AES-256-GCM passphrase encryption', async () => {
+  const fixedDate = new Date(2026, 11, 20);
+  assert.equal(buildBackupFilename(fixedDate, false), 'aurora-notes-backup-2026-12-20.json');
+  assert.equal(buildBackupFilename(fixedDate, true), 'aurora-notes-encrypted-2026-12-20.json');
+
+  const payload = {
+    notes: [
+      { id: 'n1', title: 'Secret Recipe', content: 'Cardamom tea', updatedAt: 1700000000000, tags: ['Recipes'] },
+    ],
+    customCategories: ['Recipes'],
+    hiddenCategories: ['Private'],
+  };
+
+  // Plain backup round-trip
+  const plain = await createBackupFileContent(payload, '', 1700000000000);
+  assert.equal(plain.encrypted, false);
+  const parsedPlain = parseBackupEnvelope(plain.content);
+  assert.equal(parsedPlain.ok, true);
+  assert.equal(parsedPlain.envelope?.format, BACKUP_FORMAT);
+  assert.equal(parsedPlain.envelope?.version, BACKUP_VERSION);
+  assert.equal(parsedPlain.envelope?.encrypted, false);
+  if (parsedPlain.envelope && !parsedPlain.envelope.encrypted) {
+    assert.deepEqual(parsedPlain.envelope.data, payload);
+  }
+
+  // Reject invalid JSON & wrong format
+  assert.equal(parseBackupEnvelope('not-json').ok, false);
+  assert.equal(parseBackupEnvelope(JSON.stringify({ format: 'other-app', version: 1 })).ok, false);
+
+  // Encrypted backup round-trip (passphrase hides plaintext completely)
+  const enc = await createBackupFileContent(payload, 'aurora-pass-2026', 1700000000000);
+  assert.equal(enc.encrypted, true);
+  assert.equal(enc.content.includes('Secret Recipe'), false);
+  assert.equal(enc.content.includes('Cardamom tea'), false);
+
+  const parsedEnc = parseBackupEnvelope(enc.content);
+  assert.equal(parsedEnc.ok, true);
+  assert.equal(parsedEnc.envelope?.encrypted, true);
+
+  if (parsedEnc.envelope && parsedEnc.envelope.encrypted) {
+    // Wrong passphrase fails cleanly without leaking content
+    const bad = await decryptBackupEnvelope(parsedEnc.envelope, 'wrong-password');
+    assert.equal(bad.ok, false);
+    assert.ok(bad.error);
+
+    // Correct passphrase restores full payload
+    const good = await decryptBackupEnvelope(parsedEnc.envelope, 'aurora-pass-2026');
+    assert.equal(good.ok, true);
+    assert.deepEqual(good.payload, payload);
+  }
+});
+
+test('generateRecommendedPassphrase produces readable, unique passphrases that round-trip encryption', async () => {
+  const sample = generateRecommendedPassphrase();
+  assert.match(sample, /^[a-z]+-[a-z]+-[a-z]+-[a-z]+-\d{3}$/);
+  assert.ok(sample.length >= 18, `expected readable length >= 18, got ${sample.length}`);
+
+  const generated = new Set<string>();
+  for (let i = 0; i < 25; i++) {
+    generated.add(generateRecommendedPassphrase());
+  }
+  assert.equal(generated.size, 25, 'expected no collisions across 25 generated passphrases');
+
+  // Verify generated passphrase works cleanly with encryption/decryption round-trip
+  const payload = {
+    notes: [{ id: 'p1', title: 'Generated Pass Test', content: 'Works!', updatedAt: 1700000000001 }],
+    customCategories: ['Security'],
+    hiddenCategories: [],
+  };
+  const encrypted = await createBackupFileContent(payload, sample, 1700000000001);
+  assert.equal(encrypted.encrypted, true);
+  assert.equal(encrypted.content.includes('Generated Pass Test'), false);
+  const parsed = parseBackupEnvelope(encrypted.content);
+  assert.equal(parsed.ok, true);
+  if (parsed.envelope && parsed.envelope.encrypted) {
+    const decrypted = await decryptBackupEnvelope(parsed.envelope, sample);
+    assert.equal(decrypted.ok, true);
+    assert.deepEqual(decrypted.payload, payload);
+  }
+
+  // Deterministic RNG hook produces distinct words even with repeated duplicate indices
+  const seq = [0, 0, 1, 2, 3, 42];
+  let cursor = 0;
+  const deterministic = generateRecommendedPassphrase(4, () => seq[cursor++ % seq.length]);
+  assert.match(deterministic, /^amber-anchor-apple-apricot-142$/);
+});
+
+test('encrypted backup strictly requires a generated passphrase that was exported', async () => {
+  const generated = generateRecommendedPassphrase();
+  const otherGenerated = generateRecommendedPassphrase();
+  assert.equal(isGeneratedBackupPassphrase(generated), true);
+  assert.equal(isGeneratedBackupPassphrase('custom-password-123'), false);
+  assert.equal(isGeneratedBackupPassphrase('amber-amber-apple-arch-123'), false);
+  assert.equal(isGeneratedBackupPassphrase(''), false);
+
+  // Plain backup requires no exported passphrase
+  assert.equal(canExportEncryptedBackup(false, '', null), true);
+
+  // Encrypted backup is blocked until the exact generated passphrase is exported
+  assert.equal(canExportEncryptedBackup(true, generated, null), false);
+  assert.equal(canExportEncryptedBackup(true, generated, otherGenerated), false);
+  assert.equal(canExportEncryptedBackup(true, 'my-custom-pass', 'my-custom-pass'), false);
+  assert.equal(canExportEncryptedBackup(true, generated, generated), true);
+
+  // Format check for exported passphrase file
+  const fixedDate = new Date(2026, 11, 20, 11, 50);
+  assert.equal(buildPassphraseFilename(fixedDate), 'aurora-notes-passphrase-2026-12-20.txt');
+  const txt = formatPassphraseExportContent(generated, 'aurora-notes-encrypted-2026-12-20.json', fixedDate);
+  assert.ok(txt.includes(generated));
+  assert.ok(txt.includes('aurora-notes-encrypted-2026-12-20.json'));
+
+  const payload = {
+    notes: [{ id: 'g1', title: 'Guard Test', content: 'Locked', updatedAt: 1700000000002 }],
+    customCategories: [],
+    hiddenCategories: [],
+  };
+
+  // Guard rejects custom passphrase
+  await assert.rejects(
+    () =>
+      createBackupFileContent(payload, 'custom-secret-pass', 1700000000002, {
+        requireGeneratedPassphrase: true,
+        exportedPassphrase: 'custom-secret-pass',
+      }),
+    /generated passphrases/i
+  );
+
+  // Guard rejects generated passphrase that has NOT been exported
+  await assert.rejects(
+    () =>
+      createBackupFileContent(payload, generated, 1700000000002, {
+        requireGeneratedPassphrase: true,
+        exportedPassphrase: null,
+      }),
+    /Save the generated passphrase/i
+  );
+
+  // Guard rejects mismatched exported passphrase (e.g. after regenerating)
+  await assert.rejects(
+    () =>
+      createBackupFileContent(payload, generated, 1700000000002, {
+        requireGeneratedPassphrase: true,
+        exportedPassphrase: otherGenerated,
+      }),
+    /Save the generated passphrase/i
+  );
+
+  // Succeeds when using the exact generated passphrase that was exported
+  const okRes = await createBackupFileContent(payload, generated, 1700000000002, {
+    requireGeneratedPassphrase: true,
+    exportedPassphrase: generated,
+    requireNonEmptyNotes: true,
+  });
+  assert.equal(okRes.encrypted, true);
+
+  // Guard rejects empty note list when requireNonEmptyNotes is true
+  const emptyPayload = { notes: [], customCategories: [], hiddenCategories: [] };
+  await assert.rejects(
+    () =>
+      createBackupFileContent(emptyPayload, generated, 1700000000002, {
+        requireGeneratedPassphrase: true,
+        exportedPassphrase: generated,
+        requireNonEmptyNotes: true,
+      }),
+    /No notes available to export/i
+  );
+  await assert.rejects(
+    () =>
+      createBackupFileContent(emptyPayload, '', 1700000000002, {
+        requireNonEmptyNotes: true,
+      }),
+    /No notes available to export/i
+  );
+});
+
+
+

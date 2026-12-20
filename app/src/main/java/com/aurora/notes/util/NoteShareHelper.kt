@@ -18,12 +18,14 @@ import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
 import android.widget.Toast
+import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.FileProvider
 import com.aurora.notes.model.InkStroke
 import com.aurora.notes.model.Note
 import com.aurora.notes.model.NoteImage
 import com.aurora.notes.model.NoteType
 import com.aurora.notes.model.PageBackground
+import com.aurora.notes.ui.theme.NoteCardColor
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.text.SimpleDateFormat
@@ -156,7 +158,275 @@ object NoteShareHelper {
         ) : PreparedBlock()
     }
 
+    private data class NotePngPalette(
+        val outerBg: Int,
+        val cardBg: Int,
+        val cardBorder: Int,
+        val divider: Int,
+        val tagBg: Int,
+        val tagBorder: Int,
+        val tagText: Int,
+        val titleText: Int,
+        val dateText: Int,
+        val bodyText: Int,
+        val checkedText: Int,
+        val checkboxFill: Int,
+        val checkboxStroke: Int,
+        val bullet: Int,
+        val footerText: Int
+    )
+
+    private fun resolveNotePngPalette(cardColor: String?, isDarkTheme: Boolean): NotePngPalette {
+        val token = NoteCardColor.fromId(cardColor)
+        if (isDarkTheme) {
+            return when (token) {
+                NoteCardColor.DEFAULT -> NotePngPalette(
+                    outerBg = Color.parseColor("#0D0B14"),
+                    cardBg = Color.parseColor("#161224"),
+                    cardBorder = Color.parseColor("#4C2E85"),
+                    divider = Color.parseColor("#2A243D"),
+                    tagBg = Color.parseColor("#24193C"),
+                    tagBorder = Color.parseColor("#6D28D9"),
+                    tagText = Color.parseColor("#A78BFA"),
+                    titleText = Color.parseColor("#F5F3FF"),
+                    dateText = Color.parseColor("#9CA3AF"),
+                    bodyText = Color.parseColor("#EDE9FE"),
+                    checkedText = Color.parseColor("#9CA3AF"),
+                    checkboxFill = Color.parseColor("#7C3AED"),
+                    checkboxStroke = Color.parseColor("#A78BFA"),
+                    bullet = Color.parseColor("#A78BFA"),
+                    footerText = Color.parseColor("#7C3AED")
+                )
+                NoteCardColor.LAVENDER -> NotePngPalette(
+                    outerBg = Color.parseColor("#130E1D"),
+                    cardBg = token.cardSurface(true).toArgb(),
+                    cardBorder = token.cardBorder(true).toArgb(),
+                    divider = Color.parseColor("#3A2954"),
+                    tagBg = Color.parseColor("#2F2245"),
+                    tagBorder = Color.parseColor("#5B4083"),
+                    tagText = Color.parseColor("#D8C7FC"),
+                    titleText = Color.parseColor("#F5F3FF"),
+                    dateText = Color.parseColor("#B5ACC6"),
+                    bodyText = Color.parseColor("#ECE7F6"),
+                    checkedText = Color.parseColor("#9C93AE"),
+                    checkboxFill = Color.parseColor("#7C3AED"),
+                    checkboxStroke = Color.parseColor("#A78BFA"),
+                    bullet = Color.parseColor("#A78BFA"),
+                    footerText = Color.parseColor("#A78BFA")
+                )
+                NoteCardColor.SKY -> NotePngPalette(
+                    outerBg = Color.parseColor("#0D151F"),
+                    cardBg = token.cardSurface(true).toArgb(),
+                    cardBorder = token.cardBorder(true).toArgb(),
+                    divider = Color.parseColor("#263D59"),
+                    tagBg = Color.parseColor("#203247"),
+                    tagBorder = Color.parseColor("#3C628E"),
+                    tagText = Color.parseColor("#BBD9FB"),
+                    titleText = Color.parseColor("#F2F7FD"),
+                    dateText = Color.parseColor("#A6B8CC"),
+                    bodyText = Color.parseColor("#E4EEF9"),
+                    checkedText = Color.parseColor("#8EA0B5"),
+                    checkboxFill = Color.parseColor("#7C3AED"),
+                    checkboxStroke = Color.parseColor("#A78BFA"),
+                    bullet = Color.parseColor("#A78BFA"),
+                    footerText = Color.parseColor("#A78BFA")
+                )
+                NoteCardColor.SAGE -> NotePngPalette(
+                    outerBg = Color.parseColor("#0D1612"),
+                    cardBg = token.cardSurface(true).toArgb(),
+                    cardBorder = token.cardBorder(true).toArgb(),
+                    divider = Color.parseColor("#253F33"),
+                    tagBg = Color.parseColor("#20342B"),
+                    tagBorder = Color.parseColor("#3B6752"),
+                    tagText = Color.parseColor("#BBE6D0"),
+                    titleText = Color.parseColor("#F2FAF5"),
+                    dateText = Color.parseColor("#A6BEB1"),
+                    bodyText = Color.parseColor("#E3F2EA"),
+                    checkedText = Color.parseColor("#8DA598"),
+                    checkboxFill = Color.parseColor("#7C3AED"),
+                    checkboxStroke = Color.parseColor("#A78BFA"),
+                    bullet = Color.parseColor("#A78BFA"),
+                    footerText = Color.parseColor("#A78BFA")
+                )
+                NoteCardColor.AMBER -> NotePngPalette(
+                    outerBg = Color.parseColor("#18130C"),
+                    cardBg = token.cardSurface(true).toArgb(),
+                    cardBorder = token.cardBorder(true).toArgb(),
+                    divider = Color.parseColor("#453720"),
+                    tagBg = Color.parseColor("#3A2F1C"),
+                    tagBorder = Color.parseColor("#6F5832"),
+                    tagText = Color.parseColor("#F6DCAA"),
+                    titleText = Color.parseColor("#FDF8EE"),
+                    dateText = Color.parseColor("#C7BBA5"),
+                    bodyText = Color.parseColor("#F4ECDD"),
+                    checkedText = Color.parseColor("#ABA08C"),
+                    checkboxFill = Color.parseColor("#7C3AED"),
+                    checkboxStroke = Color.parseColor("#A78BFA"),
+                    bullet = Color.parseColor("#A78BFA"),
+                    footerText = Color.parseColor("#A78BFA")
+                )
+                NoteCardColor.ROSE -> NotePngPalette(
+                    outerBg = Color.parseColor("#190E14"),
+                    cardBg = token.cardSurface(true).toArgb(),
+                    cardBorder = token.cardBorder(true).toArgb(),
+                    divider = Color.parseColor("#482938"),
+                    tagBg = Color.parseColor("#3C222F"),
+                    tagBorder = Color.parseColor("#74425A"),
+                    tagText = Color.parseColor("#F6C7DA"),
+                    titleText = Color.parseColor("#FDF2F6"),
+                    dateText = Color.parseColor("#C8ADB9"),
+                    bodyText = Color.parseColor("#F5E5EC"),
+                    checkedText = Color.parseColor("#AC929E"),
+                    checkboxFill = Color.parseColor("#7C3AED"),
+                    checkboxStroke = Color.parseColor("#A78BFA"),
+                    bullet = Color.parseColor("#A78BFA"),
+                    footerText = Color.parseColor("#A78BFA")
+                )
+                NoteCardColor.PEACH -> NotePngPalette(
+                    outerBg = Color.parseColor("#19110D"),
+                    cardBg = token.cardSurface(true).toArgb(),
+                    cardBorder = token.cardBorder(true).toArgb(),
+                    divider = Color.parseColor("#483024"),
+                    tagBg = Color.parseColor("#3D2A20"),
+                    tagBorder = Color.parseColor("#744D3B"),
+                    tagText = Color.parseColor("#F8CEB8"),
+                    titleText = Color.parseColor("#FDF5F1"),
+                    dateText = Color.parseColor("#C8B3A7"),
+                    bodyText = Color.parseColor("#F5E9E2"),
+                    checkedText = Color.parseColor("#AC988C"),
+                    checkboxFill = Color.parseColor("#7C3AED"),
+                    checkboxStroke = Color.parseColor("#A78BFA"),
+                    bullet = Color.parseColor("#A78BFA"),
+                    footerText = Color.parseColor("#A78BFA")
+                )
+            }
+        } else {
+            return when (token) {
+                NoteCardColor.DEFAULT -> NotePngPalette(
+                    outerBg = Color.parseColor("#F2EEF8"),
+                    cardBg = token.cardSurface(false).toArgb(),
+                    cardBorder = token.cardBorder(false).toArgb(),
+                    divider = Color.parseColor("#EADBFC"),
+                    tagBg = Color.parseColor("#F4EBFF"),
+                    tagBorder = Color.parseColor("#D9C8FC"),
+                    tagText = Color.parseColor("#5925DC"),
+                    titleText = Color.parseColor("#1E1A24"),
+                    dateText = Color.parseColor("#6B6578"),
+                    bodyText = Color.parseColor("#2C2736"),
+                    checkedText = Color.parseColor("#797487"),
+                    checkboxFill = Color.parseColor("#6D28D9"),
+                    checkboxStroke = Color.parseColor("#7C3AED"),
+                    bullet = Color.parseColor("#7C3AED"),
+                    footerText = Color.parseColor("#6D28D9")
+                )
+                NoteCardColor.LAVENDER -> NotePngPalette(
+                    outerBg = Color.parseColor("#E7DAFF"),
+                    cardBg = token.cardSurface(false).toArgb(),
+                    cardBorder = token.cardBorder(false).toArgb(),
+                    divider = Color.parseColor("#DFD0FC"),
+                    tagBg = Color.parseColor("#E9DDFD"),
+                    tagBorder = Color.parseColor("#C9B2F7"),
+                    tagText = Color.parseColor("#4D1FB8"),
+                    titleText = Color.parseColor("#1E1A24"),
+                    dateText = Color.parseColor("#5F5770"),
+                    bodyText = Color.parseColor("#2C2736"),
+                    checkedText = Color.parseColor("#726A82"),
+                    checkboxFill = Color.parseColor("#6D28D9"),
+                    checkboxStroke = Color.parseColor("#7C3AED"),
+                    bullet = Color.parseColor("#7C3AED"),
+                    footerText = Color.parseColor("#6D28D9")
+                )
+                NoteCardColor.SKY -> NotePngPalette(
+                    outerBg = Color.parseColor("#D8EAFF"),
+                    cardBg = token.cardSurface(false).toArgb(),
+                    cardBorder = token.cardBorder(false).toArgb(),
+                    divider = Color.parseColor("#C9E0FC"),
+                    tagBg = Color.parseColor("#DCEBFF"),
+                    tagBorder = Color.parseColor("#ADCFF9"),
+                    tagText = Color.parseColor("#1E4E8C"),
+                    titleText = Color.parseColor("#17212E"),
+                    dateText = Color.parseColor("#516275"),
+                    bodyText = Color.parseColor("#243242"),
+                    checkedText = Color.parseColor("#67778A"),
+                    checkboxFill = Color.parseColor("#6D28D9"),
+                    checkboxStroke = Color.parseColor("#7C3AED"),
+                    bullet = Color.parseColor("#7C3AED"),
+                    footerText = Color.parseColor("#6D28D9")
+                )
+                NoteCardColor.SAGE -> NotePngPalette(
+                    outerBg = Color.parseColor("#D9F0E2"),
+                    cardBg = token.cardSurface(false).toArgb(),
+                    cardBorder = token.cardBorder(false).toArgb(),
+                    divider = Color.parseColor("#C5E5D1"),
+                    tagBg = Color.parseColor("#DBEFE3"),
+                    tagBorder = Color.parseColor("#A6D6B9"),
+                    tagText = Color.parseColor("#1E5C3B"),
+                    titleText = Color.parseColor("#18261F"),
+                    dateText = Color.parseColor("#50665B"),
+                    bodyText = Color.parseColor("#24362C"),
+                    checkedText = Color.parseColor("#677B71"),
+                    checkboxFill = Color.parseColor("#6D28D9"),
+                    checkboxStroke = Color.parseColor("#7C3AED"),
+                    bullet = Color.parseColor("#7C3AED"),
+                    footerText = Color.parseColor("#6D28D9")
+                )
+                NoteCardColor.AMBER -> NotePngPalette(
+                    outerBg = Color.parseColor("#FBE8C0"),
+                    cardBg = token.cardSurface(false).toArgb(),
+                    cardBorder = token.cardBorder(false).toArgb(),
+                    divider = Color.parseColor("#F3DEB4"),
+                    tagBg = Color.parseColor("#FAEBC9"),
+                    tagBorder = Color.parseColor("#E7C88B"),
+                    tagText = Color.parseColor("#7A4F0B"),
+                    titleText = Color.parseColor("#261F14"),
+                    dateText = Color.parseColor("#6B5E49"),
+                    bodyText = Color.parseColor("#362D1E"),
+                    checkedText = Color.parseColor("#80735E"),
+                    checkboxFill = Color.parseColor("#6D28D9"),
+                    checkboxStroke = Color.parseColor("#7C3AED"),
+                    bullet = Color.parseColor("#7C3AED"),
+                    footerText = Color.parseColor("#6D28D9")
+                )
+                NoteCardColor.ROSE -> NotePngPalette(
+                    outerBg = Color.parseColor("#FAD8E4"),
+                    cardBg = token.cardSurface(false).toArgb(),
+                    cardBorder = token.cardBorder(false).toArgb(),
+                    divider = Color.parseColor("#F4CBD9"),
+                    tagBg = Color.parseColor("#F9DCE6"),
+                    tagBorder = Color.parseColor("#EBB1C6"),
+                    tagText = Color.parseColor("#8A2448"),
+                    titleText = Color.parseColor("#26171E"),
+                    dateText = Color.parseColor("#6B525D"),
+                    bodyText = Color.parseColor("#36232C"),
+                    checkedText = Color.parseColor("#806873"),
+                    checkboxFill = Color.parseColor("#6D28D9"),
+                    checkboxStroke = Color.parseColor("#7C3AED"),
+                    bullet = Color.parseColor("#7C3AED"),
+                    footerText = Color.parseColor("#6D28D9")
+                )
+                NoteCardColor.PEACH -> NotePngPalette(
+                    outerBg = Color.parseColor("#FCE0CF"),
+                    cardBg = token.cardSurface(false).toArgb(),
+                    cardBorder = token.cardBorder(false).toArgb(),
+                    divider = Color.parseColor("#F5D2C1"),
+                    tagBg = Color.parseColor("#FBE2D4"),
+                    tagBorder = Color.parseColor("#ECB8A0"),
+                    tagText = Color.parseColor("#8F3D1A"),
+                    titleText = Color.parseColor("#261B15"),
+                    dateText = Color.parseColor("#6B564A"),
+                    bodyText = Color.parseColor("#362820"),
+                    checkedText = Color.parseColor("#806C60"),
+                    checkboxFill = Color.parseColor("#6D28D9"),
+                    checkboxStroke = Color.parseColor("#7C3AED"),
+                    bullet = Color.parseColor("#7C3AED"),
+                    footerText = Color.parseColor("#6D28D9")
+                )
+            }
+        }
+    }
+
     private data class PreparedNoteCard(
+        val palette: NotePngPalette,
         val titleLayout: StaticLayout,
         val tagsText: String,
         val dateText: String,
@@ -170,7 +440,8 @@ object NoteShareHelper {
      */
     fun renderNotesToFullLengthBitmap(
         notes: List<Note>,
-        inkByNoteId: Map<String, Pair<PageBackground, List<InkStroke>>> = emptyMap()
+        inkByNoteId: Map<String, Pair<PageBackground, List<InkStroke>>> = emptyMap(),
+        isDarkTheme: Boolean = true
     ): Bitmap {
         val plainNotes = notes.map { PrivateStorageManager.decryptNoteFromRoom(it) }
         val canvasWidth = 1080
@@ -178,26 +449,17 @@ object NoteShareHelper {
         val cardPadding = 44
         val contentWidth = canvasWidth - (outerPadding * 2) - (cardPadding * 2)
 
-        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#0D0B14")
-        }
-        val cardPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#161224")
-        }
+        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        val cardPaint = Paint(Paint.ANTI_ALIAS_FLAG)
         val cardStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#4C2E85")
             style = Paint.Style.STROKE
             strokeWidth = 2.5f
         }
         val dividerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#2A243D")
             strokeWidth = 2f
         }
-        val tagBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#24193C")
-        }
+        val tagBgPaint = Paint(Paint.ANTI_ALIAS_FLAG)
         val tagStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#6D28D9")
             style = Paint.Style.STROKE
             strokeWidth = 1.5f
         }
@@ -395,6 +657,7 @@ object NoteShareHelper {
             cardInnerHeight += cardPadding + 36 // Footer watermark space
             preparedCards.add(
                 PreparedNoteCard(
+                    palette = resolveNotePngPalette(note.cardColor, isDarkTheme),
                     titleLayout = titleLayout,
                     tagsText = tagsText,
                     dateText = dateText,
@@ -408,6 +671,9 @@ object NoteShareHelper {
         totalHeight = max(totalHeight + outerPadding - 36, 480)
         val outputBitmap = Bitmap.createBitmap(canvasWidth, totalHeight, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(outputBitmap)
+        val outerPalette = preparedCards.firstOrNull()?.palette
+            ?: resolveNotePngPalette(null, isDarkTheme)
+        bgPaint.color = outerPalette.outerBg
         canvas.drawRect(0f, 0f, canvasWidth.toFloat(), totalHeight.toFloat(), bgPaint)
 
         val checkboxBoxPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -419,12 +685,25 @@ object NoteShareHelper {
             strokeJoin = Paint.Join.ROUND
         }
         val bulletPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#A78BFA")
             style = Paint.Style.FILL
         }
 
         var currentTop = outerPadding.toFloat()
         for (card in preparedCards) {
+            val p = card.palette
+            cardPaint.color = p.cardBg
+            cardStrokePaint.color = p.cardBorder
+            dividerPaint.color = p.divider
+            tagBgPaint.color = p.tagBg
+            tagStrokePaint.color = p.tagBorder
+            metaPaint.color = p.tagText
+            titlePaint.color = p.titleText
+            datePaint.color = p.dateText
+            bodyPaint.color = p.bodyText
+            checkedBodyPaint.color = p.checkedText
+            bulletPaint.color = p.bullet
+            footerPaint.color = p.footerText
+
             val cardRect = RectF(
                 outerPadding.toFloat(),
                 currentTop,
@@ -476,7 +755,7 @@ object NoteShareHelper {
                                 val boxRect = RectF(lineX, boxTop, lineX + boxSize, boxTop + boxSize)
                                 if (line.isChecked) {
                                     checkboxBoxPaint.style = Paint.Style.FILL
-                                    checkboxBoxPaint.color = Color.parseColor("#7C3AED")
+                                    checkboxBoxPaint.color = p.checkboxFill
                                     canvas.drawRoundRect(boxRect, 8f, 8f, checkboxBoxPaint)
                                     val checkPath = Path().apply {
                                         moveTo(lineX + 7f, boxTop + 14f)
@@ -487,7 +766,7 @@ object NoteShareHelper {
                                 } else {
                                     checkboxBoxPaint.style = Paint.Style.STROKE
                                     checkboxBoxPaint.strokeWidth = 2.6f
-                                    checkboxBoxPaint.color = Color.parseColor("#A78BFA")
+                                    checkboxBoxPaint.color = p.checkboxStroke
                                     canvas.drawRoundRect(boxRect, 8f, 8f, checkboxBoxPaint)
                                 }
                                 lineX += 46f
@@ -571,11 +850,12 @@ object NoteShareHelper {
     fun saveNoteImageToGallery(
         context: Context,
         notes: List<Note>,
-        inkByNoteId: Map<String, Pair<PageBackground, List<InkStroke>>> = emptyMap()
+        inkByNoteId: Map<String, Pair<PageBackground, List<InkStroke>>> = emptyMap(),
+        isDarkTheme: Boolean = true
     ): Boolean {
         if (notes.isEmpty()) return false
         return try {
-            val bitmap = renderNotesToFullLengthBitmap(notes, inkByNoteId)
+            val bitmap = renderNotesToFullLengthBitmap(notes, inkByNoteId, isDarkTheme)
             val fileName = buildSuggestedFileName(notes, ShareNoteFormat.NOTE_IMAGE)
             val resolver = context.contentResolver
 
@@ -669,7 +949,8 @@ object NoteShareHelper {
         notes: List<Note>,
         format: ShareNoteFormat,
         asFileAttachment: Boolean = false,
-        inkByNoteId: Map<String, Pair<PageBackground, List<InkStroke>>> = emptyMap()
+        inkByNoteId: Map<String, Pair<PageBackground, List<InkStroke>>> = emptyMap(),
+        isDarkTheme: Boolean = true
     ) {
         if (notes.isEmpty()) return
         val plainNotes = notes.map { PrivateStorageManager.decryptNoteFromRoom(it) }
@@ -682,7 +963,7 @@ object NoteShareHelper {
 
         try {
             if (format == ShareNoteFormat.NOTE_IMAGE) {
-                val bitmap = renderNotesToFullLengthBitmap(plainNotes, inkByNoteId)
+                val bitmap = renderNotesToFullLengthBitmap(plainNotes, inkByNoteId, isDarkTheme)
                 val sharedDir = File(context.cacheDir, "shared_notes").apply { mkdirs() }
                 val file = File(sharedDir, fileName)
                 file.outputStream().use { out ->
@@ -759,12 +1040,13 @@ object NoteShareHelper {
         uri: Uri,
         notes: List<Note>,
         format: ShareNoteFormat,
-        inkByNoteId: Map<String, Pair<PageBackground, List<InkStroke>>> = emptyMap()
+        inkByNoteId: Map<String, Pair<PageBackground, List<InkStroke>>> = emptyMap(),
+        isDarkTheme: Boolean = true
     ): Boolean {
         return try {
             val plainNotes = notes.map { PrivateStorageManager.decryptNoteFromRoom(it) }
             if (format == ShareNoteFormat.NOTE_IMAGE) {
-                val bitmap = renderNotesToFullLengthBitmap(plainNotes, inkByNoteId)
+                val bitmap = renderNotesToFullLengthBitmap(plainNotes, inkByNoteId, isDarkTheme)
                 val bos = ByteArrayOutputStream()
                 bitmap.compress(Bitmap.CompressFormat.PNG, 100, bos)
                 val pngBytes = bos.toByteArray()

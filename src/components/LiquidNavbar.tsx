@@ -13,7 +13,7 @@ import {
   EyeOff,
   RotateCcw,
 } from 'lucide-react';
-import { computeSyncedPillStep } from '../utils/editorRules';
+import { computeNavbarGlowState, computeSyncedPillStep } from '../utils/editorRules';
 
 interface LiquidNavbarProps {
   activeTab: ActiveTab;
@@ -92,13 +92,18 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
 
   const trackRef = useRef<HTMLDivElement>(null);
   const pillRef = useRef<HTMLDivElement>(null);
+  const borderGlowRef = useRef<HTMLDivElement>(null);
+  const haloGlowRef = useRef<HTMLDivElement>(null);
+  const trackGlowRef = useRef<HTMLDivElement>(null);
   const trackWidthRef = useRef<number>(320);
+  const isPillHeldRef = useRef<boolean>(false);
   const [isPillPressed, setIsPillPressed] = useState(false);
   const [isHoldingPill, setIsHoldingPill] = useState(false);
   const [dragTabPos, setDragTabPos] = useState(targetIndex);
   const [swipeHighlightIndex, setSwipeHighlightIndex] = useState<number | null>(null);
   const externalSwipePosRef = useRef<number | null>(null);
   const dragTabPosRef = useRef<number>(targetIndex);
+  isPillHeldRef.current = isPillPressed || isHoldingPill;
 
   useEffect(() => {
     if (!isPillPressed) return;
@@ -147,10 +152,10 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
     holdTimer: null,
   });
 
-  // Directly updates GPU-composited transform on the pill element (0 React re-renders, 0 layout/paint)
+  // Directly updates GPU-composited transforms on the pill and moving purpleish glow layers
+  // (0 React re-renders, 0 layout/paint during taps, hold-drags, or page swipes)
   const applyPillTransform = (leftSlot: number, rightSlot: number) => {
     const el = pillRef.current;
-    if (!el) return;
     const tabCount = Math.max(1, items.length);
     const width = Math.max(1, trackWidthRef.current);
     const slotWidth = width / tabCount;
@@ -158,7 +163,27 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
     const clampedRight = Math.max(clampedLeft + 0.92, Math.min(tabCount, rightSlot));
     const leftPx = clampedLeft * slotWidth;
     const scaleX = Math.max(0.92, clampedRight - clampedLeft);
-    el.style.transform = `translate3d(${leftPx.toFixed(2)}px, 0, 0) scaleX(${scaleX.toFixed(4)})`;
+    if (el) {
+      el.style.transform = `translate3d(${leftPx.toFixed(2)}px, 0, 0) scaleX(${scaleX.toFixed(4)})`;
+    }
+
+    const glow = computeNavbarGlowState(clampedLeft, clampedRight, tabCount, isPillHeldRef.current);
+    const centerPx = glow.centerFraction * width;
+    const glowScale = glow.spreadFraction / 0.52;
+
+    if (borderGlowRef.current) {
+      borderGlowRef.current.style.transform = `translate3d(${centerPx.toFixed(2)}px, 0, 0) translateX(-50%) scaleX(${glowScale.toFixed(3)})`;
+      borderGlowRef.current.style.opacity = glow.borderOpacity.toFixed(3);
+      borderGlowRef.current.dataset.glowCenter = glow.centerFraction.toFixed(3);
+    }
+    if (haloGlowRef.current) {
+      haloGlowRef.current.style.transform = `translate3d(${centerPx.toFixed(2)}px, 0, 0) translateX(-50%) scaleX(${glowScale.toFixed(3)})`;
+      haloGlowRef.current.style.opacity = glow.haloOpacity.toFixed(3);
+    }
+    if (trackGlowRef.current) {
+      trackGlowRef.current.style.transform = `translate3d(${centerPx.toFixed(2)}px, 0, 0) translateX(-50%) scaleX(${glowScale.toFixed(3)})`;
+      trackGlowRef.current.style.opacity = glow.trackOpacity.toFixed(3);
+    }
   };
 
   useEffect(() => {
@@ -287,6 +312,11 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
     animRef.current.targetRight = pos + 1;
     applyPillTransform(pos, pos + 1);
   }, [isHoldingPill]);
+
+  // Update glow intensity smoothly when pill hold state toggles
+  useEffect(() => {
+    applyPillTransform(animRef.current.currentLeft, animRef.current.currentRight);
+  }, [isPillPressed, isHoldingPill]);
 
   // Single solid GPU-composited pill travels smoothly at 60/120fps with interruptible retargeting
   useEffect(() => {
@@ -469,20 +499,61 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
           }`}
         >
           <div
-            data-testid="navbar-pill-shell"
-            className={`glass-floating w-full rounded-full flex items-center justify-between border border-white/80 dark:border-white/15 bg-white/95 dark:bg-[#140E21]/95 backdrop-blur-xl overflow-hidden shadow-[0_14px_32px_-4px_rgba(89,37,220,0.26)] dark:shadow-[0_14px_32px_-4px_rgba(0,0,0,0.72)] ${
-              compactLandscape ? 'h-[44px] p-0.5' : 'h-[56px] p-1'
+            className={`relative w-full rounded-full ${
+              compactLandscape ? 'h-[44px]' : 'h-[56px]'
             }`}
           >
+            {/* Moving Outer Ambient Halo: glides beneath & around the floating navbar with the active pill */}
             <div
-              ref={trackRef}
-              onPointerDown={handlePointerDown}
-              onPointerMove={handlePointerMove}
-              onPointerUp={finishGesture}
-              onPointerCancel={finishGesture}
-              className="relative grid grid-cols-4 w-full h-full items-center rounded-full overflow-hidden touch-none select-none"
+              aria-hidden="true"
+              className="pointer-events-none absolute -inset-x-6 -inset-y-5 overflow-visible rounded-full"
             >
-              {/* GPU-Composited Active Pill: only this inner purple pill thickens when held */}
+              <div
+                ref={haloGlowRef}
+                data-testid="navbar-moving-halo-glow"
+                style={{ willChange: 'transform, opacity' }}
+                className="absolute top-0 bottom-0 left-0 w-[72%] rounded-full bg-[radial-gradient(50%_50%_at_50%_50%,rgba(157,90,245,0.44)_0%,rgba(123,53,232,0.22)_46%,rgba(105,41,245,0)_100%)] dark:bg-[radial-gradient(50%_50%_at_50%_50%,rgba(176,120,255,0.46)_0%,rgba(123,53,232,0.24)_48%,rgba(89,37,220,0)_100%)] blur-lg transition-opacity duration-200"
+              />
+            </div>
+
+            {/* Moving 1.5px Purpleish Border Frame wrapping cleanly around the entire capsule */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 rounded-full overflow-hidden p-[1.5px] bg-[#7C3AED]/18 dark:bg-[#C296FD]/16 shadow-[0_12px_28px_-6px_rgba(30,26,36,0.16)] dark:shadow-[0_14px_32px_-4px_rgba(0,0,0,0.72)]"
+            >
+              <div
+                ref={borderGlowRef}
+                data-testid="navbar-moving-border-glow"
+                data-glow-center="0.125"
+                style={{ willChange: 'transform, opacity' }}
+                className="absolute -top-6 -bottom-6 left-0 w-[72%] bg-[radial-gradient(50%_50%_at_50%_50%,rgba(216,180,254,0.98)_0%,rgba(157,90,245,0.88)_38%,rgba(105,41,245,0.46)_66%,rgba(105,41,245,0)_100%)] dark:bg-[radial-gradient(50%_50%_at_50%_50%,rgba(233,213,255,0.98)_0%,rgba(194,150,253,0.90)_40%,rgba(139,92,246,0.45)_68%,rgba(139,92,246,0)_100%)] transition-opacity duration-200"
+              />
+              <div className="relative w-full h-full rounded-full bg-white/95 dark:bg-[#140E21]/95" />
+            </div>
+
+            <div
+              data-testid="navbar-pill-shell"
+              className={`absolute inset-[1.5px] z-10 rounded-full flex items-center justify-between bg-white/95 dark:bg-[#140E21]/95 backdrop-blur-xl overflow-hidden ${
+                compactLandscape ? 'p-0.5' : 'p-1'
+              }`}
+            >
+              <div
+                ref={trackRef}
+                onPointerDown={handlePointerDown}
+                onPointerMove={handlePointerMove}
+                onPointerUp={finishGesture}
+                onPointerCancel={finishGesture}
+                className="relative grid grid-cols-4 w-full h-full items-center rounded-full overflow-hidden touch-none select-none"
+              >
+                {/* Moving Inner Track Blush: soft purple tint gliding inside the glass bar around the active pill */}
+                <div
+                  ref={trackGlowRef}
+                  aria-hidden="true"
+                  style={{ willChange: 'transform, opacity' }}
+                  className="pointer-events-none absolute -top-2 -bottom-2 left-0 w-[64%] rounded-full bg-[radial-gradient(50%_50%_at_50%_50%,rgba(157,90,245,0.20)_0%,rgba(123,53,232,0.09)_50%,rgba(123,53,232,0)_100%)] dark:bg-[radial-gradient(50%_50%_at_50%_50%,rgba(194,150,253,0.22)_0%,rgba(123,53,232,0.11)_52%,rgba(105,41,245,0)_100%)] transition-opacity duration-200"
+                />
+
+                {/* GPU-Composited Active Pill: only this inner purple pill thickens when held */}
               <div
                 ref={pillRef}
                 aria-hidden="true"
@@ -553,6 +624,7 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
                   </button>
                 );
               })}
+              </div>
             </div>
           </div>
         </nav>
