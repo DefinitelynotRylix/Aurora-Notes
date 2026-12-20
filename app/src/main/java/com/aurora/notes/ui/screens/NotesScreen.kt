@@ -1472,8 +1472,9 @@ fun NotesScreen(
                         }
                     }
 
+                    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
                     RenderNotesGridOrEmpty(
-                        contentBottomPadding = if (adaptive.isCompactHeightLandscape) 56.dp else 88.dp,
+                        contentBottomPadding = navBarBottom + if (adaptive.isCompactHeightLandscape) 64.dp else 96.dp,
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f)
@@ -1567,8 +1568,9 @@ fun NotesScreen(
 
             Spacer(modifier = Modifier.height(6.dp))
 
+            val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
             RenderNotesGridOrEmpty(
-                contentBottomPadding = 96.dp,
+                contentBottomPadding = navBarBottom + 96.dp,
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)

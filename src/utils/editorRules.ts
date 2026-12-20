@@ -1930,8 +1930,8 @@ export function computeNavbarGlowState(
     centerFraction,
     spreadFraction,
     borderOpacity: isHeld ? 1 : 0.88,
-    haloOpacity: isHeld ? 0.92 : 0.68,
-    trackOpacity: isHeld ? 0.85 : 0.6,
+    haloOpacity: 0,
+    trackOpacity: 0,
   };
 }
 

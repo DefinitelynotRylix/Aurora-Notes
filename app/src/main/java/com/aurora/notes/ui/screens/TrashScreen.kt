@@ -292,11 +292,12 @@ fun TrashScreen(
                 )
             }
         } else {
+            val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
             MorphingNotesGrid(
                 isGridView = isGridView,
                 horizontalSpacing = adaptive.gridSpacing,
                 verticalSpacing = adaptive.gridSpacing,
-                contentPadding = PaddingValues(bottom = if (adaptive.isCompactHeightLandscape) 56.dp else 88.dp),
+                contentPadding = PaddingValues(bottom = navBarBottom + if (adaptive.isCompactHeightLandscape) 64.dp else 96.dp),
                 selectedTabFlow = selectedTabFlow,
                 tabIndex = 2,
                 modifier = Modifier

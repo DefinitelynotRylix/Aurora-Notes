@@ -655,7 +655,7 @@ fun AuroraApp(
                     onLiveSwipeTabPositionChange = { pos -> liveSwipeTabPos.value = pos },
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(paddingValues),
+                        .padding(top = paddingValues.calculateTopPadding()),
                     tab0 = {
                         NotesScreen(
                             notes = allFilteredNotes,

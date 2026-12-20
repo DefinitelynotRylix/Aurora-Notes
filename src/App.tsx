@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Note, ThemeOption, ActiveTab } from './types';
 import { LiquidHeader } from './components/LiquidHeader';
@@ -2142,6 +2142,92 @@ export default function App() {
 
   const currentTabNotes = activeTab === 'archive' ? archivedFilteredNotes : allFilteredNotes;
 
+  const filteredNoteIds = useMemo(() => allFilteredNotes.map((n) => n.id), [allFilteredNotes]);
+  const pinnedNoteIds = useMemo(
+    () => allFilteredNotes.filter((n) => n.isPinned).map((n) => n.id),
+    [allFilteredNotes]
+  );
+  const archivedNoteIds = useMemo(() => archivedFilteredNotes.map((n) => n.id), [archivedFilteredNotes]);
+
+  const cardHandlersRef = useRef({
+    captureFabOrigin,
+    setActiveNote,
+    setNotesToShare,
+    handleTogglePin,
+    handleArchiveNote,
+    handleUnarchiveNote,
+    handleHideNote,
+    handleDeleteNote,
+    openEditNoteDetailsModal,
+    handleToggleCheckItem,
+    handleRemoveCategory,
+    handleToggleNoteSelection,
+    handleHoldNoteStart,
+    handleHoldNoteReleaseWithoutDrag,
+    handleReorderNotes,
+  });
+  cardHandlersRef.current = {
+    captureFabOrigin,
+    setActiveNote,
+    setNotesToShare,
+    handleTogglePin,
+    handleArchiveNote,
+    handleUnarchiveNote,
+    handleHideNote,
+    handleDeleteNote,
+    openEditNoteDetailsModal,
+    handleToggleCheckItem,
+    handleRemoveCategory,
+    handleToggleNoteSelection,
+    handleHoldNoteStart,
+    handleHoldNoteReleaseWithoutDrag,
+    handleReorderNotes,
+  };
+
+  const stableOnSelectNote = useCallback((selected: Note) => {
+    cardHandlersRef.current.captureFabOrigin();
+    cardHandlersRef.current.setActiveNote(selected);
+  }, []);
+  const stableOnShareNote = useCallback((noteToShare: Note) => {
+    cardHandlersRef.current.setNotesToShare([noteToShare]);
+  }, []);
+  const stableOnTogglePin = useCallback((id: string, e: React.MouseEvent) => {
+    cardHandlersRef.current.handleTogglePin(id, e);
+  }, []);
+  const stableOnArchiveNote = useCallback((id: string, e?: React.MouseEvent) => {
+    cardHandlersRef.current.handleArchiveNote(id, e);
+  }, []);
+  const stableOnUnarchiveNote = useCallback((id: string, e?: React.MouseEvent) => {
+    cardHandlersRef.current.handleUnarchiveNote(id, e);
+  }, []);
+  const stableOnHideNote = useCallback((id: string, e?: React.MouseEvent) => {
+    cardHandlersRef.current.handleHideNote(id, e);
+  }, []);
+  const stableOnDeleteNote = useCallback((id: string, e?: React.MouseEvent | React.TouchEvent | null) => {
+    cardHandlersRef.current.handleDeleteNote(id, e);
+  }, []);
+  const stableOnEditDetails = useCallback((target: Note) => {
+    cardHandlersRef.current.openEditNoteDetailsModal(target);
+  }, []);
+  const stableOnToggleCheckItem = useCallback((noteId: string, itemId: string, e: React.MouseEvent) => {
+    cardHandlersRef.current.handleToggleCheckItem(noteId, itemId, e);
+  }, []);
+  const stableOnDeleteTag = useCallback((tag: string) => {
+    cardHandlersRef.current.handleRemoveCategory(tag);
+  }, []);
+  const stableOnToggleSelection = useCallback((noteId: string) => {
+    cardHandlersRef.current.handleToggleNoteSelection(noteId);
+  }, []);
+  const stableOnHoldStart = useCallback((noteId: string) => {
+    cardHandlersRef.current.handleHoldNoteStart(noteId);
+  }, []);
+  const stableOnHoldRelease = useCallback((noteId: string) => {
+    cardHandlersRef.current.handleHoldNoteReleaseWithoutDrag(noteId);
+  }, []);
+  const stableOnReorderNotes = useCallback((orderedVisibleIds: string[]) => {
+    cardHandlersRef.current.handleReorderNotes(orderedVisibleIds);
+  }, []);
+
   // Automatically prune any stale IDs from selectedNoteIds when notes change
   useEffect(() => {
     const validIds = new Set(currentTabNotes.map((n) => n.id));
@@ -2412,11 +2498,11 @@ export default function App() {
                 <MorphingNotesGrid
                   isGridView={isGridView}
                   isActiveTab={activeTab === 'notes'}
-                  itemIds={allFilteredNotes.map((n) => n.id)}
-                  lockedItemIds={allFilteredNotes.filter((n) => n.isPinned).map((n) => n.id)}
-                  onHoldNote={handleHoldNoteStart}
-                  onReleaseHoldWithoutDrag={handleHoldNoteReleaseWithoutDrag}
-                  onReorderNotes={handleReorderNotes}
+                  itemIds={filteredNoteIds}
+                  lockedItemIds={pinnedNoteIds}
+                  onHoldNote={stableOnHoldStart}
+                  onReleaseHoldWithoutDrag={stableOnHoldRelease}
+                  onReorderNotes={stableOnReorderNotes}
                 >
                   {allFilteredNotes.map((note) => (
                     <div key={note.id} className="w-full">
@@ -2426,21 +2512,18 @@ export default function App() {
                         animateMovement={note.id === lastPinnedId}
                         isSelectionMode={activeTab === 'notes' && selectedNoteIds.length > 0}
                         isSelected={activeTab === 'notes' && selectedNoteIds.includes(note.id)}
-                        onToggleSelection={handleToggleNoteSelection}
+                        onToggleSelection={stableOnToggleSelection}
                         disableInternalLongPress={true}
-                        onSelect={(selected) => {
-                          captureFabOrigin();
-                          setActiveNote(selected);
-                        }}
-                        onTogglePin={handleTogglePin}
-                        onArchive={handleArchiveNote}
-                        onUnarchive={handleUnarchiveNote}
-                        onHide={handleHideNote}
-                        onDelete={handleDeleteNote}
-                        onShare={(noteToShare) => setNotesToShare([noteToShare])}
-                        onEditDetails={openEditNoteDetailsModal}
-                        onToggleCheckItem={handleToggleCheckItem}
-                        onDeleteTag={handleRemoveCategory}
+                        onSelect={stableOnSelectNote}
+                        onTogglePin={stableOnTogglePin}
+                        onArchive={stableOnArchiveNote}
+                        onUnarchive={stableOnUnarchiveNote}
+                        onHide={stableOnHideNote}
+                        onDelete={stableOnDeleteNote}
+                        onShare={stableOnShareNote}
+                        onEditDetails={stableOnEditDetails}
+                        onToggleCheckItem={stableOnToggleCheckItem}
+                        onDeleteTag={stableOnDeleteTag}
                       />
                     </div>
                   ))}
@@ -2541,11 +2624,11 @@ export default function App() {
                   <MorphingNotesGrid
                     isGridView={isGridView}
                     isActiveTab={activeTab === 'archive'}
-                    itemIds={archivedFilteredNotes.map((n) => n.id)}
+                    itemIds={archivedNoteIds}
                     lockedItemIds={[]}
-                    onHoldNote={handleHoldNoteStart}
-                    onReleaseHoldWithoutDrag={handleHoldNoteReleaseWithoutDrag}
-                    onReorderNotes={handleReorderNotes}
+                    onHoldNote={stableOnHoldStart}
+                    onReleaseHoldWithoutDrag={stableOnHoldRelease}
+                    onReorderNotes={stableOnReorderNotes}
                   >
                     {archivedFilteredNotes.map((note) => (
                       <div key={note.id} className="w-full">
@@ -2555,19 +2638,16 @@ export default function App() {
                           animateMovement={false}
                           isSelectionMode={activeTab === 'archive' && selectedNoteIds.length > 0}
                           isSelected={activeTab === 'archive' && selectedNoteIds.includes(note.id)}
-                          onToggleSelection={handleToggleNoteSelection}
+                          onToggleSelection={stableOnToggleSelection}
                           disableInternalLongPress={true}
-                          onSelect={(selected) => {
-                            captureFabOrigin();
-                            setActiveNote(selected);
-                          }}
-                          onTogglePin={handleTogglePin}
-                          onArchive={handleArchiveNote}
-                          onUnarchive={handleUnarchiveNote}
-                          onDelete={handleDeleteNote}
-                          onShare={(noteToShare) => setNotesToShare([noteToShare])}
-                          onEditDetails={openEditNoteDetailsModal}
-                          onToggleCheckItem={handleToggleCheckItem}
+                          onSelect={stableOnSelectNote}
+                          onTogglePin={stableOnTogglePin}
+                          onArchive={stableOnArchiveNote}
+                          onUnarchive={stableOnUnarchiveNote}
+                          onDelete={stableOnDeleteNote}
+                          onShare={stableOnShareNote}
+                          onEditDetails={stableOnEditDetails}
+                          onToggleCheckItem={stableOnToggleCheckItem}
                         />
                       </div>
                     ))}

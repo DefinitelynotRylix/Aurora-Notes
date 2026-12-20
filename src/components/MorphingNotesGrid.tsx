@@ -114,7 +114,10 @@ export const MorphingNotesGrid: React.FC<MorphingNotesGridProps> = ({
   containerWidthRef.current = containerWidth;
   const isActiveTabRef = useRef<boolean>(isActiveTab);
   isActiveTabRef.current = isActiveTab;
+  const [effectiveGridView, setEffectiveGridView] = useState<boolean>(isGridView);
   const dirtyHiddenLayoutRef = useRef<boolean>(false);
+  const pendingHiddenSyncTimerRef = useRef<number | null>(null);
+  const lastSettledSignatureRef = useRef<string>('');
 
   const morphRafRef = useRef<number | null>(null);
   const dragRafRef = useRef<number | null>(null);
@@ -152,6 +155,34 @@ export const MorphingNotesGrid: React.FC<MorphingNotesGridProps> = ({
   if (!draggedIdRef.current && !droppingIdRef.current) {
     liveOrderRef.current = resolvedIds;
   }
+
+  // Latch view mode per tab: active tab morphs immediately; hidden tabs defer until
+  // after the 280ms morph finishes so menu switches never collide with card reflows.
+  useEffect(() => {
+    if (pendingHiddenSyncTimerRef.current !== null) {
+      window.clearTimeout(pendingHiddenSyncTimerRef.current);
+      pendingHiddenSyncTimerRef.current = null;
+    }
+    if (isActiveTab) {
+      if (effectiveGridView !== isGridView) {
+        setEffectiveGridView(isGridView);
+      }
+      return;
+    }
+    if (effectiveGridView !== isGridView) {
+      dirtyHiddenLayoutRef.current = true;
+      pendingHiddenSyncTimerRef.current = window.setTimeout(() => {
+        pendingHiddenSyncTimerRef.current = null;
+        setEffectiveGridView(isGridView);
+      }, 320);
+    }
+    return () => {
+      if (pendingHiddenSyncTimerRef.current !== null) {
+        window.clearTimeout(pendingHiddenSyncTimerRef.current);
+        pendingHiddenSyncTimerRef.current = null;
+      }
+    };
+  }, [isGridView, isActiveTab, effectiveGridView]);
 
   const clearAllGlowOverlays = () => {
     const overlays = glowOverlayRefs.current;
@@ -364,14 +395,21 @@ export const MorphingNotesGrid: React.FC<MorphingNotesGridProps> = ({
         !isActiveTabRef.current ||
         isMorphAnimatingRef.current ||
         draggedIdRef.current ||
-        droppingIdRef.current
+        droppingIdRef.current ||
+        Boolean(containerRef.current?.closest('[data-swiping="true"]'))
       ) {
         return;
       }
       if (resizeRafRef.current !== null) return;
       resizeRafRef.current = requestAnimationFrame(() => {
         resizeRafRef.current = null;
-        if (!containerRef.current || !isActiveTabRef.current) return;
+        if (
+          !containerRef.current ||
+          !isActiveTabRef.current ||
+          Boolean(containerRef.current.closest('[data-swiping="true"]'))
+        ) {
+          return;
+        }
         const wChanged = containerRef.current.clientWidth !== containerWidthRef.current;
         const hChanged = measureCardHeights();
         if (wChanged && containerRef.current.clientWidth > 0) {
@@ -401,25 +439,26 @@ export const MorphingNotesGrid: React.FC<MorphingNotesGridProps> = ({
   useLayoutEffect(() => {
     if (containerWidth <= 0) return;
 
-    const didModeChange = lastGridViewRef.current !== isGridView;
+    const didModeChange = lastGridViewRef.current !== effectiveGridView;
+    const isSwiping = Boolean(containerRef.current?.closest('[data-swiping="true"]'));
 
-    // Defer layout & DOM measurement for hidden preloaded tabs so toggling Grid <-> Column
-    // on the active tab never causes competing reflows or style writes offscreen.
-    if (!isActiveTab) {
-      if (didModeChange) {
-        lastGridViewRef.current = isGridView;
-      }
+    if (!isActiveTab && !didModeChange && effectiveGridView !== isGridView) {
       dirtyHiddenLayoutRef.current = true;
       return;
     }
 
-    const wasHiddenDirty = dirtyHiddenLayoutRef.current;
+    const layoutSig = `${effectiveGridView ? 1 : 0}|${containerWidth}|${idsKey}|${measureVersion}`;
+    if (!didModeChange && !dirtyHiddenLayoutRef.current && lastSettledSignatureRef.current === layoutSig) {
+      return;
+    }
+
+    const wasHiddenDirty = dirtyHiddenLayoutRef.current || !isActiveTab;
     dirtyHiddenLayoutRef.current = false;
 
     const prevRects: Record<string, FlipRect> = {};
     const prevTotalHeight = lastTotalHeightRef.current;
 
-    if (didModeChange && !wasHiddenDirty) {
+    if (didModeChange && !wasHiddenDirty && isActiveTab && !isSwiping) {
       resolvedIds.forEach((id) => {
         const bounds = cardBoundsRef.current[id];
         if (bounds && bounds.width > 0 && bounds.height > 0) {
@@ -443,23 +482,24 @@ export const MorphingNotesGrid: React.FC<MorphingNotesGridProps> = ({
         }
       });
       morphStartRectsRef.current = prevRects;
-      lastGridViewRef.current = isGridView;
+      lastGridViewRef.current = effectiveGridView;
     } else if (didModeChange) {
-      lastGridViewRef.current = isGridView;
+      lastGridViewRef.current = effectiveGridView;
     }
 
     // Measure heights once at the new target width before painting
     measureCardHeights();
     const order = liveOrderRef.current;
-    const layout = computeLayout(order, containerWidth, isGridView);
+    const layout = computeLayout(order, containerWidth, effectiveGridView);
     slotBoundsRef.current = layout.slots;
     targetSlotsByIdRef.current = layout.byId;
+    lastSettledSignatureRef.current = layoutSig;
 
     if (draggedIdRef.current || droppingIdRef.current) {
       return;
     }
 
-    if (didModeChange && !wasHiddenDirty && Object.keys(prevRects).length > 0) {
+    if (didModeChange && !wasHiddenDirty && isActiveTab && !isSwiping && Object.keys(prevRects).length > 0) {
       if (morphRafRef.current !== null) {
         cancelAnimationFrame(morphRafRef.current);
       }
@@ -469,8 +509,8 @@ export const MorphingNotesGrid: React.FC<MorphingNotesGridProps> = ({
       // Read geometry BEFORE mutating container height to avoid a second forced synchronous layout
       const containerTop = containerRef.current ? containerRef.current.getBoundingClientRect().top : 0;
       const viewportH = typeof window !== 'undefined' ? window.innerHeight : 900;
-      const visibleTop = -containerTop - 700;
-      const visibleBottom = -containerTop + viewportH + 700;
+      const visibleTop = -containerTop - 160;
+      const visibleBottom = -containerTop + viewportH + 160;
 
       const startHeight = prevTotalHeight > 0 ? prevTotalHeight : layout.totalHeight;
       const targetHeight = layout.totalHeight;
@@ -517,7 +557,6 @@ export const MorphingNotesGrid: React.FC<MorphingNotesGridProps> = ({
       }
 
       const durationMs = 280;
-      let startTime: number | null = null;
 
       const applyMorphFrame = (p: number) => {
         for (let i = 0; i < animatedIds.length; i++) {
@@ -569,13 +608,9 @@ export const MorphingNotesGrid: React.FC<MorphingNotesGridProps> = ({
 
       // Place cards at exact visual start geometry BEFORE browser paints the resized cards
       applyMorphFrame(0);
+      const startTime = performance.now();
 
       const step = (now: number) => {
-        if (startTime === null) {
-          startTime = now;
-          morphRafRef.current = requestAnimationFrame(step);
-          return;
-        }
         const rawT = Math.min(1, Math.max(0, (now - startTime) / durationMs));
         const eased = easeOutCubic(rawT);
         applyMorphFrame(eased);
@@ -600,7 +635,7 @@ export const MorphingNotesGrid: React.FC<MorphingNotesGridProps> = ({
     }
 
     applySettledPositions(order, layout.byId, layout.totalHeight);
-  }, [isGridView, isActiveTab, containerWidth, resolvedIds, measureVersion]);
+  }, [effectiveGridView, isGridView, isActiveTab, containerWidth, resolvedIds, idsKey, measureVersion]);
 
   // Cleanup any in-flight rAFs on unmount
   useEffect(() => {
@@ -610,6 +645,7 @@ export const MorphingNotesGrid: React.FC<MorphingNotesGridProps> = ({
       if (dropRafRef.current !== null) cancelAnimationFrame(dropRafRef.current);
       if (resizeRafRef.current !== null) cancelAnimationFrame(resizeRafRef.current);
       if (holdTimerRef.current !== null) window.clearTimeout(holdTimerRef.current);
+      if (pendingHiddenSyncTimerRef.current !== null) window.clearTimeout(pendingHiddenSyncTimerRef.current);
     };
   }, []);
 
@@ -724,7 +760,7 @@ export const MorphingNotesGrid: React.FC<MorphingNotesGridProps> = ({
     startPositions: Record<string, { x: number; y: number }>,
     withCornerGlow: boolean
   ) => {
-    const layout = computeLayout(targetOrder, containerWidth, isGridView);
+    const layout = computeLayout(targetOrder, containerWidth, effectiveGridView);
     slotBoundsRef.current = layout.slots;
     targetSlotsByIdRef.current = layout.byId;
 
@@ -939,7 +975,7 @@ export const MorphingNotesGrid: React.FC<MorphingNotesGridProps> = ({
       <div
         ref={containerRef}
         className={`w-full grid gap-2.5 sm:gap-3.5 items-start ${
-          isGridView
+          effectiveGridView
             ? 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4'
             : 'grid-cols-1 max-w-3xl mx-auto'
         }`}
@@ -963,9 +999,9 @@ export const MorphingNotesGrid: React.FC<MorphingNotesGridProps> = ({
   }
 
   const gap = containerWidth >= 640 ? 14 : 10;
-  const adaptiveColCount = computeAdaptiveGridColumns(containerWidth, isGridView);
+  const adaptiveColCount = computeAdaptiveGridColumns(containerWidth, effectiveGridView);
   const singleColLayout = computeSingleColumnLayout(containerWidth, 760);
-  const targetItemWidth = isGridView
+  const targetItemWidth = effectiveGridView
     ? Math.max(1, (containerWidth - gap * (adaptiveColCount - 1)) / adaptiveColCount)
     : singleColLayout.itemWidth;
 
@@ -973,7 +1009,7 @@ export const MorphingNotesGrid: React.FC<MorphingNotesGridProps> = ({
     <div
       ref={containerRef}
       data-testid="morphing-notes-grid"
-      data-grid-mode={isGridView ? 'grid' : 'column'}
+      data-grid-mode={effectiveGridView ? 'grid' : 'column'}
       data-grid-columns={adaptiveColCount}
       className="relative w-full"
       style={{
@@ -1080,7 +1116,7 @@ export const MorphingNotesGrid: React.FC<MorphingNotesGridProps> = ({
               currentOrder.some((id, idx) => id !== initialOrder[idx]);
             if (differs) {
               liveOrderRef.current = [...initialOrder];
-              const nextLayout = computeLayout(liveOrderRef.current, containerWidth, isGridView);
+              const nextLayout = computeLayout(liveOrderRef.current, containerWidth, effectiveGridView);
               slotBoundsRef.current = nextLayout.slots;
               targetSlotsByIdRef.current = nextLayout.byId;
             }
@@ -1088,7 +1124,7 @@ export const MorphingNotesGrid: React.FC<MorphingNotesGridProps> = ({
             currentOrder.splice(currentSlotIdx, 1);
             currentOrder.splice(bestSameGroupSlotIdx, 0, activeId);
             liveOrderRef.current = currentOrder;
-            const nextLayout = computeLayout(currentOrder, containerWidth, isGridView);
+            const nextLayout = computeLayout(currentOrder, containerWidth, effectiveGridView);
             slotBoundsRef.current = nextLayout.slots;
             targetSlotsByIdRef.current = nextLayout.byId;
             if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
@@ -1126,6 +1162,7 @@ export const MorphingNotesGrid: React.FC<MorphingNotesGridProps> = ({
           <div
             key={id}
             data-note-card-id={id}
+            className="focus-within:z-40 [&:has([data-note-menu-open='true'])]:z-50"
             ref={(el) => {
               itemRefs.current[id] = el;
             }}
@@ -1172,7 +1209,7 @@ export const MorphingNotesGrid: React.FC<MorphingNotesGridProps> = ({
                 const currentOrder = [...resolvedIdsRef.current];
                 initialOrderRef.current = currentOrder;
                 liveOrderRef.current = currentOrder;
-                const layout = computeLayout(currentOrder, containerWidth, isGridView);
+                const layout = computeLayout(currentOrder, containerWidth, effectiveGridView);
                 slotBoundsRef.current = layout.slots;
                 targetSlotsByIdRef.current = layout.byId;
 

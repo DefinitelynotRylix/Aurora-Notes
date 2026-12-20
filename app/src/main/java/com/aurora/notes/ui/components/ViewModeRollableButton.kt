@@ -92,7 +92,9 @@ fun ViewModeRollableButton(
         if (isCommittingSelection) return
         isCommittingSelection = true
         highlightedIsGrid = targetIsGrid
-        val isChanging = targetIsGrid != isGridView
+        if (targetIsGrid != isGridView) {
+            onSelectGridView(targetIsGrid)
+        }
         coroutineScope.launch {
             rollProgress.animateTo(
                 targetValue = 0f,
@@ -100,11 +102,6 @@ fun ViewModeRollableButton(
             )
             isPopupMounted = false
             isCommittingSelection = false
-            // Yield one frame so Android finishes destroying the Popup window before relayout + RenderNode creation
-            if (isChanging) {
-                withFrameNanos { }
-                onSelectGridView(targetIsGrid)
-            }
         }
     }
 

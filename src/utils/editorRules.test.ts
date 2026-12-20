@@ -1230,8 +1230,10 @@ test('computeNavbarGlowState tracks active pill center across slots, clamps boun
 
   const held = computeNavbarGlowState(1, 2, 4, true);
   assert.ok(held.borderOpacity > secondTab.borderOpacity);
-  assert.ok(held.haloOpacity > secondTab.haloOpacity);
-  assert.ok(held.trackOpacity > secondTab.trackOpacity);
+  assert.equal(secondTab.haloOpacity, 0);
+  assert.equal(secondTab.trackOpacity, 0);
+  assert.equal(held.haloOpacity, 0);
+  assert.equal(held.trackOpacity, 0);
 });
 
 test('loadTagsRailExpandedState and saveTagsRailExpandedState persist collapsed and reopened states', () => {

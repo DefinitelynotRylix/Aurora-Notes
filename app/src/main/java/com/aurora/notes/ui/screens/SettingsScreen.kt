@@ -1025,6 +1025,7 @@ fun SettingsScreen(
         )
     }
 
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     Box(
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter
@@ -1037,7 +1038,7 @@ fun SettingsScreen(
             start = adaptive.horizontalPadding,
             end = adaptive.horizontalPadding,
             top = if (adaptive.isCompactHeightLandscape) 6.dp else if (adaptive.isTablet) 14.dp else 8.dp,
-            bottom = if (adaptive.isCompactHeightLandscape) 64.dp else 112.dp
+            bottom = navBarBottom + if (adaptive.isCompactHeightLandscape) 68.dp else 112.dp
         ),
         verticalArrangement = Arrangement.spacedBy(if (adaptive.isTablet) 18.dp else 16.dp)
     ) {

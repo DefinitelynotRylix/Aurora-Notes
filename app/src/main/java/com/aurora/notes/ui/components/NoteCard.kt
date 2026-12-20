@@ -141,13 +141,15 @@ fun NoteCard(
 
     val isDarkTheme = LocalAuroraDarkTheme.current
     val cardColorToken = remember(note.cardColor) { NoteCardColor.fromId(note.cardColor) }
+    val defaultOutlineColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)
+    val defaultSurfaceColor = MaterialTheme.colorScheme.surface
 
-    val cardBorder = if (isSelected) {
-        BorderStroke(2.dp, AuroraRoyalViolet)
-    } else if (cardColorToken != NoteCardColor.DEFAULT) {
-        BorderStroke(1.dp, cardColorToken.cardBorder(isDarkTheme))
-    } else {
-        BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f))
+    val cardBorder = remember(isSelected, cardColorToken, isDarkTheme, defaultOutlineColor) {
+        when {
+            isSelected -> BorderStroke(2.dp, AuroraRoyalViolet)
+            cardColorToken != NoteCardColor.DEFAULT -> BorderStroke(1.dp, cardColorToken.cardBorder(isDarkTheme))
+            else -> BorderStroke(1.dp, defaultOutlineColor)
+        }
     }
 
     val cardContainerColor = if (cardColorToken != NoteCardColor.DEFAULT) {
@@ -155,7 +157,7 @@ fun NoteCard(
     } else if (isSelected) {
         AuroraRoyalViolet.copy(alpha = 0.10f)
     } else {
-        MaterialTheme.colorScheme.surface
+        defaultSurfaceColor
     }
 
     Card(

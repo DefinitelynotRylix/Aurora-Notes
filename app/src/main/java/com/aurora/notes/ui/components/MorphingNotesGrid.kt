@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlin.math.PI
@@ -191,7 +192,8 @@ fun MorphingNotesGrid(
     val cardBoundsMap = remember { HashMap<String, Rect>() }
 
     // Latch view mode per tab so switching Grid <-> Column on the active tab never
-    // forces hidden preloaded tabs (Archive / Trash) to recompose and re-measure all cards.
+    // forces hidden preloaded tabs (Archive / Trash) to recompose mid-morph.
+    // Hidden tabs settle quietly ~340ms later while idle so menu switches stay 100% lag-free.
     var effectiveGridView by remember { mutableStateOf(isGridView) }
     var pendingHiddenModeSync by remember { mutableStateOf(false) }
     val isTabCurrentlyVisibleNow = selectedTabFlow == null || tabIndex < 0 || selectedTabFlow.value == tabIndex
@@ -202,8 +204,18 @@ fun MorphingNotesGrid(
     }
     LaunchedEffect(selectedTabFlow, tabIndex, isGridView) {
         if (selectedTabFlow != null && tabIndex >= 0) {
-            selectedTabFlow.collect { activeTabIdx ->
-                if (activeTabIdx == tabIndex && effectiveGridView != isGridView) {
+            launch {
+                selectedTabFlow.collect { activeTabIdx ->
+                    if (activeTabIdx == tabIndex && effectiveGridView != isGridView) {
+                        pendingHiddenModeSync = true
+                        effectiveGridView = isGridView
+                    }
+                }
+            }
+            if (selectedTabFlow.value != tabIndex && effectiveGridView != isGridView) {
+                delay(340L)
+                if (effectiveGridView != isGridView) {
+                    pendingHiddenModeSync = true
                     effectiveGridView = isGridView
                 }
             }
@@ -271,12 +283,9 @@ fun MorphingNotesGrid(
     }
 
     // Run true FLIP morph animation whenever effectiveGridView toggles (cancels cleanly on rapid taps).
-    // Yield one frame after snapTo(0f) so cold card width measurement and hardware layer allocation
-    // complete cleanly before the easing clock begins.
     LaunchedEffect(effectiveGridView) {
         if (morphActive) {
             morphAnim.snapTo(0f)
-            withFrameNanos { }
             morphNeedsSnap = false
             morphAnim.animateTo(
                 targetValue = 1f,
@@ -850,8 +859,8 @@ fun MorphingNotesGrid(
                 }
                 val maxWaveRadius = max(totalWidth * 1.15f, minGlowRadiusPx)
                 val scrollTop = if (isMorphRunning) scrollState.value.toFloat() else 0f
-                val visMinY = scrollTop - viewportSpanPx * 0.75f
-                val visMaxY = scrollTop + viewportSpanPx * 1.75f
+                val visMinY = scrollTop - 180f
+                val visMaxY = scrollTop + viewportSpanPx + 180f
 
                 for (slotIdx in effectiveOrderIds.indices) {
                     val id = effectiveOrderIds[slotIdx]

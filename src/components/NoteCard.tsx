@@ -223,7 +223,7 @@ const NoteCardInner: React.FC<NoteCardProps> = ({
         } ${
           isHolding ? 'scale-[0.97] ring-2 ring-[#5925DC]/50 shadow-md transition-transform duration-150' : ''
         } ${
-          animateMovement ? 'transition-all duration-300 ease-out' : ''
+          animateMovement ? 'transition-transform duration-300 ease-out' : ''
         }`}
       >
         <div>
@@ -333,13 +333,14 @@ const NoteCardInner: React.FC<NoteCardProps> = ({
                           setShowMenu((prev) => !prev);
                         }}
                         aria-label={`Options for ${note.title || 'note'}`}
-                        className="p-1 rounded-lg text-[#797487] dark:text-[#A39BAC] hover:text-[#1E1A24] dark:hover:text-[#F7EEFC] hover:bg-[#FAF8FB] dark:hover:bg-[#120E17] transition-all cursor-pointer"
+                        className="p-1 rounded-lg text-[#797487] dark:text-[#A39BAC] hover:text-[#1E1A24] dark:hover:text-[#F7EEFC] hover:bg-[#FAF8FB] dark:hover:bg-[#120E17] transition-colors cursor-pointer"
                       >
                         <MoreVertical className="w-3.5 h-3.5" />
                       </button>
 
                       {showMenu && (
                         <div
+                          data-note-menu-open="true"
                           className="absolute right-0 top-7 z-20 w-44 bg-white/95 dark:bg-[#1B1524]/95 backdrop-blur-md rounded-xl border border-[#EADBFC] dark:border-[#322742] shadow-[0_12px_28px_rgba(89,37,220,0.14)] p-1 flex flex-col text-xs font-medium text-[#1E1A24] dark:text-[#F7EEFC]"
                           onClick={(e) => e.stopPropagation()}
                         >
@@ -556,14 +557,14 @@ const NoteCardInner: React.FC<NoteCardProps> = ({
                       onToggleCheckItem(note.id, item.id, e as unknown as React.MouseEvent);
                     }
                   }}
-                  className={`flex items-center gap-2 text-[11px] sm:text-xs text-[#1E1A24] dark:text-[#F7EEFC] p-0.5 rounded transition-all group/item focus:outline-none ${
+                  className={`flex items-center gap-2 text-[11px] sm:text-xs text-[#1E1A24] dark:text-[#F7EEFC] p-0.5 rounded transition-colors group/item focus:outline-none ${
                     isArchived
                       ? 'cursor-default opacity-80'
                       : 'cursor-pointer hover:bg-[#FAF8FB] dark:hover:bg-[#120E17]'
                   }`}
                 >
                   <div
-                    className={`w-3.5 h-3.5 rounded-[5px] border flex items-center justify-center transition-all ${
+                    className={`w-3.5 h-3.5 rounded-[5px] border flex items-center justify-center transition-colors ${
                       item.completed
                         ? 'bg-[#5925DC] dark:bg-[#9D5AF5] border-transparent text-white shadow-xs'
                         : 'border-[#CAC3D8] dark:border-[#4A3B60] bg-white dark:bg-[#1B1524]'
@@ -572,7 +573,7 @@ const NoteCardInner: React.FC<NoteCardProps> = ({
                     {item.completed && <Check className="w-2.5 h-2.5 stroke-[2.5]" />}
                   </div>
                   <span
-                    className={`truncate flex-1 transition-all ${
+                    className={`truncate flex-1 transition-colors ${
                       item.completed
                         ? 'line-through text-[#797487] dark:text-[#7A7185] opacity-65'
                         : 'text-[#1E1A24] dark:text-[#F7EEFC]'

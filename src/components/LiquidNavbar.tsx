@@ -93,8 +93,6 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
   const trackRef = useRef<HTMLDivElement>(null);
   const pillRef = useRef<HTMLDivElement>(null);
   const borderGlowRef = useRef<HTMLDivElement>(null);
-  const haloGlowRef = useRef<HTMLDivElement>(null);
-  const trackGlowRef = useRef<HTMLDivElement>(null);
   const trackWidthRef = useRef<number>(320);
   const isPillHeldRef = useRef<boolean>(false);
   const [isPillPressed, setIsPillPressed] = useState(false);
@@ -175,14 +173,6 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
       borderGlowRef.current.style.transform = `translate3d(${centerPx.toFixed(2)}px, 0, 0) translateX(-50%) scaleX(${glowScale.toFixed(3)})`;
       borderGlowRef.current.style.opacity = glow.borderOpacity.toFixed(3);
       borderGlowRef.current.dataset.glowCenter = glow.centerFraction.toFixed(3);
-    }
-    if (haloGlowRef.current) {
-      haloGlowRef.current.style.transform = `translate3d(${centerPx.toFixed(2)}px, 0, 0) translateX(-50%) scaleX(${glowScale.toFixed(3)})`;
-      haloGlowRef.current.style.opacity = glow.haloOpacity.toFixed(3);
-    }
-    if (trackGlowRef.current) {
-      trackGlowRef.current.style.transform = `translate3d(${centerPx.toFixed(2)}px, 0, 0) translateX(-50%) scaleX(${glowScale.toFixed(3)})`;
-      trackGlowRef.current.style.opacity = glow.trackOpacity.toFixed(3);
     }
   };
 
@@ -478,7 +468,7 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
   return (
     <div
       data-selection-active={isSelectionMode ? 'true' : 'false'}
-      className={`fixed left-1/2 -translate-x-1/2 z-40 px-2 pointer-events-none transition-all ${
+      className={`fixed left-1/2 -translate-x-1/2 z-40 px-2 pointer-events-none transition-[bottom,width] duration-200 ${
         compactLandscape
           ? 'bottom-2 w-[94%] max-w-sm sm:max-w-md'
           : isSelectionMode && showHideButton && showEditButton
@@ -503,37 +493,30 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
               compactLandscape ? 'h-[44px]' : 'h-[56px]'
             }`}
           >
-            {/* Moving Outer Ambient Halo: glides beneath & around the floating navbar with the active pill */}
+            {/* Moving 1.5px Purpleish Border Lines ONLY (ring-cutout mask, sweeps above, under, behind & in front of pill) */}
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute -inset-x-6 -inset-y-5 overflow-visible rounded-full"
-            >
-              <div
-                ref={haloGlowRef}
-                data-testid="navbar-moving-halo-glow"
-                style={{ willChange: 'transform, opacity' }}
-                className="absolute top-0 bottom-0 left-0 w-[72%] rounded-full bg-[radial-gradient(50%_50%_at_50%_50%,rgba(157,90,245,0.44)_0%,rgba(123,53,232,0.22)_46%,rgba(105,41,245,0)_100%)] dark:bg-[radial-gradient(50%_50%_at_50%_50%,rgba(176,120,255,0.46)_0%,rgba(123,53,232,0.24)_48%,rgba(89,37,220,0)_100%)] blur-lg transition-opacity duration-200"
-              />
-            </div>
-
-            {/* Moving 1.5px Purpleish Border Frame wrapping cleanly around the entire capsule */}
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0 rounded-full overflow-hidden p-[1.5px] bg-[#7C3AED]/18 dark:bg-[#C296FD]/16 shadow-[0_12px_28px_-6px_rgba(30,26,36,0.16)] dark:shadow-[0_14px_32px_-4px_rgba(0,0,0,0.72)]"
+              style={{
+                padding: '1.5px',
+                WebkitMask: 'linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0)',
+                WebkitMaskComposite: 'xor',
+                mask: 'linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0)',
+                maskComposite: 'exclude',
+              }}
+              className="pointer-events-none absolute inset-0 z-20 rounded-full overflow-hidden bg-[#7C3AED]/18 dark:bg-[#C296FD]/18"
             >
               <div
                 ref={borderGlowRef}
                 data-testid="navbar-moving-border-glow"
                 data-glow-center="0.125"
                 style={{ willChange: 'transform, opacity' }}
-                className="absolute -top-6 -bottom-6 left-0 w-[72%] bg-[radial-gradient(50%_50%_at_50%_50%,rgba(216,180,254,0.98)_0%,rgba(157,90,245,0.88)_38%,rgba(105,41,245,0.46)_66%,rgba(105,41,245,0)_100%)] dark:bg-[radial-gradient(50%_50%_at_50%_50%,rgba(233,213,255,0.98)_0%,rgba(194,150,253,0.90)_40%,rgba(139,92,246,0.45)_68%,rgba(139,92,246,0)_100%)] transition-opacity duration-200"
+                className="absolute inset-y-0 left-0 w-[52%] bg-[linear-gradient(90deg,rgba(105,41,245,0)_0%,rgba(105,41,245,0.42)_16%,rgba(124,58,237,0.92)_34%,rgba(157,90,245,1)_50%,rgba(124,58,237,0.92)_66%,rgba(105,41,245,0.42)_84%,rgba(105,41,245,0)_100%)] dark:bg-[linear-gradient(90deg,rgba(139,92,246,0)_0%,rgba(139,92,246,0.46)_16%,rgba(194,150,253,0.94)_34%,rgba(233,213,255,1)_50%,rgba(194,150,253,0.94)_66%,rgba(139,92,246,0.46)_84%,rgba(139,92,246,0)_100%)] transition-opacity duration-200"
               />
-              <div className="relative w-full h-full rounded-full bg-white/95 dark:bg-[#140E21]/95" />
             </div>
 
             <div
               data-testid="navbar-pill-shell"
-              className={`absolute inset-[1.5px] z-10 rounded-full flex items-center justify-between bg-white/95 dark:bg-[#140E21]/95 backdrop-blur-xl overflow-hidden ${
+              className={`absolute inset-[1.5px] z-10 rounded-full flex items-center justify-between bg-white/78 dark:bg-[#140E21]/78 backdrop-blur-xl shadow-[0_8px_22px_-6px_rgba(30,26,36,0.14)] dark:shadow-[0_10px_24px_-6px_rgba(0,0,0,0.58)] overflow-hidden ${
                 compactLandscape ? 'p-0.5' : 'p-1'
               }`}
             >
@@ -545,14 +528,6 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
                 onPointerCancel={finishGesture}
                 className="relative grid grid-cols-4 w-full h-full items-center rounded-full overflow-hidden touch-none select-none"
               >
-                {/* Moving Inner Track Blush: soft purple tint gliding inside the glass bar around the active pill */}
-                <div
-                  ref={trackGlowRef}
-                  aria-hidden="true"
-                  style={{ willChange: 'transform, opacity' }}
-                  className="pointer-events-none absolute -top-2 -bottom-2 left-0 w-[64%] rounded-full bg-[radial-gradient(50%_50%_at_50%_50%,rgba(157,90,245,0.20)_0%,rgba(123,53,232,0.09)_50%,rgba(123,53,232,0)_100%)] dark:bg-[radial-gradient(50%_50%_at_50%_50%,rgba(194,150,253,0.22)_0%,rgba(123,53,232,0.11)_52%,rgba(105,41,245,0)_100%)] transition-opacity duration-200"
-                />
-
                 {/* GPU-Composited Active Pill: only this inner purple pill thickens when held */}
               <div
                 ref={pillRef}
@@ -590,7 +565,7 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
                         onChangeTab(item.id);
                       }
                     }}
-                    className={`relative rounded-full flex items-center justify-center gap-1 font-semibold transition-all duration-150 select-none focus:outline-none cursor-pointer w-full z-10 ${
+                    className={`relative rounded-full flex items-center justify-center gap-1 font-semibold transition-colors duration-150 select-none focus:outline-none cursor-pointer w-full z-10 ${
                       compactLandscape ? 'py-1.5 text-[10px]' : 'py-2.5 text-xs'
                     } ${
                       isSelected

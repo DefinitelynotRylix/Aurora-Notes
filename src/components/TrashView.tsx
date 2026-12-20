@@ -42,9 +42,18 @@ export const TrashView: React.FC<TrashViewProps> = ({
   compactLandscape = false,
 }) => {
   const [effectiveGridView, setEffectiveGridView] = useState(isGridView);
-  if (isActiveTab && effectiveGridView !== isGridView) {
-    setEffectiveGridView(isGridView);
-  }
+  React.useEffect(() => {
+    if (isActiveTab) {
+      if (effectiveGridView !== isGridView) {
+        setEffectiveGridView(isGridView);
+      }
+      return;
+    }
+    if (effectiveGridView !== isGridView) {
+      const t = window.setTimeout(() => setEffectiveGridView(isGridView), 320);
+      return () => window.clearTimeout(t);
+    }
+  }, [isGridView, isActiveTab, effectiveGridView]);
   const [internalSearchQuery, setInternalSearchQuery] = useState('');
   const [confirmEmptyOpen, setConfirmEmptyOpen] = useState(false);
   const [itemToDeleteConfirm, setItemToDeleteConfirm] = useState<string | null>(null);
@@ -323,17 +332,14 @@ export const TrashView: React.FC<TrashViewProps> = ({
           </p>
         </div>
       ) : (
-        <motion.div
-          layout={isActiveTab}
-          transition={{ layout: { type: 'spring', stiffness: 185, damping: 24 } }}
+        <div
           className={`w-full grid gap-2.5 sm:gap-4 items-start ${
             effectiveGridView
               ? 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4'
               : 'grid-cols-1 max-w-3xl mx-auto'
           }`}
         >
-          {filteredNotes.map((note, index) => {
-            const isFirstNote = index === 0;
+          {filteredNotes.map((note) => {
             const formattedDate = new Intl.DateTimeFormat('en-US', {
               month: 'short',
               day: 'numeric',
@@ -342,7 +348,7 @@ export const TrashView: React.FC<TrashViewProps> = ({
             }).format(note.deletedAt || note.updatedAt);
 
             return (
-              <motion.div
+              <div
                 key={note.id}
                 data-testid={`trash-note-card-${note.id}`}
                 role="button"
@@ -354,17 +360,7 @@ export const TrashView: React.FC<TrashViewProps> = ({
                     onSelectNote?.(note);
                   }
                 }}
-                layout={isActiveTab}
-                initial={{ opacity: 0.92, scaleX: !effectiveGridView && isFirstNote ? 0.88 : 0.96, scaleY: 0.97 }}
-                animate={{ opacity: 1, scaleX: 1, scaleY: 1 }}
-                style={{ originX: 0, originY: 0.5 }}
-                transition={{
-                  layout: { type: 'spring', stiffness: 185, damping: 24 },
-                  scaleX: { type: 'spring', stiffness: 185, damping: 23 },
-                  scaleY: { duration: 0.24 },
-                  opacity: { duration: 0.22 },
-                }}
-                className={`w-full glass-card rounded-2xl sm:rounded-3xl p-4 sm:p-5 flex flex-col justify-between border border-[#EADBFC]/80 dark:border-[#322742]/80 bg-white/70 dark:bg-[#1A1423]/70 hover:border-[#D6BBFB] dark:hover:border-[#5925DC]/60 hover:shadow-md transition-all cursor-pointer relative group ${
+                className={`w-full glass-card rounded-2xl sm:rounded-3xl p-4 sm:p-5 flex flex-col justify-between border border-[#EADBFC]/80 dark:border-[#322742]/80 bg-white/70 dark:bg-[#1A1423]/70 hover:border-[#D6BBFB] dark:hover:border-[#5925DC]/60 hover:shadow-md transition-colors cursor-pointer relative group ${
                   !effectiveGridView ? 'col-span-full' : ''
                 }`}
               >
@@ -462,10 +458,10 @@ export const TrashView: React.FC<TrashViewProps> = ({
                     </button>
                   </div>
                 </div>
-              </motion.div>
+              </div>
             );
           })}
-        </motion.div>
+        </div>
       )}
     </div>
   );
