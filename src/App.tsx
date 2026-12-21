@@ -168,7 +168,7 @@ export default function App() {
     tabTransitionTimerRef.current = window.setTimeout(() => {
       setOutgoingTab(null);
       tabTransitionTimerRef.current = null;
-    }, 300);
+    }, 560);
   };
 
   // Interactive finger-tracking horizontal swiping across menus (Notes <-> Archive <-> Trash <-> Settings)
@@ -564,7 +564,7 @@ export default function App() {
     const startPos = swipe.continuousPagePos;
     const endPos = targetIdx;
     const remaining = Math.min(1, Math.abs(endPos - startPos));
-    const durationMs = Math.round(115 + remaining * 145);
+    const durationMs = Math.round(280 + remaining * 260);
     const startTime = performance.now();
 
     if (swipeSettleRafRef.current !== null) {
@@ -580,8 +580,8 @@ export default function App() {
 
     const tickSettle = (now: number) => {
       const t = Math.min(1, (now - startTime) / durationMs);
-      // Cubic ease-out matching smoothMenuEasing
-      const eased = 1 - Math.pow(1 - t, 3);
+      // Smooth ease-out curve matching smoothMenuEasing
+      const eased = 1 - Math.pow(1 - t, 3.2);
       const pos = startPos + (endPos - startPos) * eased;
       applyInteractivePanelTransforms(pos, swipe.viewportWidth);
 
@@ -618,14 +618,14 @@ export default function App() {
 
   const getTabPanelClassName = (tab: ActiveTab) => {
     const base =
-      'w-full transition-[opacity,transform] duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[transform,opacity]';
+      'w-full transition-[opacity,transform] duration-[540ms] ease-[cubic-bezier(0.25,0.85,0.25,1)] will-change-[transform,opacity]';
     if (activeTab === tab) {
       return `${base} relative opacity-100 translate-x-0 scale-100 pointer-events-auto visible z-10`;
     }
     const idx = tabOrder.indexOf(tab);
-    const offsetClass = idx < activeTabIndex ? '-translate-x-12' : 'translate-x-12';
+    const offsetClass = idx < activeTabIndex ? '-translate-x-8' : 'translate-x-8';
     const isOutgoing = outgoingTab === tab;
-    const visibilityClass = isOutgoing ? 'visible scale-[0.982] z-[5]' : 'invisible scale-[0.972] z-0';
+    const visibilityClass = isOutgoing ? 'visible scale-[0.988] z-[5]' : 'invisible scale-[0.980] z-0';
     return `${base} absolute top-4 left-3 right-3 sm:left-6 sm:right-6 max-h-[85vh] overflow-hidden opacity-0 ${offsetClass} pointer-events-none ${visibilityClass}`;
   };
 
@@ -2043,11 +2043,26 @@ export default function App() {
   };
 
   // Filter & Search Logic across active notes (independent of activeTab to prevent any transition flash)
-  // Keep reminder status and local alerts current every 20 seconds
+  // Keep reminder status and local alerts current every 5 seconds + exact timer for next reminder
   useEffect(() => {
-    const id = window.setInterval(() => setReminderClock(Date.now()), 20_000);
+    const id = window.setInterval(() => setReminderClock(Date.now()), 5_000);
     return () => window.clearInterval(id);
   }, []);
+
+  useEffect(() => {
+    const now = Date.now();
+    let soonest = Number.POSITIVE_INFINITY;
+    for (const note of activeNotes) {
+      const remAt = normalizeReminderAt(note.reminderAt);
+      if (remAt !== null && remAt > now && remAt < soonest) {
+        soonest = remAt;
+      }
+    }
+    if (!Number.isFinite(soonest)) return;
+    const delayMs = Math.min(Math.max(250, soonest - now + 200), 2_147_000_000);
+    const timer = window.setTimeout(() => setReminderClock(Date.now()), delayMs);
+    return () => window.clearTimeout(timer);
+  }, [activeNotes, reminderClock]);
 
   const reminderCounts = useMemo(
     () => countDueAndOverdueReminders(activeNotes, reminderClock),
@@ -3389,7 +3404,7 @@ export default function App() {
       />
 
       {/* Due Reminder Floating Alert Banner */}
-      {!isWelcomeOpen && !isWhatsNewOpen && !isNativeLocked && dueReminderNotes.length > 0 && !activeNote && (
+      {!isWelcomeOpen && !isWhatsNewOpen && !isNativeLocked && dueReminderNotes.length > 0 && (
         <DueReminderBanner
           note={dueReminderNotes[0]}
           remainingCount={dueReminderNotes.length - 1}

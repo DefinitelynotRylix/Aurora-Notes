@@ -217,7 +217,7 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
     state.startTime = performance.now();
 
     const remaining = Math.min(1, Math.abs(clampedDest - state.startLeft));
-    const DURATION = Math.round(180 + remaining * 130);
+    const DURATION = Math.round(320 + remaining * 220);
 
     const tick = (now: number) => {
       const elapsed = Math.max(0, now - state.startTime);
@@ -487,7 +487,7 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
         <nav
           aria-label="Bottom Navigation"
           aria-hidden={isSelectionMode}
-          className={`absolute inset-0 flex items-end transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+          className={`absolute inset-0 flex items-end transition-transform duration-500 ease-[cubic-bezier(0.25,0.85,0.25,1)] ${
             isSelectionMode
               ? 'translate-y-28 opacity-0 pointer-events-none'
               : 'translate-y-0 opacity-100 pointer-events-auto'

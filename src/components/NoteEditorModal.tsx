@@ -2179,7 +2179,12 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
     setReminderRepeat(safeRepeat);
     reminderAtRef.current = safeAt;
     reminderRepeatRef.current = safeRepeat;
-    markNoteDirty();
+    // Immediately persist reminder changes so local alerts fire even while the editor stays open.
+    const updated = getConstructedNote();
+    setDisplayedUpdatedAt(updated.updatedAt);
+    onSave(updated);
+    baselineReminderAtRef.current = safeAt;
+    baselineReminderRepeatRef.current = safeRepeat;
     // Request optional browser Notification permission once when the user sets a reminder.
     if (
       safeAt !== null &&
@@ -3291,16 +3296,6 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
             )
           ) : (
             <>
-              {showSavedIndicator && (
-                <span
-                  data-testid="editor-saved-indicator"
-                  className="inline-flex items-center gap-1 px-1.5 py-1 rounded-lg bg-white/92 dark:bg-[#1B1524]/92 backdrop-blur-sm border border-[#EADBFC] dark:border-[#322742] shadow-xs text-[10px] font-semibold text-[#797487] dark:text-[#A39BAC] select-none shrink-0"
-                >
-                  <Check className="w-3 h-3 text-emerald-500 stroke-[2.5]" />
-                  <span>Saved</span>
-                </span>
-              )}
-
               <button
                 type="button"
                 data-testid="editor-reminder-btn"
@@ -3443,12 +3438,12 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
                 onClick={handleQuickSaveInEditor}
                 aria-label="Save note"
                 data-testid="editor-save-checkmark-btn"
-                className={`w-7.5 h-7.5 rounded-lg flex items-center justify-center transition-all shrink-0 ${
+                className={`w-7.5 h-7.5 rounded-lg flex items-center justify-center transition-colors duration-200 shrink-0 ${
                   isSavedClean
-                    ? 'bg-gray-200/95 dark:bg-[#2A2433]/95 text-gray-400 dark:text-gray-500 border border-gray-300 dark:border-[#3A3146] shadow-xs cursor-not-allowed'
+                    ? 'bg-emerald-50/95 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-500/40 shadow-xs cursor-default'
                     : 'bg-gradient-to-r from-[#5925DC] to-[#9B51E0] dark:from-[#9D5AF5] dark:to-[#C296FD] text-white shadow-xs active:scale-95 cursor-pointer'
                 }`}
-                title={isSavedClean ? 'Note saved (make a change to save again)' : 'Save note'}
+                title={isSavedClean ? 'Note saved' : 'Save note'}
               >
                 <Check className="w-4 h-4 stroke-[2.5]" />
               </button>
@@ -3791,10 +3786,10 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
               onClick={handleQuickSaveInEditor}
               aria-label="Save note"
               data-testid="editor-save-checkmark-btn"
-              title={isSavedClean ? 'Note saved (make a change to save again)' : 'Save note'}
-              className={`w-7.5 h-7.5 rounded-lg flex items-center justify-center transition-all shrink-0 ${
+              title={isSavedClean ? 'Note saved' : 'Save note'}
+              className={`w-7.5 h-7.5 rounded-lg flex items-center justify-center transition-colors duration-200 shrink-0 ${
                 isSavedClean
-                  ? 'bg-gray-200/95 dark:bg-[#2A2433]/95 text-gray-400 dark:text-gray-500 border border-gray-300 dark:border-[#3A3146] shadow-xs cursor-not-allowed'
+                  ? 'bg-emerald-50/95 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-500/40 shadow-xs cursor-default'
                   : 'bg-gradient-to-r from-[#5925DC] to-[#9B51E0] dark:from-[#9D5AF5] dark:to-[#C296FD] text-white shadow-xs active:scale-95 cursor-pointer'
               }`}
             >

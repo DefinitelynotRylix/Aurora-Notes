@@ -1,17 +1,22 @@
 package com.aurora.notes.ui.components
 
 import android.Manifest
+import android.app.AlarmManager
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.core.content.ContextCompat
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Notifications
@@ -26,15 +31,41 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
 import com.aurora.notes.ui.theme.AuroraDangerRed
 import com.aurora.notes.ui.theme.AuroraRoyalViolet
 import com.aurora.notes.util.ReminderHelper
-import com.aurora.notes.util.ReminderPreset
 import com.aurora.notes.util.ReminderRepeat
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+
+private fun defaultReminderTimestamp(): Long {
+    return Calendar.getInstance().apply {
+        add(Calendar.MINUTE, 15)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+    }.timeInMillis
+}
+
+private fun canScheduleExactAlarmsSafely(context: Context): Boolean {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true
+    val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return false
+    return am.canScheduleExactAlarms()
+}
+
+private fun Context.findLifecycleOwner(): LifecycleOwner? {
+    var current: Context? = this
+    while (current is ContextWrapper) {
+        if (current is LifecycleOwner) return current
+        current = current.baseContext
+    }
+    return current as? LifecycleOwner
+}
 
 @Composable
 fun ReminderPickerDialog(
@@ -44,18 +75,34 @@ fun ReminderPickerDialog(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = remember(context) { context.findLifecycleOwner() }
     val initialNormalized = remember(initialReminderAt) {
         ReminderHelper.normalizeAt(initialReminderAt)
     }
     var selectedAt by remember(initialReminderAt) {
-        mutableStateOf(
-            initialNormalized ?: ReminderHelper.computePresetTime(ReminderPreset.LATER_TODAY)
-        )
+        mutableStateOf(initialNormalized ?: defaultReminderTimestamp())
     }
     var selectedRepeat by remember(initialReminderRepeat) {
         mutableStateOf(ReminderHelper.normalizeRepeat(initialReminderRepeat))
     }
+    var canExactAlarms by remember { mutableStateOf(canScheduleExactAlarmsSafely(context)) }
     var pendingConfirm by remember { mutableStateOf(false) }
+
+    DisposableEffect(lifecycleOwner, context) {
+        val owner = lifecycleOwner
+        if (owner == null) {
+            onDispose { }
+        } else {
+            val observer = LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_RESUME) {
+                    canExactAlarms = canScheduleExactAlarmsSafely(context)
+                }
+            }
+            owner.lifecycle.addObserver(observer)
+            onDispose { owner.lifecycle.removeObserver(observer) }
+        }
+    }
+
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
         onResult = {
@@ -96,46 +143,6 @@ fun ReminderPickerDialog(
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                // Quick Presets (2x2 grid)
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        PresetOptionChip(
-                            label = "Later today",
-                            hint = "+3 hrs",
-                            onClick = {
-                                selectedAt = ReminderHelper.computePresetTime(ReminderPreset.LATER_TODAY)
-                            },
-                            modifier = Modifier.weight(1f)
-                        )
-                        PresetOptionChip(
-                            label = "Tomorrow",
-                            hint = "9:00 AM",
-                            onClick = {
-                                selectedAt = ReminderHelper.computePresetTime(ReminderPreset.TOMORROW_MORNING)
-                            },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        PresetOptionChip(
-                            label = "Weekend",
-                            hint = "Sat 10 AM",
-                            onClick = {
-                                selectedAt = ReminderHelper.computePresetTime(ReminderPreset.THIS_WEEKEND)
-                            },
-                            modifier = Modifier.weight(1f)
-                        )
-                        PresetOptionChip(
-                            label = "Next week",
-                            hint = "Mon 9 AM",
-                            onClick = {
-                                selectedAt = ReminderHelper.computePresetTime(ReminderPreset.NEXT_WEEK)
-                            },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-
                 // Date & Time rows opening native Android pickers
                 Surface(
                     shape = RoundedCornerShape(12.dp),
@@ -274,6 +281,58 @@ fun ReminderPickerDialog(
                         }
                     }
                 }
+
+                if (!canExactAlarms && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = AuroraRoyalViolet.copy(alpha = 0.10f),
+                        border = BorderStroke(1.dp, AuroraRoyalViolet.copy(alpha = 0.32f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                        ) {
+                            Text(
+                                text = "Allow exact alarms so local alerts fire on time.",
+                                fontSize = 11.sp,
+                                lineHeight = 14.sp,
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(end = 8.dp)
+                            )
+                            TextButton(
+                                onClick = {
+                                    try {
+                                        val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
+                                            data = Uri.parse("package:${context.packageName}")
+                                        }
+                                        context.startActivity(intent)
+                                    } catch (_: Exception) {
+                                        try {
+                                            val fallback = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                                data = Uri.parse("package:${context.packageName}")
+                                            }
+                                            context.startActivity(fallback)
+                                        } catch (_: Exception) {
+                                            // Ignore if Settings screen cannot be opened.
+                                        }
+                                    }
+                                },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                            ) {
+                                Text(
+                                    text = "Allow",
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = AuroraRoyalViolet
+                                )
+                            }
+                        }
+                    }
+                }
             }
         },
         confirmButton = {
@@ -316,35 +375,4 @@ fun ReminderPickerDialog(
             }
         }
     )
-}
-
-@Composable
-private fun PresetOptionChip(
-    label: String,
-    hint: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        shape = RoundedCornerShape(10.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-        modifier = modifier.clickable(onClick = onClick)
-    ) {
-        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
-            Text(
-                text = label,
-                fontSize = 11.5.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1
-            )
-            Text(
-                text = hint,
-                fontSize = 10.sp,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
-                maxLines = 1
-            )
-        }
-    }
 }

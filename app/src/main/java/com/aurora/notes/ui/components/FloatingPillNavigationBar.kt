@@ -615,8 +615,8 @@ fun FloatingPillNavigationBar(
                     dropAnim.animateTo(
                         targetValue = target,
                         animationSpec = spring(
-                            dampingRatio = 0.68f,
-                            stiffness = 480f
+                            dampingRatio = 0.78f,
+                            stiffness = 190f
                         )
                     )
                 }
@@ -624,8 +624,8 @@ fun FloatingPillNavigationBar(
                     bodyAnim.animateTo(
                         targetValue = target,
                         animationSpec = spring(
-                            dampingRatio = 0.74f,
-                            stiffness = 280f
+                            dampingRatio = 0.82f,
+                            stiffness = 125f
                         )
                     )
                 }
@@ -1041,7 +1041,7 @@ fun FloatingPillNavigationBar(
 
                         val contentColor by animateColorAsState(
                             targetValue = if (isSelected) Color.White else unselectedItemColor,
-                            animationSpec = tween(durationMillis = 140),
+                            animationSpec = tween(durationMillis = 280),
                             label = "tab_content_color"
                         )
 

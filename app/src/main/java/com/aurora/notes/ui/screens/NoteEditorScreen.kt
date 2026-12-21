@@ -2358,9 +2358,13 @@ fun NoteEditorScreen(
             onSave = { nextAt, nextRepeat ->
                 reminderAt = nextAt
                 reminderRepeat = if (nextAt != null) nextRepeat else "none"
-                hasUnsavedModifications = true
-                isSavedClean = false
-                showSavedIndicator = false
+                val nextUpdatedAt = System.currentTimeMillis()
+                displayedUpdatedAt = nextUpdatedAt
+                val updatedNote = buildCurrentNoteSnapshot(nextUpdatedAt)
+                onSaveInPlace(updatedNote)
+                baselineReminderAt = reminderAt
+                baselineReminderRepeat = reminderRepeat
+                showSavedIndicator = true
             },
             onDismiss = { showReminderDialog = false }
         )
@@ -2736,38 +2740,6 @@ fun NoteEditorScreen(
                                 }
                             }
                         } else {
-                            if (showSavedIndicator) {
-                                Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = topBarChipBg,
-                                    border = BorderStroke(1.dp, topBarChipBorder),
-                                    shadowElevation = if (isHandwritingMode) 3.dp else 0.dp
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(2.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Check,
-                                            contentDescription = null,
-                                            tint = Color(0xFF10B981),
-                                            modifier = Modifier.size(11.dp)
-                                        )
-                                        Text(
-                                            text = "Saved",
-                                            maxLines = 1,
-                                            softWrap = false,
-                                            style = MaterialTheme.typography.labelSmall.copy(
-                                                fontWeight = FontWeight.SemiBold,
-                                                fontSize = 10.sp,
-                                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f)
-                                            )
-                                        )
-                                    }
-                                }
-                            }
-
                             // Reminder Picker Button
                             val reminderStatus = remember(reminderAt) { ReminderHelper.getStatus(reminderAt) }
                             val reminderTint = when (reminderStatus) {
@@ -3017,16 +2989,16 @@ fun NoteEditorScreen(
                             }
 
                             // Checkmark Icon Button: saves note in place without popup, closes keyboard, stays in editor,
-                            // and turns grey/disabled after saving until the user changes something in the note.
+                            // and turns green after saving until the user changes something in the note.
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
                                 color = if (isSavedClean) {
-                                    if (isHandwritingMode) topBarChipBg else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
+                                    Color(0xFF10B981).copy(alpha = 0.14f)
                                 } else {
                                     AuroraRoyalViolet
                                 },
                                 border = if (isSavedClean) {
-                                    BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.50f))
+                                    BorderStroke(1.dp, Color(0xFF10B981).copy(alpha = 0.45f))
                                 } else {
                                     null
                                 },
@@ -3041,7 +3013,7 @@ fun NoteEditorScreen(
                                         contentDescription = if (isSavedClean) "Saved" else "Save Note",
                                         modifier = Modifier.size(16.dp),
                                         tint = if (isSavedClean) {
-                                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.42f)
+                                            Color(0xFF10B981)
                                         } else {
                                             Color.White
                                         }
@@ -4020,8 +3992,8 @@ fun NoteEditorScreen(
                                 ) {
                                     Icon(
                                         Icons.Default.Check,
-                                        contentDescription = "Save",
-                                        tint = if (!isSavedClean) AuroraRoyalViolet else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f),
+                                        contentDescription = if (isSavedClean) "Saved" else "Save",
+                                        tint = if (!isSavedClean) AuroraRoyalViolet else Color(0xFF10B981),
                                         modifier = Modifier.size(16.dp)
                                     )
                                 }

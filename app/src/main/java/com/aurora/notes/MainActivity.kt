@@ -487,7 +487,7 @@ fun AuroraApp(
                 editorRevealProgress.snapTo(0f)
                 editorRevealProgress.animateTo(
                     targetValue = 1f,
-                    animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing)
+                    animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing)
                 )
                 isOpeningReveal = false
             } else if (displayedEditorNote != null && !isClosingEditor) {
@@ -496,7 +496,7 @@ fun AuroraApp(
                 editorCloseProgress.snapTo(0f)
                 editorCloseProgress.animateTo(
                     targetValue = 1f,
-                    animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing)
+                    animationSpec = tween(durationMillis = 380, easing = FastOutSlowInEasing)
                 )
                 displayedEditorNote = null
                 editorBackProgress = 0f
@@ -514,7 +514,7 @@ fun AuroraApp(
                 editorCloseProgress.snapTo(0f)
                 editorCloseProgress.animateTo(
                     targetValue = 1f,
-                    animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing)
+                    animationSpec = tween(durationMillis = 380, easing = FastOutSlowInEasing)
                 )
                 displayedEditorNote = null
                 editorBackProgress = 0f
@@ -1692,7 +1692,7 @@ private fun PreloadedTabViewport(
     var tab2Mounted by remember { mutableStateOf(selectedTabFlow.value == 2) }
     var tab3Mounted by remember { mutableStateOf(selectedTabFlow.value == 3) }
     val slideProgress = remember { Animatable(1f) }
-    val smoothMenuEasing = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
+    val smoothMenuEasing = remember { CubicBezierEasing(0.25f, 0.85f, 0.25f, 1f) }
     val currentOnSwipeToTab by rememberUpdatedState(onSwipeToTab)
     val currentOnLiveSwipePos by rememberUpdatedState(onLiveSwipeTabPositionChange)
     val currentIsSwipeEnabled by rememberUpdatedState(isSwipeEnabledProvider)
@@ -1755,7 +1755,7 @@ private fun PreloadedTabViewport(
                 slideProgress.animateTo(
                     targetValue = 1f,
                     animationSpec = tween(
-                        durationMillis = 280,
+                        durationMillis = 540,
                         easing = smoothMenuEasing
                     )
                 )
@@ -1793,7 +1793,7 @@ private fun PreloadedTabViewport(
         val curFrom = fromTab
         val curTo = toTab
         val slideDir = if (curTo >= curFrom) 1f else -1f
-        val slideSpan = widthPx * 0.26f
+        val slideSpan = widthPx * 0.20f
 
         when {
             tabIndex == curTo -> {
@@ -1962,7 +1962,7 @@ private fun PreloadedTabViewport(
                                 withFrameNanos { }
                                 currentOnLiveSwipePos(null)
                                 val remaining = abs(targetTab.toFloat() - releasePos).coerceIn(0f, 1f)
-                                val settleMs = (110f + remaining * 150f).toInt().coerceIn(110, 260)
+                                val settleMs = (280f + remaining * 260f).toInt().coerceIn(280, 540)
                                 swipeSettleAnim.animateTo(
                                     targetValue = targetTab.toFloat(),
                                     animationSpec = tween(

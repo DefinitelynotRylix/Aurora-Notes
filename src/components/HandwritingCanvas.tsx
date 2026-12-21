@@ -2153,16 +2153,6 @@ export const HandwritingCanvas: React.FC<HandwritingCanvasProps> = ({
               </div>
 
               <div className="pointer-events-auto flex items-center gap-1 shrink-0">
-                {showSavedIndicator && (
-                  <span
-                    data-testid="editor-saved-indicator"
-                    className="hidden sm:inline-flex items-center gap-1 px-1.5 py-1 rounded-lg bg-white/95 dark:bg-[#1B1524]/95 border border-[#EADBFC] dark:border-[#322742] shadow-xs text-[10px] font-semibold text-[#797487] dark:text-[#A39BAC] select-none shrink-0"
-                  >
-                    <Check className="w-3 h-3 text-emerald-500 stroke-[2.5]" />
-                    <span>Saved</span>
-                  </span>
-                )}
-
                 <button
                   type="button"
                   disabled={!canUndo}
@@ -2209,10 +2199,10 @@ export const HandwritingCanvas: React.FC<HandwritingCanvasProps> = ({
                   onClick={onSaveClick}
                   aria-label="Save note"
                   data-testid="editor-save-checkmark-btn"
-                  title={isSavedClean ? 'Note saved (make a change to save again)' : 'Save note'}
-                  className={`w-7.5 h-7.5 rounded-lg flex items-center justify-center transition-[background-color,border-color,transform] duration-150 shrink-0 ${
+                  title={isSavedClean ? 'Note saved' : 'Save note'}
+                  className={`w-7.5 h-7.5 rounded-lg flex items-center justify-center transition-[background-color,border-color,color,transform] duration-200 shrink-0 ${
                     isSavedClean
-                      ? 'bg-gray-200/95 dark:bg-[#2A2433]/95 text-gray-400 dark:text-gray-500 border border-gray-300 dark:border-[#3A3146] shadow-xs cursor-not-allowed'
+                      ? 'bg-emerald-50/95 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-500/40 shadow-xs cursor-default'
                       : 'bg-gradient-to-r from-[#5925DC] to-[#9B51E0] dark:from-[#9D5AF5] dark:to-[#C296FD] text-white shadow-xs active:scale-95 cursor-pointer'
                   }`}
                 >

@@ -2,9 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Bell, Calendar, Clock, Repeat, Trash2, X } from 'lucide-react';
 import {
   REMINDER_REPEAT_OPTIONS,
-  ReminderPresetId,
   ReminderRepeat,
-  computeReminderPresetTime,
   normalizeReminderAt,
   normalizeReminderRepeat,
   parseDateTimeInputValues,
@@ -18,12 +16,11 @@ interface ReminderPickerProps {
   onClose: () => void;
 }
 
-const PRESET_ITEMS: { id: ReminderPresetId; label: string; hint: string }[] = [
-  { id: 'later_today', label: 'Later today', hint: '+3 hrs' },
-  { id: 'tomorrow_morning', label: 'Tomorrow', hint: '9:00 AM' },
-  { id: 'this_weekend', label: 'This weekend', hint: 'Sat 10 AM' },
-  { id: 'next_week', label: 'Next week', hint: 'Mon 9 AM' },
-];
+function getDefaultReminderTimestamp(): number {
+  const next = new Date(Date.now() + 15 * 60 * 1000);
+  next.setSeconds(0, 0);
+  return next.getTime();
+}
 
 export const ReminderPicker: React.FC<ReminderPickerProps> = ({
   reminderAt,
@@ -32,7 +29,7 @@ export const ReminderPicker: React.FC<ReminderPickerProps> = ({
   onClose,
 }) => {
   const initialAt = normalizeReminderAt(reminderAt);
-  const initialValues = toDateTimeInputValues(initialAt);
+  const initialValues = toDateTimeInputValues(initialAt ?? getDefaultReminderTimestamp());
   const [dateValue, setDateValue] = useState(initialValues.date);
   const [timeValue, setTimeValue] = useState(initialValues.time);
   const [repeat, setRepeat] = useState<ReminderRepeat>(normalizeReminderRepeat(reminderRepeat));
@@ -48,14 +45,6 @@ export const ReminderPicker: React.FC<ReminderPickerProps> = ({
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
   }, [onClose]);
-
-  const handlePresetClick = (presetId: ReminderPresetId) => {
-    const ts = computeReminderPresetTime(presetId);
-    const next = toDateTimeInputValues(ts);
-    setDateValue(next.date);
-    setTimeValue(next.time);
-    setErrorMsg(null);
-  };
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
@@ -96,25 +85,6 @@ export const ReminderPicker: React.FC<ReminderPickerProps> = ({
           </button>
         </div>
 
-        {/* Quick presets */}
-        <div className="grid grid-cols-2 gap-2">
-          {PRESET_ITEMS.map((preset) => (
-            <button
-              key={preset.id}
-              type="button"
-              onClick={() => handlePresetClick(preset.id)}
-              className="min-h-[44px] px-3 py-2 rounded-xl border border-[#EADBFC] dark:border-[#322742] bg-[#FAF8FB] dark:bg-[#120E17] hover:border-[#9D5AF5] hover:bg-[#F4EBFF] dark:hover:bg-[#2B1E3E] text-left transition-colors cursor-pointer"
-            >
-              <span className="block text-xs font-semibold text-[#1E1A24] dark:text-[#F7EEFC]">
-                {preset.label}
-              </span>
-              <span className="block text-[10px] text-[#797487] dark:text-[#A39BAC] tabular-nums">
-                {preset.hint}
-              </span>
-            </button>
-          ))}
-        </div>
-
         {/* Date & Time inputs */}
         <div className="grid grid-cols-2 gap-2.5">
           <label className="flex flex-col gap-1 text-[11px] font-semibold text-[#484455] dark:text-[#A39BAC]">
@@ -130,7 +100,7 @@ export const ReminderPicker: React.FC<ReminderPickerProps> = ({
                 setDateValue(e.target.value);
                 setErrorMsg(null);
               }}
-              className="min-h-[42px] px-2.5 rounded-xl bg-[#FAF8FB] dark:bg-[#120E17] border border-[#EADBFC] dark:border-[#322742] text-xs font-medium text-[#1E1A24] dark:text-[#F7EEFC] focus:outline-none focus:ring-2 focus:ring-[#5925DC]/40 tabular-nums"
+              className="min-h-[42px] px-2.5 rounded-xl bg-[#FAF8FB] dark:bg-[#120E17] border border-[#EADBFC] dark:border-[#322742] text-xs font-medium text-[#1E1A24] dark:text-[#F7EEFC] [color-scheme:light] dark:[color-scheme:dark] focus:outline-none focus:ring-2 focus:ring-[#5925DC]/40 tabular-nums"
             />
           </label>
 
@@ -147,7 +117,7 @@ export const ReminderPicker: React.FC<ReminderPickerProps> = ({
                 setTimeValue(e.target.value);
                 setErrorMsg(null);
               }}
-              className="min-h-[42px] px-2.5 rounded-xl bg-[#FAF8FB] dark:bg-[#120E17] border border-[#EADBFC] dark:border-[#322742] text-xs font-medium text-[#1E1A24] dark:text-[#F7EEFC] focus:outline-none focus:ring-2 focus:ring-[#5925DC]/40 tabular-nums"
+              className="min-h-[42px] px-2.5 rounded-xl bg-[#FAF8FB] dark:bg-[#120E17] border border-[#EADBFC] dark:border-[#322742] text-xs font-medium text-[#1E1A24] dark:text-[#F7EEFC] [color-scheme:light] dark:[color-scheme:dark] focus:outline-none focus:ring-2 focus:ring-[#5925DC]/40 tabular-nums"
             />
           </label>
         </div>

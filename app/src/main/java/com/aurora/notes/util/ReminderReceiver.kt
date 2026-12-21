@@ -1,5 +1,6 @@
 package com.aurora.notes.util
 
+import android.app.AlarmManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -20,12 +21,12 @@ class ReminderReceiver : BroadcastReceiver() {
                 val now = System.currentTimeMillis()
 
                 when (action) {
-                    Intent.ACTION_BOOT_COMPLETED -> {
+                    Intent.ACTION_BOOT_COMPLETED,
+                    Intent.ACTION_MY_PACKAGE_REPLACED,
+                    AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED -> {
                         val reminders = dao.getNotesWithActiveReminders()
-                        reminders.forEach { raw ->
-                            val plain = PrivateStorageManager.decryptNoteFromRoom(raw)
-                            ReminderScheduler.schedule(context, plain)
-                        }
+                        val plainNotes = reminders.map { PrivateStorageManager.decryptNoteFromRoom(it) }
+                        ReminderScheduler.rescheduleAll(context, plainNotes)
                     }
 
                     ReminderScheduler.ACTION_FIRE -> {
@@ -69,6 +70,7 @@ class ReminderReceiver : BroadcastReceiver() {
                             null
                         }
                         val nextRepeat = if (nextAt != null) repeat.id else ReminderRepeat.NONE.id
+                        ReminderScheduler.clearAlertFiredForNote(context, noteId)
                         dao.updateReminder(noteId, nextAt, nextRepeat, now)
                         if (nextAt != null) {
                             ReminderScheduler.schedule(
@@ -85,6 +87,7 @@ class ReminderReceiver : BroadcastReceiver() {
                         val raw = dao.getNoteById(noteId) ?: return@launch
                         val note = PrivateStorageManager.decryptNoteFromRoom(raw)
                         val snoozedAt = ReminderHelper.computeSnoozeOneHour(now)
+                        ReminderScheduler.clearAlertFiredForNote(context, noteId)
                         dao.updateReminder(noteId, snoozedAt, note.reminderRepeat, now)
                         ReminderScheduler.cancel(context, noteId)
                         ReminderScheduler.schedule(context, note.copy(reminderAt = snoozedAt))

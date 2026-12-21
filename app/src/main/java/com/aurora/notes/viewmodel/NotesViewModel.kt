@@ -220,6 +220,21 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
             emptyMap()
         )
 
+        ReminderScheduler.ensureChannel(application.applicationContext)
+
+        // Pure local foreground reminder monitor (ensures timely local alerts even while open or on strict OEMs)
+        viewModelScope.launch(Dispatchers.IO) {
+            kotlinx.coroutines.delay(1200L)
+            val startupReminders = noteDao.getNotesWithActiveReminders()
+                .map { com.aurora.notes.util.PrivateStorageManager.decryptNoteFromRoom(it) }
+            ReminderScheduler.rescheduleAll(application.applicationContext, startupReminders)
+
+            while (true) {
+                kotlinx.coroutines.delay(10_000L)
+                checkAndFireDueLocalReminders(application.applicationContext, noteDao)
+            }
+        }
+
         viewModelScope.launch(Dispatchers.IO) {
             // Let the first frames render and settle smoothly before running background storage maintenance
             kotlinx.coroutines.delay(2500L)
@@ -239,7 +254,55 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private suspend fun checkAndFireDueLocalReminders(
+        context: android.content.Context,
+        noteDao: com.aurora.notes.data.NoteDao
+    ) {
+        try {
+            val now = System.currentTimeMillis()
+            val activeReminders = noteDao.getNotesWithActiveReminders()
+            activeReminders.forEach { raw ->
+                val note = com.aurora.notes.util.PrivateStorageManager.decryptNoteFromRoom(raw)
+                if (note.isArchived || note.isDeleted || note.isHidden) return@forEach
+                val remAt = com.aurora.notes.util.ReminderHelper.normalizeAt(note.reminderAt) ?: return@forEach
+                // Only auto-fire reminders due now or within the last 10 minutes
+                if (remAt <= now && remAt >= now - 10 * 60 * 1000L) {
+                    val posted = ReminderScheduler.postNotification(
+                        context = context,
+                        noteId = note.id,
+                        title = note.title,
+                        reminderAt = remAt,
+                        repeatRaw = note.reminderRepeat
+                    )
+                    if (posted) {
+                        val repeat = com.aurora.notes.util.ReminderHelper.normalizeRepeat(note.reminderRepeat)
+                        if (repeat != com.aurora.notes.util.ReminderRepeat.NONE) {
+                            val nextAt = com.aurora.notes.util.ReminderHelper.computeNextRepeatOccurrence(
+                                remAt,
+                                repeat.id,
+                                now
+                            )
+                            if (nextAt != null) {
+                                noteDao.updateReminder(note.id, nextAt, repeat.id, now)
+                                ReminderScheduler.schedule(
+                                    context,
+                                    note.copy(reminderAt = nextAt, reminderRepeat = repeat.id)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (_: Exception) {
+            // Keep background ticker resilient.
+        }
+    }
+
     fun onAppResumed() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val reminders = allActiveNotes.value.filter { it.reminderAt != null }
+            ReminderScheduler.rescheduleAll(getApplication(), reminders)
+        }
         val now = System.currentTimeMillis()
         if (now - lastStorageSweepAtMs < 60_000L) return
         lastStorageSweepAtMs = now
@@ -729,6 +792,9 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
 
         viewModelScope.launch(Dispatchers.IO + NonCancellable) {
             repository.saveNote(noteToPersist, preserveUpdatedAt = onlyPinChanged)
+            if (existingNote?.reminderAt != noteToPersist.reminderAt) {
+                ReminderScheduler.clearAlertFiredForNote(getApplication(), noteToPersist.id)
+            }
             ReminderScheduler.schedule(getApplication(), noteToPersist)
             _storageStats.value = repository.getStorageStats()
         }
