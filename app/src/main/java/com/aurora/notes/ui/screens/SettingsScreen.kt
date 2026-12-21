@@ -1045,9 +1045,13 @@ fun SettingsScreen(
     LaunchedEffect(
         backdropState,
         backupStatusMsg,
-        updateStatus,
-        isPullingUpdate,
-        pullProgress,
+        isScanningUpdate,
+        isDownloadingUpdate,
+        downloadProgress,
+        scanResult,
+        installErrorMessage,
+        signatureMismatchDetected,
+        lastCleanupSummary,
         totalNoteCount
     ) {
         backdropState?.invalidate()
