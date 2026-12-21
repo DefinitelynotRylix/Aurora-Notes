@@ -27,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -170,6 +171,14 @@ fun MorphingNotesGrid(
     val currentOnHoldNote by rememberUpdatedState(onHoldNote)
     val currentOnReleaseWithoutDrag by rememberUpdatedState(onReleaseHoldWithoutDrag)
     val currentOnReorderNotes by rememberUpdatedState(onReorderNotes)
+    val backdropState = LocalAuroraBackdropState.current
+
+    LaunchedEffect(scrollState, backdropState) {
+        if (backdropState == null) return@LaunchedEffect
+        snapshotFlow { scrollState.value }.collect {
+            backdropState.invalidate()
+        }
+    }
 
     // Live slot permutation order during drag-to-reorder
     val liveOrderIds = remember { mutableStateListOf<String>() }

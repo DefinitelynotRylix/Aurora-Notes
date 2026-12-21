@@ -77,6 +77,7 @@ import com.aurora.notes.model.Note
 import com.aurora.notes.model.NoteType
 import com.aurora.notes.ui.components.AnimatedBottomPillBar
 import com.aurora.notes.ui.components.AuroraBackdropState
+import com.aurora.notes.ui.components.LocalAuroraBackdropState
 import com.aurora.notes.ui.components.SelectionActionBarState
 import com.aurora.notes.ui.components.rememberAuroraAdaptiveLayout
 import kotlinx.coroutines.CancellationException
@@ -625,8 +626,18 @@ fun AuroraApp(
                     )
                 }
             } else {
+            val backdropBgColor = MaterialTheme.colorScheme.background
             val backdropLayer = rememberGraphicsLayer()
-            val backdropState = remember(backdropLayer) { AuroraBackdropState(backdropLayer) }
+            val backdropState = remember(backdropLayer) {
+                AuroraBackdropState(backdropLayer, backdropBgColor)
+            }
+            SideEffect {
+                if (backdropState.backgroundColor != backdropBgColor) {
+                    backdropState.backgroundColor = backdropBgColor
+                    backdropState.invalidate()
+                }
+            }
+            CompositionLocalProvider(LocalAuroraBackdropState provides backdropState) {
             Scaffold(
                 floatingActionButton = {
                     AuroraFabHost(
@@ -664,10 +675,20 @@ fun AuroraApp(
                     modifier = Modifier
                         .fillMaxSize()
                         .onGloballyPositioned { coords ->
-                            backdropState.originInWindow = coords.positionInWindow()
+                            val pos = coords.positionInWindow()
+                            if (abs(backdropState.originInWindow.x - pos.x) > 0.5f ||
+                                abs(backdropState.originInWindow.y - pos.y) > 0.5f
+                            ) {
+                                backdropState.originInWindow = pos
+                                backdropState.invalidate()
+                            }
                         }
                         .drawWithContent {
+                            @Suppress("UNUSED_VARIABLE")
+                            val version = backdropState.frameVersion
+                            val bgColor = backdropState.backgroundColor
                             backdropState.layer.record {
+                                drawRect(color = bgColor)
                                 this@drawWithContent.drawContent()
                             }
                             backdropState.isReady = true
@@ -826,6 +847,7 @@ fun AuroraApp(
                         )
                     }
                 )
+            }
             }
             }
             }
@@ -1683,6 +1705,20 @@ private fun PreloadedTabViewport(
     var skipNextFlowSlideForTab by remember { mutableIntStateOf(-1) }
     val swipeScope = rememberCoroutineScope()
     var swipeSettleJob by remember { mutableStateOf<Job?>(null) }
+    val backdropState = LocalAuroraBackdropState.current
+
+    LaunchedEffect(backdropState) {
+        if (backdropState == null) return@LaunchedEffect
+        snapshotFlow {
+            Triple(slideProgress.value, liveDragPos, swipeSettleAnim.value)
+        }.collect {
+            backdropState.invalidate()
+        }
+    }
+
+    LaunchedEffect(backdropState, tab1Mounted, tab2Mounted, tab3Mounted) {
+        backdropState?.invalidate()
+    }
 
     LaunchedEffect(Unit) {
         withFrameNanos { }

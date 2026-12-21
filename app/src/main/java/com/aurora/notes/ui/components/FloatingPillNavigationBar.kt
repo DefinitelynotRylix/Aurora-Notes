@@ -95,10 +95,22 @@ fun triggerNavbarHaptic(view: View, context: Context, enabled: Boolean = true) {
     HapticHelper.triggerHaptic(view = view, context = context, enabled = enabled, durationMs = 30L)
 }
 
-class AuroraBackdropState(val layer: GraphicsLayer) {
+class AuroraBackdropState(
+    val layer: GraphicsLayer,
+    initialBackgroundColor: Color = Color.Transparent
+) {
     var originInWindow: Offset = Offset.Zero
     var isReady: Boolean = false
+    var backgroundColor: Color = initialBackgroundColor
+    var frameVersion by mutableIntStateOf(0)
+        private set
+
+    fun invalidate() {
+        frameVersion++
+    }
 }
+
+val LocalAuroraBackdropState = compositionLocalOf<AuroraBackdropState?> { null }
 
 /**
  * Animated bottom pill bar container that swaps between the standard 4-tab FloatingPillNavigationBar
@@ -273,12 +285,19 @@ fun FloatingSelectionActionBar(
                 .height(if (adaptive.isCompactHeightLandscape) 46.dp else 62.dp)
                 .onGloballyPositioned { coords ->
                     val pos = coords.positionInWindow()
-                    selectionCapsuleWindowOrigin[0] = pos.x
-                    selectionCapsuleWindowOrigin[1] = pos.y
+                    if (abs(selectionCapsuleWindowOrigin[0] - pos.x) > 0.5f ||
+                        abs(selectionCapsuleWindowOrigin[1] - pos.y) > 0.5f
+                    ) {
+                        selectionCapsuleWindowOrigin[0] = pos.x
+                        selectionCapsuleWindowOrigin[1] = pos.y
+                        backdropState?.invalidate()
+                    }
                 }
                 .clip(RoundedCornerShape(100.dp))
                 .drawBehind {
                     if (backdropState != null && backdropState.isReady && selectionBlurEffect != null) {
+                        @Suppress("UNUSED_VARIABLE")
+                        val version = backdropState.frameVersion
                         val wPx = size.width.toInt().coerceAtLeast(1)
                         val hPx = size.height.toInt().coerceAtLeast(1)
                         val origin = backdropState.originInWindow
@@ -286,6 +305,7 @@ fun FloatingSelectionActionBar(
                         val dy = -(selectionCapsuleWindowOrigin[1] - origin.y)
                         selectionBlurLayer.renderEffect = selectionBlurEffect
                         selectionBlurLayer.record(size = IntSize(wPx, hPx)) {
+                            drawRect(color = backdropState.backgroundColor)
                             translate(left = dx, top = dy) {
                                 drawLayer(backdropState.layer)
                             }
@@ -781,12 +801,19 @@ fun FloatingPillNavigationBar(
                 .fillMaxSize()
                 .onGloballyPositioned { coords ->
                     val pos = coords.positionInWindow()
-                    capsuleWindowOrigin[0] = pos.x
-                    capsuleWindowOrigin[1] = pos.y
+                    if (abs(capsuleWindowOrigin[0] - pos.x) > 0.5f ||
+                        abs(capsuleWindowOrigin[1] - pos.y) > 0.5f
+                    ) {
+                        capsuleWindowOrigin[0] = pos.x
+                        capsuleWindowOrigin[1] = pos.y
+                        backdropState?.invalidate()
+                    }
                 }
                 .clip(RoundedCornerShape(100.dp))
                 .drawBehind {
                     if (backdropState != null && backdropState.isReady && pillBlurEffect != null) {
+                        @Suppress("UNUSED_VARIABLE")
+                        val version = backdropState.frameVersion
                         val wPx = size.width.toInt().coerceAtLeast(1)
                         val hPx = size.height.toInt().coerceAtLeast(1)
                         val origin = backdropState.originInWindow
@@ -794,6 +821,7 @@ fun FloatingPillNavigationBar(
                         val dy = -(capsuleWindowOrigin[1] - origin.y)
                         pillBlurLayer.renderEffect = pillBlurEffect
                         pillBlurLayer.record(size = IntSize(wPx, hPx)) {
+                            drawRect(color = backdropState.backgroundColor)
                             translate(left = dx, top = dy) {
                                 drawLayer(backdropState.layer)
                             }

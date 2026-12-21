@@ -17,6 +17,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
@@ -60,6 +61,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
+import com.aurora.notes.ui.components.LocalAuroraBackdropState
 import com.aurora.notes.ui.components.rememberAuroraAdaptiveLayout
 import com.aurora.notes.ui.theme.AuroraDangerRed
 import com.aurora.notes.ui.theme.AuroraRoyalViolet
@@ -1026,11 +1028,44 @@ fun SettingsScreen(
     }
 
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val listState = rememberLazyListState()
+    val backdropState = LocalAuroraBackdropState.current
+    LaunchedEffect(listState, backdropState) {
+        if (backdropState == null) return@LaunchedEffect
+        snapshotFlow {
+            Triple(
+                listState.firstVisibleItemIndex,
+                listState.firstVisibleItemScrollOffset,
+                listState.layoutInfo.totalItemsCount
+            )
+        }.collect {
+            backdropState.invalidate()
+        }
+    }
+    LaunchedEffect(
+        backdropState,
+        backupStatusMsg,
+        updateStatus,
+        isPullingUpdate,
+        pullProgress,
+        totalNoteCount
+    ) {
+        backdropState?.invalidate()
+    }
+    LaunchedEffect(backdropState, isDangerZoneExpanded) {
+        val state = backdropState ?: return@LaunchedEffect
+        val startNanos = withFrameNanos { it }
+        state.invalidate()
+        while (withFrameNanos { it } - startNanos < 280_000_000L) {
+            state.invalidate()
+        }
+    }
     Box(
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter
     ) {
     LazyColumn(
+        state = listState,
         modifier = Modifier
             .fillMaxSize()
             .widthIn(max = adaptive.settingsMaxWidth),
