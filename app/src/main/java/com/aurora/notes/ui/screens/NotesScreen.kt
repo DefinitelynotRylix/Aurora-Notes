@@ -26,6 +26,8 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -50,6 +52,9 @@ import com.aurora.notes.ui.components.SortMenuRollableButton
 import com.aurora.notes.ui.components.ViewModeRollableButton
 import com.aurora.notes.ui.components.rememberAuroraAdaptiveLayout
 import com.aurora.notes.util.NoteSortOption
+import com.aurora.notes.util.ReminderFilterMode
+import com.aurora.notes.util.ReminderHelper
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.material.icons.filled.Lock
@@ -110,19 +115,39 @@ fun NotesScreen(
     onSelectionBarStateChange: (SelectionActionBarState) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    var reminderFilter by remember { mutableStateOf(ReminderFilterMode.ALL) }
+    var reminderClock by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(30_000L)
+            reminderClock = System.currentTimeMillis()
+        }
+    }
+    val reminderCounts = remember(notes, reminderClock, isArchiveTab) {
+        if (isArchiveTab) {
+            com.aurora.notes.util.ReminderCounts(0, 0, 0)
+        } else {
+            ReminderHelper.countActiveReminders(notes, reminderClock)
+        }
+    }
     // Optimistic reorder state so reordered notes stay in their new position immediately without jumping back
     var optimisticOrderedIds by remember { mutableStateOf<List<String>?>(null) }
     LaunchedEffect(notes) {
         optimisticOrderedIds = null
     }
-    val displayNotes = remember(notes, optimisticOrderedIds) {
+    val displayNotes = remember(notes, optimisticOrderedIds, reminderFilter, reminderClock, isArchiveTab) {
+        val scoped = if (!isArchiveTab && reminderFilter != ReminderFilterMode.ALL) {
+            ReminderHelper.filterByScope(notes, reminderFilter, reminderClock)
+        } else {
+            notes
+        }
         val order = optimisticOrderedIds
         if (order == null) {
-            notes
+            scoped
         } else {
-            val byId = notes.associateBy { it.id }
+            val byId = scoped.associateBy { it.id }
             val ordered = order.mapNotNull { byId[it] }
-            val remaining = notes.filter { it.id !in order.toSet() }
+            val remaining = scoped.filter { it.id !in order.toSet() }
             ordered + remaining
         }
     }
@@ -1342,7 +1367,7 @@ fun NotesScreen(
                         }
 
                         // "All" Button
-                        val isAllSelected = selectedCategory.equals("All", ignoreCase = true)
+                        val isAllSelected = selectedCategory.equals("All", ignoreCase = true) && reminderFilter == ReminderFilterMode.ALL
                         Surface(
                             shape = RoundedCornerShape(12.dp),
                             color = if (isAllSelected) AuroraRoyalViolet else MaterialTheme.colorScheme.surface,
@@ -1352,7 +1377,10 @@ fun NotesScreen(
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { onSelectCategory("All") }
+                                .clickable {
+                                    reminderFilter = ReminderFilterMode.ALL
+                                    onSelectCategory("All")
+                                }
                         ) {
                             Text(
                                 text = "All",
@@ -1361,6 +1389,76 @@ fun NotesScreen(
                                 color = if (isAllSelected) Color.White else MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = if (adaptive.isCompactHeightLandscape) 6.dp else 8.dp)
                             )
+                        }
+
+                        if (!isArchiveTab && (reminderCounts.overdue > 0 || reminderFilter == ReminderFilterMode.OVERDUE)) {
+                            val active = reminderFilter == ReminderFilterMode.OVERDUE
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (active) Color(0xFFE11D48) else Color(0xFFE11D48).copy(alpha = 0.10f),
+                                border = BorderStroke(1.dp, Color(0xFFE11D48).copy(alpha = if (active) 1f else 0.35f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        reminderFilter = if (active) ReminderFilterMode.ALL else ReminderFilterMode.OVERDUE
+                                        if (!active) onSelectCategory("All")
+                                    }
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = if (adaptive.isCompactHeightLandscape) 6.dp else 8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.NotificationsActive,
+                                        contentDescription = "Overdue reminders",
+                                        tint = if (active) Color.White else Color(0xFFE11D48),
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Text(
+                                        text = "Overdue (${reminderCounts.overdue})",
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (active) Color.White else Color(0xFFE11D48),
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+
+                        if (!isArchiveTab && (reminderCounts.reminders > 0 || reminderFilter == ReminderFilterMode.REMINDERS)) {
+                            val active = reminderFilter == ReminderFilterMode.REMINDERS
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (active) AuroraRoyalViolet else MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(1.dp, if (active) AuroraRoyalViolet else AuroraRoyalViolet.copy(alpha = 0.35f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        reminderFilter = if (active) ReminderFilterMode.ALL else ReminderFilterMode.REMINDERS
+                                        if (!active) onSelectCategory("All")
+                                    }
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = if (adaptive.isCompactHeightLandscape) 6.dp else 8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Notifications,
+                                        contentDescription = "Reminders",
+                                        tint = if (active) Color.White else AuroraRoyalViolet,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Text(
+                                        text = "Reminders (${reminderCounts.reminders})",
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (active) Color.White else AuroraRoyalViolet,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
                         }
 
                         // "+ Create Tag" Button (shown on main Notes tab)
@@ -1490,7 +1588,7 @@ fun NotesScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                val isAllSelected = selectedCategory.equals("All", ignoreCase = true)
+                val isAllSelected = selectedCategory.equals("All", ignoreCase = true) && reminderFilter == ReminderFilterMode.ALL
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = if (isAllSelected) AuroraRoyalViolet else MaterialTheme.colorScheme.surface,
@@ -1498,7 +1596,10 @@ fun NotesScreen(
                         1.dp,
                         if (isAllSelected) AuroraRoyalViolet else MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
                     ),
-                    modifier = Modifier.clickable { onSelectCategory("All") }
+                    modifier = Modifier.clickable {
+                        reminderFilter = ReminderFilterMode.ALL
+                        onSelectCategory("All")
+                    }
                 ) {
                     Text(
                         text = "All",
@@ -1507,6 +1608,72 @@ fun NotesScreen(
                         color = if (isAllSelected) Color.White else MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
                     )
+                }
+
+                if (!isArchiveTab && (reminderCounts.overdue > 0 || reminderFilter == ReminderFilterMode.OVERDUE)) {
+                    val active = reminderFilter == ReminderFilterMode.OVERDUE
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (active) Color(0xFFE11D48) else Color(0xFFE11D48).copy(alpha = 0.10f),
+                        border = BorderStroke(1.dp, Color(0xFFE11D48).copy(alpha = if (active) 1f else 0.35f)),
+                        modifier = Modifier.clickable {
+                            reminderFilter = if (active) ReminderFilterMode.ALL else ReminderFilterMode.OVERDUE
+                            if (!active) onSelectCategory("All")
+                        }
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.NotificationsActive,
+                                contentDescription = "Overdue reminders",
+                                tint = if (active) Color.White else Color(0xFFE11D48),
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Text(
+                                text = "Overdue (${reminderCounts.overdue})",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (active) Color.White else Color(0xFFE11D48),
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+
+                if (!isArchiveTab && (reminderCounts.reminders > 0 || reminderFilter == ReminderFilterMode.REMINDERS)) {
+                    val active = reminderFilter == ReminderFilterMode.REMINDERS
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (active) AuroraRoyalViolet else MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, if (active) AuroraRoyalViolet else AuroraRoyalViolet.copy(alpha = 0.35f)),
+                        modifier = Modifier.clickable {
+                            reminderFilter = if (active) ReminderFilterMode.ALL else ReminderFilterMode.REMINDERS
+                            if (!active) onSelectCategory("All")
+                        }
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Notifications,
+                                contentDescription = "Reminders",
+                                tint = if (active) Color.White else AuroraRoyalViolet,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Text(
+                                text = "Reminders (${reminderCounts.reminders})",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (active) Color.White else AuroraRoyalViolet,
+                                maxLines = 1
+                            )
+                        }
+                    }
                 }
 
                 if (!isArchiveTab) {

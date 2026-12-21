@@ -3020,6 +3020,7 @@ export type NoteSortOption =
   | 'manual'
   | 'updated_desc'
   | 'created_desc'
+  | 'due_asc'
   | 'title_asc'
   | 'color';
 
@@ -3033,6 +3034,7 @@ export const NOTE_SORT_OPTIONS: readonly NoteSortOptionMeta[] = [
   { id: 'manual', label: 'Manual order', shortLabel: 'Manual' },
   { id: 'updated_desc', label: 'Last updated', shortLabel: 'Updated' },
   { id: 'created_desc', label: 'Date created', shortLabel: 'Created' },
+  { id: 'due_asc', label: 'Due date', shortLabel: 'Due' },
   { id: 'title_asc', label: 'Title (A–Z)', shortLabel: 'Title' },
   { id: 'color', label: 'Card color', shortLabel: 'Color' },
 ] as const;
@@ -3052,6 +3054,7 @@ export function normalizeNoteSortOption(raw?: string | null): NoteSortOption {
   switch (clean) {
     case 'updated_desc':
     case 'created_desc':
+    case 'due_asc':
     case 'title_asc':
     case 'color':
     case 'manual':
@@ -3065,6 +3068,7 @@ export interface SortableNoteLike {
   id: string;
   title?: string;
   cardColor?: string | null;
+  reminderAt?: number | null;
   isPinned?: boolean;
   sortOrder?: number;
   createdAt?: number;
@@ -3089,6 +3093,18 @@ export function sortNotesForDisplay<T extends SortableNoteLike>(
         const diff = (b.createdAt ?? 0) - (a.createdAt ?? 0);
         if (diff !== 0) return diff;
         return (b.updatedAt ?? 0) - (a.updatedAt ?? 0);
+      }
+      case 'due_asc': {
+        const remA = typeof a.reminderAt === 'number' && Number.isFinite(a.reminderAt) && a.reminderAt > 0
+          ? a.reminderAt
+          : Number.POSITIVE_INFINITY;
+        const remB = typeof b.reminderAt === 'number' && Number.isFinite(b.reminderAt) && b.reminderAt > 0
+          ? b.reminderAt
+          : Number.POSITIVE_INFINITY;
+        if (remA !== remB) return remA - remB;
+        const diff = (b.updatedAt ?? 0) - (a.updatedAt ?? 0);
+        if (diff !== 0) return diff;
+        return (a.title || '').localeCompare(b.title || '', undefined, { sensitivity: 'base' });
       }
       case 'title_asc': {
         const titleA = (a.title || 'Untitled Note').trim();
@@ -3169,6 +3185,8 @@ export interface BackupNoteLike {
   id: string;
   updatedAt: number;
   createdAt?: number;
+  reminderAt?: number | null;
+  reminderRepeat?: string;
   isHidden?: boolean;
   isDeleted?: boolean;
   isArchived?: boolean;

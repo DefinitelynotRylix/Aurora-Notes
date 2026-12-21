@@ -940,23 +940,39 @@ fun FloatingPillNavigationBar(
                             val restingHorizInsetPx = 2.dp.toPx()
                             val holdHorizGrowPx = 2.5.dp.toPx()
                             val fillBrush = Brush.horizontalGradient(
-                                colors = listOf(
-                                    AuroraRoyalViolet,
-                                    Color(0xFF7B35E8),
-                                    AuroraAmethyst
-                                ),
+                                colors = if (isDarkTheme) {
+                                    listOf(
+                                        Color(0xB86929F5),
+                                        Color(0xAD7B35E8),
+                                        Color(0xB3B86BFF)
+                                    )
+                                } else {
+                                    listOf(
+                                        Color(0xAD6929F5),
+                                        Color(0xA37B35E8),
+                                        Color(0xA8B86BFF)
+                                    )
+                                },
                                 startX = 0f,
                                 endX = tabWidthPx * 1.15f
                             )
-                            val rimBrush = Brush.verticalGradient(
-                                colors = listOf(
-                                    Color.White.copy(alpha = 0.36f),
-                                    Color.White.copy(alpha = 0.06f)
-                                ),
-                                startY = 0f,
-                                endY = h
-                            )
-                            val rimStroke = Stroke(width = 1.dp.toPx())
+                            val sheenBrush = if (isDarkTheme) {
+                                Brush.verticalGradient(
+                                    0.0f to Color.White.copy(alpha = 0.12f),
+                                    0.52f to Color.Transparent,
+                                    1.0f to Color(0xFFB86BFF).copy(alpha = 0.14f),
+                                    startY = 0f,
+                                    endY = h
+                                )
+                            } else {
+                                Brush.verticalGradient(
+                                    0.0f to Color.White.copy(alpha = 0.14f),
+                                    0.52f to Color.Transparent,
+                                    1.0f to Color(0xFFB86BFF).copy(alpha = 0.12f),
+                                    startY = 0f,
+                                    endY = h
+                                )
+                            }
                             val bounds = FloatArray(2)
 
                             onDrawBehind {
@@ -996,20 +1012,19 @@ fun FloatingPillNavigationBar(
                                 val dynamicCornerRadius = CornerRadius(pillHeightPx / 2f, pillHeightPx / 2f)
 
                                 translate(left = clampedLeft, top = vertInset) {
-                                    // Single GPU-accelerated rounded rect fill (zero Path/Brush allocations per frame)
+                                    // Semi-translucent vibrant Aurora violet glass tint over the blurred backdrop
                                     drawRoundRect(
                                         brush = fillBrush,
                                         topLeft = Offset.Zero,
                                         size = pillSize,
                                         cornerRadius = dynamicCornerRadius
                                     )
-                                    // Crisp rim highlight along the capsule contour
+                                    // Soft internal vertical sheen (no white border line)
                                     drawRoundRect(
-                                        brush = rimBrush,
+                                        brush = sheenBrush,
                                         topLeft = Offset.Zero,
                                         size = pillSize,
-                                        cornerRadius = dynamicCornerRadius,
-                                        style = rimStroke
+                                        cornerRadius = dynamicCornerRadius
                                     )
                                 }
                             }
@@ -1078,7 +1093,7 @@ fun FloatingPillNavigationBar(
                                     Spacer(modifier = Modifier.width(3.dp))
                                     Surface(
                                         shape = CircleShape,
-                                        color = if (isSelected) Color.White.copy(alpha = 0.28f) else AuroraRoyalViolet.copy(alpha = 0.15f)
+                                        color = if (isSelected) Color.White.copy(alpha = 0.30f) else AuroraRoyalViolet.copy(alpha = 0.15f)
                                     ) {
                                         Text(
                                             text = item.badge.toString(),

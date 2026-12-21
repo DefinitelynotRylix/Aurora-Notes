@@ -8,6 +8,7 @@ import {
   StrokeTool,
   SerializedInkPage,
   SerializedInkStroke,
+  ReminderRepeat,
 } from '../types';
 import {
   Check,
@@ -41,6 +42,8 @@ import {
   Palette,
   Highlighter,
   Eraser,
+  Bell,
+  BellRing,
 } from 'lucide-react';
 import {
   convertPlainTextToLinkedHtml,
@@ -83,6 +86,13 @@ import {
 } from '../utils/handwriting';
 import { HandwritingCanvas, generateInkPreviewDataUrl } from './HandwritingCanvas';
 import { ShareNoteModal } from './ShareNoteModal';
+import { ReminderPicker } from './ReminderPicker';
+import {
+  formatReminderShortLabel,
+  getReminderStatus,
+  normalizeReminderAt,
+  normalizeReminderRepeat,
+} from '../utils/reminders';
 
 type SerializedInkUndoAction =
   | { type: 'addStroke'; strokeId: string }
@@ -274,6 +284,19 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
   const baselineCardColorRef = useRef<NoteCardColor>(cardColor);
   const [showColorPopover, setShowColorPopover] = useState(false);
   const colorPopoverRef = useRef<HTMLDivElement | null>(null);
+  const [reminderAt, setReminderAt] = useState<number | null>(() =>
+    normalizeReminderAt(note.reminderAt)
+  );
+  const [reminderRepeat, setReminderRepeat] = useState<ReminderRepeat>(() =>
+    normalizeReminderRepeat(note.reminderRepeat)
+  );
+  const reminderAtRef = useRef<number | null>(reminderAt);
+  reminderAtRef.current = reminderAt;
+  const reminderRepeatRef = useRef<ReminderRepeat>(reminderRepeat);
+  reminderRepeatRef.current = reminderRepeat;
+  const baselineReminderAtRef = useRef<number | null>(reminderAt);
+  const baselineReminderRepeatRef = useRef<ReminderRepeat>(reminderRepeat);
+  const [showReminderPicker, setShowReminderPicker] = useState(false);
   const [activeHighlightColor, setActiveHighlightColor] = useState<NoteHighlightColor | null>(null);
   const [showHighlightPopover, setShowHighlightPopover] = useState(false);
   const highlightPopoverRef = useRef<HTMLDivElement | null>(null);
@@ -770,6 +793,8 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
       plainText: initialPlainText,
     };
     baselineCardColorRef.current = normalizeNoteCardColor(note.cardColor);
+    baselineReminderAtRef.current = normalizeReminderAt(note.reminderAt);
+    baselineReminderRepeatRef.current = normalizeReminderRepeat(note.reminderRepeat);
     const nextDepth = initialHtml.length > 40_000 ? 120 : 500;
     historyRef.current = createEditorHistory<EditorHistorySnapshot>(
       {
@@ -857,7 +882,9 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
       const matchesBaseline =
         snapshot.title.trim() === baselineSnapshotRef.current.title &&
         snapshot.contentHtml === baselineSnapshotRef.current.contentHtml &&
-        cardColorRef.current === baselineCardColorRef.current;
+        cardColorRef.current === baselineCardColorRef.current &&
+        reminderAtRef.current === baselineReminderAtRef.current &&
+        reminderRepeatRef.current === baselineReminderRepeatRef.current;
       hasUnsavedChangesRef.current = !matchesBaseline;
       setIsSavedClean(matchesBaseline && isExistingSavedNote);
       setShowSavedIndicator(false);
@@ -1349,6 +1376,8 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
       tags: currentTags,
       category: derivedCategory,
       cardColor: cardColorRef.current === 'default' ? undefined : cardColorRef.current,
+      reminderAt: reminderAtRef.current,
+      reminderRepeat: reminderAtRef.current !== null ? reminderRepeatRef.current : 'none',
       noteType: computedNoteType,
       inkPages: nextInkPages,
       inkStrokes: hasInkData ? currentStrokes : undefined,
@@ -1391,8 +1420,11 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
       JSON.stringify(tagsRef.current) !== JSON.stringify(note.tags || []);
     const colorChanged =
       cardColorRef.current !== baselineCardColorRef.current;
+    const reminderChanged =
+      reminderAtRef.current !== baselineReminderAtRef.current ||
+      reminderRepeatRef.current !== baselineReminderRepeatRef.current;
 
-    // Discard note if user entered nothing, added no images, no new tags, no color change, and drew no ink
+    // Discard note if user entered nothing, added no images, no new tags, no color/reminder change, and drew no ink
     if (
       !cleanTitle &&
       !cleanText &&
@@ -1400,7 +1432,8 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
       !hasActiveInk &&
       !hasNonBlankHandwritingPage &&
       !tagsChanged &&
-      !colorChanged
+      !colorChanged &&
+      !reminderChanged
     ) {
       onClose();
       return;
@@ -1454,6 +1487,9 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
 
     const colorChanged =
       cardColorRef.current !== baselineCardColorRef.current;
+    const reminderChanged =
+      reminderAtRef.current !== baselineReminderAtRef.current ||
+      reminderRepeatRef.current !== baselineReminderRepeatRef.current;
 
     if (
       hasUnsavedChangesRef.current &&
@@ -1463,7 +1499,8 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
         hasActiveInk ||
         hasNonBlankHandwritingPage ||
         tagsRef.current.length > 0 ||
-        colorChanged)
+        colorChanged ||
+        reminderChanged)
     ) {
       const updated = getConstructedNote();
       setDisplayedUpdatedAt(updated.updatedAt);
@@ -1474,6 +1511,8 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
         plainText: editorRef.current ? extractEditorPlainText(editorRef.current) : '',
       };
       baselineCardColorRef.current = cardColorRef.current;
+      baselineReminderAtRef.current = reminderAtRef.current;
+      baselineReminderRepeatRef.current = reminderRepeatRef.current;
     }
 
     historyRef.current = breakEditorHistoryGroup(historyRef.current);
@@ -2130,6 +2169,28 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
     cardColorRef.current = nextColor;
     setShowColorPopover(false);
     markNoteDirty();
+  };
+
+  const handleSaveReminder = (nextAt: number | null, nextRepeat: ReminderRepeat) => {
+    if (isReadOnly) return;
+    const safeAt = normalizeReminderAt(nextAt);
+    const safeRepeat = safeAt !== null ? normalizeReminderRepeat(nextRepeat) : 'none';
+    setReminderAt(safeAt);
+    setReminderRepeat(safeRepeat);
+    reminderAtRef.current = safeAt;
+    reminderRepeatRef.current = safeRepeat;
+    markNoteDirty();
+    // Request optional browser Notification permission once when the user sets a reminder.
+    if (
+      safeAt !== null &&
+      typeof window !== 'undefined' &&
+      'Notification' in window &&
+      window.Notification.permission === 'default'
+    ) {
+      window.Notification.requestPermission().catch(() => {
+        // Ignore denied/blocked permission prompts cleanly
+      });
+    }
   };
 
   const handleSelectAlign = (nextAlign: NoteTextAlign) => {
@@ -3135,9 +3196,9 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
               className="pointer-events-auto flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#F4EBFF]/95 dark:bg-[#2B1E3E]/95 backdrop-blur-sm text-[11px] font-semibold text-[#5925DC] dark:text-[#C296FD] border border-[#EADBFC]/80 dark:border-[#322742] hover:border-[#5925DC]/60 shadow-xs shrink-0 cursor-pointer active:scale-95 transition-all"
               title="Tap to edit title and tags"
             >
-              <Folder className="w-3 h-3" />
+              <Pencil className="w-3 h-3" />
               <span className="truncate max-w-[72px] sm:max-w-[120px]">
-                {tags.length > 0 ? `#${tags[0]}${tags.length > 1 ? ` +${tags.length - 1}` : ''}` : category}
+                {tags.length > 0 ? `#${tags[0]}${tags.length > 1 ? ` +${tags.length - 1}` : ''}` : 'Edit'}
               </span>
             </button>
           )}
@@ -3239,6 +3300,35 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
                   <span>Saved</span>
                 </span>
               )}
+
+              <button
+                type="button"
+                data-testid="editor-reminder-btn"
+                onClick={() => setShowReminderPicker(true)}
+                aria-label={
+                  reminderAt !== null
+                    ? `Reminder set for ${formatReminderShortLabel(reminderAt)}`
+                    : 'Set reminder'
+                }
+                title={
+                  reminderAt !== null
+                    ? `Reminder: ${formatReminderShortLabel(reminderAt)}`
+                    : 'Set reminder'
+                }
+                className={`w-7 h-7 sm:w-7.5 sm:h-7.5 rounded-lg backdrop-blur-sm border shadow-xs flex items-center justify-center transition-all active:scale-95 cursor-pointer shrink-0 ${
+                  reminderAt !== null
+                    ? getReminderStatus(reminderAt) === 'overdue'
+                      ? 'bg-rose-50 dark:bg-rose-950/50 border-rose-300 dark:border-rose-800 text-rose-600 dark:text-rose-400'
+                      : 'bg-[#F4EBFF] dark:bg-[#2B1E3E] border-[#5925DC]/60 dark:border-[#9D5AF5] text-[#5925DC] dark:text-[#C296FD]'
+                    : 'bg-white/92 dark:bg-[#1B1524]/92 border-[#EADBFC] dark:border-[#322742] text-[#5925DC] dark:text-[#C296FD] hover:bg-[#F4EBFF] dark:hover:bg-[#2B1E3E]'
+                }`}
+              >
+                {reminderAt !== null && getReminderStatus(reminderAt) === 'overdue' ? (
+                  <BellRing className="w-3.5 h-3.5" />
+                ) : (
+                  <Bell className="w-3.5 h-3.5" />
+                )}
+              </button>
 
               <div ref={colorPopoverRef} className="relative shrink-0">
                 <button
@@ -3372,6 +3462,15 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
         <ShareNoteModal
           notes={[getConstructedNote()]}
           onClose={() => setShowShareModal(false)}
+        />
+      )}
+
+      {showReminderPicker && !isReadOnly && (
+        <ReminderPicker
+          reminderAt={reminderAt}
+          reminderRepeat={reminderRepeat}
+          onSave={handleSaveReminder}
+          onClose={() => setShowReminderPicker(false)}
         />
       )}
 

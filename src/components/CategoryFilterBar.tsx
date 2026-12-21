@@ -1,5 +1,6 @@
 import React, { useState, useRef } from 'react';
-import { Plus, X, ChevronLeft } from 'lucide-react';
+import { Plus, X, ChevronLeft, Bell, BellRing } from 'lucide-react';
+import type { ReminderFilterMode } from '../utils/reminders';
 
 interface CategoryFilterBarProps {
   currentCategory: string;
@@ -12,6 +13,9 @@ interface CategoryFilterBarProps {
   onCollapseRail?: () => void;
   allowCreateTag?: boolean;
   allowDeleteTag?: boolean;
+  reminderFilter?: ReminderFilterMode;
+  reminderCounts?: { reminders: number; overdue: number };
+  onSelectReminderFilter?: (mode: ReminderFilterMode) => void;
 }
 
 export const CategoryFilterBar: React.FC<CategoryFilterBarProps> = ({
@@ -25,6 +29,9 @@ export const CategoryFilterBar: React.FC<CategoryFilterBarProps> = ({
   onCollapseRail,
   allowCreateTag = true,
   allowDeleteTag = true,
+  reminderFilter = 'all',
+  reminderCounts,
+  onSelectReminderFilter,
 }) => {
   const [isAdding, setIsAdding] = useState(false);
   const [newTagName, setNewTagName] = useState('');
@@ -59,7 +66,13 @@ export const CategoryFilterBar: React.FC<CategoryFilterBarProps> = ({
     }
   };
 
-  const isAllActive = currentCategory === 'All';
+  const isAllActive = currentCategory === 'All' && reminderFilter === 'all';
+  const showOverdueChip =
+    Boolean(onSelectReminderFilter) &&
+    ((reminderCounts?.overdue ?? 0) > 0 || reminderFilter === 'overdue');
+  const showRemindersChip =
+    Boolean(onSelectReminderFilter) &&
+    ((reminderCounts?.reminders ?? 0) > 0 || reminderFilter === 'reminders');
 
   return (
     <div className="w-full overflow-x-auto no-scrollbar pt-1 pb-1 px-1">
@@ -132,7 +145,10 @@ export const CategoryFilterBar: React.FC<CategoryFilterBarProps> = ({
           {/* 1. "All" Button (full-width stacked) */}
           <button
             type="button"
-            onClick={() => onSelectCategory('All')}
+            onClick={() => {
+              onSelectReminderFilter?.('all');
+              onSelectCategory('All');
+            }}
             aria-pressed={isAllActive}
             data-testid="category-rail-item-All"
             className={`w-full px-3 py-2 rounded-xl text-xs font-semibold tracking-wide transition-all flex items-center justify-between gap-1.5 cursor-pointer ${
@@ -143,7 +159,7 @@ export const CategoryFilterBar: React.FC<CategoryFilterBarProps> = ({
           >
             <span className="font-semibold">All</span>
             <span
-              className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
+              className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold tabular-nums ${
                 isAllActive
                   ? 'bg-white/25 text-white'
                   : 'bg-[#F4EBFF] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD]'
@@ -152,6 +168,70 @@ export const CategoryFilterBar: React.FC<CategoryFilterBarProps> = ({
               {counts.All ?? 0}
             </span>
           </button>
+
+          {showOverdueChip && (
+            <button
+              type="button"
+              data-testid="category-rail-item-overdue"
+              aria-pressed={reminderFilter === 'overdue'}
+              onClick={() => {
+                const next = reminderFilter === 'overdue' ? 'all' : 'overdue';
+                onSelectReminderFilter?.(next);
+                if (next !== 'all') onSelectCategory('All');
+              }}
+              className={`w-full px-3 py-2 rounded-xl text-xs font-semibold tracking-wide transition-all flex items-center justify-between gap-1.5 cursor-pointer ${
+                reminderFilter === 'overdue'
+                  ? 'bg-rose-600 text-white shadow-xs'
+                  : 'bg-rose-50/90 dark:bg-rose-950/35 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-900/60 hover:border-rose-400'
+              }`}
+            >
+              <span className="flex items-center gap-1.5 truncate">
+                <BellRing className="w-3.5 h-3.5 shrink-0" />
+                <span>Overdue</span>
+              </span>
+              <span
+                className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold tabular-nums ${
+                  reminderFilter === 'overdue'
+                    ? 'bg-white/25 text-white'
+                    : 'bg-rose-100 dark:bg-rose-900/60 text-rose-700 dark:text-rose-300'
+                }`}
+              >
+                {reminderCounts?.overdue ?? 0}
+              </span>
+            </button>
+          )}
+
+          {showRemindersChip && (
+            <button
+              type="button"
+              data-testid="category-rail-item-reminders"
+              aria-pressed={reminderFilter === 'reminders'}
+              onClick={() => {
+                const next = reminderFilter === 'reminders' ? 'all' : 'reminders';
+                onSelectReminderFilter?.(next);
+                if (next !== 'all') onSelectCategory('All');
+              }}
+              className={`w-full px-3 py-2 rounded-xl text-xs font-semibold tracking-wide transition-all flex items-center justify-between gap-1.5 cursor-pointer ${
+                reminderFilter === 'reminders'
+                  ? 'bg-[#5925DC] dark:bg-[#9D5AF5] text-white shadow-xs'
+                  : 'bg-white/95 dark:bg-[#1B1524] text-[#5925DC] dark:text-[#C296FD] border border-[#EADBFC] dark:border-[#322742] hover:border-[#D6BBFB]'
+              }`}
+            >
+              <span className="flex items-center gap-1.5 truncate">
+                <Bell className="w-3.5 h-3.5 shrink-0" />
+                <span>Reminders</span>
+              </span>
+              <span
+                className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold tabular-nums ${
+                  reminderFilter === 'reminders'
+                    ? 'bg-white/25 text-white'
+                    : 'bg-[#F4EBFF] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD]'
+                }`}
+              >
+                {reminderCounts?.reminders ?? 0}
+              </span>
+            </button>
+          )}
 
           {/* 2. "+ Create Tag" Button / Form */}
           {allowCreateTag && (isAdding ? (
@@ -244,10 +324,13 @@ export const CategoryFilterBar: React.FC<CategoryFilterBarProps> = ({
           {/* 1. "All" Button anchored on the left */}
           <button
             type="button"
-            onClick={() => onSelectCategory('All')}
+            onClick={() => {
+              onSelectReminderFilter?.('all');
+              onSelectCategory('All');
+            }}
             aria-pressed={isAllActive}
             data-testid="category-filter-item-All"
-            className={`px-3.5 py-1.5 rounded-full text-xs font-semibold tracking-wide transition-all flex items-center gap-1.5 cursor-pointer ${
+            className={`px-3.5 py-1.5 rounded-full text-xs font-semibold tracking-wide transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
               isAllActive
                 ? 'bg-[#5925DC] dark:bg-[#9D5AF5] text-white shadow-[0_4px_14px_rgba(89,37,220,0.28)]'
                 : 'bg-white/95 dark:bg-[#1B1524] text-[#484455] dark:text-[#A39BAC] border border-[#EADBFC] dark:border-[#322742] hover:border-[#D6BBFB] hover:text-[#5925DC] dark:hover:text-[#C296FD]'
@@ -255,7 +338,7 @@ export const CategoryFilterBar: React.FC<CategoryFilterBarProps> = ({
           >
             <span>All</span>
             <span
-              className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
+              className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold tabular-nums ${
                 isAllActive
                   ? 'bg-white/25 text-white'
                   : 'bg-[#F4EBFF] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD]'
@@ -264,6 +347,66 @@ export const CategoryFilterBar: React.FC<CategoryFilterBarProps> = ({
               {counts.All ?? 0}
             </span>
           </button>
+
+          {showOverdueChip && (
+            <button
+              type="button"
+              data-testid="category-filter-item-overdue"
+              aria-pressed={reminderFilter === 'overdue'}
+              onClick={() => {
+                const next = reminderFilter === 'overdue' ? 'all' : 'overdue';
+                onSelectReminderFilter?.(next);
+                if (next !== 'all') onSelectCategory('All');
+              }}
+              className={`px-3 py-1.5 rounded-full text-xs font-semibold tracking-wide transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
+                reminderFilter === 'overdue'
+                  ? 'bg-rose-600 text-white shadow-[0_4px_14px_rgba(225,29,72,0.26)]'
+                  : 'bg-rose-50/90 dark:bg-rose-950/35 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-900/60 hover:border-rose-400'
+              }`}
+            >
+              <BellRing className="w-3.5 h-3.5 shrink-0" />
+              <span>Overdue</span>
+              <span
+                className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold tabular-nums ${
+                  reminderFilter === 'overdue'
+                    ? 'bg-white/25 text-white'
+                    : 'bg-rose-100 dark:bg-rose-900/60 text-rose-700 dark:text-rose-300'
+                }`}
+              >
+                {reminderCounts?.overdue ?? 0}
+              </span>
+            </button>
+          )}
+
+          {showRemindersChip && (
+            <button
+              type="button"
+              data-testid="category-filter-item-reminders"
+              aria-pressed={reminderFilter === 'reminders'}
+              onClick={() => {
+                const next = reminderFilter === 'reminders' ? 'all' : 'reminders';
+                onSelectReminderFilter?.(next);
+                if (next !== 'all') onSelectCategory('All');
+              }}
+              className={`px-3 py-1.5 rounded-full text-xs font-semibold tracking-wide transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
+                reminderFilter === 'reminders'
+                  ? 'bg-[#5925DC] dark:bg-[#9D5AF5] text-white shadow-[0_4px_14px_rgba(89,37,220,0.28)]'
+                  : 'bg-white/95 dark:bg-[#1B1524] text-[#5925DC] dark:text-[#C296FD] border border-[#EADBFC] dark:border-[#322742] hover:border-[#D6BBFB]'
+              }`}
+            >
+              <Bell className="w-3.5 h-3.5 shrink-0" />
+              <span>Reminders</span>
+              <span
+                className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold tabular-nums ${
+                  reminderFilter === 'reminders'
+                    ? 'bg-white/25 text-white'
+                    : 'bg-[#F4EBFF] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD]'
+                }`}
+              >
+                {reminderCounts?.reminders ?? 0}
+              </span>
+            </button>
+          )}
 
           {/* 2. "+ Create Tag" Button anchored right next to "All" */}
           {allowCreateTag && (isAdding ? (

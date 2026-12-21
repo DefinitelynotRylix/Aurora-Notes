@@ -93,6 +93,12 @@ interface NoteDao {
     @Query("SELECT * FROM notes")
     suspend fun getAllNotesSnapshot(): List<Note>
 
+    @Query("UPDATE notes SET reminderAt = :reminderAt, reminderRepeat = :reminderRepeat, updatedAt = :timestamp WHERE id = :id")
+    suspend fun updateReminder(id: String, reminderAt: Long?, reminderRepeat: String, timestamp: Long)
+
+    @Query("SELECT * FROM notes WHERE isDeleted = 0 AND isArchived = 0 AND isHidden = 0 AND reminderAt IS NOT NULL")
+    suspend fun getNotesWithActiveReminders(): List<Note>
+
     @Query("SELECT * FROM notes WHERE isDeleted = 1 AND isHidden = 0")
     suspend fun getTrashedNotesSnapshot(): List<Note>
 }

@@ -15,6 +15,21 @@ import { syncVersionWithGitHubReleases, getAppVersion } from './utils/appVersion
 import { ShareNoteModal } from './components/ShareNoteModal';
 import { PullDownLockIndicator } from './components/PullDownLockIndicator';
 import { HiddenSpaceView } from './components/HiddenSpaceView';
+import { DueReminderBanner } from './components/DueReminderBanner';
+import {
+  ReminderFilterMode,
+  ReminderSnoozeId,
+  applyCompleteReminderUpdate,
+  buildReminderAlertKey,
+  buildReminderSignature,
+  computeSnoozeTime,
+  countDueAndOverdueReminders,
+  filterNotesByReminderScope,
+  formatReminderLabel,
+  isReminderDueForAlert,
+  normalizeReminderAt,
+  normalizeReminderRepeat,
+} from './utils/reminders';
 import {
   isNativeLockEnabled,
   verifyWithAndroidNativeLock,
@@ -723,6 +738,10 @@ export default function App() {
   );
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
+  const [reminderFilter, setReminderFilter] = useState<ReminderFilterMode>('all');
+  const [reminderClock, setReminderClock] = useState<number>(() => Date.now());
+  const firedAlertKeysRef = useRef<Set<string>>(new Set());
+  const [dismissedAlertKeys, setDismissedAlertKeys] = useState<string[]>([]);
   const [selectedArchiveCategory, setSelectedArchiveCategory] = useState<string>('All');
   const [isGridView, setIsGridView] = useState(true);
   const [sortOption, setSortOption] = useState<NoteSortOption>(() => {
@@ -1159,7 +1178,7 @@ export default function App() {
       nonDeleted.forEach((n) => {
         const safeId = n.id.replace(/[^a-zA-Z0-9_-]/g, '_');
         const key = `${PRIVATE_EXTERNAL_FILE_PREFIX}${safeId}.json`;
-        const syncSignature = `${n.updatedAt}|${normalizeNoteCardColor(n.cardColor)}`;
+        const syncSignature = `${n.updatedAt}|${normalizeNoteCardColor(n.cardColor)}|${buildReminderSignature(n)}`;
         const prevSignature = lastSyncedPrivateMapRef.current.get(n.id);
         const existingVal = !forceRewriteAll && prevSignature === syncSignature ? localStorage.getItem(key) : null;
         if (existingVal && (!encryptFiles || existingVal.startsWith('ENCv1:'))) {
@@ -1519,6 +1538,8 @@ export default function App() {
         Boolean(existing.isHidden) === Boolean(savedNote.isHidden) &&
         (existing.noteType || 'TEXT') === (savedNote.noteType || 'TEXT') &&
         normalizeNoteCardColor(existing.cardColor) === normalizeNoteCardColor(savedNote.cardColor) &&
+        normalizeReminderAt(existing.reminderAt) === normalizeReminderAt(savedNote.reminderAt) &&
+        normalizeReminderRepeat(existing.reminderRepeat) === normalizeReminderRepeat(savedNote.reminderRepeat) &&
         JSON.stringify(existing.tags || []) === JSON.stringify(savedNote.tags || []) &&
         JSON.stringify(existing.checklist || []) === JSON.stringify(savedNote.checklist || []) &&
         JSON.stringify(existing.images || []) === JSON.stringify(savedNote.images || []) &&
@@ -2022,6 +2043,96 @@ export default function App() {
   };
 
   // Filter & Search Logic across active notes (independent of activeTab to prevent any transition flash)
+  // Keep reminder status and local alerts current every 20 seconds
+  useEffect(() => {
+    const id = window.setInterval(() => setReminderClock(Date.now()), 20_000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const reminderCounts = useMemo(
+    () => countDueAndOverdueReminders(activeNotes, reminderClock),
+    [activeNotes, reminderClock]
+  );
+
+  const dueReminderNotes = useMemo(() => {
+    const dismissedSet = new Set(dismissedAlertKeys);
+    return activeNotes
+      .filter((n) => isReminderDueForAlert(n, dismissedSet, reminderClock))
+      .sort((a, b) => (a.reminderAt ?? 0) - (b.reminderAt ?? 0));
+  }, [activeNotes, dismissedAlertKeys, reminderClock]);
+
+  // Fire optional Web Notification once per due reminder when permission is granted
+  useEffect(() => {
+    if (typeof window === 'undefined' || !('Notification' in window)) return;
+    if (window.Notification.permission !== 'granted') return;
+    for (const note of dueReminderNotes) {
+      const remAt = normalizeReminderAt(note.reminderAt);
+      if (remAt === null) continue;
+      const alertKey = buildReminderAlertKey(note.id, remAt);
+      if (firedAlertKeysRef.current.has(alertKey)) continue;
+      firedAlertKeysRef.current.add(alertKey);
+      try {
+        const notification = new window.Notification(note.title || 'Aurora Note Reminder', {
+          body: formatReminderLabel(remAt, note.reminderRepeat, reminderClock),
+          tag: alertKey,
+        });
+        notification.onclick = () => {
+          window.focus();
+          setActiveTab('notes');
+          setActiveNote(note);
+          notification.close();
+        };
+      } catch {
+        // Ignore notification failures in restricted iframe contexts
+      }
+    }
+  }, [dueReminderNotes, reminderClock]);
+
+  const handleCompleteReminder = useCallback((noteId: string) => {
+    const now = Date.now();
+    setNotes((prev) =>
+      prev.map((n) => {
+        if (n.id !== noteId) return n;
+        const update = applyCompleteReminderUpdate(n, now);
+        return {
+          ...n,
+          reminderAt: update.reminderAt,
+          reminderRepeat: update.reminderRepeat,
+          updatedAt: now,
+        };
+      })
+    );
+    setReminderClock(now);
+  }, []);
+
+  useEffect(() => {
+    if (reminderFilter === 'overdue' && reminderCounts.overdue === 0) {
+      setReminderFilter('all');
+    } else if (reminderFilter === 'reminders' && reminderCounts.reminders === 0) {
+      setReminderFilter('all');
+    }
+  }, [reminderFilter, reminderCounts.overdue, reminderCounts.reminders]);
+
+  const handleSnoozeReminder = useCallback((noteId: string, preset: ReminderSnoozeId) => {
+    const now = Date.now();
+    const nextAt = computeSnoozeTime(preset, now);
+    setNotes((prev) =>
+      prev.map((n) => (n.id === noteId ? { ...n, reminderAt: nextAt, updatedAt: now } : n))
+    );
+    setReminderClock(now);
+  }, []);
+
+  const handleDismissReminderAlert = useCallback(
+    (noteId: string) => {
+      const target = activeNotes.find((n) => n.id === noteId);
+      const remAt = normalizeReminderAt(target?.reminderAt);
+      if (remAt === null) return;
+      const key = buildReminderAlertKey(noteId, remAt);
+      setDismissedAlertKeys((prev) => (prev.includes(key) ? prev : [...prev, key]));
+    },
+    [activeNotes]
+  );
+
   const allFilteredNotes = useMemo(() => {
     let result = [...activeNotes];
 
@@ -2037,6 +2148,11 @@ export default function App() {
       );
     }
 
+    // Reminder scope filter ("all" | "reminders" | "overdue")
+    if (reminderFilter !== 'all') {
+      result = filterNotesByReminderScope(result, reminderFilter, reminderClock);
+    }
+
     // Tag filter: "All" or user-created tag
     if (selectedCategory !== 'All') {
       const target = selectedCategory.toLowerCase();
@@ -2049,7 +2165,7 @@ export default function App() {
 
     // Ensure pinned notes are ALWAYS strictly at the top, applying selected sort option
     return sortNotesForDisplay(result, sortOption, true);
-  }, [activeNotes, searchQuery, selectedCategory, sortOption]);
+  }, [activeNotes, searchQuery, selectedCategory, sortOption, reminderFilter, reminderClock]);
 
   const archiveTagSummary = useMemo(
     () => computeArchiveTagSummary(archivedNotes),
@@ -2441,12 +2557,21 @@ export default function App() {
                   <CategoryFilterBar
                     orientation="vertical"
                     currentCategory={selectedCategory}
-                    onSelectCategory={setSelectedCategory}
+                    onSelectCategory={(cat) => {
+                      setSelectedCategory(cat);
+                      if (cat !== 'All') setReminderFilter('all');
+                    }}
                     customCategories={customCategories}
                     onAddCategory={handleAddCategory}
                     onRemoveCategory={handleRemoveCategory}
                     counts={categoryCounts}
                     onCollapseRail={() => handleSetTagsRailExpanded(false)}
+                    reminderFilter={reminderFilter}
+                    reminderCounts={{
+                      reminders: reminderCounts.reminders,
+                      overdue: reminderCounts.overdue,
+                    }}
+                    onSelectReminderFilter={setReminderFilter}
                   />
                 </aside>
               ) : null
@@ -2455,11 +2580,20 @@ export default function App() {
                 <CategoryFilterBar
                   orientation="horizontal"
                   currentCategory={selectedCategory}
-                  onSelectCategory={setSelectedCategory}
+                  onSelectCategory={(cat) => {
+                    setSelectedCategory(cat);
+                    if (cat !== 'All') setReminderFilter('all');
+                  }}
                   customCategories={customCategories}
                   onAddCategory={handleAddCategory}
                   onRemoveCategory={handleRemoveCategory}
                   counts={categoryCounts}
+                  reminderFilter={reminderFilter}
+                  reminderCounts={{
+                    reminders: reminderCounts.reminders,
+                    overdue: reminderCounts.overdue,
+                  }}
+                  onSelectReminderFilter={setReminderFilter}
                 />
               </div>
             )}
@@ -3253,6 +3387,21 @@ export default function App() {
         isOpen={isWelcomeOpen}
         onClose={handleCloseWelcome}
       />
+
+      {/* Due Reminder Floating Alert Banner */}
+      {!isWelcomeOpen && !isWhatsNewOpen && !isNativeLocked && dueReminderNotes.length > 0 && !activeNote && (
+        <DueReminderBanner
+          note={dueReminderNotes[0]}
+          remainingCount={dueReminderNotes.length - 1}
+          onOpenNote={(note) => {
+            setActiveTab('notes');
+            setActiveNote(note);
+          }}
+          onComplete={handleCompleteReminder}
+          onSnooze={handleSnoozeReminder}
+          onDismiss={handleDismissReminderAlert}
+        />
+      )}
 
       {/* What's New Introduction Modal (Shown once after update restart) */}
       <WhatsNewModal

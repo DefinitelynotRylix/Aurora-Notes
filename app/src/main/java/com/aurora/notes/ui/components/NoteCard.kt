@@ -14,7 +14,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.PushPin
@@ -48,6 +51,9 @@ import com.aurora.notes.ui.theme.LocalAuroraDarkTheme
 import com.aurora.notes.ui.theme.NoteCardColor
 import com.aurora.notes.util.LinkHelper
 import com.aurora.notes.util.PrivateStorageManager
+import com.aurora.notes.util.ReminderHelper
+import com.aurora.notes.util.ReminderRepeat
+import com.aurora.notes.util.ReminderStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
@@ -586,6 +592,53 @@ fun NoteCard(
                     }
                 }
                 Spacer(modifier = Modifier.height(8.dp))
+            }
+
+            val reminderAt = remember(note.reminderAt) { ReminderHelper.normalizeAt(note.reminderAt) }
+            if (reminderAt != null) {
+                val reminderStatus = remember(reminderAt) { ReminderHelper.getStatus(reminderAt) }
+                val reminderRepeat = remember(note.reminderRepeat) { ReminderHelper.normalizeRepeat(note.reminderRepeat) }
+                val reminderLabel = remember(reminderAt) { ReminderHelper.formatShortLabel(reminderAt) }
+                val reminderTint = when (reminderStatus) {
+                    ReminderStatus.OVERDUE -> AuroraDangerRed
+                    ReminderStatus.TODAY -> AuroraRoyalViolet
+                    else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(
+                        imageVector = if (reminderStatus == ReminderStatus.OVERDUE) {
+                            Icons.Default.NotificationsActive
+                        } else {
+                            Icons.Default.Notifications
+                        },
+                        contentDescription = null,
+                        tint = reminderTint,
+                        modifier = Modifier.size(12.dp)
+                    )
+                    Text(
+                        text = reminderLabel,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = reminderTint
+                        )
+                    )
+                    if (reminderRepeat != ReminderRepeat.NONE) {
+                        Icon(
+                            imageVector = Icons.Default.Repeat,
+                            contentDescription = "Repeats ${reminderRepeat.shortLabel}",
+                            tint = reminderTint.copy(alpha = 0.85f),
+                            modifier = Modifier.size(11.dp)
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(6.dp))
             }
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f), thickness = 0.8.dp)

@@ -15,9 +15,18 @@ import {
   Paintbrush,
   EyeOff,
   RotateCcw,
+  Bell,
+  BellRing,
+  Repeat,
 } from 'lucide-react';
 import { parseTextWithLinks, openUrlInDefaultBrowser } from '../utils/linkUtils';
 import { extractBoundedCardPreview, normalizeNoteCardColor } from '../utils/editorRules';
+import {
+  formatReminderShortLabel,
+  getReminderStatus,
+  normalizeReminderAt,
+  normalizeReminderRepeat,
+} from '../utils/reminders';
 
 interface NoteCardProps {
   note: Note;
@@ -183,6 +192,10 @@ const NoteCardInner: React.FC<NoteCardProps> = ({
   const inkPreviewPng = note.inkPages?.[0]?.previewPng || null;
   const isHandwritingNote =
     note.noteType === 'HANDWRITING' || note.noteType === 'MIXED' || Boolean(inkPreviewPng);
+  const reminderAt = normalizeReminderAt(note.reminderAt);
+  const reminderRepeat = normalizeReminderRepeat(note.reminderRepeat);
+  const reminderStatus = getReminderStatus(reminderAt);
+  const reminderLabel = reminderAt !== null ? formatReminderShortLabel(reminderAt) : '';
 
   const previewLinkSegments = React.useMemo(
     () => (plainTextPreview ? parseTextWithLinks(plainTextPreview) : []),
@@ -632,6 +645,32 @@ const NoteCardInner: React.FC<NoteCardProps> = ({
               ))}
             </div>
           )}
+
+          {/* Reminder status row (clean unboxed metadata, never hue-only) */}
+          {reminderAt !== null && reminderLabel && (
+            <div
+              data-testid="note-card-reminder-badge"
+              data-reminder-status={reminderStatus}
+              className={`flex items-center gap-1 mb-1.5 text-[10px] sm:text-[11px] font-semibold tabular-nums ${
+                reminderStatus === 'overdue'
+                  ? 'text-rose-600 dark:text-rose-400'
+                  : reminderStatus === 'today'
+                  ? 'text-[#5925DC] dark:text-[#C296FD]'
+                  : 'text-[#6A6379] dark:text-[#A39BAC]'
+              }`}
+              title={`Reminder: ${new Date(reminderAt).toLocaleString()}${reminderRepeat !== 'none' ? ` (${reminderRepeat})` : ''}`}
+            >
+              {reminderStatus === 'overdue' ? (
+                <BellRing className="w-3 h-3 shrink-0" />
+              ) : (
+                <Bell className="w-3 h-3 shrink-0" />
+              )}
+              <span className="truncate">{reminderLabel}</span>
+              {reminderRepeat !== 'none' && (
+                <Repeat className="w-2.5 h-2.5 opacity-80 shrink-0" aria-label={`Repeats ${reminderRepeat}`} />
+              )}
+            </div>
+          )}
         </div>
 
         {/* Bottom Metadata Row */}
@@ -763,6 +802,8 @@ export const NoteCard = React.memo(NoteCardInner, (prev, next) => {
   return (
     prev.note === next.note &&
     prev.note.cardColor === next.note.cardColor &&
+    prev.note.reminderAt === next.note.reminderAt &&
+    prev.note.reminderRepeat === next.note.reminderRepeat &&
     prev.note.noteType === next.note.noteType &&
     prev.note.inkPages === next.note.inkPages &&
     prev.note.inkStrokes === next.note.inkStrokes &&

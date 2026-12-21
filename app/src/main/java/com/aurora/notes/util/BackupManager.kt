@@ -25,6 +25,7 @@ enum class NoteSortOption(val id: String, val label: String) {
     MANUAL("manual", "Manual order"),
     UPDATED_DESC("updated_desc", "Last updated"),
     CREATED_DESC("created_desc", "Date created"),
+    DUE_ASC("due_asc", "Due date"),
     TITLE_ASC("title_asc", "Title (A–Z)"),
     COLOR("color", "Card color");
 
@@ -62,6 +63,15 @@ fun sortNotesForDisplay(
             NoteSortOption.CREATED_DESC -> {
                 val diff = b.createdAt.compareTo(a.createdAt)
                 if (diff != 0) diff else b.updatedAt.compareTo(a.updatedAt)
+            }
+            NoteSortOption.DUE_ASC -> {
+                val remA = a.reminderAt?.takeIf { it > 0L } ?: Long.MAX_VALUE
+                val remB = b.reminderAt?.takeIf { it > 0L } ?: Long.MAX_VALUE
+                if (remA != remB) remA.compareTo(remB)
+                else {
+                    val diff = b.updatedAt.compareTo(a.updatedAt)
+                    if (diff != 0) diff else a.title.compareTo(b.title, ignoreCase = true)
+                }
             }
             NoteSortOption.TITLE_ASC -> {
                 val titleA = a.title.ifBlank { "Untitled Note" }.trim()

@@ -565,12 +565,12 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
                   transformOrigin: 'left center',
                   willChange: 'transform',
                 }}
-                className={`pointer-events-none absolute left-0 z-0 rounded-full bg-gradient-to-r from-[#6929F5] via-[#7B35E8] to-[#B86BFF] border border-white/30 transition-[top,bottom,box-shadow] duration-200 ease-[cubic-bezier(0.34,1.56,0.64,1)] ${
+                className={`pointer-events-none absolute left-0 z-0 rounded-full border-0 transition-[top,bottom,box-shadow] duration-200 ease-[cubic-bezier(0.34,1.56,0.64,1)] ${
                   isPillPressed || isHoldingPill
-                    ? 'top-0 bottom-0 shadow-[0_4px_20px_rgba(105,41,245,0.62)]'
-                    : compactLandscape
-                      ? 'top-[3px] bottom-[3px] shadow-[0_2px_10px_rgba(105,41,245,0.4)]'
-                      : 'top-[5px] bottom-[5px] shadow-[0_2px_12px_rgba(105,41,245,0.45)]'
+                    ? 'top-0 bottom-0 bg-[linear-gradient(180deg,rgba(255,255,255,0.14)_0%,rgba(255,255,255,0)_52%,rgba(184,107,255,0.14)_100%),linear-gradient(90deg,rgba(105,41,245,0.78)_0%,rgba(123,53,232,0.74)_50%,rgba(184,107,255,0.76)_100%)] dark:bg-[linear-gradient(180deg,rgba(255,255,255,0.12)_0%,rgba(255,255,255,0)_52%,rgba(184,107,255,0.16)_100%),linear-gradient(90deg,rgba(105,41,245,0.80)_0%,rgba(123,53,232,0.76)_50%,rgba(184,107,255,0.78)_100%)] shadow-[0_4px_18px_rgba(105,41,245,0.50)]'
+                    : `${
+                        compactLandscape ? 'top-[3px] bottom-[3px]' : 'top-[5px] bottom-[5px]'
+                      } bg-[linear-gradient(180deg,rgba(255,255,255,0.12)_0%,rgba(255,255,255,0)_52%,rgba(184,107,255,0.12)_100%),linear-gradient(90deg,rgba(105,41,245,0.68)_0%,rgba(123,53,232,0.64)_50%,rgba(184,107,255,0.66)_100%)] dark:bg-[linear-gradient(180deg,rgba(255,255,255,0.10)_0%,rgba(255,255,255,0)_52%,rgba(184,107,255,0.14)_100%),linear-gradient(90deg,rgba(105,41,245,0.72)_0%,rgba(123,53,232,0.68)_50%,rgba(184,107,255,0.70)_100%)] shadow-[0_3px_14px_-2px_rgba(105,41,245,0.40)]`
                 }`}
               />
 
@@ -595,7 +595,7 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
                       compactLandscape ? 'py-1.5 text-[10px]' : 'py-2.5 text-xs'
                     } ${
                       isSelected
-                        ? 'text-white'
+                        ? 'text-white drop-shadow-[0_1px_1.5px_rgba(45,10,110,0.28)]'
                         : 'text-[#2B194D] dark:text-[#D8CFE8] hover:text-[#5925DC] dark:hover:text-[#C296FD]'
                     }`}
                   >

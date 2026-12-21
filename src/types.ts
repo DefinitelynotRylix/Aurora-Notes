@@ -1,7 +1,16 @@
 import type { InkPoint, NoteType, PageBackground, StrokeTool } from './utils/handwriting';
 import type { NoteCardColor, NoteHighlightColor } from './utils/editorRules';
+import type { ReminderRepeat } from './utils/reminders';
 
-export type { InkPoint, NoteType, PageBackground, StrokeTool, NoteCardColor, NoteHighlightColor };
+export type {
+  InkPoint,
+  NoteType,
+  PageBackground,
+  StrokeTool,
+  NoteCardColor,
+  NoteHighlightColor,
+  ReminderRepeat,
+};
 
 export interface ChecklistItem {
   id: string;
@@ -47,6 +56,8 @@ export interface Note {
   tags: string[];
   category: string;
   cardColor?: NoteCardColor;
+  reminderAt?: number | null;
+  reminderRepeat?: ReminderRepeat;
   isPinned: boolean;
   isArchived?: boolean;
   isHidden?: boolean;

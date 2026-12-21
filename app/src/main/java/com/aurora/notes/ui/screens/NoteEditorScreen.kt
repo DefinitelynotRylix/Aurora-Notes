@@ -50,6 +50,8 @@ import androidx.compose.material.icons.filled.Highlight
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Restore
@@ -115,7 +117,10 @@ import com.aurora.notes.model.PageBackground
 import com.aurora.notes.model.StrokeTool
 import com.aurora.notes.ui.components.HandwritingCanvas
 import com.aurora.notes.ui.components.HandwritingToolState
+import com.aurora.notes.ui.components.ReminderPickerDialog
 import com.aurora.notes.ui.components.ShareNoteDialog
+import com.aurora.notes.util.ReminderHelper
+import com.aurora.notes.util.ReminderStatus
 import com.aurora.notes.ui.components.rememberAuroraAdaptiveLayout
 import com.aurora.notes.ui.theme.AuroraDangerRed
 import com.aurora.notes.ui.theme.AuroraRoyalViolet
@@ -1312,6 +1317,9 @@ fun NoteEditorScreen(
     var cardColorId by remember(note.id) { mutableStateOf(note.cardColor) }
     var showCardColorPopover by remember { mutableStateOf(false) }
     val activeCardColorToken = remember(cardColorId) { NoteCardColor.fromId(cardColorId) }
+    var reminderAt by remember(note.id) { mutableStateOf(note.reminderAt) }
+    var reminderRepeat by remember(note.id) { mutableStateOf(note.reminderRepeat) }
+    var showReminderDialog by remember { mutableStateOf(false) }
 
     // Explicit active / inactive toggle states for Bullet List and Checkbox
     var isBulletModeActive by remember(note.id) { mutableStateOf(false) }
@@ -1361,6 +1369,8 @@ fun NoteEditorScreen(
     var baselineImages by remember(note.id) { mutableStateOf(note.images.toList()) }
     var baselineTags by remember(note.id) { mutableStateOf(note.tags.toList()) }
     var baselineCardColor by remember(note.id) { mutableStateOf(note.cardColor) }
+    var baselineReminderAt by remember(note.id) { mutableStateOf(note.reminderAt) }
+    var baselineReminderRepeat by remember(note.id) { mutableStateOf(note.reminderRepeat) }
     var baselinePinned by remember(note.id) { mutableStateOf(note.isPinned) }
 
     fun hasActualNonPinChanges(): Boolean {
@@ -1375,7 +1385,9 @@ fun NoteEditorScreen(
             validChecklists != baselineChecklists ||
             noteImages.toList() != baselineImages ||
             tags.toList() != baselineTags ||
-            cardColorId != baselineCardColor
+            cardColorId != baselineCardColor ||
+            reminderAt != baselineReminderAt ||
+            reminderRepeat != baselineReminderRepeat
     }
 
     fun hasActualContentChanges(): Boolean {
@@ -1572,6 +1584,8 @@ fun NoteEditorScreen(
             tags = tags.toList(),
             category = tags.firstOrNull() ?: "",
             cardColor = cardColorId,
+            reminderAt = reminderAt,
+            reminderRepeat = if (reminderAt != null) reminderRepeat else "none",
             isPinned = isPinned,
             updatedAt = timestamp
         )
@@ -1969,8 +1983,8 @@ fun NoteEditorScreen(
         val validChecklists = checklistItems.filter { it.text.trim().isNotEmpty() }
         val hasActiveInk = inkStrokes.any { !it.isErased }
 
-        // If user created a note and added nothing (neither text, checklist, images, tags, nor ink), discard it
-        if (cleanTitle.isEmpty() && cleanBody.isEmpty() && validChecklists.isEmpty() && noteImages.isEmpty() && !hasActiveInk && tags.toList() == baselineTags && cardColorId == baselineCardColor) {
+        // If user created a note and added nothing (neither text, checklist, images, tags, reminder, nor ink), discard it
+        if (cleanTitle.isEmpty() && cleanBody.isEmpty() && validChecklists.isEmpty() && noteImages.isEmpty() && !hasActiveInk && tags.toList() == baselineTags && cardColorId == baselineCardColor && reminderAt == baselineReminderAt && reminderRepeat == baselineReminderRepeat) {
             onDiscardAndClose()
             return
         }
@@ -2010,7 +2024,7 @@ fun NoteEditorScreen(
         val hasActiveInk = inkStrokes.any { !it.isErased }
 
         if (hasActualContentChanges() &&
-            (cleanTitle.isNotEmpty() || cleanBody.isNotEmpty() || validChecklists.isNotEmpty() || noteImages.isNotEmpty() || hasActiveInk || tags.isNotEmpty() || cardColorId != baselineCardColor || currentNoteType == NoteType.HANDWRITING)
+            (cleanTitle.isNotEmpty() || cleanBody.isNotEmpty() || validChecklists.isNotEmpty() || noteImages.isNotEmpty() || hasActiveInk || tags.isNotEmpty() || cardColorId != baselineCardColor || reminderAt != baselineReminderAt || reminderRepeat != baselineReminderRepeat || currentNoteType == NoteType.HANDWRITING)
         ) {
             val nextUpdatedAt = if (hasActualNonPinChanges()) System.currentTimeMillis() else displayedUpdatedAt
             displayedUpdatedAt = nextUpdatedAt
@@ -2038,6 +2052,8 @@ fun NoteEditorScreen(
             baselineImages = noteImages.toList()
             baselineTags = tags.toList()
             baselineCardColor = cardColorId
+            baselineReminderAt = reminderAt
+            baselineReminderRepeat = reminderRepeat
             baselinePinned = isPinned
             inkModifiedSinceOpen = false
         }
@@ -2335,6 +2351,21 @@ fun NoteEditorScreen(
 
     var showShareDialog by remember { mutableStateOf(false) }
 
+    if (showReminderDialog && !isReadOnly) {
+        ReminderPickerDialog(
+            initialReminderAt = reminderAt,
+            initialReminderRepeat = reminderRepeat,
+            onSave = { nextAt, nextRepeat ->
+                reminderAt = nextAt
+                reminderRepeat = if (nextAt != null) nextRepeat else "none"
+                hasUnsavedModifications = true
+                isSavedClean = false
+                showSavedIndicator = false
+            },
+            onDismiss = { showReminderDialog = false }
+        )
+    }
+
     if (showShareDialog) {
         val currentSnapshot = buildCurrentNoteSnapshot(displayedUpdatedAt).let { snap ->
             if (snap.title.isBlank()) snap.copy(title = "Untitled Note") else snap
@@ -2525,14 +2556,14 @@ fun NoteEditorScreen(
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Icon(
-                                                Icons.Default.Tag,
-                                                contentDescription = null,
+                                                Icons.Default.Edit,
+                                                contentDescription = "Edit title and tags",
                                                 tint = AuroraRoyalViolet,
                                                 modifier = Modifier.size(12.dp)
                                             )
                                             Spacer(modifier = Modifier.width(3.dp))
                                             Text(
-                                                text = if (tags.isNotEmpty()) "#${tags.first().take(10)}" else "Tag",
+                                                text = if (tags.isNotEmpty()) "#${tags.first().take(10)}" else "Edit",
                                                 maxLines = 1,
                                                 style = MaterialTheme.typography.labelSmall.copy(
                                                     fontWeight = FontWeight.Bold,
@@ -2734,6 +2765,56 @@ fun NoteEditorScreen(
                                             )
                                         )
                                     }
+                                }
+                            }
+
+                            // Reminder Picker Button
+                            val reminderStatus = remember(reminderAt) { ReminderHelper.getStatus(reminderAt) }
+                            val reminderTint = when (reminderStatus) {
+                                ReminderStatus.OVERDUE -> AuroraDangerRed
+                                else -> AuroraRoyalViolet
+                            }
+                            if (isHandwritingMode) {
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = topBarChipBg,
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (reminderAt != null) reminderTint else topBarChipBorder
+                                    ),
+                                    shadowElevation = 3.dp,
+                                    modifier = Modifier
+                                        .size(28.dp)
+                                        .clickable { showReminderDialog = true }
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = if (reminderStatus == ReminderStatus.OVERDUE) {
+                                                Icons.Default.NotificationsActive
+                                            } else {
+                                                Icons.Default.Notifications
+                                            },
+                                            contentDescription = "Set Reminder",
+                                            tint = reminderTint,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                    }
+                                }
+                            } else {
+                                IconButton(
+                                    onClick = { showReminderDialog = true },
+                                    modifier = Modifier.size(30.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = if (reminderStatus == ReminderStatus.OVERDUE) {
+                                            Icons.Default.NotificationsActive
+                                        } else {
+                                            Icons.Default.Notifications
+                                        },
+                                        contentDescription = "Set Reminder",
+                                        tint = reminderTint,
+                                        modifier = Modifier.size(18.dp)
+                                    )
                                 }
                             }
 

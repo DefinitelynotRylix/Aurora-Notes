@@ -19,6 +19,7 @@ import com.aurora.notes.util.BackupPayload
 import com.aurora.notes.util.MarkdownNoteParser
 import com.aurora.notes.util.NoteSortOption
 import com.aurora.notes.util.PrivateStorageStats
+import com.aurora.notes.util.ReminderScheduler
 import com.aurora.notes.util.StorageCleanupReport
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
@@ -689,6 +690,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
             !hasChecklistContent &&
             note.images.isEmpty() &&
             note.cardColor.isBlank() &&
+            note.reminderAt == null &&
             note.noteType == NoteType.TEXT
         ) {
             return
@@ -711,6 +713,8 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
             existingNote.tags == finalNote.tags &&
             existingNote.category == finalNote.category &&
             existingNote.cardColor == finalNote.cardColor &&
+            existingNote.reminderAt == finalNote.reminderAt &&
+            existingNote.reminderRepeat == finalNote.reminderRepeat &&
             existingNote.isHidden == finalNote.isHidden
         ) {
             if (existingNote.isPinned == finalNote.isPinned) {
@@ -725,6 +729,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
 
         viewModelScope.launch(Dispatchers.IO + NonCancellable) {
             repository.saveNote(noteToPersist, preserveUpdatedAt = onlyPinChanged)
+            ReminderScheduler.schedule(getApplication(), noteToPersist)
             _storageStats.value = repository.getStorageStats()
         }
     }
@@ -932,6 +937,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         reconcileTagsOnArchive(setOf(id))
         viewModelScope.launch(Dispatchers.IO) {
             repository.archiveNote(id)
+            ReminderScheduler.cancel(getApplication(), id)
             _storageStats.value = repository.getStorageStats()
         }
     }
@@ -948,6 +954,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         reconcileTagsOnArchive(idSet)
         viewModelScope.launch(Dispatchers.IO) {
             repository.archiveNotesBatch(ids)
+            ids.forEach { ReminderScheduler.cancel(getApplication(), it) }
             _storageStats.value = repository.getStorageStats()
         }
     }
@@ -956,6 +963,9 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         reconcileTagsOnUnarchive(setOf(id))
         viewModelScope.launch(Dispatchers.IO) {
             repository.unarchiveNote(id)
+            allArchivedNotes.value.firstOrNull { it.id == id }?.let {
+                ReminderScheduler.schedule(getApplication(), it.copy(isArchived = false))
+            }
             _storageStats.value = repository.getStorageStats()
         }
     }
@@ -1077,6 +1087,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         reconcileTagsOnHide(setOf(id))
         viewModelScope.launch(Dispatchers.IO) {
             repository.hideNote(id)
+            ReminderScheduler.cancel(getApplication(), id)
             _storageStats.value = repository.getStorageStats()
         }
     }
@@ -1086,6 +1097,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         reconcileTagsOnHide(ids.toSet())
         viewModelScope.launch(Dispatchers.IO) {
             repository.hideNotesBatch(ids)
+            ids.forEach { ReminderScheduler.cancel(getApplication(), it) }
             _storageStats.value = repository.getStorageStats()
         }
     }
@@ -1115,6 +1127,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         }
         viewModelScope.launch(Dispatchers.IO) {
             repository.moveToTrash(id)
+            ReminderScheduler.cancel(getApplication(), id)
             _storageStats.value = repository.getStorageStats()
         }
     }
@@ -1206,13 +1219,16 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
     fun deletePermanently(id: String) {
         viewModelScope.launch(Dispatchers.IO) {
             repository.deletePermanently(id)
+            ReminderScheduler.cancel(getApplication(), id)
             _storageStats.value = repository.getStorageStats()
         }
     }
 
     fun emptyTrash() {
+        val trashedIds = allTrashedNotes.value.map { it.id }
         viewModelScope.launch(Dispatchers.IO) {
             repository.emptyTrash()
+            trashedIds.forEach { ReminderScheduler.cancel(getApplication(), it) }
             _storageStats.value = repository.getStorageStats()
         }
     }

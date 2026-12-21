@@ -7,6 +7,10 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Required for self-updating the app APK when a new GitHub Release is downloaded -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Local device notifications and scheduling for note reminders -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
 
     <!-- Allows opening clicked note links in Android's default set browser on Android 11+ -->
     <queries>
@@ -107,6 +111,18 @@
         </activity>
 
 
+
+        <receiver
+            android:name="com.aurora.notes.util.ReminderReceiver"
+            android:enabled="true"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="com.aurora.notes.ACTION_REMINDER_FIRE" />
+                <action android:name="com.aurora.notes.ACTION_REMINDER_COMPLETE" />
+                <action android:name="com.aurora.notes.ACTION_REMINDER_SNOOZE_1H" />
+            </intent-filter>
+        </receiver>
 
         <provider
             android:name="androidx.core.content.FileProvider"

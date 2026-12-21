@@ -1673,8 +1673,9 @@ test('getNotePngExportPalette returns distinct light and dark palettes matching 
   assert.equal(lightCardColors.size, 7);
 });
 
-test('sortNotesForDisplay keeps pinned notes first and sorts accurately across all 5 modes', () => {
-  assert.equal(NOTE_SORT_OPTIONS.length, 5);
+test('sortNotesForDisplay keeps pinned notes first and sorts accurately across all 6 modes', () => {
+  assert.equal(NOTE_SORT_OPTIONS.length, 6);
+  assert.equal(normalizeNoteSortOption('DUE_ASC'), 'due_asc');
   assert.equal(normalizeNoteSortOption('TITLE_ASC'), 'title_asc');
   assert.equal(normalizeNoteSortOption('invalid'), 'manual');
 
