@@ -137,17 +137,18 @@ export default function App() {
   // with GPU-accelerated directional glide + subtle depth scaling (zero unmounting or lag).
   const tabOrder: ActiveTab[] = ['notes', 'archive', 'trash', 'settings'];
   const [activeTab, setActiveTab] = useState<ActiveTab>('notes');
-  const [outgoingTab, setOutgoingTab] = useState<ActiveTab | null>(null);
-  const tabTransitionTimerRef = useRef<number | null>(null);
+  const [exitingTabs, setExitingTabs] = useState<ActiveTab[]>([]);
+  const tabExitTimersRef = useRef<Partial<Record<ActiveTab, number>>>({});
   const pendingNavTab = activeTab;
   const isNavTransitionPending = false;
   const activeTabIndex = tabOrder.indexOf(activeTab);
 
   useEffect(() => {
+    const timers = tabExitTimersRef.current;
     return () => {
-      if (tabTransitionTimerRef.current !== null) {
-        window.clearTimeout(tabTransitionTimerRef.current);
-      }
+      Object.values(timers).forEach((timerId) => {
+        if (typeof timerId === 'number') window.clearTimeout(timerId);
+      });
     };
   }, []);
 
@@ -159,16 +160,28 @@ export default function App() {
       liquidNavbarSwipeSyncRef.current?.(null);
     }
     if (nextTab === activeTab) return;
+    const prevTab = activeTab;
     setSelectedNoteIds([]);
-    setOutgoingTab(activeTab);
-    setActiveTab(nextTab);
-    if (tabTransitionTimerRef.current !== null) {
-      window.clearTimeout(tabTransitionTimerRef.current);
+    // Cancel any pending exit timer for the tab being reopened immediately
+    const existingNextTimer = tabExitTimersRef.current[nextTab];
+    if (typeof existingNextTimer === 'number') {
+      window.clearTimeout(existingNextTimer);
+      delete tabExitTimersRef.current[nextTab];
     }
-    tabTransitionTimerRef.current = window.setTimeout(() => {
-      setOutgoingTab(null);
-      tabTransitionTimerRef.current = null;
-    }, 560);
+    // Keep previously active tab smoothly fading out even across rapid switches
+    setExitingTabs((prev) => {
+      const filtered = prev.filter((t) => t !== nextTab);
+      return filtered.includes(prevTab) ? filtered : [...filtered, prevTab];
+    });
+    const existingPrevTimer = tabExitTimersRef.current[prevTab];
+    if (typeof existingPrevTimer === 'number') {
+      window.clearTimeout(existingPrevTimer);
+    }
+    tabExitTimersRef.current[prevTab] = window.setTimeout(() => {
+      setExitingTabs((prev) => prev.filter((t) => t !== prevTab));
+      delete tabExitTimersRef.current[prevTab];
+    }, 400);
+    setActiveTab(nextTab);
   };
 
   // Interactive finger-tracking horizontal swiping across menus (Notes <-> Archive <-> Trash <-> Settings)
@@ -531,7 +544,7 @@ export default function App() {
     // Live-activate the hovered menu even BEFORE releasing finger so header, FAB, and page are already loaded
     if (progress.hoveredTabIndex !== swipe.lastLiveHoveredIndex) {
       swipe.lastLiveHoveredIndex = progress.hoveredTabIndex;
-      setOutgoingTab(null);
+      setExitingTabs([]);
       setActiveTab(tabOrder[progress.hoveredTabIndex]);
     }
   };
@@ -564,7 +577,7 @@ export default function App() {
     const startPos = swipe.continuousPagePos;
     const endPos = targetIdx;
     const remaining = Math.min(1, Math.abs(endPos - startPos));
-    const durationMs = Math.round(280 + remaining * 260);
+    const durationMs = Math.round(210 + remaining * 160);
     const startTime = performance.now();
 
     if (swipeSettleRafRef.current !== null) {
@@ -573,15 +586,15 @@ export default function App() {
 
     if (targetIdx !== swipe.lastLiveHoveredIndex) {
       setSelectedNoteIds([]);
-      setOutgoingTab(null);
+      setExitingTabs([]);
       setActiveTab(tabOrder[targetIdx]);
     }
     liquidNavbarSwipeSyncRef.current?.(null, targetIdx);
 
     const tickSettle = (now: number) => {
       const t = Math.min(1, (now - startTime) / durationMs);
-      // Smooth ease-out curve matching smoothMenuEasing
-      const eased = 1 - Math.pow(1 - t, 3.2);
+      // Crisp ease-out curve matching smoothMenuEasing
+      const eased = 1 - Math.pow(1 - t, 3);
       const pos = startPos + (endPos - startPos) * eased;
       applyInteractivePanelTransforms(pos, swipe.viewportWidth);
 
@@ -618,14 +631,19 @@ export default function App() {
 
   const getTabPanelClassName = (tab: ActiveTab) => {
     const base =
-      'w-full transition-[opacity,transform] duration-[540ms] ease-[cubic-bezier(0.25,0.85,0.25,1)] will-change-[transform,opacity]';
+      'w-full transition-[opacity,transform] duration-[380ms] ease-[cubic-bezier(0.22,0.9,0.28,1)] will-change-[transform,opacity]';
     if (activeTab === tab) {
       return `${base} relative opacity-100 translate-x-0 scale-100 pointer-events-auto visible z-10`;
     }
     const idx = tabOrder.indexOf(tab);
-    const offsetClass = idx < activeTabIndex ? '-translate-x-8' : 'translate-x-8';
-    const isOutgoing = outgoingTab === tab;
-    const visibilityClass = isOutgoing ? 'visible scale-[0.988] z-[5]' : 'invisible scale-[0.980] z-0';
+    const offsetClass = idx < activeTabIndex ? '-translate-x-5' : 'translate-x-5';
+    const isExiting = exitingTabs.includes(tab);
+    const exitingOrder = exitingTabs.indexOf(tab);
+    const EXIT_Z_CLASSES = ['z-[4]', 'z-[5]', 'z-[6]', 'z-[7]'] as const;
+    const zClass = isExiting
+      ? EXIT_Z_CLASSES[Math.min(EXIT_Z_CLASSES.length - 1, Math.max(0, exitingOrder))]
+      : 'z-0';
+    const visibilityClass = isExiting ? `visible scale-[0.992] ${zClass}` : 'invisible scale-[0.988] z-0';
     return `${base} absolute top-4 left-3 right-3 sm:left-6 sm:right-6 max-h-[85vh] overflow-hidden opacity-0 ${offsetClass} pointer-events-none ${visibilityClass}`;
   };
 

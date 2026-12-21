@@ -199,9 +199,25 @@ fun FloatingSelectionActionBar(
     val density = LocalDensity.current
     val isDarkTheme = LocalAuroraDarkTheme.current
     val adaptive = rememberAuroraAdaptiveLayout()
-    val pillGlassTop = if (isDarkTheme) Color(0x6B221836) else Color(0x5CFFFFFF)
-    val pillGlassMid = if (isDarkTheme) Color(0x42120D1D) else Color(0x38FFFFFF)
-    val pillGlassBottom = if (isDarkTheme) Color(0x571A122B) else Color(0x4CFBF8FF)
+    val supportsLiveBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val pillGlassTop = when {
+        supportsLiveBlur && isDarkTheme -> Color(0x6B221836)
+        supportsLiveBlur -> Color(0x5CFFFFFF)
+        isDarkTheme -> Color(0xEA1D152E)
+        else -> Color(0xEEFFFFFF)
+    }
+    val pillGlassMid = when {
+        supportsLiveBlur && isDarkTheme -> Color(0x42120D1D)
+        supportsLiveBlur -> Color(0x38FFFFFF)
+        isDarkTheme -> Color(0xE0140F20)
+        else -> Color(0xE4FAF7FF)
+    }
+    val pillGlassBottom = when {
+        supportsLiveBlur && isDarkTheme -> Color(0x571A122B)
+        supportsLiveBlur -> Color(0x4CFBF8FF)
+        isDarkTheme -> Color(0xEA1A122B)
+        else -> Color(0xEEF5EEFF)
+    }
     val itemColor = if (isDarkTheme) Color(0xFFE6DEFA) else Color(0xFF2B194D)
     val selectionBlurLayer = rememberGraphicsLayer()
     val selectionCapsuleWindowOrigin = remember { FloatArray(2) }
@@ -615,8 +631,8 @@ fun FloatingPillNavigationBar(
                     dropAnim.animateTo(
                         targetValue = target,
                         animationSpec = spring(
-                            dampingRatio = 0.78f,
-                            stiffness = 190f
+                            dampingRatio = 0.85f,
+                            stiffness = 320f
                         )
                     )
                 }
@@ -624,8 +640,8 @@ fun FloatingPillNavigationBar(
                     bodyAnim.animateTo(
                         targetValue = target,
                         animationSpec = spring(
-                            dampingRatio = 0.82f,
-                            stiffness = 125f
+                            dampingRatio = 0.88f,
+                            stiffness = 230f
                         )
                     )
                 }
@@ -645,10 +661,26 @@ fun FloatingPillNavigationBar(
         }
     }
 
-    val glassTopColor = if (isDarkTheme) Color(0x61221836) else Color(0x52FFFFFF)
-    val glassMidColor = if (isDarkTheme) Color(0x36120D1D) else Color(0x2EFFFFFF)
-    val glassBottomColor = if (isDarkTheme) Color(0x4A1A122B) else Color(0x42FBF8FF)
-    val glassSheenBrush = remember(isDarkTheme) {
+    val supportsLiveBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val glassTopColor = when {
+        supportsLiveBlur && isDarkTheme -> Color(0x61221836)
+        supportsLiveBlur -> Color(0x52FFFFFF)
+        isDarkTheme -> Color(0xEB1D152E)
+        else -> Color(0xEEFFFFFF)
+    }
+    val glassMidColor = when {
+        supportsLiveBlur && isDarkTheme -> Color(0x36120D1D)
+        supportsLiveBlur -> Color(0x2EFFFFFF)
+        isDarkTheme -> Color(0xE0140F20)
+        else -> Color(0xE4FAF7FF)
+    }
+    val glassBottomColor = when {
+        supportsLiveBlur && isDarkTheme -> Color(0x4A1A122B)
+        supportsLiveBlur -> Color(0x42FBF8FF)
+        isDarkTheme -> Color(0xEB1A122B)
+        else -> Color(0xEEF5EEFF)
+    }
+    val glassSheenBrush = remember(isDarkTheme, supportsLiveBlur) {
         Brush.verticalGradient(listOf(glassTopColor, glassMidColor, glassBottomColor))
     }
     val innerSpecularRimColor = if (isDarkTheme) Color(0x2EFFFFFF) else Color(0xB8FFFFFF)
@@ -1041,7 +1073,7 @@ fun FloatingPillNavigationBar(
 
                         val contentColor by animateColorAsState(
                             targetValue = if (isSelected) Color.White else unselectedItemColor,
-                            animationSpec = tween(durationMillis = 280),
+                            animationSpec = tween(durationMillis = 200),
                             label = "tab_content_color"
                         )
 

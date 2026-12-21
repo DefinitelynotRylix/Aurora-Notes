@@ -487,7 +487,7 @@ fun AuroraApp(
                 editorRevealProgress.snapTo(0f)
                 editorRevealProgress.animateTo(
                     targetValue = 1f,
-                    animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing)
+                    animationSpec = tween(durationMillis = 310, easing = FastOutSlowInEasing)
                 )
                 isOpeningReveal = false
             } else if (displayedEditorNote != null && !isClosingEditor) {
@@ -496,7 +496,7 @@ fun AuroraApp(
                 editorCloseProgress.snapTo(0f)
                 editorCloseProgress.animateTo(
                     targetValue = 1f,
-                    animationSpec = tween(durationMillis = 380, easing = FastOutSlowInEasing)
+                    animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing)
                 )
                 displayedEditorNote = null
                 editorBackProgress = 0f
@@ -514,7 +514,7 @@ fun AuroraApp(
                 editorCloseProgress.snapTo(0f)
                 editorCloseProgress.animateTo(
                     targetValue = 1f,
-                    animationSpec = tween(durationMillis = 380, easing = FastOutSlowInEasing)
+                    animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing)
                 )
                 displayedEditorNote = null
                 editorBackProgress = 0f
@@ -1686,13 +1686,17 @@ private fun PreloadedTabViewport(
     // Frame 0 composes ONLY the active home tab so cold start paints instantaneously with zero lag.
     // Right after the first frame renders, hidden tabs warm up staggered one by one (~180ms total)
     // and then stay permanently loaded in memory for zero-recomposition GPU menu transitions.
-    var fromTab by remember { mutableIntStateOf(selectedTabFlow.value) }
-    var toTab by remember { mutableIntStateOf(selectedTabFlow.value) }
-    var tab1Mounted by remember { mutableStateOf(selectedTabFlow.value == 1) }
-    var tab2Mounted by remember { mutableStateOf(selectedTabFlow.value == 2) }
-    var tab3Mounted by remember { mutableStateOf(selectedTabFlow.value == 3) }
+    val initialTab = remember { selectedTabFlow.value.coerceIn(0, 3) }
+    var fromTab by remember { mutableIntStateOf(initialTab) }
+    var toTab by remember { mutableIntStateOf(initialTab) }
+    var tab1Mounted by remember { mutableStateOf(initialTab == 1) }
+    var tab2Mounted by remember { mutableStateOf(initialTab == 2) }
+    var tab3Mounted by remember { mutableStateOf(initialTab == 3) }
     val slideProgress = remember { Animatable(1f) }
-    val smoothMenuEasing = remember { CubicBezierEasing(0.25f, 0.85f, 0.25f, 1f) }
+    val tabAlphas = remember { Array(4) { idx -> Animatable(if (idx == initialTab) 1f else 0f) } }
+    val tabOffsets = remember { Array(4) { Animatable(0f) } }
+    val tabAnimJobs = remember { arrayOfNulls<Job>(4) }
+    val smoothMenuEasing = remember { CubicBezierEasing(0.22f, 0.9f, 0.28f, 1f) }
     val currentOnSwipeToTab by rememberUpdatedState(onSwipeToTab)
     val currentOnLiveSwipePos by rememberUpdatedState(onLiveSwipeTabPositionChange)
     val currentIsSwipeEnabled by rememberUpdatedState(isSwipeEnabledProvider)
@@ -1710,7 +1714,8 @@ private fun PreloadedTabViewport(
     LaunchedEffect(backdropState) {
         if (backdropState == null) return@LaunchedEffect
         snapshotFlow {
-            Triple(slideProgress.value, liveDragPos, swipeSettleAnim.value)
+            val alphaSum = tabAlphas[0].value + tabAlphas[1].value + tabAlphas[2].value + tabAlphas[3].value
+            Triple(alphaSum, liveDragPos, swipeSettleAnim.value)
         }.collect {
             backdropState.invalidate()
         }
@@ -1742,6 +1747,11 @@ private fun PreloadedTabViewport(
                 fromTab = targetTab
                 toTab = targetTab
                 slideProgress.snapTo(1f)
+                for (i in 0..3) {
+                    tabAnimJobs[i]?.cancel()
+                    tabAlphas[i].snapTo(if (i == targetTab) 1f else 0f)
+                    tabOffsets[i].snapTo(0f)
+                }
                 return@collectLatest
             }
             if (targetTab != toTab) {
@@ -1749,17 +1759,51 @@ private fun PreloadedTabViewport(
                 isDraggingTabs = false
                 isSettlingSwipe = false
                 currentOnLiveSwipePos(null)
-                fromTab = toTab
+                val prevTarget = toTab
+                val dir = if (targetTab >= prevTarget) 1f else -1f
+                fromTab = prevTarget
                 toTab = targetTab
-                slideProgress.snapTo(0f)
-                slideProgress.animateTo(
-                    targetValue = 1f,
-                    animationSpec = tween(
-                        durationMillis = 540,
-                        easing = smoothMenuEasing
-                    )
-                )
-                fromTab = toTab
+                // Animate the newly opened tab cleanly in without snapping away other visible tabs
+                tabAnimJobs[targetTab]?.cancel()
+                tabAnimJobs[targetTab] = swipeScope.launch {
+                    if (tabAlphas[targetTab].value < 0.05f) {
+                        tabOffsets[targetTab].snapTo(dir * 0.10f)
+                    }
+                    launch {
+                        tabAlphas[targetTab].animateTo(
+                            targetValue = 1f,
+                            animationSpec = tween(durationMillis = 380, easing = smoothMenuEasing)
+                        )
+                    }
+                    launch {
+                        tabOffsets[targetTab].animateTo(
+                            targetValue = 0f,
+                            animationSpec = tween(durationMillis = 380, easing = smoothMenuEasing)
+                        )
+                    }
+                }
+                // Let any departing or still-fading tab remain smoothly visible until it finishes exiting
+                for (i in 0..3) {
+                    if (i == targetTab) continue
+                    if (tabAlphas[i].value > 0.01f || i == prevTarget) {
+                        val exitDir = if (i < targetTab) -1f else 1f
+                        tabAnimJobs[i]?.cancel()
+                        tabAnimJobs[i] = swipeScope.launch {
+                            launch {
+                                tabAlphas[i].animateTo(
+                                    targetValue = 0f,
+                                    animationSpec = tween(durationMillis = 360, easing = smoothMenuEasing)
+                                )
+                            }
+                            launch {
+                                tabOffsets[i].animateTo(
+                                    targetValue = exitDir * 0.06f,
+                                    animationSpec = tween(durationMillis = 360, easing = smoothMenuEasing)
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -1776,7 +1820,7 @@ private fun PreloadedTabViewport(
             val offsetPages = tabIndex.toFloat() - interactivePos
             if (abs(offsetPages) < 1.02f) {
                 translationX = offsetPages * widthPx
-                val s = 1f - (0.014f * abs(offsetPages).coerceIn(0f, 1f))
+                val s = 1f - (0.010f * abs(offsetPages).coerceIn(0f, 1f))
                 scaleX = s
                 scaleY = s
                 alpha = 1f
@@ -1789,40 +1833,18 @@ private fun PreloadedTabViewport(
             return@graphicsLayer
         }
 
-        val progress = slideProgress.value
-        val curFrom = fromTab
-        val curTo = toTab
-        val slideDir = if (curTo >= curFrom) 1f else -1f
-        val slideSpan = widthPx * 0.20f
-
-        when {
-            tabIndex == curTo -> {
-                if (curFrom == curTo || progress >= 0.999f) {
-                    translationX = 0f
-                    scaleX = 1f
-                    scaleY = 1f
-                    alpha = 1f
-                } else {
-                    val incomingScale = 0.972f + (0.028f * progress)
-                    translationX = (1f - progress) * slideDir * slideSpan
-                    scaleX = incomingScale
-                    scaleY = incomingScale
-                    alpha = progress.coerceIn(0f, 1f)
-                }
-            }
-            tabIndex == curFrom && progress < 0.999f -> {
-                val outgoingScale = 1f - (0.018f * progress)
-                translationX = -progress * slideDir * (slideSpan * 0.65f)
-                scaleX = outgoingScale
-                scaleY = outgoingScale
-                alpha = (1f - progress).coerceIn(0f, 1f)
-            }
-            else -> {
-                translationX = widthPx * 2.5f
-                scaleX = 1f
-                scaleY = 1f
-                alpha = 0f
-            }
+        val a = tabAlphas[tabIndex].value.coerceIn(0f, 1f)
+        if (a <= 0.002f && tabIndex != toTab) {
+            translationX = widthPx * 2.5f
+            scaleX = 1f
+            scaleY = 1f
+            alpha = 0f
+        } else {
+            val s = 0.990f + (0.010f * a)
+            translationX = tabOffsets[tabIndex].value * widthPx
+            scaleX = s
+            scaleY = s
+            alpha = a
         }
     }
 
@@ -1962,7 +1984,7 @@ private fun PreloadedTabViewport(
                                 withFrameNanos { }
                                 currentOnLiveSwipePos(null)
                                 val remaining = abs(targetTab.toFloat() - releasePos).coerceIn(0f, 1f)
-                                val settleMs = (280f + remaining * 260f).toInt().coerceIn(280, 540)
+                                val settleMs = (190f + remaining * 170f).toInt().coerceIn(190, 360)
                                 swipeSettleAnim.animateTo(
                                     targetValue = targetTab.toFloat(),
                                     animationSpec = tween(
@@ -1970,6 +1992,11 @@ private fun PreloadedTabViewport(
                                         easing = smoothMenuEasing
                                     )
                                 )
+                                for (i in 0..3) {
+                                    tabAnimJobs[i]?.cancel()
+                                    tabAlphas[i].snapTo(if (i == targetTab) 1f else 0f)
+                                    tabOffsets[i].snapTo(0f)
+                                }
                                 fromTab = targetTab
                                 toTab = targetTab
                                 slideProgress.snapTo(1f)

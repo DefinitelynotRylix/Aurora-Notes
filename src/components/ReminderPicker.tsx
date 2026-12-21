@@ -17,9 +17,9 @@ interface ReminderPickerProps {
 }
 
 function getDefaultReminderTimestamp(): number {
-  const next = new Date(Date.now() + 15 * 60 * 1000);
-  next.setSeconds(0, 0);
-  return next.getTime();
+  const now = new Date();
+  now.setSeconds(0, 0);
+  return now.getTime();
 }
 
 export const ReminderPicker: React.FC<ReminderPickerProps> = ({

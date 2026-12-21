@@ -46,7 +46,6 @@ import java.util.Locale
 
 private fun defaultReminderTimestamp(): Long {
     return Calendar.getInstance().apply {
-        add(Calendar.MINUTE, 15)
         set(Calendar.SECOND, 0)
         set(Calendar.MILLISECOND, 0)
     }.timeInMillis
