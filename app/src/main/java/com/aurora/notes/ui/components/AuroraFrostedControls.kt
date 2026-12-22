@@ -29,15 +29,24 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.aurora.notes.ui.theme.AuroraDangerRed
 import com.aurora.notes.ui.theme.AuroraRoyalViolet
 import com.aurora.notes.ui.theme.LocalAuroraDarkTheme
 import com.aurora.notes.ui.theme.LocalAuroraPerformanceMode
+import kotlin.math.abs
 
 enum class FrostedGlassVariant {
     NEUTRAL,
@@ -47,19 +56,22 @@ enum class FrostedGlassVariant {
 }
 
 /**
- * Shared subtle frosted glass styling modifier for buttons, chips, pills, and icon containers.
- * Uses a light, airy single-gradient translucent tint with a delicate uniform hairline border
- * (avoiding harsh mid-band highlights or heavy glossy rims). Automatically collapses to flat
- * solid surfaces when Performance Mode is ON.
+ * Shared frosted glass styling modifier for buttons, chips, pills, and floating overlays.
+ * Uses a milky/smoky translucent gradient with high legibility so underlying card text never
+ * bleeds starkly through floating menus, plus a delicate uniform hairline border. Optionally blurs
+ * the captured backdrop layer on Android 12+ for floating overlays when [useBackdropBlur] is true.
+ * Automatically collapses to flat solid surfaces when Performance Mode is ON.
  */
 @Composable
 fun Modifier.frostedAuroraSurface(
     shape: Shape,
     variant: FrostedGlassVariant = FrostedGlassVariant.NEUTRAL,
-    borderWidth: Dp = 0.85.dp
+    borderWidth: Dp = 0.85.dp,
+    useBackdropBlur: Boolean = false
 ): Modifier {
     val isDarkTheme = LocalAuroraDarkTheme.current
     val isPerformanceMode = LocalAuroraPerformanceMode.current
+    val backdropState = if (useBackdropBlur && !isPerformanceMode) LocalAuroraBackdropState.current else null
     val supportsLiveBlur = !isPerformanceMode && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
     if (isPerformanceMode) {
@@ -84,69 +96,60 @@ fun Modifier.frostedAuroraSurface(
             }
     }
 
-    val fillBrush = remember(variant, isDarkTheme, supportsLiveBlur) {
+    val density = LocalDensity.current
+    val canDrawLiveBlur = backdropState != null && supportsLiveBlur
+    val blurLayer = if (canDrawLiveBlur) rememberGraphicsLayer() else null
+    val surfaceWindowOrigin = if (canDrawLiveBlur) remember { FloatArray(2) } else null
+    val blurRadiusPx = with(density) { 10.dp.toPx() }
+    val blurEffect = remember(blurRadiusPx, canDrawLiveBlur) {
+        if (canDrawLiveBlur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            android.graphics.RenderEffect
+                .createBlurEffect(blurRadiusPx, blurRadiusPx, android.graphics.Shader.TileMode.CLAMP)
+                .asComposeRenderEffect()
+        } else {
+            null
+        }
+    }
+
+    val fillBrush = remember(variant, isDarkTheme) {
         when (variant) {
             FrostedGlassVariant.NEUTRAL -> if (isDarkTheme) {
-                if (supportsLiveBlur) {
-                    Brush.verticalGradient(
-                        listOf(Color(0x6E2C223D), Color(0x5A231B32))
-                    )
-                } else {
-                    Brush.verticalGradient(
-                        listOf(Color(0xBA281F38), Color(0xB021192E))
-                    )
-                }
+                Brush.verticalGradient(
+                    listOf(Color(0xEB2A203B), Color(0xE221192F))
+                )
             } else {
-                if (supportsLiveBlur) {
-                    Brush.verticalGradient(
-                        listOf(Color(0x9EFFFFFF), Color(0x80FBF8FF))
-                    )
-                } else {
-                    Brush.verticalGradient(
-                        listOf(Color(0xD9FFFFFF), Color(0xC9F9F5FF))
-                    )
-                }
+                Brush.verticalGradient(
+                    listOf(Color(0xF5FFFFFF), Color(0xECF8F3FF))
+                )
             }
 
             FrostedGlassVariant.TINTED -> if (isDarkTheme) {
-                if (supportsLiveBlur) {
-                    Brush.verticalGradient(
-                        listOf(Color(0x369D5AF5), Color(0x247B35E8))
-                    )
-                } else {
-                    Brush.verticalGradient(
-                        listOf(Color(0x3D9D5AF5), Color(0x2E7B35E8))
-                    )
-                }
+                Brush.verticalGradient(
+                    listOf(Color(0xE0392657), Color(0xD62B1D44))
+                )
             } else {
-                if (supportsLiveBlur) {
-                    Brush.verticalGradient(
-                        listOf(Color(0xBDF5EEFF), Color(0x99ECE0FF))
-                    )
-                } else {
-                    Brush.verticalGradient(
-                        listOf(Color(0xD9F4ECFF), Color(0xC7EBDDFF))
-                    )
-                }
+                Brush.verticalGradient(
+                    listOf(Color(0xF2F5EEFF), Color(0xE8ECE0FF))
+                )
             }
 
             FrostedGlassVariant.ACCENT -> if (isDarkTheme) {
                 Brush.linearGradient(
-                    listOf(Color(0xC26D32F0), Color(0xB88B4FF0))
+                    listOf(Color(0xEE6D32F0), Color(0xE68B4FF0))
                 )
             } else {
                 Brush.linearGradient(
-                    listOf(Color(0xBD6929F5), Color(0xB38B4CF0))
+                    listOf(Color(0xEE6929F5), Color(0xE68B4CF0))
                 )
             }
 
             FrostedGlassVariant.DANGER -> if (isDarkTheme) {
                 Brush.verticalGradient(
-                    listOf(Color(0x2CE11D48), Color(0x1FE11D48))
+                    listOf(Color(0xE63B1B28), Color(0xDC2E141F))
                 )
             } else {
                 Brush.verticalGradient(
-                    listOf(Color(0xC2FFF0F4), Color(0xA6FFE5EC))
+                    listOf(Color(0xF2FFF0F4), Color(0xE8FFE5EC))
                 )
             }
         }
@@ -155,7 +158,7 @@ fun Modifier.frostedAuroraSurface(
     val subtleSheenColor = when (variant) {
         FrostedGlassVariant.ACCENT -> Color.White.copy(alpha = if (isDarkTheme) 0.08f else 0.12f)
         FrostedGlassVariant.DANGER -> Color.White.copy(alpha = if (isDarkTheme) 0.03f else 0.22f)
-        else -> Color.White.copy(alpha = if (isDarkTheme) 0.04f else 0.28f)
+        else -> Color.White.copy(alpha = if (isDarkTheme) 0.05f else 0.24f)
     }
 
     val sheenBrush = remember(subtleSheenColor) {
@@ -168,15 +171,51 @@ fun Modifier.frostedAuroraSurface(
 
     val borderColor = remember(variant, isDarkTheme) {
         when (variant) {
-            FrostedGlassVariant.NEUTRAL -> if (isDarkTheme) Color.White.copy(alpha = 0.09f) else Color(0xFFD6C6EC).copy(alpha = 0.56f)
-            FrostedGlassVariant.TINTED -> if (isDarkTheme) Color(0xFFC296FD).copy(alpha = 0.24f) else AuroraRoyalViolet.copy(alpha = 0.24f)
-            FrostedGlassVariant.ACCENT -> Color.White.copy(alpha = if (isDarkTheme) 0.14f else 0.18f)
-            FrostedGlassVariant.DANGER -> if (isDarkTheme) Color(0xFFFB7185).copy(alpha = 0.24f) else AuroraDangerRed.copy(alpha = 0.22f)
+            FrostedGlassVariant.NEUTRAL -> if (isDarkTheme) Color.White.copy(alpha = 0.12f) else Color(0xFFD6C6EC).copy(alpha = 0.65f)
+            FrostedGlassVariant.TINTED -> if (isDarkTheme) Color(0xFFC296FD).copy(alpha = 0.28f) else AuroraRoyalViolet.copy(alpha = 0.26f)
+            FrostedGlassVariant.ACCENT -> Color.White.copy(alpha = if (isDarkTheme) 0.16f else 0.20f)
+            FrostedGlassVariant.DANGER -> if (isDarkTheme) Color(0xFFFB7185).copy(alpha = 0.28f) else AuroraDangerRed.copy(alpha = 0.24f)
         }
     }
 
     return this
-        .clip(shape)
+        .let { base ->
+            if (backdropState != null && blurLayer != null && surfaceWindowOrigin != null && blurEffect != null) {
+                base
+                    .onGloballyPositioned { coords ->
+                        val pos = coords.positionInWindow()
+                        if (abs(surfaceWindowOrigin[0] - pos.x) > 0.5f ||
+                            abs(surfaceWindowOrigin[1] - pos.y) > 0.5f
+                        ) {
+                            surfaceWindowOrigin[0] = pos.x
+                            surfaceWindowOrigin[1] = pos.y
+                            backdropState.invalidate()
+                        }
+                    }
+                    .clip(shape)
+                    .drawBehind {
+                        if (backdropState.isReady) {
+                            @Suppress("UNUSED_VARIABLE")
+                            val version = backdropState.frameVersion
+                            val wPx = size.width.toInt().coerceAtLeast(1)
+                            val hPx = size.height.toInt().coerceAtLeast(1)
+                            val origin = backdropState.originInWindow
+                            val dx = -(surfaceWindowOrigin[0] - origin.x)
+                            val dy = -(surfaceWindowOrigin[1] - origin.y)
+                            blurLayer.renderEffect = blurEffect
+                            blurLayer.record(size = IntSize(wPx, hPx)) {
+                                drawRect(color = backdropState.backgroundColor)
+                                translate(left = dx, top = dy) {
+                                    drawLayer(backdropState.layer)
+                                }
+                            }
+                            drawLayer(blurLayer)
+                        }
+                    }
+            } else {
+                base.clip(shape)
+            }
+        }
         .background(fillBrush, shape)
         .background(sheenBrush, shape)
         .let { base ->

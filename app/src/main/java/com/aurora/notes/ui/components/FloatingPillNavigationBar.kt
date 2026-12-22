@@ -1229,14 +1229,14 @@ fun FrostedAuroraFab(
             Color(0xFF7B35E8)
         )
         supportsLiveBlur && isDarkTheme -> listOf(
-            Color(0xB86929F5),
-            Color(0xAD7B35E8),
-            Color(0xB3B86BFF)
+            Color(0xDB6929F5),
+            Color(0xD17B35E8),
+            Color(0xD6B86BFF)
         )
         supportsLiveBlur -> listOf(
-            Color(0xAD6929F5),
-            Color(0xA37B35E8),
-            Color(0xA8B86BFF)
+            Color(0xD46929F5),
+            Color(0xCC7B35E8),
+            Color(0xD1B86BFF)
         )
         isDarkTheme -> listOf(
             Color(0xE66929F5),

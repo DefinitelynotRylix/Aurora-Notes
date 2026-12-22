@@ -1610,7 +1610,8 @@ private fun AuroraFabHost(
                             .frostedAuroraSurface(
                                 shape = RoundedCornerShape(16.dp),
                                 variant = FrostedGlassVariant.NEUTRAL,
-                                borderWidth = 0.85.dp
+                                borderWidth = 0.85.dp,
+                                useBackdropBlur = true
                             )
                             .clickable {
                                 isExpanded = false
@@ -1655,7 +1656,8 @@ private fun AuroraFabHost(
                             .frostedAuroraSurface(
                                 shape = RoundedCornerShape(16.dp),
                                 variant = FrostedGlassVariant.NEUTRAL,
-                                borderWidth = 0.85.dp
+                                borderWidth = 0.85.dp,
+                                useBackdropBlur = true
                             )
                             .clickable {
                                 isExpanded = false
@@ -2158,7 +2160,8 @@ private fun HiddenSpaceFabHost(
                             .frostedAuroraSurface(
                                 shape = RoundedCornerShape(16.dp),
                                 variant = FrostedGlassVariant.NEUTRAL,
-                                borderWidth = 0.85.dp
+                                borderWidth = 0.85.dp,
+                                useBackdropBlur = true
                             )
                             .clickable {
                                 isExpanded = false
@@ -2202,7 +2205,8 @@ private fun HiddenSpaceFabHost(
                             .frostedAuroraSurface(
                                 shape = RoundedCornerShape(16.dp),
                                 variant = FrostedGlassVariant.NEUTRAL,
-                                borderWidth = 0.85.dp
+                                borderWidth = 0.85.dp,
+                                useBackdropBlur = true
                             )
                             .clickable {
                                 isExpanded = false
