@@ -16,6 +16,8 @@ import { ShareNoteModal } from './components/ShareNoteModal';
 import { PullDownLockIndicator } from './components/PullDownLockIndicator';
 import { HiddenSpaceView } from './components/HiddenSpaceView';
 import { DueReminderBanner } from './components/DueReminderBanner';
+import { QuickCaptureBar } from './components/QuickCaptureBar';
+import { RemindersOverview } from './components/RemindersOverview';
 import {
   ReminderFilterMode,
   ReminderSnoozeId,
@@ -1455,6 +1457,69 @@ export default function App() {
     setActiveNote(newNote);
   };
 
+  const buildDraftFromQuickCapture = (payload: {
+    title: string;
+    content: string;
+    isChecklist: boolean;
+    tag: string;
+  }): Note => {
+    const now = Date.now();
+    const lines = payload.content
+      .split('\n')
+      .map((line) => line.trim())
+      .filter(Boolean);
+    const checklistItems = payload.isChecklist
+      ? lines.map((text, idx) => ({
+          id: `chk-${now}-${idx}-${Math.random().toString(36).substring(2, 6)}`,
+          text,
+          completed: false,
+        }))
+      : [];
+    const plainContent = payload.isChecklist ? '' : payload.content.trim();
+    const fallbackTitle =
+      payload.title ||
+      (payload.isChecklist && checklistItems[0]
+        ? checklistItems[0].text.slice(0, 60)
+        : '');
+
+    return {
+      id: 'note-' + now + '-' + Math.random().toString(36).substring(2, 6),
+      title: fallbackTitle,
+      content: plainContent,
+      checklist: checklistItems,
+      tags: payload.tag ? [payload.tag] : [],
+      category: payload.tag,
+      isPinned: false,
+      isArchived: false,
+      createdAt: now,
+      updatedAt: now,
+    };
+  };
+
+  const handleQuickSaveNote = (payload: {
+    title: string;
+    content: string;
+    isChecklist: boolean;
+    tag: string;
+  }) => {
+    const draft = buildDraftFromQuickCapture(payload);
+    if (!draft.title && !draft.content && draft.checklist.length === 0) return;
+    const finalNote: Note = {
+      ...draft,
+      title: draft.title || 'Untitled Note',
+    };
+    setNotes((prev) => [finalNote, ...prev]);
+  };
+
+  const handleExpandQuickDraft = (payload: {
+    title: string;
+    content: string;
+    isChecklist: boolean;
+    tag: string;
+  }) => {
+    setActiveNote(buildDraftFromQuickCapture(payload));
+  };
+
   const handleCreateHandwritingNote = (e?: React.MouseEvent) => {
     captureFabOrigin(e);
     const initialTag = selectedCategory !== 'All' ? selectedCategory : '';
@@ -2667,25 +2732,45 @@ export default function App() {
                     aria-label="Show tags"
                     aria-expanded="false"
                     onClick={() => handleSetTagsRailExpanded(true)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white/95 dark:bg-[#1B1524] border border-[#D6BBFB] dark:border-[#7D49D4] text-[10.5px] font-bold tracking-wider uppercase text-[#5925DC] dark:text-[#C296FD] hover:bg-[#F4EBFF] dark:hover:bg-[#2B1E3E] shadow-xs cursor-pointer transition-colors"
+                    className="aurora-glass-neutral inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[10.5px] font-bold tracking-wider uppercase text-[#5925DC] dark:text-[#C296FD] hover:brightness-[1.04] cursor-pointer transition-all"
                   >
                     <span>{selectedCategory === 'All' ? 'Tags' : `#${selectedCategory}`}</span>
                     <ChevronRight className="w-3.5 h-3.5" />
                   </button>
                 </div>
               )}
-              {allFilteredNotes.length === 0 ? (
+
+              {reminderFilter === 'all' && !searchQuery.trim() && (
+                <QuickCaptureBar
+                  activeCategory={selectedCategory}
+                  compact={layoutMode.isCompactHeightLandscape}
+                  onQuickSave={handleQuickSaveNote}
+                  onExpandToEditor={handleExpandQuickDraft}
+                />
+              )}
+
+              {reminderFilter !== 'all' ? (
+                <RemindersOverview
+                  notes={allFilteredNotes}
+                  mode={reminderFilter}
+                  nowMs={reminderClock}
+                  onOpenNote={stableOnSelectNote}
+                  onComplete={handleCompleteReminder}
+                  onSnooze={handleSnoozeReminder}
+                  onShowAllNotes={() => setReminderFilter('all')}
+                />
+              ) : allFilteredNotes.length === 0 ? (
                 <div className={`${layoutMode.isCompactHeightLandscape ? 'py-8' : 'py-16'} text-center flex flex-col items-center justify-center`}>
-                  <div className="w-14 h-14 rounded-2xl bg-[#F4EBFF] dark:bg-[#2B1E3E] border border-[#EADBFC] dark:border-[#322742] flex items-center justify-center text-[#5925DC] dark:text-[#C296FD] mb-3 shadow-sm">
+                  <div className="aurora-glass-tinted w-14 h-14 rounded-2xl flex items-center justify-center text-[#5925DC] dark:text-[#C296FD] mb-3">
                     <FileText className="w-7 h-7 stroke-[1.5]" />
                   </div>
                   <h3 className="font-bold text-base text-[#1E1A24] dark:text-[#F7EEFC] mb-1">
-                    {searchQuery ? 'No matching notes found' : 'No notes has been created.'}
+                    {searchQuery ? 'No matching notes found' : 'No notes yet'}
                   </h3>
                   <p className="text-xs text-[#797487] dark:text-[#A39BAC] max-w-xs">
                     {searchQuery
                       ? 'Try a different keyword or reset the filter.'
-                      : 'Tap the circular button in the bottom right corner to write a note.'}
+                      : 'Use the quick note bar above or tap + to write a note.'}
                   </p>
                 </div>
               ) : (

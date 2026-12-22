@@ -46,6 +46,18 @@ data class ReminderCounts(
     val today: Int
 )
 
+enum class ReminderSnoozePreset {
+    FIFTEEN_MIN,
+    ONE_HOUR,
+    TOMORROW_MORNING
+}
+
+data class ReminderBuckets(
+    val overdue: List<Note>,
+    val today: List<Note>,
+    val upcoming: List<Note>
+)
+
 object ReminderHelper {
 
     fun normalizeAt(raw: Long?): Long? {
@@ -122,6 +134,22 @@ object ReminderHelper {
 
     fun computeSnoozeOneHour(nowMs: Long = System.currentTimeMillis()): Long =
         nowMs + 60L * 60L * 1000L
+
+    fun computeSnoozeTime(
+        preset: ReminderSnoozePreset,
+        nowMs: Long = System.currentTimeMillis()
+    ): Long = when (preset) {
+        ReminderSnoozePreset.FIFTEEN_MIN -> nowMs + 15L * 60L * 1000L
+        ReminderSnoozePreset.ONE_HOUR -> computeSnoozeOneHour(nowMs)
+        ReminderSnoozePreset.TOMORROW_MORNING -> Calendar.getInstance().apply {
+            timeInMillis = nowMs
+            add(Calendar.DAY_OF_YEAR, 1)
+            set(Calendar.HOUR_OF_DAY, 9)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+    }
 
     fun computeNextRepeatOccurrence(
         currentAtMs: Long,
@@ -206,5 +234,41 @@ object ReminderHelper {
         ReminderFilterMode.ALL -> notes
         ReminderFilterMode.REMINDERS -> notes.filter { getStatus(it.reminderAt, nowMs) != ReminderStatus.NONE }
         ReminderFilterMode.OVERDUE -> notes.filter { getStatus(it.reminderAt, nowMs) == ReminderStatus.OVERDUE }
+    }
+
+    fun groupByBucket(
+        notes: List<Note>,
+        nowMs: Long = System.currentTimeMillis()
+    ): ReminderBuckets {
+        val overdue = mutableListOf<Note>()
+        val today = mutableListOf<Note>()
+        val upcoming = mutableListOf<Note>()
+        for (note in notes) {
+            if (note.isArchived || note.isDeleted || note.isHidden) continue
+            when (getStatus(note.reminderAt, nowMs)) {
+                ReminderStatus.OVERDUE -> overdue.add(note)
+                ReminderStatus.TODAY -> today.add(note)
+                ReminderStatus.UPCOMING -> upcoming.add(note)
+                ReminderStatus.NONE -> {}
+            }
+        }
+        val byDueAsc = compareBy<Note> { it.reminderAt ?: Long.MAX_VALUE }
+        overdue.sortWith(byDueAsc)
+        today.sortWith(byDueAsc)
+        upcoming.sortWith(byDueAsc)
+        return ReminderBuckets(overdue = overdue, today = today, upcoming = upcoming)
+    }
+
+    fun applyCompleteReminder(
+        note: Note,
+        nowMs: Long = System.currentTimeMillis()
+    ): Pair<Long?, String> {
+        val repeat = normalizeRepeat(note.reminderRepeat)
+        val at = normalizeAt(note.reminderAt)
+        if (at == null || repeat == ReminderRepeat.NONE) {
+            return null to ReminderRepeat.NONE.id
+        }
+        val nextAt = computeNextRepeatOccurrence(at, repeat.id, nowMs)
+        return nextAt to if (nextAt != null) repeat.id else ReminderRepeat.NONE.id
     }
 }

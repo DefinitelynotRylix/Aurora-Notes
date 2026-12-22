@@ -10,6 +10,7 @@ import {
   filterNotesByReminderScope,
   formatReminderLabel,
   getReminderStatus,
+  groupNotesByReminderBucket,
   isReminderDueForAlert,
   normalizeReminderAt,
   normalizeReminderRepeat,
@@ -174,3 +175,34 @@ test('sortNotesForDisplay due_asc puts earliest reminders first and non-reminder
     ['soon', 'later', 'no-rem']
   );
 });
+
+test('groupNotesByReminderBucket groups active reminders into sorted overdue, today, and upcoming lists', () => {
+  const now = new Date(2025, 0, 15, 12, 0, 0, 0).getTime();
+  const sample = [
+    { id: 'overdue-late', reminderAt: now - 10 * 60_000 },
+    { id: 'overdue-early', reminderAt: now - 90 * 60_000 },
+    { id: 'today-late', reminderAt: now + 5 * 60 * 60_000 },
+    { id: 'today-early', reminderAt: now + 30 * 60_000 },
+    { id: 'upcoming-late', reminderAt: now + 4 * 24 * 60 * 60_000 },
+    { id: 'upcoming-early', reminderAt: now + 24 * 60 * 60_000 },
+    { id: 'archived', reminderAt: now - 5 * 60_000, isArchived: true },
+    { id: 'deleted', reminderAt: now - 5 * 60_000, isDeleted: true },
+    { id: 'hidden', reminderAt: now + 60_000, isHidden: true },
+    { id: 'none', reminderAt: null },
+  ];
+
+  const buckets = groupNotesByReminderBucket(sample, now);
+  assert.deepEqual(
+    buckets.overdue.map((n) => n.id),
+    ['overdue-early', 'overdue-late']
+  );
+  assert.deepEqual(
+    buckets.today.map((n) => n.id),
+    ['today-early', 'today-late']
+  );
+  assert.deepEqual(
+    buckets.upcoming.map((n) => n.id),
+    ['upcoming-early', 'upcoming-late']
+  );
+});
+

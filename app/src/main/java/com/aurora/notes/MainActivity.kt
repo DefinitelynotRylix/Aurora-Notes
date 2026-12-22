@@ -107,8 +107,10 @@ import com.aurora.notes.ui.screens.SettingsScreen
 import com.aurora.notes.ui.screens.TrashScreen
 import com.aurora.notes.ui.theme.AuroraRoyalViolet
 import com.aurora.notes.ui.theme.AuroraTheme
+import com.aurora.notes.model.ChecklistItem
 import com.aurora.notes.ui.theme.LocalAuroraPerformanceMode
 import com.aurora.notes.util.NoteShareHelper
+import com.aurora.notes.util.ReminderHelper
 import com.aurora.notes.util.sortNotesForDisplay
 import com.aurora.notes.viewmodel.NotesViewModel
 
@@ -116,6 +118,7 @@ class MainActivity : FragmentActivity() {
 
     companion object {
         const val ACTION_CREATE_NOTE = "com.aurora.notes.action.CREATE_NOTE"
+        const val ACTION_CREATE_CHECKLIST_NOTE = "com.aurora.notes.action.CREATE_CHECKLIST_NOTE"
         const val ACTION_CREATE_HANDWRITING_NOTE = "com.aurora.notes.action.CREATE_HANDWRITING_NOTE"
     }
 
@@ -170,6 +173,10 @@ class MainActivity : FragmentActivity() {
             ACTION_CREATE_NOTE -> {
                 incoming.action = null
                 viewModel.requestCreateNoteFromShortcut()
+            }
+            ACTION_CREATE_CHECKLIST_NOTE -> {
+                incoming.action = null
+                viewModel.requestCreateChecklistNoteFromShortcut()
             }
             ACTION_CREATE_HANDWRITING_NOTE -> {
                 incoming.action = null
@@ -768,6 +775,66 @@ fun AuroraApp(
                             onLoadInkForNote = { noteId -> viewModel.loadInkForNote(noteId) },
                             isTagsRailExpanded = isTagsRailExpanded,
                             onSetTagsRailExpanded = { viewModel.setTagsRailExpanded(it) },
+                            onQuickSaveNote = { draft ->
+                                val lines = draft.content.split('\n').map { it.trim() }.filter { it.isNotEmpty() }
+                                val checklist = if (draft.isChecklist) lines.map { ChecklistItem(text = it) } else emptyList()
+                                val plainContent = if (draft.isChecklist) "" else draft.content.trim()
+                                val fallbackTitle = draft.title.ifBlank {
+                                    if (draft.isChecklist) checklist.firstOrNull()?.text?.take(60).orEmpty() else ""
+                                }
+                                if (fallbackTitle.isNotBlank() || plainContent.isNotBlank() || checklist.isNotEmpty()) {
+                                    val now = System.currentTimeMillis()
+                                    viewModel.saveNote(
+                                        Note(
+                                            title = fallbackTitle.ifBlank { "Untitled Note" },
+                                            content = plainContent,
+                                            checklist = checklist,
+                                            tags = if (draft.tag.isNotBlank()) listOf(draft.tag) else emptyList(),
+                                            category = draft.tag,
+                                            createdAt = now,
+                                            updatedAt = now
+                                        )
+                                    )
+                                }
+                            },
+                            onExpandQuickDraft = { draft ->
+                                val lines = draft.content.split('\n').map { it.trim() }.filter { it.isNotEmpty() }
+                                val checklist = if (draft.isChecklist) lines.map { ChecklistItem(text = it) } else emptyList()
+                                val plainContent = if (draft.isChecklist) "" else draft.content.trim()
+                                val now = System.currentTimeMillis()
+                                viewModel.openEditNote(
+                                    Note(
+                                        title = draft.title,
+                                        content = plainContent,
+                                        checklist = checklist,
+                                        tags = if (draft.tag.isNotBlank()) listOf(draft.tag) else emptyList(),
+                                        category = draft.tag,
+                                        createdAt = now,
+                                        updatedAt = now
+                                    )
+                                )
+                            },
+                            onCompleteReminder = { targetNote ->
+                                val now = System.currentTimeMillis()
+                                val (nextAt, nextRepeat) = ReminderHelper.applyCompleteReminder(targetNote, now)
+                                viewModel.saveNote(
+                                    targetNote.copy(
+                                        reminderAt = nextAt,
+                                        reminderRepeat = nextRepeat,
+                                        updatedAt = now
+                                    )
+                                )
+                            },
+                            onSnoozeReminder = { targetNote, preset ->
+                                val now = System.currentTimeMillis()
+                                val nextAt = ReminderHelper.computeSnoozeTime(preset, now)
+                                viewModel.saveNote(
+                                    targetNote.copy(
+                                        reminderAt = nextAt,
+                                        updatedAt = now
+                                    )
+                                )
+                            },
                             onSelectionBarStateChange = { state ->
                                 if (viewModel.selectedTab.value == 0) selectionBarState = state
                             }
@@ -1543,7 +1610,7 @@ private fun AuroraFabHost(
                             .frostedAuroraSurface(
                                 shape = RoundedCornerShape(16.dp),
                                 variant = FrostedGlassVariant.NEUTRAL,
-                                borderWidth = 1.dp
+                                borderWidth = 0.85.dp
                             )
                             .clickable {
                                 isExpanded = false
@@ -1588,7 +1655,7 @@ private fun AuroraFabHost(
                             .frostedAuroraSurface(
                                 shape = RoundedCornerShape(16.dp),
                                 variant = FrostedGlassVariant.NEUTRAL,
-                                borderWidth = 1.dp
+                                borderWidth = 0.85.dp
                             )
                             .clickable {
                                 isExpanded = false
@@ -2091,7 +2158,7 @@ private fun HiddenSpaceFabHost(
                             .frostedAuroraSurface(
                                 shape = RoundedCornerShape(16.dp),
                                 variant = FrostedGlassVariant.NEUTRAL,
-                                borderWidth = 1.dp
+                                borderWidth = 0.85.dp
                             )
                             .clickable {
                                 isExpanded = false
@@ -2135,7 +2202,7 @@ private fun HiddenSpaceFabHost(
                             .frostedAuroraSurface(
                                 shape = RoundedCornerShape(16.dp),
                                 variant = FrostedGlassVariant.NEUTRAL,
-                                borderWidth = 1.dp
+                                borderWidth = 0.85.dp
                             )
                             .clickable {
                                 isExpanded = false

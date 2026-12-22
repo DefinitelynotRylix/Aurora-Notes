@@ -288,6 +288,36 @@ export function filterNotesByReminderScope<T extends ReminderNoteLike>(
   });
 }
 
+export interface ReminderBuckets<T extends ReminderNoteLike> {
+  overdue: T[];
+  today: T[];
+  upcoming: T[];
+}
+
+export function groupNotesByReminderBucket<T extends ReminderNoteLike>(
+  notes: T[],
+  nowMs: number = Date.now()
+): ReminderBuckets<T> {
+  const overdue: T[] = [];
+  const today: T[] = [];
+  const upcoming: T[] = [];
+
+  for (const note of notes) {
+    if (note.isArchived || note.isDeleted || note.isHidden) continue;
+    const status = getReminderStatus(note.reminderAt, nowMs);
+    if (status === 'overdue') overdue.push(note);
+    else if (status === 'today') today.push(note);
+    else if (status === 'upcoming') upcoming.push(note);
+  }
+
+  const byDueAsc = (a: T, b: T) => (a.reminderAt ?? 0) - (b.reminderAt ?? 0);
+  overdue.sort(byDueAsc);
+  today.sort(byDueAsc);
+  upcoming.sort(byDueAsc);
+
+  return { overdue, today, upcoming };
+}
+
 export function buildReminderAlertKey(noteId: string, reminderAt: number): string {
   return `${noteId}:${Math.floor(reminderAt)}`;
 }

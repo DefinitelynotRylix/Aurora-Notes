@@ -46,7 +46,7 @@ export const LiquidHeader: React.FC<LiquidHeaderProps> = ({
             <input
               type="text"
               aria-label="Search notes"
-              placeholder={`Search ${noteCount} notes...`}
+              placeholder={`Search ${noteCount} ${noteCount === 1 ? 'note' : 'notes'}...`}
               value={searchQuery}
               onChange={(e) => onSearchChange(e.target.value)}
               className={`w-full pl-8 sm:pl-9 pr-7 sm:pr-8 bg-white/90 dark:bg-[#1B1524] border border-[#EADBFC] dark:border-[#322742] rounded-xl text-[#1E1A24] dark:text-[#F7EEFC] placeholder-[#797487] dark:placeholder-[#A39BAC] focus:outline-none focus:ring-2 focus:ring-[#5925DC]/20 dark:focus:ring-[#9D5AF5]/30 focus:border-[#5925DC] dark:focus:border-[#9D5AF5] transition-all shadow-xs ${

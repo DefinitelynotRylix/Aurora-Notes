@@ -1,0 +1,14 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <!-- Subtle lavender circular badge -->
+    <path
+        android:fillColor="#33C296FD"
+        android:pathData="M24,2A22,22 0 1,1 2,24A22,22 0 0,1 24,2Z" />
+    <!-- Crisp lavender checkmark -->
+    <path
+        android:fillColor="#C296FD"
+        android:pathData="M20.5,31.2L13.8,24.5l2.1,-2.1l4.6,4.6l11.6,-11.6l2.1,2.1z" />
+</vector>

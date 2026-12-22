@@ -180,6 +180,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
 
     private sealed class PendingLaunchAction {
         data object CreateNote : PendingLaunchAction()
+        data object CreateChecklistNote : PendingLaunchAction()
         data object CreateHandwritingNote : PendingLaunchAction()
         data class OpenMarkdownUri(val uri: Uri, val onResult: (Boolean, String) -> Unit) : PendingLaunchAction()
     }
@@ -645,6 +646,32 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
             title = "",
             noteType = NoteType.TEXT,
             content = "",
+            tags = emptyList(),
+            category = ""
+        )
+    }
+
+    /**
+     * Triggered from the Home Screen Quick Capture widget checklist button.
+     */
+    fun requestCreateChecklistNoteFromShortcut() {
+        if (_isAppLocked.value) {
+            pendingLaunchAction = PendingLaunchAction.CreateChecklistNote
+            return
+        }
+        executeCreateChecklistNoteFromShortcut()
+    }
+
+    private fun executeCreateChecklistNoteFromShortcut() {
+        _isWelcomeOpen.value = false
+        _isWhatsNewOpen.value = false
+        setSelectedTab(0)
+        _isActiveNoteTypeLocked.value = false
+        _activeEditingNote.value = Note(
+            title = "",
+            noteType = NoteType.TEXT,
+            content = "",
+            checklist = listOf(com.aurora.notes.model.ChecklistItem(text = "")),
             tags = emptyList(),
             category = ""
         )
@@ -1439,6 +1466,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         pendingLaunchAction = null
         when (queued) {
             is PendingLaunchAction.CreateNote -> executeCreateNoteFromShortcut()
+            is PendingLaunchAction.CreateChecklistNote -> executeCreateChecklistNoteFromShortcut()
             is PendingLaunchAction.CreateHandwritingNote -> executeCreateHandwritingNoteFromShortcut()
             is PendingLaunchAction.OpenMarkdownUri -> importAndOpenMarkdownUri(queued.uri, queued.onResult)
             null -> Unit

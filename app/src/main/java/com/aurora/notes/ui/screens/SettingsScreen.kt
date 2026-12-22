@@ -1126,7 +1126,7 @@ fun SettingsScreen(
                                 .frostedAuroraSurface(
                                     shape = RoundedCornerShape(12.dp),
                                     variant = if (isSelected) FrostedGlassVariant.TINTED else FrostedGlassVariant.NEUTRAL,
-                                    borderWidth = if (isSelected) 1.4.dp else 1.dp
+                                    borderWidth = if (isSelected) 1.dp else 0.85.dp
                                 )
                                 .clickable { onSelectThemeMode(option.id) },
                             contentAlignment = Alignment.Center
@@ -1380,7 +1380,7 @@ fun SettingsScreen(
                                     .frostedAuroraSurface(
                                         shape = RoundedCornerShape(10.dp),
                                         variant = FrostedGlassVariant.NEUTRAL,
-                                        borderWidth = 1.dp
+                                        borderWidth = 0.85.dp
                                     )
                                     .clickable(enabled = checkEnabled) { scanAndAutoPullUpdate() }
                                     .padding(horizontal = 13.dp, vertical = 7.dp),

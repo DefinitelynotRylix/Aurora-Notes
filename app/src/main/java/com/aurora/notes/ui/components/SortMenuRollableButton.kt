@@ -126,7 +126,7 @@ fun SortMenuRollableButton(
                 .frostedAuroraSurface(
                     shape = SORT_BUTTON_SHAPE,
                     variant = if (isPopupMounted || isCustomSort) FrostedGlassVariant.TINTED else FrostedGlassVariant.NEUTRAL,
-                    borderWidth = 1.dp
+                    borderWidth = 0.85.dp
                 )
                 .clickable(enabled = !isCommittingSelection) {
                     if (isPopupMounted) closeMenuGracefully() else openMenu()

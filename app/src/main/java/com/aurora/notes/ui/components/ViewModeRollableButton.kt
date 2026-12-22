@@ -123,7 +123,7 @@ fun ViewModeRollableButton(
                 .frostedAuroraSurface(
                     shape = VIEW_MODE_BUTTON_SHAPE,
                     variant = if (isPopupMounted) FrostedGlassVariant.TINTED else FrostedGlassVariant.NEUTRAL,
-                    borderWidth = 1.dp
+                    borderWidth = 0.85.dp
                 )
                 .clickable(enabled = !isCommittingSelection) {
                     if (isPopupMounted) {

@@ -9,7 +9,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -44,14 +43,16 @@ enum class FrostedGlassVariant {
 }
 
 /**
- * Shared frosted glass styling modifier for buttons, chips, pills, and icon containers.
- * Automatically collapses to flat solid surfaces with zero sheen or glow when Performance Mode is ON.
+ * Shared subtle frosted glass styling modifier for buttons, chips, pills, and icon containers.
+ * Uses a light, airy single-gradient translucent tint with a delicate uniform hairline border
+ * (avoiding harsh mid-band highlights or heavy glossy rims). Automatically collapses to flat
+ * solid surfaces when Performance Mode is ON.
  */
 @Composable
 fun Modifier.frostedAuroraSurface(
     shape: Shape,
     variant: FrostedGlassVariant = FrostedGlassVariant.NEUTRAL,
-    borderWidth: Dp = 1.dp
+    borderWidth: Dp = 0.85.dp
 ): Modifier {
     val isDarkTheme = LocalAuroraDarkTheme.current
     val isPerformanceMode = LocalAuroraPerformanceMode.current
@@ -60,15 +61,15 @@ fun Modifier.frostedAuroraSurface(
     if (isPerformanceMode) {
         val solidBg = when (variant) {
             FrostedGlassVariant.NEUTRAL -> if (isDarkTheme) Color(0xFF271F35) else Color(0xFFFFFFFF)
-            FrostedGlassVariant.TINTED -> if (isDarkTheme) Color(0xFF3A2759) else Color(0xFFEFE4FF)
+            FrostedGlassVariant.TINTED -> if (isDarkTheme) Color(0xFF34244E) else Color(0xFFF3EBFF)
             FrostedGlassVariant.ACCENT -> if (isDarkTheme) Color(0xFF8347F0) else Color(0xFF6929F5)
-            FrostedGlassVariant.DANGER -> if (isDarkTheme) Color(0xFF3A1D28) else Color(0xFFFFE4EA)
+            FrostedGlassVariant.DANGER -> if (isDarkTheme) Color(0xFF3A1D28) else Color(0xFFFFEBF0)
         }
         val solidBorder = when (variant) {
-            FrostedGlassVariant.NEUTRAL -> if (isDarkTheme) Color(0xFF4A3B63) else Color(0xFFD6C6EC)
-            FrostedGlassVariant.TINTED -> if (isDarkTheme) Color(0xFF9D5AF5) else AuroraRoyalViolet
+            FrostedGlassVariant.NEUTRAL -> if (isDarkTheme) Color(0xFF423557) else Color(0xFFDCD0EE)
+            FrostedGlassVariant.TINTED -> if (isDarkTheme) Color(0xFF7B4EC9) else AuroraRoyalViolet.copy(alpha = 0.65f)
             FrostedGlassVariant.ACCENT -> Color.Transparent
-            FrostedGlassVariant.DANGER -> AuroraDangerRed.copy(alpha = if (isDarkTheme) 0.55f else 0.42f)
+            FrostedGlassVariant.DANGER -> AuroraDangerRed.copy(alpha = if (isDarkTheme) 0.45f else 0.35f)
         }
         return this
             .clip(shape)
@@ -84,21 +85,21 @@ fun Modifier.frostedAuroraSurface(
             FrostedGlassVariant.NEUTRAL -> if (isDarkTheme) {
                 if (supportsLiveBlur) {
                     Brush.verticalGradient(
-                        listOf(Color(0xA62F2344), Color(0x781B1429), Color(0x94261C38))
+                        listOf(Color(0x6E2C223D), Color(0x5A231B32))
                     )
                 } else {
                     Brush.verticalGradient(
-                        listOf(Color(0xE02A203D), Color(0xD41E162D), Color(0xDE261C38))
+                        listOf(Color(0xBA281F38), Color(0xB021192E))
                     )
                 }
             } else {
                 if (supportsLiveBlur) {
                     Brush.verticalGradient(
-                        listOf(Color(0xB8FFFFFF), Color(0x7AFFFFFF), Color(0x9CF8F3FF))
+                        listOf(Color(0x9EFFFFFF), Color(0x80FBF8FF))
                     )
                 } else {
                     Brush.verticalGradient(
-                        listOf(Color(0xE8FFFFFF), Color(0xDCFAF6FF), Color(0xE6F4ECFF))
+                        listOf(Color(0xD9FFFFFF), Color(0xC9F9F5FF))
                     )
                 }
             }
@@ -106,93 +107,67 @@ fun Modifier.frostedAuroraSurface(
             FrostedGlassVariant.TINTED -> if (isDarkTheme) {
                 if (supportsLiveBlur) {
                     Brush.verticalGradient(
-                        listOf(Color(0xB0523285), Color(0x8838225D), Color(0xA0482C74))
+                        listOf(Color(0x369D5AF5), Color(0x247B35E8))
                     )
                 } else {
                     Brush.verticalGradient(
-                        listOf(Color(0xE6462C70), Color(0xDC362159), Color(0xE2402766))
+                        listOf(Color(0x3D9D5AF5), Color(0x2E7B35E8))
                     )
                 }
             } else {
                 if (supportsLiveBlur) {
                     Brush.verticalGradient(
-                        listOf(Color(0xC8F6EEFF), Color(0x9AE9D8FF), Color(0xB8F0E3FF))
+                        listOf(Color(0xBDF5EEFF), Color(0x99ECE0FF))
                     )
                 } else {
                     Brush.verticalGradient(
-                        listOf(Color(0xECF4EBFF), Color(0xE2E8D6FF), Color(0xE8EEE0FF))
+                        listOf(Color(0xD9F4ECFF), Color(0xC7EBDDFF))
                     )
                 }
             }
 
             FrostedGlassVariant.ACCENT -> if (isDarkTheme) {
                 Brush.linearGradient(
-                    listOf(Color(0xCC6929F5), Color(0xC27B35E8), Color(0xCCB86BFF))
+                    listOf(Color(0xC26D32F0), Color(0xB88B4FF0))
                 )
             } else {
                 Brush.linearGradient(
-                    listOf(Color(0xC26929F5), Color(0xB87B35E8), Color(0xC2B86BFF))
+                    listOf(Color(0xBD6929F5), Color(0xB38B4CF0))
                 )
             }
 
             FrostedGlassVariant.DANGER -> if (isDarkTheme) {
                 Brush.verticalGradient(
-                    listOf(Color(0xAA4A1C2A), Color(0x8535121D), Color(0x99401724))
+                    listOf(Color(0x2CE11D48), Color(0x1FE11D48))
                 )
             } else {
                 Brush.verticalGradient(
-                    listOf(Color(0xCCFDE7EE), Color(0xA8FBD4E0), Color(0xBDFCDFE8))
+                    listOf(Color(0xC2FFF0F4), Color(0xA6FFE5EC))
                 )
             }
         }
     }
 
-    val sheenBrush = remember(variant, isDarkTheme) {
-        when (variant) {
-            FrostedGlassVariant.ACCENT -> Brush.verticalGradient(
-                0.0f to Color.White.copy(alpha = if (isDarkTheme) 0.16f else 0.22f),
-                0.52f to Color.Transparent,
-                1.0f to Color(0xFFB86BFF).copy(alpha = if (isDarkTheme) 0.18f else 0.16f)
-            )
-            FrostedGlassVariant.DANGER -> Brush.verticalGradient(
-                0.0f to Color.White.copy(alpha = if (isDarkTheme) 0.10f else 0.42f),
-                0.55f to Color.Transparent,
-                1.0f to AuroraDangerRed.copy(alpha = 0.08f)
-            )
-            else -> Brush.verticalGradient(
-                0.0f to Color.White.copy(alpha = if (isDarkTheme) 0.14f else 0.62f),
-                0.50f to Color.Transparent,
-                1.0f to Color(0xFFB86BFF).copy(alpha = if (isDarkTheme) 0.09f else 0.08f)
-            )
-        }
+    val subtleSheenColor = when (variant) {
+        FrostedGlassVariant.ACCENT -> Color.White.copy(alpha = if (isDarkTheme) 0.08f else 0.12f)
+        FrostedGlassVariant.DANGER -> Color.White.copy(alpha = if (isDarkTheme) 0.03f else 0.22f)
+        else -> Color.White.copy(alpha = if (isDarkTheme) 0.04f else 0.28f)
     }
 
-    val borderBrush = remember(variant, isDarkTheme) {
+    val sheenBrush = remember(subtleSheenColor) {
+        Brush.verticalGradient(
+            0.0f to subtleSheenColor,
+            0.48f to Color.Transparent,
+            1.0f to Color.Transparent
+        )
+    }
+
+    val borderColor = remember(variant, isDarkTheme) {
         when (variant) {
-            FrostedGlassVariant.NEUTRAL -> Brush.verticalGradient(
-                listOf(
-                    if (isDarkTheme) Color.White.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.85f),
-                    if (isDarkTheme) Color(0xFF5D4B7A).copy(alpha = 0.45f) else Color(0xFFD6C6EC).copy(alpha = 0.72f)
-                )
-            )
-            FrostedGlassVariant.TINTED -> Brush.verticalGradient(
-                listOf(
-                    if (isDarkTheme) Color(0xFFD6BBFB).copy(alpha = 0.55f) else Color.White.copy(alpha = 0.72f),
-                    if (isDarkTheme) Color(0xFF9D5AF5).copy(alpha = 0.55f) else AuroraRoyalViolet.copy(alpha = 0.48f)
-                )
-            )
-            FrostedGlassVariant.ACCENT -> Brush.verticalGradient(
-                listOf(
-                    Color.White.copy(alpha = if (isDarkTheme) 0.24f else 0.30f),
-                    Color(0xFFB86BFF).copy(alpha = 0.14f)
-                )
-            )
-            FrostedGlassVariant.DANGER -> Brush.verticalGradient(
-                listOf(
-                    if (isDarkTheme) Color(0xFFFDA4AF).copy(alpha = 0.30f) else Color.White.copy(alpha = 0.62f),
-                    AuroraDangerRed.copy(alpha = if (isDarkTheme) 0.46f else 0.36f)
-                )
-            )
+            FrostedGlassVariant.NEUTRAL -> if (isDarkTheme) Color.White.copy(alpha = 0.09f) else Color(0xFFD6C6EC).copy(alpha = 0.56f)
+            FrostedGlassVariant.TINTED -> if (isDarkTheme) Color(0xFFC296FD).copy(alpha = 0.24f) else AuroraRoyalViolet.copy(alpha = 0.24f)
+            FrostedGlassVariant.ACCENT -> Color.White.copy(alpha = if (isDarkTheme) 0.14f else 0.18f)
+            FrostedGlassVariant.DANGER -> if (isDarkTheme) Color(0xFFFB7185).copy(alpha = 0.24f) else AuroraDangerRed.copy(alpha = 0.22f)
         }
     }
 
@@ -202,13 +177,12 @@ fun Modifier.frostedAuroraSurface(
         .background(sheenBrush, shape)
         .let { base ->
             if (borderWidth <= 0.dp) base
-            else base.border(borderWidth, borderBrush, shape)
+            else base.border(borderWidth, borderColor, shape)
         }
 }
 
 /**
- * Compact frosted glass icon tile used beside section rows (Backup, Help, Danger Zone)
- * so leading icons harmonize with the frosted switches, buttons, and floating pill navbar.
+ * Compact, lightly frosted glass icon tile used beside section rows (Backup, Help, Danger Zone).
  */
 @Composable
 fun FrostedAuroraIconBadge(
@@ -241,7 +215,7 @@ fun FrostedAuroraIconBadge(
                 .frostedAuroraSurface(
                     shape = shape,
                     variant = if (isDanger) FrostedGlassVariant.DANGER else FrostedGlassVariant.TINTED,
-                    borderWidth = 0.85.dp
+                    borderWidth = 0.75.dp
                 ),
             contentAlignment = Alignment.Center
         ) {
@@ -256,8 +230,8 @@ fun FrostedAuroraIconBadge(
 }
 
 /**
- * Translucent frosted glass capsule toggle switch matching the Aurora violet glass language.
- * Uses pure Box + drawBehind radial glow (no Surface shadowElevation) to avoid octagon artifacts
+ * Lightly frosted glass capsule toggle switch matching the Aurora violet glass language.
+ * Uses pure Box + subtle drawBehind glow (no Surface shadowElevation) to avoid octagon artifacts
  * on translucent fills. Collapses to flat solid fills when Performance Mode is ON.
  */
 @Composable
@@ -283,7 +257,7 @@ fun FrostedAuroraSwitch(
             isPerformanceMode && isDarkTheme -> Color(0xFF9185A6)
             isPerformanceMode -> Color(0xFF7D7294)
             checked -> Color(0xF7FFFFFF)
-            isDarkTheme -> Color(0xC99E8EC0)
+            isDarkTheme -> Color(0x9E9E8EC0)
             else -> Color(0xEBFFFFFF)
         },
         animationSpec = tween(durationMillis = 200),
@@ -304,18 +278,18 @@ fun FrostedAuroraSwitch(
                         val cr = size.height / 2f
                         drawRoundRect(
                             brush = Brush.radialGradient(
-                                0.0f to glowColor.copy(alpha = if (isDarkTheme) 0.42f else 0.30f),
-                                0.72f to glowColor.copy(alpha = if (isDarkTheme) 0.16f else 0.12f),
+                                0.0f to glowColor.copy(alpha = if (isDarkTheme) 0.22f else 0.16f),
+                                0.72f to glowColor.copy(alpha = if (isDarkTheme) 0.08f else 0.06f),
                                 1.0f to Color.Transparent,
                                 center = center,
-                                radius = size.width * 0.65f
+                                radius = size.width * 0.62f
                             ),
-                            topLeft = Offset(-3.dp.toPx(), -3.dp.toPx()),
+                            topLeft = Offset(-2.dp.toPx(), -2.dp.toPx()),
                             size = size.copy(
-                                width = size.width + 6.dp.toPx(),
-                                height = size.height + 6.dp.toPx()
+                                width = size.width + 4.dp.toPx(),
+                                height = size.height + 4.dp.toPx()
                             ),
-                            cornerRadius = CornerRadius(cr + 3.dp.toPx(), cr + 3.dp.toPx())
+                            cornerRadius = CornerRadius(cr + 2.dp.toPx(), cr + 2.dp.toPx())
                         )
                     }
                 } else {
@@ -325,7 +299,7 @@ fun FrostedAuroraSwitch(
             .frostedAuroraSurface(
                 shape = CircleShape,
                 variant = trackVariant,
-                borderWidth = if (checked && isPerformanceMode) 0.dp else 1.dp
+                borderWidth = if (checked && isPerformanceMode) 0.dp else 0.85.dp
             )
             .clickable(
                 enabled = enabled,
@@ -348,14 +322,14 @@ fun FrostedAuroraSwitch(
                         base.drawBehind {
                             drawCircle(
                                 brush = Brush.radialGradient(
-                                    0.0f to Color.Black.copy(alpha = if (isDarkTheme) 0.28f else 0.16f),
-                                    0.72f to Color.Black.copy(alpha = 0.06f),
+                                    0.0f to Color.Black.copy(alpha = if (isDarkTheme) 0.20f else 0.11f),
+                                    0.72f to Color.Black.copy(alpha = 0.04f),
                                     1.0f to Color.Transparent,
-                                    center = Offset(center.x, center.y + 1.5.dp.toPx()),
-                                    radius = size.minDimension * 0.62f
+                                    center = Offset(center.x, center.y + 1.dp.toPx()),
+                                    radius = size.minDimension * 0.58f
                                 ),
-                                radius = size.minDimension * 0.62f,
-                                center = Offset(center.x, center.y + 1.5.dp.toPx())
+                                radius = size.minDimension * 0.58f,
+                                center = Offset(center.x, center.y + 1.dp.toPx())
                             )
                         }
                     }
@@ -366,26 +340,17 @@ fun FrostedAuroraSwitch(
                     if (isPerformanceMode) {
                         base
                     } else {
-                        base
-                            .background(
-                                Brush.verticalGradient(
-                                    0.0f to Color.White.copy(alpha = if (checked) 0.45f else 0.32f),
-                                    0.55f to Color.Transparent,
-                                    1.0f to Color(0xFFB86BFF).copy(alpha = if (checked) 0.10f else 0.06f)
-                                ),
-                                CircleShape
-                            )
-                            .border(
-                                width = 0.6.dp,
-                                color = if (checked) {
-                                    Color.White.copy(alpha = 0.8f)
-                                } else if (isDarkTheme) {
-                                    Color.White.copy(alpha = 0.25f)
-                                } else {
-                                    Color(0xFFD6C6EC).copy(alpha = 0.72f)
-                                },
-                                shape = CircleShape
-                            )
+                        base.border(
+                            width = 0.5.dp,
+                            color = if (checked) {
+                                Color.White.copy(alpha = 0.65f)
+                            } else if (isDarkTheme) {
+                                Color.White.copy(alpha = 0.14f)
+                            } else {
+                                Color(0xFFD6C6EC).copy(alpha = 0.58f)
+                            },
+                            shape = CircleShape
+                        )
                     }
                 }
         )

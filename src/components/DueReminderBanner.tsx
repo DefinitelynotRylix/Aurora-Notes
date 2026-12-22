@@ -63,7 +63,7 @@ export const DueReminderBanner: React.FC<DueReminderBannerProps> = ({
         <button
           type="button"
           onClick={() => onComplete(note.id)}
-          className="min-h-[34px] px-3 rounded-xl bg-[#5925DC] dark:bg-[#9D5AF5] text-white text-[11px] font-semibold flex items-center gap-1 hover:opacity-95 cursor-pointer"
+          className="aurora-glass-accent min-h-[34px] px-3 rounded-xl text-white text-[11px] font-semibold flex items-center gap-1 hover:opacity-95 cursor-pointer"
         >
           <Check className="w-3.5 h-3.5" />
           <span>Done</span>
@@ -71,7 +71,7 @@ export const DueReminderBanner: React.FC<DueReminderBannerProps> = ({
         <button
           type="button"
           onClick={() => onSnooze(note.id, '15m')}
-          className="min-h-[34px] px-2.5 rounded-xl bg-[#FAF8FB] dark:bg-[#120E17] border border-[#EADBFC] dark:border-[#322742] text-[#484455] dark:text-[#A39BAC] hover:text-[#5925DC] dark:hover:text-[#C296FD] text-[11px] font-semibold flex items-center gap-1 cursor-pointer tabular-nums"
+          className="aurora-glass-tinted min-h-[34px] px-2.5 rounded-xl text-[#5925DC] dark:text-[#C296FD] text-[11px] font-semibold flex items-center gap-1 cursor-pointer tabular-nums"
         >
           <Clock className="w-3 h-3" />
           <span>15m</span>
@@ -79,14 +79,14 @@ export const DueReminderBanner: React.FC<DueReminderBannerProps> = ({
         <button
           type="button"
           onClick={() => onSnooze(note.id, '1h')}
-          className="min-h-[34px] px-2.5 rounded-xl bg-[#FAF8FB] dark:bg-[#120E17] border border-[#EADBFC] dark:border-[#322742] text-[#484455] dark:text-[#A39BAC] hover:text-[#5925DC] dark:hover:text-[#C296FD] text-[11px] font-semibold cursor-pointer tabular-nums"
+          className="aurora-glass-tinted min-h-[34px] px-2.5 rounded-xl text-[#5925DC] dark:text-[#C296FD] text-[11px] font-semibold cursor-pointer tabular-nums"
         >
           1h
         </button>
         <button
           type="button"
           onClick={() => onSnooze(note.id, 'tomorrow')}
-          className="min-h-[34px] px-2.5 rounded-xl bg-[#FAF8FB] dark:bg-[#120E17] border border-[#EADBFC] dark:border-[#322742] text-[#484455] dark:text-[#A39BAC] hover:text-[#5925DC] dark:hover:text-[#C296FD] text-[11px] font-semibold cursor-pointer"
+          className="aurora-glass-tinted min-h-[34px] px-2.5 rounded-xl text-[#5925DC] dark:text-[#C296FD] text-[11px] font-semibold cursor-pointer"
         >
           Tomorrow
         </button>
