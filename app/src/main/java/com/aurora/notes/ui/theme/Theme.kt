@@ -18,6 +18,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 
 val LocalAuroraDarkTheme = compositionLocalOf { false }
+val LocalAuroraPerformanceMode = compositionLocalOf { false }
 
 private val DarkColorScheme = darkColorScheme(
     primary = AuroraRoyalViolet,

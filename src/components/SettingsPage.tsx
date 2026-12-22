@@ -43,6 +43,8 @@ interface SettingsPageProps {
   onSelectTheme: (theme: ThemeOption) => void;
   isHapticsEnabled?: boolean;
   onToggleHaptics?: (enabled: boolean) => void;
+  isPerformanceModeEnabled?: boolean;
+  onTogglePerformanceMode?: (enabled: boolean) => void;
   isDbEncryptionEnabled?: boolean;
   onToggleDbEncryption?: (enabled: boolean) => void;
   storageStats?: {
@@ -70,6 +72,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   onSelectTheme,
   isHapticsEnabled = true,
   onToggleHaptics,
+  isPerformanceModeEnabled = false,
+  onTogglePerformanceMode,
   customCategories,
   notes,
   allNotes,
@@ -356,6 +360,32 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               }`}
             >
               {isHapticsEnabled ? 'On' : 'Off'}
+            </button>
+          </div>
+
+          {/* Performance Mode Row */}
+          <div className="py-2.5 px-1 flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="text-[13px] font-semibold text-[#1E1A24] dark:text-[#F7EEFC]">Performance Mode</div>
+              <div className="text-[11px] text-[#797487] dark:text-[#A39BAC] truncate">
+                Turns off frosted glass, blur, and glow effects
+              </div>
+            </div>
+
+            <button
+              type="button"
+              role="switch"
+              aria-checked={isPerformanceModeEnabled}
+              aria-label="Toggle performance mode"
+              data-testid="settings-performance-mode-toggle"
+              onClick={() => onTogglePerformanceMode?.(!isPerformanceModeEnabled)}
+              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer shrink-0 ${
+                isPerformanceModeEnabled
+                  ? 'bg-[#5925DC] dark:bg-[#9D5AF5] text-white border-transparent'
+                  : 'bg-white dark:bg-[#271F35] text-[#484455] dark:text-[#DCD4EB] border-[#D6C6EC] dark:border-[#4A3B63]'
+              }`}
+            >
+              {isPerformanceModeEnabled ? 'On' : 'Off'}
             </button>
           </div>
 

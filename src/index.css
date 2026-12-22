@@ -283,3 +283,38 @@ span[data-aurora-style="true"][data-highlight="pink"] {
   z-index: 50 !important;
 }
 
+/* Performance / Battery Saver Mode: disable frosted glass, live blur, and glowing effects */
+html[data-performance-mode="true"] .glass-panel,
+html[data-performance-mode="true"] .glass-floating,
+html[data-performance-mode="true"] [class*="backdrop-blur"] {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+html[data-performance-mode="true"] .glass-panel {
+  background: var(--card-bg);
+  box-shadow: 0 2px 6px rgba(30, 26, 36, 0.06);
+}
+
+html[data-performance-mode="true"] .glass-floating {
+  background: var(--card-bg);
+  box-shadow: 0 3px 10px rgba(30, 26, 36, 0.08);
+}
+
+html[data-performance-mode="true"] .glass-card:hover {
+  transform: none;
+  box-shadow: 0 3px 10px rgba(30, 26, 36, 0.08);
+}
+
+html[data-performance-mode="true"] [data-testid="navbar-thin-line-glow-ring"],
+html[data-performance-mode="true"] [data-testid="navbar-moving-border-glow"] {
+  display: none !important;
+}
+
+html[data-performance-mode="true"] [class*="rgba(89,37,220"],
+html[data-performance-mode="true"] [class*="rgba(105,41,245"],
+html[data-performance-mode="true"] [class*="rgba(157,90,245"] {
+  box-shadow: none !important;
+}
+
+

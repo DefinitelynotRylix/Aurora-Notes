@@ -82,6 +82,7 @@ const STORAGE_THEME_KEY = 'aurora_theme_v1';
 const STORAGE_WELCOME_KEY = 'aurora_notes_welcome_seen_v1';
 const STORAGE_WHATS_NEW_KEY = 'aurora_whats_new_seen_version_v1';
 const STORAGE_HAPTICS_KEY = 'aurora_haptics_enabled_v1';
+const STORAGE_PERFORMANCE_MODE_KEY = 'aurora_performance_mode_v1';
 const STORAGE_DB_ENCRYPTED_KEY = 'aurora_room_db_encrypted_v1';
 const STORAGE_SORT_KEY = 'aurora_sort_option_v1';
 const DEVICE_PRIVATE_EXTERNAL_DIR =
@@ -128,6 +129,33 @@ export default function App() {
     setIsHapticsEnabled(enabled);
     try {
       localStorage.setItem(STORAGE_HAPTICS_KEY, String(enabled));
+    } catch {
+      // ignore
+    }
+  };
+
+  // Performance / Battery Saver Mode (turns off frosted glass, live blur, and glow effects)
+  const [isPerformanceModeEnabled, setIsPerformanceModeEnabled] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(STORAGE_PERFORMANCE_MODE_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    if (isPerformanceModeEnabled) {
+      document.documentElement.setAttribute('data-performance-mode', 'true');
+    } else {
+      document.documentElement.removeAttribute('data-performance-mode');
+    }
+  }, [isPerformanceModeEnabled]);
+
+  const handleTogglePerformanceMode = (enabled: boolean) => {
+    setIsPerformanceModeEnabled(enabled);
+    try {
+      localStorage.setItem(STORAGE_PERFORMANCE_MODE_KEY, String(enabled));
     } catch {
       // ignore
     }
@@ -180,7 +208,7 @@ export default function App() {
     tabExitTimersRef.current[prevTab] = window.setTimeout(() => {
       setExitingTabs((prev) => prev.filter((t) => t !== prevTab));
       delete tabExitTimersRef.current[prevTab];
-    }, 400);
+    }, 380);
     setActiveTab(nextTab);
   };
 
@@ -577,7 +605,7 @@ export default function App() {
     const startPos = swipe.continuousPagePos;
     const endPos = targetIdx;
     const remaining = Math.min(1, Math.abs(endPos - startPos));
-    const durationMs = Math.round(210 + remaining * 160);
+    const durationMs = Math.round(250 + remaining * 190);
     const startTime = performance.now();
 
     if (swipeSettleRafRef.current !== null) {
@@ -593,8 +621,8 @@ export default function App() {
 
     const tickSettle = (now: number) => {
       const t = Math.min(1, (now - startTime) / durationMs);
-      // Crisp ease-out curve matching smoothMenuEasing
-      const eased = 1 - Math.pow(1 - t, 3);
+      // Smooth arrival ease-out with a gentler ending deceleration matching smoothMenuEasing
+      const eased = 1 - Math.pow(1 - t, 2.2);
       const pos = startPos + (endPos - startPos) * eased;
       applyInteractivePanelTransforms(pos, swipe.viewportWidth);
 
@@ -631,20 +659,20 @@ export default function App() {
 
   const getTabPanelClassName = (tab: ActiveTab) => {
     const base =
-      'w-full transition-[opacity,transform] duration-[380ms] ease-[cubic-bezier(0.22,0.9,0.28,1)] will-change-[transform,opacity]';
+      'w-full transition-[opacity,transform] will-change-[transform,opacity]';
     if (activeTab === tab) {
-      return `${base} relative opacity-100 translate-x-0 scale-100 pointer-events-auto visible z-10`;
+      return `${base} relative duration-[430ms] ease-[cubic-bezier(0.25,0.46,0.45,0.94)] opacity-100 translate-x-0 scale-100 pointer-events-auto visible z-10`;
     }
     const idx = tabOrder.indexOf(tab);
-    const offsetClass = idx < activeTabIndex ? '-translate-x-5' : 'translate-x-5';
+    const offsetClass = idx < activeTabIndex ? '-translate-x-7' : 'translate-x-7';
     const isExiting = exitingTabs.includes(tab);
     const exitingOrder = exitingTabs.indexOf(tab);
     const EXIT_Z_CLASSES = ['z-[4]', 'z-[5]', 'z-[6]', 'z-[7]'] as const;
     const zClass = isExiting
       ? EXIT_Z_CLASSES[Math.min(EXIT_Z_CLASSES.length - 1, Math.max(0, exitingOrder))]
       : 'z-0';
-    const visibilityClass = isExiting ? `visible scale-[0.992] ${zClass}` : 'invisible scale-[0.988] z-0';
-    return `${base} absolute top-4 left-3 right-3 sm:left-6 sm:right-6 max-h-[85vh] overflow-hidden opacity-0 ${offsetClass} pointer-events-none ${visibilityClass}`;
+    const visibilityClass = isExiting ? `visible scale-[0.986] ${zClass}` : 'invisible scale-[0.982] z-0';
+    return `${base} duration-[320ms] ease-[cubic-bezier(0.25,0.46,0.45,0.94)] absolute top-4 left-3 right-3 sm:left-6 sm:right-6 max-h-[85vh] overflow-hidden opacity-0 ${offsetClass} pointer-events-none ${visibilityClass}`;
   };
 
   // Custom user tags - starts completely empty in the base app
@@ -970,19 +998,8 @@ export default function App() {
     }
   });
 
-  // What's New introduction modal shown ONCE after the first restart of a major update
-  const [isWhatsNewOpen, setIsWhatsNewOpen] = useState(() => {
-    try {
-      const seenVersion = localStorage.getItem(STORAGE_WHATS_NEW_KEY);
-      if (seenVersion !== CURRENT_WHATS_NEW_VERSION) {
-        localStorage.setItem(STORAGE_WHATS_NEW_KEY, CURRENT_WHATS_NEW_VERSION);
-        return true;
-      }
-      return false;
-    } catch {
-      return false;
-    }
-  });
+  // What's New modal only opens manually from Settings -> Help (never auto-pops after updates)
+  const [isWhatsNewOpen, setIsWhatsNewOpen] = useState(false);
 
   const handleCloseWelcome = () => {
     setIsWelcomeOpen(false);
@@ -1002,20 +1019,9 @@ export default function App() {
     }
   };
 
-  // Synchronize version indicator with latest GitHub release from pushes
+  // Synchronize version indicator with latest GitHub release from pushes without auto-opening What's New
   useEffect(() => {
-    syncVersionWithGitHubReleases().then((res) => {
-      if (res.updated) {
-        try {
-          const seen = localStorage.getItem(STORAGE_WHATS_NEW_KEY);
-          if (seen !== res.version) {
-            setIsWhatsNewOpen(true);
-          }
-        } catch {
-          // ignore
-        }
-      }
-    });
+    syncVersionWithGitHubReleases();
   }, []);
 
   // Apply theme to document element
@@ -1264,7 +1270,9 @@ export default function App() {
     };
     document.addEventListener('visibilitychange', onVisibilityChange);
     const intervalId = window.setInterval(() => {
-      syncNotesToPrivateExternalStorage(notes, true, false);
+      if (document.visibilityState === 'visible') {
+        syncNotesToPrivateExternalStorage(notes, true, false);
+      }
     }, 3 * 60 * 1000);
 
     return () => {
@@ -2061,11 +2069,30 @@ export default function App() {
   };
 
   // Filter & Search Logic across active notes (independent of activeTab to prevent any transition flash)
-  // Keep reminder status and local alerts current every 5 seconds + exact timer for next reminder
+  // Refresh reminder status via exact next-due timeout + visibility sync (zero polling when idle or hidden)
+  const hasAnyActiveReminder = useMemo(
+    () => activeNotes.some((n) => normalizeReminderAt(n.reminderAt) !== null),
+    [activeNotes]
+  );
+
   useEffect(() => {
-    const id = window.setInterval(() => setReminderClock(Date.now()), 5_000);
-    return () => window.clearInterval(id);
-  }, []);
+    if (!hasAnyActiveReminder) return;
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        setReminderClock(Date.now());
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    const id = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        setReminderClock(Date.now());
+      }
+    }, 60_000);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.clearInterval(id);
+    };
+  }, [hasAnyActiveReminder]);
 
   useEffect(() => {
     const now = Date.now();
@@ -2870,6 +2897,8 @@ export default function App() {
               onSelectTheme={handleSelectTheme}
               isHapticsEnabled={isHapticsEnabled}
               onToggleHaptics={handleToggleHaptics}
+              isPerformanceModeEnabled={isPerformanceModeEnabled}
+              onTogglePerformanceMode={handleTogglePerformanceMode}
               isDbEncryptionEnabled={true}
               storageStats={storageStats}
               lastCleanupSummary={lastCleanupSummary}
@@ -3264,7 +3293,11 @@ export default function App() {
           whileHover={{ scale: 1.1 }}
           whileTap={{ scale: 0.92 }}
           aria-label="Create note"
-          className={`fixed z-40 rounded-full bg-gradient-to-tr from-[#5925DC] via-[#7B35E8] to-[#9B51E0] dark:from-[#7839EE] dark:via-[#9D5AF5] dark:to-[#C296FD] text-white shadow-[0_8px_24px_rgba(89,37,220,0.45)] dark:shadow-[0_8px_24px_rgba(157,90,245,0.45)] border border-white/30 flex items-center justify-center cursor-pointer hover:shadow-[0_12px_32px_rgba(89,37,220,0.6)] transition-all duration-200 group ${
+          className={`fixed z-40 rounded-full text-white border-0 flex items-center justify-center cursor-pointer transition-all duration-200 group ${
+            isPerformanceModeEnabled
+              ? 'bg-[#6929F5] dark:bg-[#8347F0] shadow-[0_2px_6px_rgba(30,26,36,0.20)] hover:bg-[#5925DC] dark:hover:bg-[#7839EE]'
+              : 'bg-[linear-gradient(180deg,rgba(255,255,255,0.14)_0%,rgba(255,255,255,0)_52%,rgba(184,107,255,0.14)_100%),linear-gradient(135deg,rgba(105,41,245,0.68)_0%,rgba(123,53,232,0.64)_50%,rgba(184,107,255,0.66)_100%)] dark:bg-[linear-gradient(180deg,rgba(255,255,255,0.12)_0%,rgba(255,255,255,0)_52%,rgba(184,107,255,0.16)_100%),linear-gradient(135deg,rgba(105,41,245,0.72)_0%,rgba(123,53,232,0.68)_50%,rgba(184,107,255,0.70)_100%)] backdrop-blur-[8px] backdrop-saturate-150 shadow-[inset_0_1px_1.5px_rgba(255,255,255,0.22),0_8px_24px_-4px_rgba(105,41,245,0.44)] dark:shadow-[inset_0_1px_1.5px_rgba(255,255,255,0.20),0_10px_28px_-4px_rgba(105,41,245,0.52)] hover:shadow-[inset_0_1px_1.5px_rgba(255,255,255,0.28),0_12px_30px_-4px_rgba(105,41,245,0.58)]'
+          } ${
             layoutMode.isCompactHeightLandscape
               ? pendingUndo
                 ? 'bottom-[74px] right-3 w-11 h-11'
@@ -3338,6 +3371,7 @@ export default function App() {
         archivedCount={archivedNotes.length}
         trashCount={trashedNotes.length}
         isHapticsEnabled={isHapticsEnabled}
+        isPerformanceMode={isPerformanceModeEnabled}
         selectedCount={isHiddenSpaceOpen ? hiddenSelectedIds.length : selectedNoteIds.length}
         isArchiveTab={activeTab === 'archive'}
         isHiddenSpace={isHiddenSpaceOpen}

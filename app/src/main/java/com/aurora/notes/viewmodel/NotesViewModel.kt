@@ -49,6 +49,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         private const val KEY_HIDDEN_USER_TAGS = "key_hidden_user_tags_v1"
         private const val KEY_THEME_MODE = "key_theme_mode_v1"
         private const val KEY_HAPTICS_ENABLED = "key_haptics_enabled_v1"
+        private const val KEY_PERFORMANCE_MODE = "key_performance_mode_v1"
         private const val KEY_DB_ENCRYPTION_ENABLED = "key_room_db_encryption_enabled_v1"
         private const val KEY_TAGS_RAIL_EXPANDED = "key_tags_rail_expanded_v1"
         private const val KEY_SORT_OPTION = "key_sort_option_v1"
@@ -125,7 +126,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
     private val _isWelcomeOpen = MutableStateFlow(!prefs.getBoolean(KEY_WELCOME_SEEN, false))
     val isWelcomeOpen = _isWelcomeOpen.asStateFlow()
 
-    private val _isWhatsNewOpen = MutableStateFlow(checkAndConsumeWhatsNewOnce())
+    private val _isWhatsNewOpen = MutableStateFlow(false)
     val isWhatsNewOpen = _isWhatsNewOpen.asStateFlow()
 
     private val _userTags = MutableStateFlow<List<String>>(loadSavedTags())
@@ -139,6 +140,9 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _isHapticsEnabled = MutableStateFlow(prefs.getBoolean(KEY_HAPTICS_ENABLED, true))
     val isHapticsEnabled: StateFlow<Boolean> = _isHapticsEnabled.asStateFlow()
+
+    private val _isPerformanceModeEnabled = MutableStateFlow(prefs.getBoolean(KEY_PERFORMANCE_MODE, false))
+    val isPerformanceModeEnabled: StateFlow<Boolean> = _isPerformanceModeEnabled.asStateFlow()
 
     private val _isDbEncryptionEnabled = MutableStateFlow(true)
     val isDbEncryptionEnabled: StateFlow<Boolean> = _isDbEncryptionEnabled.asStateFlow()
@@ -166,6 +170,10 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
 
     @Volatile
     private var lastStorageSweepAtMs: Long = System.currentTimeMillis()
+    @Volatile
+    private var isAppInForeground: Boolean = true
+    private var foregroundReminderJob: Job? = null
+    private var foregroundStorageSweepJob: Job? = null
 
     private val _lastCleanupSummary = MutableStateFlow<String?>(null)
     val lastCleanupSummary: StateFlow<String?> = _lastCleanupSummary.asStateFlow()
@@ -222,21 +230,16 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
 
         ReminderScheduler.ensureChannel(application.applicationContext)
 
-        // Pure local foreground reminder monitor (ensures timely local alerts even while open or on strict OEMs)
+        // Schedule existing local alarms once on startup; AlarmManager handles closed-app wakeups with zero polling.
         viewModelScope.launch(Dispatchers.IO) {
             kotlinx.coroutines.delay(1200L)
             val startupReminders = noteDao.getNotesWithActiveReminders()
                 .map { com.aurora.notes.util.PrivateStorageManager.decryptNoteFromRoom(it) }
             ReminderScheduler.rescheduleAll(application.applicationContext, startupReminders)
-
-            while (true) {
-                kotlinx.coroutines.delay(10_000L)
-                checkAndFireDueLocalReminders(application.applicationContext, noteDao)
-            }
         }
 
+        // Let the first frames render before running one startup storage maintenance sweep.
         viewModelScope.launch(Dispatchers.IO) {
-            // Let the first frames render and settle smoothly before running background storage maintenance
             kotlinx.coroutines.delay(2500L)
             lastStorageSweepAtMs = System.currentTimeMillis()
             val (report, stats) = repository.syncAndCleanupOnStartup()
@@ -246,10 +249,55 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
                 _lastCleanupSummary.value =
                     "Auto-cleaned ${report.orphanedFilesRemoved} orphaned file(s) & ${report.tempFilesRemoved} temp file(s)"
             }
-            while (true) {
-                kotlinx.coroutines.delay(3 * 60 * 1000L)
-                lastStorageSweepAtMs = System.currentTimeMillis()
-                runAutomaticStorageSweepInternal()
+        }
+
+        startForegroundMaintenanceLoops(application.applicationContext, noteDao)
+    }
+
+    private fun startForegroundMaintenanceLoops(
+        context: android.content.Context,
+        noteDao: com.aurora.notes.data.NoteDao
+    ) {
+        if (!isAppInForeground) return
+
+        // Foreground-only reminder safety net: sleeps unless a reminder is actually due/soon, and stops when backgrounded.
+        if (foregroundReminderJob?.isActive != true) {
+            foregroundReminderJob = viewModelScope.launch(Dispatchers.IO) {
+                while (isAppInForeground) {
+                    val now = System.currentTimeMillis()
+                    val upcoming = allActiveNotes.value.mapNotNull { note ->
+                        if (note.isArchived || note.isDeleted || note.isHidden) return@mapNotNull null
+                        com.aurora.notes.util.ReminderHelper.normalizeAt(note.reminderAt)
+                            ?.takeIf { it >= now - 10 * 60 * 1000L }
+                    }.minOrNull()
+
+                    if (upcoming == null) {
+                        // Nothing due or scheduled in memory — sleep longer without touching Room/AES.
+                        kotlinx.coroutines.delay(60_000L)
+                        continue
+                    }
+
+                    if (upcoming <= now) {
+                        checkAndFireDueLocalReminders(context, noteDao)
+                        kotlinx.coroutines.delay(30_000L)
+                    } else {
+                        // Sleep directly until the next reminder fires (capped at 5 minutes so edits feel fresh).
+                        val waitMs = (upcoming - now + 250L).coerceIn(1_000L, 5 * 60 * 1000L)
+                        kotlinx.coroutines.delay(waitMs)
+                    }
+                }
+            }
+        }
+
+        // Foreground-only storage sweep (cancels immediately when app enters background).
+        if (foregroundStorageSweepJob?.isActive != true) {
+            foregroundStorageSweepJob = viewModelScope.launch(Dispatchers.IO) {
+                while (isAppInForeground) {
+                    kotlinx.coroutines.delay(3 * 60 * 1000L)
+                    if (!isAppInForeground) break
+                    lastStorageSweepAtMs = System.currentTimeMillis()
+                    runAutomaticStorageSweepInternal()
+                }
             }
         }
     }
@@ -299,17 +347,33 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun onAppResumed() {
+        isAppInForeground = true
+        val appContext = getApplication<Application>().applicationContext
+        val noteDao = AuroraDatabase.getDatabase(appContext).noteDao()
+        startForegroundMaintenanceLoops(appContext, noteDao)
+
         viewModelScope.launch(Dispatchers.IO) {
             val reminders = allActiveNotes.value.filter { it.reminderAt != null }
-            ReminderScheduler.rescheduleAll(getApplication(), reminders)
+            if (reminders.isNotEmpty()) {
+                ReminderScheduler.rescheduleAll(appContext, reminders)
+                checkAndFireDueLocalReminders(appContext, noteDao)
+            }
         }
         val now = System.currentTimeMillis()
-        if (now - lastStorageSweepAtMs < 60_000L) return
+        if (now - lastStorageSweepAtMs < 3 * 60 * 1000L) return
         lastStorageSweepAtMs = now
         viewModelScope.launch(Dispatchers.IO) {
             kotlinx.coroutines.delay(800L)
             runAutomaticStorageSweepInternal()
         }
+    }
+
+    fun onAppPaused() {
+        isAppInForeground = false
+        foregroundReminderJob?.cancel()
+        foregroundReminderJob = null
+        foregroundStorageSweepJob?.cancel()
+        foregroundStorageSweepJob = null
     }
 
     private suspend fun runAutomaticStorageSweepInternal() {
@@ -488,15 +552,12 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         val lastSeenVersion = prefs.getString(KEY_WHATS_NEW_SEEN_VERSION, null)
         if (lastSeenVersion != CURRENT_MAJOR_UPDATE_ID) {
             prefs.edit().putString(KEY_WHATS_NEW_SEEN_VERSION, CURRENT_MAJOR_UPDATE_ID).apply()
-            return true
         }
         return false
     }
 
     fun onAppUpdatedRestart() {
-        if (checkAndConsumeWhatsNewOnce()) {
-            _isWhatsNewOpen.value = true
-        }
+        checkAndConsumeWhatsNewOnce()
     }
 
     fun dismissWhatsNew() {
@@ -789,13 +850,25 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         registerTagsFromNote(noteToPersist)
-
-        viewModelScope.launch(Dispatchers.IO + NonCancellable) {
-            repository.saveNote(noteToPersist, preserveUpdatedAt = onlyPinChanged)
+        // Hand the exact alarm to Android AlarmManager immediately before async disk IO only when reminder fields changed.
+        val reminderStateChanged = existingNote == null ||
+            existingNote.reminderAt != noteToPersist.reminderAt ||
+            existingNote.reminderRepeat != noteToPersist.reminderRepeat ||
+            existingNote.title != noteToPersist.title ||
+            existingNote.isArchived != noteToPersist.isArchived ||
+            existingNote.isDeleted != noteToPersist.isDeleted ||
+            existingNote.isHidden != noteToPersist.isHidden
+        if (reminderStateChanged) {
             if (existingNote?.reminderAt != noteToPersist.reminderAt) {
                 ReminderScheduler.clearAlertFiredForNote(getApplication(), noteToPersist.id)
             }
-            ReminderScheduler.schedule(getApplication(), noteToPersist)
+            if (noteToPersist.reminderAt != null || existingNote?.reminderAt != null) {
+                ReminderScheduler.schedule(getApplication(), noteToPersist)
+            }
+        }
+
+        viewModelScope.launch(Dispatchers.IO + NonCancellable) {
+            repository.saveNote(noteToPersist, preserveUpdatedAt = onlyPinChanged)
             _storageStats.value = repository.getStorageStats()
         }
     }
@@ -1311,6 +1384,11 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
     fun setHapticsEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_HAPTICS_ENABLED, enabled).apply()
         _isHapticsEnabled.value = enabled
+    }
+
+    fun setPerformanceModeEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_PERFORMANCE_MODE, enabled).apply()
+        _isPerformanceModeEnabled.value = enabled
     }
 
     fun setDatabaseEncryptionEnabled(@Suppress("UNUSED_PARAMETER") enabled: Boolean) {

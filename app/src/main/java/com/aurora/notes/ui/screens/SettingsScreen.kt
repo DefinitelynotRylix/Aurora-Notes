@@ -96,6 +96,8 @@ fun SettingsScreen(
     onSelectThemeMode: (String) -> Unit = {},
     isHapticsEnabled: Boolean = true,
     onSetHapticsEnabled: (Boolean) -> Unit = {},
+    isPerformanceModeEnabled: Boolean = false,
+    onSetPerformanceMode: (Boolean) -> Unit = {},
     isDbEncryptionEnabled: Boolean = false,
     onSetDatabaseEncryption: (Boolean) -> Unit = {},
     storageStats: PrivateStorageStats = PrivateStorageStats(),
@@ -1210,6 +1212,45 @@ fun SettingsScreen(
                             } else {
                                 Toast.makeText(context, "Haptic feedback disabled", Toast.LENGTH_SHORT).show()
                             }
+                        }
+                    )
+                }
+
+                HorizontalDivider(color = dividerColor)
+
+                // Performance Mode (Battery Saver) row
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                        Text(
+                            text = "Performance Mode",
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = "Turns off frosted glass, blur, and glow effects to save battery",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
+                        )
+                    }
+
+                    Switch(
+                        checked = isPerformanceModeEnabled,
+                        onCheckedChange = { enabled ->
+                            onSetPerformanceMode(enabled)
+                            if (isHapticsEnabled) {
+                                HapticHelper.triggerHaptic(view = view, context = context, enabled = true, durationMs = 25L)
+                            }
+                            Toast.makeText(
+                                context,
+                                if (enabled) "Performance mode enabled" else "Performance mode disabled",
+                                Toast.LENGTH_SHORT
+                            ).show()
                         }
                     )
                 }

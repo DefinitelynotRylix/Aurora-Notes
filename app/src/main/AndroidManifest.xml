@@ -7,10 +7,13 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Required for self-updating the app APK when a new GitHub Release is downloaded -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
-    <!-- Local device notifications and scheduling for note reminders -->
+    <!-- Local device notifications and scheduling for note reminders (zero cloud/Google push) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
     <!-- Allows opening clicked note links in Android's default set browser on Android 11+ -->
     <queries>

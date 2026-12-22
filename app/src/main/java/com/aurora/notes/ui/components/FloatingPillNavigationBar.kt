@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
@@ -66,6 +67,7 @@ import com.aurora.notes.ui.theme.AuroraAmethyst
 import com.aurora.notes.ui.theme.AuroraDangerRed
 import com.aurora.notes.ui.theme.AuroraRoyalViolet
 import com.aurora.notes.ui.theme.LocalAuroraDarkTheme
+import com.aurora.notes.ui.theme.LocalAuroraPerformanceMode
 import com.aurora.notes.util.HapticHelper
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -198,21 +200,28 @@ fun FloatingSelectionActionBar(
     val context = LocalContext.current
     val density = LocalDensity.current
     val isDarkTheme = LocalAuroraDarkTheme.current
+    val isPerformanceMode = LocalAuroraPerformanceMode.current
     val adaptive = rememberAuroraAdaptiveLayout()
-    val supportsLiveBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val supportsLiveBlur = !isPerformanceMode && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val pillGlassTop = when {
+        isPerformanceMode && isDarkTheme -> Color(0xFF1D152E)
+        isPerformanceMode -> Color(0xFFFFFFFF)
         supportsLiveBlur && isDarkTheme -> Color(0x6B221836)
         supportsLiveBlur -> Color(0x5CFFFFFF)
         isDarkTheme -> Color(0xEA1D152E)
         else -> Color(0xEEFFFFFF)
     }
     val pillGlassMid = when {
+        isPerformanceMode && isDarkTheme -> Color(0xFF1D152E)
+        isPerformanceMode -> Color(0xFFFFFFFF)
         supportsLiveBlur && isDarkTheme -> Color(0x42120D1D)
         supportsLiveBlur -> Color(0x38FFFFFF)
         isDarkTheme -> Color(0xE0140F20)
         else -> Color(0xE4FAF7FF)
     }
     val pillGlassBottom = when {
+        isPerformanceMode && isDarkTheme -> Color(0xFF1D152E)
+        isPerformanceMode -> Color(0xFFFFFFFF)
         supportsLiveBlur && isDarkTheme -> Color(0x571A122B)
         supportsLiveBlur -> Color(0x4CFBF8FF)
         isDarkTheme -> Color(0xEA1A122B)
@@ -222,8 +231,8 @@ fun FloatingSelectionActionBar(
     val selectionBlurLayer = rememberGraphicsLayer()
     val selectionCapsuleWindowOrigin = remember { FloatArray(2) }
     val blurRadiusPx = with(density) { 9.dp.toPx() }
-    val selectionBlurEffect = remember(blurRadiusPx) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+    val selectionBlurEffect = remember(blurRadiusPx, supportsLiveBlur) {
+        if (supportsLiveBlur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             android.graphics.RenderEffect
                 .createBlurEffect(blurRadiusPx, blurRadiusPx, android.graphics.Shader.TileMode.CLAMP)
                 .asComposeRenderEffect()
@@ -285,16 +294,23 @@ fun FloatingSelectionActionBar(
             contentColor = itemColor,
             tonalElevation = 0.dp,
             shadowElevation = 0.dp,
-            border = BorderStroke(
-                width = 1.5.dp,
-                brush = Brush.horizontalGradient(
-                    listOf(
-                        AuroraRoyalViolet.copy(alpha = 0.55f),
-                        AuroraAmethyst.copy(alpha = 0.72f),
-                        AuroraRoyalViolet.copy(alpha = 0.55f)
+            border = if (isPerformanceMode) {
+                BorderStroke(
+                    width = 1.dp,
+                    color = if (isDarkTheme) Color(0xFF3A2D50) else Color(0xFFDFD3F3)
+                )
+            } else {
+                BorderStroke(
+                    width = 1.5.dp,
+                    brush = Brush.horizontalGradient(
+                        listOf(
+                            AuroraRoyalViolet.copy(alpha = 0.55f),
+                            AuroraAmethyst.copy(alpha = 0.72f),
+                            AuroraRoyalViolet.copy(alpha = 0.55f)
+                        )
                     )
                 )
-            ),
+            },
             modifier = Modifier
                 .widthIn(max = barMaxWidth)
                 .fillMaxWidth()
@@ -631,8 +647,8 @@ fun FloatingPillNavigationBar(
                     dropAnim.animateTo(
                         targetValue = target,
                         animationSpec = spring(
-                            dampingRatio = 0.85f,
-                            stiffness = 320f
+                            dampingRatio = 0.88f,
+                            stiffness = 240f
                         )
                     )
                 }
@@ -640,8 +656,8 @@ fun FloatingPillNavigationBar(
                     bodyAnim.animateTo(
                         targetValue = target,
                         animationSpec = spring(
-                            dampingRatio = 0.88f,
-                            stiffness = 230f
+                            dampingRatio = 0.90f,
+                            stiffness = 175f
                         )
                     )
                 }
@@ -661,29 +677,41 @@ fun FloatingPillNavigationBar(
         }
     }
 
-    val supportsLiveBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val isPerformanceMode = LocalAuroraPerformanceMode.current
+    val supportsLiveBlur = !isPerformanceMode && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val glassTopColor = when {
+        isPerformanceMode && isDarkTheme -> Color(0xFF1D152E)
+        isPerformanceMode -> Color(0xFFFFFFFF)
         supportsLiveBlur && isDarkTheme -> Color(0x61221836)
         supportsLiveBlur -> Color(0x52FFFFFF)
         isDarkTheme -> Color(0xEB1D152E)
         else -> Color(0xEEFFFFFF)
     }
     val glassMidColor = when {
+        isPerformanceMode && isDarkTheme -> Color(0xFF1D152E)
+        isPerformanceMode -> Color(0xFFFFFFFF)
         supportsLiveBlur && isDarkTheme -> Color(0x36120D1D)
         supportsLiveBlur -> Color(0x2EFFFFFF)
         isDarkTheme -> Color(0xE0140F20)
         else -> Color(0xE4FAF7FF)
     }
     val glassBottomColor = when {
+        isPerformanceMode && isDarkTheme -> Color(0xFF1D152E)
+        isPerformanceMode -> Color(0xFFFFFFFF)
         supportsLiveBlur && isDarkTheme -> Color(0x4A1A122B)
         supportsLiveBlur -> Color(0x42FBF8FF)
         isDarkTheme -> Color(0xEB1A122B)
         else -> Color(0xEEF5EEFF)
     }
-    val glassSheenBrush = remember(isDarkTheme, supportsLiveBlur) {
+    val glassSheenBrush = remember(isDarkTheme, supportsLiveBlur, isPerformanceMode) {
         Brush.verticalGradient(listOf(glassTopColor, glassMidColor, glassBottomColor))
     }
-    val innerSpecularRimColor = if (isDarkTheme) Color(0x2EFFFFFF) else Color(0xB8FFFFFF)
+    val innerSpecularRimColor = when {
+        isPerformanceMode && isDarkTheme -> Color(0xFF3A2D50)
+        isPerformanceMode -> Color(0xFFDFD3F3)
+        isDarkTheme -> Color(0x2EFFFFFF)
+        else -> Color(0xB8FFFFFF)
+    }
     val unselectedItemColor = if (isDarkTheme) Color(0xFFEBE4FA) else Color(0xFF2B194D)
     val baseRimColor = if (isDarkTheme) Color(0xFFC296FD).copy(alpha = 0.14f) else AuroraRoyalViolet.copy(alpha = 0.14f)
     val rimPeakColor = if (isDarkTheme) Color(0xFFDDD6FE).copy(alpha = 0.82f) else AuroraAmethyst.copy(alpha = 0.78f)
@@ -693,8 +721,8 @@ fun FloatingPillNavigationBar(
     val pillBlurLayer = rememberGraphicsLayer()
     val capsuleWindowOrigin = remember { FloatArray(2) }
     val blurRadiusPx = with(density) { 9.dp.toPx() }
-    val pillBlurEffect = remember(blurRadiusPx) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+    val pillBlurEffect = remember(blurRadiusPx, supportsLiveBlur) {
+        if (supportsLiveBlur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             android.graphics.RenderEffect
                 .createBlurEffect(blurRadiusPx, blurRadiusPx, android.graphics.Shader.TileMode.CLAMP)
                 .asComposeRenderEffect()
@@ -773,6 +801,10 @@ fun FloatingPillNavigationBar(
                     }
 
                     onDrawWithContent {
+                        if (isPerformanceMode) {
+                            drawContent()
+                            return@onDrawWithContent
+                        }
                         val glowCenterX = resolveGlowCenterX()
                         val holdT = pillHoldExpandState.value
 
@@ -972,14 +1004,21 @@ fun FloatingPillNavigationBar(
                             val restingHorizInsetPx = 2.dp.toPx()
                             val holdHorizGrowPx = 2.5.dp.toPx()
                             val fillBrush = Brush.horizontalGradient(
-                                colors = if (isDarkTheme) {
-                                    listOf(
+                                colors = when {
+                                    isPerformanceMode && isDarkTheme -> listOf(
+                                        Color(0xFF8347F0),
+                                        Color(0xFF934DF2)
+                                    )
+                                    isPerformanceMode -> listOf(
+                                        Color(0xFF6929F5),
+                                        Color(0xFF7B35E8)
+                                    )
+                                    isDarkTheme -> listOf(
                                         Color(0xB86929F5),
                                         Color(0xAD7B35E8),
                                         Color(0xB3B86BFF)
                                     )
-                                } else {
-                                    listOf(
+                                    else -> listOf(
                                         Color(0xAD6929F5),
                                         Color(0xA37B35E8),
                                         Color(0xA8B86BFF)
@@ -1051,13 +1090,15 @@ fun FloatingPillNavigationBar(
                                         size = pillSize,
                                         cornerRadius = dynamicCornerRadius
                                     )
-                                    // Soft internal vertical sheen (no white border line)
-                                    drawRoundRect(
-                                        brush = sheenBrush,
-                                        topLeft = Offset.Zero,
-                                        size = pillSize,
-                                        cornerRadius = dynamicCornerRadius
-                                    )
+                                    // Soft internal vertical sheen (skipped in Performance Mode)
+                                    if (!isPerformanceMode) {
+                                        drawRoundRect(
+                                            brush = sheenBrush,
+                                            topLeft = Offset.Zero,
+                                            size = pillSize,
+                                            cornerRadius = dynamicCornerRadius
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -1073,7 +1114,7 @@ fun FloatingPillNavigationBar(
 
                         val contentColor by animateColorAsState(
                             targetValue = if (isSelected) Color.White else unselectedItemColor,
-                            animationSpec = tween(durationMillis = 200),
+                            animationSpec = tween(durationMillis = 250),
                             label = "tab_content_color"
                         )
 
@@ -1145,3 +1186,133 @@ fun FloatingPillNavigationBar(
         }
     }
 }
+
+/**
+ * Circular Create New Note floating action button styled with the same frosted translucent
+ * Aurora violet glass finish as the active navigation pill. Uses live RenderEffect blur on
+ * Android 12+ (API 31+) and a higher-opacity frosted violet fallback on older Android versions.
+ */
+@Composable
+fun FrostedAuroraFab(
+    onClick: () -> Unit,
+    isExpanded: Boolean,
+    contentDescription: String,
+    modifier: Modifier = Modifier
+) {
+    val density = LocalDensity.current
+    val isDarkTheme = LocalAuroraDarkTheme.current
+    val isPerformanceMode = LocalAuroraPerformanceMode.current
+    val backdropState = if (isPerformanceMode) null else LocalAuroraBackdropState.current
+    val supportsLiveBlur = !isPerformanceMode && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+
+    val fabBlurLayer = rememberGraphicsLayer()
+    val fabWindowOrigin = remember { FloatArray(2) }
+    val blurRadiusPx = with(density) { 9.dp.toPx() }
+    val fabBlurEffect = remember(blurRadiusPx, supportsLiveBlur) {
+        if (supportsLiveBlur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            android.graphics.RenderEffect
+                .createBlurEffect(blurRadiusPx, blurRadiusPx, android.graphics.Shader.TileMode.CLAMP)
+                .asComposeRenderEffect()
+        } else {
+            null
+        }
+    }
+
+    val glassColors = when {
+        isPerformanceMode && isDarkTheme -> listOf(
+            Color(0xFF8347F0),
+            Color(0xFF7B35E8)
+        )
+        isPerformanceMode -> listOf(
+            Color(0xFF6929F5),
+            Color(0xFF7B35E8)
+        )
+        supportsLiveBlur && isDarkTheme -> listOf(
+            Color(0xB86929F5),
+            Color(0xAD7B35E8),
+            Color(0xB3B86BFF)
+        )
+        supportsLiveBlur -> listOf(
+            Color(0xAD6929F5),
+            Color(0xA37B35E8),
+            Color(0xA8B86BFF)
+        )
+        isDarkTheme -> listOf(
+            Color(0xE66929F5),
+            Color(0xDE7B35E8),
+            Color(0xE2A85DF5)
+        )
+        else -> listOf(
+            Color(0xDE6929F5),
+            Color(0xD87B35E8),
+            Color(0xDE9D5AF5)
+        )
+    }
+
+    val sheenBrush = remember(isDarkTheme) {
+        Brush.verticalGradient(
+            0.0f to Color.White.copy(alpha = if (isDarkTheme) 0.16f else 0.22f),
+            0.50f to Color.Transparent,
+            1.0f to Color(0xFFB86BFF).copy(alpha = if (isDarkTheme) 0.18f else 0.16f)
+        )
+    }
+    val fillBrush = remember(glassColors) {
+        Brush.linearGradient(colors = glassColors)
+    }
+
+    Surface(
+        onClick = onClick,
+        shape = CircleShape,
+        color = Color.Transparent,
+        contentColor = Color.White,
+        tonalElevation = 0.dp,
+        shadowElevation = if (isPerformanceMode) 2.dp else 8.dp,
+        modifier = modifier
+            .onGloballyPositioned { coords ->
+                if (backdropState != null) {
+                    val pos = coords.positionInWindow()
+                    if (abs(fabWindowOrigin[0] - pos.x) > 0.5f ||
+                        abs(fabWindowOrigin[1] - pos.y) > 0.5f
+                    ) {
+                        fabWindowOrigin[0] = pos.x
+                        fabWindowOrigin[1] = pos.y
+                        backdropState.invalidate()
+                    }
+                }
+            }
+            .clip(CircleShape)
+            .drawBehind {
+                if (backdropState != null && backdropState.isReady && fabBlurEffect != null) {
+                    @Suppress("UNUSED_VARIABLE")
+                    val version = backdropState.frameVersion
+                    val wPx = size.width.toInt().coerceAtLeast(1)
+                    val hPx = size.height.toInt().coerceAtLeast(1)
+                    val origin = backdropState.originInWindow
+                    val dx = -(fabWindowOrigin[0] - origin.x)
+                    val dy = -(fabWindowOrigin[1] - origin.y)
+                    fabBlurLayer.renderEffect = fabBlurEffect
+                    fabBlurLayer.record(size = IntSize(wPx, hPx)) {
+                        drawRect(color = backdropState.backgroundColor)
+                        translate(left = dx, top = dy) {
+                            drawLayer(backdropState.layer)
+                        }
+                    }
+                    drawLayer(fabBlurLayer)
+                }
+            }
+            .background(fillBrush)
+            .let { base -> if (isPerformanceMode) base else base.background(sheenBrush) }
+    ) {
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = if (isExpanded) Icons.Default.Close else Icons.Default.Add,
+                contentDescription = contentDescription,
+                tint = Color.White
+            )
+        }
+    }
+}
+

@@ -23,6 +23,7 @@ interface LiquidNavbarProps {
   archivedCount: number;
   trashCount?: number;
   isHapticsEnabled?: boolean;
+  isPerformanceMode?: boolean;
   selectedCount?: number;
   isArchiveTab?: boolean;
   isHiddenSpace?: boolean;
@@ -62,6 +63,7 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
   archivedCount,
   trashCount = 0,
   isHapticsEnabled = true,
+  isPerformanceMode = false,
   selectedCount = 0,
   isArchiveTab = false,
   isHiddenSpace = false,
@@ -217,7 +219,7 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
     state.startTime = performance.now();
 
     const remaining = Math.min(1, Math.abs(clampedDest - state.startLeft));
-    const DURATION = Math.round(220 + remaining * 150);
+    const DURATION = Math.round(280 + remaining * 170);
 
     const tick = (now: number) => {
       const elapsed = Math.max(0, now - state.startTime);
@@ -308,10 +310,10 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
     applyPillTransform(pos, pos + 1);
   }, [isHoldingPill]);
 
-  // Update glow intensity smoothly when pill hold state toggles
+  // Update glow intensity smoothly when pill hold or performance mode state toggles
   useEffect(() => {
     applyPillTransform(animRef.current.currentLeft, animRef.current.currentRight);
-  }, [isPillPressed, isHoldingPill]);
+  }, [isPillPressed, isHoldingPill, isPerformanceMode]);
 
   // Single solid GPU-composited pill travels smoothly at 60/120fps with interruptible retargeting
   useEffect(() => {
@@ -487,7 +489,7 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
         <nav
           aria-label="Bottom Navigation"
           aria-hidden={isSelectionMode}
-          className={`absolute inset-0 flex items-end transition-transform duration-[360ms] ease-[cubic-bezier(0.22,0.9,0.28,1)] ${
+          className={`absolute inset-0 flex items-end transition-transform duration-[400ms] ease-[cubic-bezier(0.25,0.46,0.45,0.94)] ${
             isSelectionMode
               ? 'translate-y-28 opacity-0 pointer-events-none'
               : 'translate-y-0 opacity-100 pointer-events-auto'
@@ -499,50 +501,58 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
             }`}
           >
             {/* Thin Transparent Perimeter Glow hugging ONLY the capsule border line */}
-            <div
-              aria-hidden="true"
-              data-testid="navbar-thin-line-glow-ring"
-              className="pointer-events-none absolute -inset-[2.5px] z-0 rounded-full blur-[3.5px]"
-              style={{
-                padding: '4.5px',
-                WebkitMask: 'linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0)',
-                WebkitMaskComposite: 'xor',
-                mask: 'linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0)',
-                maskComposite: 'exclude',
-              }}
-            >
+            {!isPerformanceMode && (
               <div
-                ref={lineGlowRef}
-                data-testid="navbar-moving-line-glow"
-                style={{ willChange: 'transform, opacity' }}
-                className="absolute inset-y-0 left-0 w-[52%] bg-[linear-gradient(90deg,rgba(124,58,237,0)_0%,rgba(124,58,237,0.34)_18%,rgba(157,90,245,0.62)_50%,rgba(124,58,237,0.34)_82%,rgba(124,58,237,0)_100%)] dark:bg-[linear-gradient(90deg,rgba(139,92,246,0)_0%,rgba(167,139,250,0.38)_18%,rgba(194,150,253,0.68)_50%,rgba(167,139,250,0.38)_82%,rgba(139,92,246,0)_100%)] transition-opacity duration-200"
-              />
-            </div>
+                aria-hidden="true"
+                data-testid="navbar-thin-line-glow-ring"
+                className="pointer-events-none absolute -inset-[2.5px] z-0 rounded-full blur-[3.5px]"
+                style={{
+                  padding: '4.5px',
+                  WebkitMask: 'linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0)',
+                  WebkitMaskComposite: 'xor',
+                  mask: 'linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0)',
+                  maskComposite: 'exclude',
+                }}
+              >
+                <div
+                  ref={lineGlowRef}
+                  data-testid="navbar-moving-line-glow"
+                  style={{ willChange: 'transform, opacity' }}
+                  className="absolute inset-y-0 left-0 w-[52%] bg-[linear-gradient(90deg,rgba(124,58,237,0)_0%,rgba(124,58,237,0.34)_18%,rgba(157,90,245,0.62)_50%,rgba(124,58,237,0.34)_82%,rgba(124,58,237,0)_100%)] dark:bg-[linear-gradient(90deg,rgba(139,92,246,0)_0%,rgba(167,139,250,0.38)_18%,rgba(194,150,253,0.68)_50%,rgba(167,139,250,0.38)_82%,rgba(139,92,246,0)_100%)] transition-opacity duration-200"
+                />
+              </div>
+            )}
 
             {/* Softer 1.5px Purpleish Border Lines ONLY (ring-cutout mask, sweeps above, under, behind & in front of pill) */}
-            <div
-              aria-hidden="true"
-              style={{
-                padding: '1.5px',
-                WebkitMask: 'linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0)',
-                WebkitMaskComposite: 'xor',
-                mask: 'linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0)',
-                maskComposite: 'exclude',
-              }}
-              className="pointer-events-none absolute inset-0 z-20 rounded-full overflow-hidden bg-[#7C3AED]/14 dark:bg-[#C296FD]/14"
-            >
+            {!isPerformanceMode && (
               <div
-                ref={borderGlowRef}
-                data-testid="navbar-moving-border-glow"
-                data-glow-center="0.125"
-                style={{ willChange: 'transform, opacity' }}
-                className="absolute inset-y-0 left-0 w-[52%] bg-[linear-gradient(90deg,rgba(105,41,245,0)_0%,rgba(105,41,245,0.28)_16%,rgba(124,58,237,0.66)_34%,rgba(157,90,245,0.78)_50%,rgba(124,58,237,0.66)_66%,rgba(105,41,245,0.28)_84%,rgba(105,41,245,0)_100%)] dark:bg-[linear-gradient(90deg,rgba(139,92,246,0)_0%,rgba(139,92,246,0.32)_16%,rgba(194,150,253,0.68)_34%,rgba(221,214,254,0.82)_50%,rgba(194,150,253,0.68)_66%,rgba(139,92,246,0.32)_84%,rgba(139,92,246,0)_100%)] transition-opacity duration-200"
-              />
-            </div>
+                aria-hidden="true"
+                style={{
+                  padding: '1.5px',
+                  WebkitMask: 'linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0)',
+                  WebkitMaskComposite: 'xor',
+                  mask: 'linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0)',
+                  maskComposite: 'exclude',
+                }}
+                className="pointer-events-none absolute inset-0 z-20 rounded-full overflow-hidden bg-[#7C3AED]/14 dark:bg-[#C296FD]/14"
+              >
+                <div
+                  ref={borderGlowRef}
+                  data-testid="navbar-moving-border-glow"
+                  data-glow-center="0.125"
+                  style={{ willChange: 'transform, opacity' }}
+                  className="absolute inset-y-0 left-0 w-[52%] bg-[linear-gradient(90deg,rgba(105,41,245,0)_0%,rgba(105,41,245,0.28)_16%,rgba(124,58,237,0.66)_34%,rgba(157,90,245,0.78)_50%,rgba(124,58,237,0.66)_66%,rgba(105,41,245,0.28)_84%,rgba(105,41,245,0)_100%)] dark:bg-[linear-gradient(90deg,rgba(139,92,246,0)_0%,rgba(139,92,246,0.32)_16%,rgba(194,150,253,0.68)_34%,rgba(221,214,254,0.82)_50%,rgba(194,150,253,0.68)_66%,rgba(139,92,246,0.32)_84%,rgba(139,92,246,0)_100%)] transition-opacity duration-200"
+                />
+              </div>
+            )}
 
             <div
               data-testid="navbar-pill-shell"
-              className={`absolute inset-[1.5px] z-10 rounded-full flex items-center justify-between bg-gradient-to-b from-white/32 via-white/16 to-white/24 dark:from-[#1E1530]/38 dark:via-[#120D1D]/20 dark:to-[#1A1229]/30 backdrop-blur-[8px] backdrop-saturate-150 shadow-[inset_0_1px_1.5px_rgba(255,255,255,0.72),inset_0_-1px_1.5px_rgba(89,37,220,0.08),0_4px_16px_-6px_rgba(30,26,36,0.12)] dark:shadow-[inset_0_1px_1.5px_rgba(255,255,255,0.16),inset_0_-1px_1.5px_rgba(0,0,0,0.28),0_6px_18px_-6px_rgba(0,0,0,0.45)] overflow-hidden ${
+              className={`absolute inset-[1.5px] z-10 rounded-full flex items-center justify-between overflow-hidden ${
+                isPerformanceMode
+                  ? 'bg-white dark:bg-[#1D152E] border border-[#DFD3F3] dark:border-[#3A2D50] shadow-[0_2px_6px_rgba(30,26,36,0.08)] dark:shadow-[0_2px_8px_rgba(0,0,0,0.32)]'
+                  : 'bg-gradient-to-b from-white/32 via-white/16 to-white/24 dark:from-[#1E1530]/38 dark:via-[#120D1D]/20 dark:to-[#1A1229]/30 backdrop-blur-[8px] backdrop-saturate-150 shadow-[inset_0_1px_1.5px_rgba(255,255,255,0.72),inset_0_-1px_1.5px_rgba(89,37,220,0.08),0_4px_16px_-6px_rgba(30,26,36,0.12)] dark:shadow-[inset_0_1px_1.5px_rgba(255,255,255,0.16),inset_0_-1px_1.5px_rgba(0,0,0,0.28),0_6px_18px_-6px_rgba(0,0,0,0.45)]'
+              } ${
                 compactLandscape ? 'p-0.5' : 'p-1'
               }`}
             >
@@ -566,11 +576,15 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
                   willChange: 'transform',
                 }}
                 className={`pointer-events-none absolute left-0 z-0 rounded-full border-0 transition-[top,bottom,box-shadow] duration-200 ease-[cubic-bezier(0.34,1.56,0.64,1)] ${
-                  isPillPressed || isHoldingPill
-                    ? 'top-0 bottom-0 bg-[linear-gradient(180deg,rgba(255,255,255,0.14)_0%,rgba(255,255,255,0)_52%,rgba(184,107,255,0.14)_100%),linear-gradient(90deg,rgba(105,41,245,0.78)_0%,rgba(123,53,232,0.74)_50%,rgba(184,107,255,0.76)_100%)] dark:bg-[linear-gradient(180deg,rgba(255,255,255,0.12)_0%,rgba(255,255,255,0)_52%,rgba(184,107,255,0.16)_100%),linear-gradient(90deg,rgba(105,41,245,0.80)_0%,rgba(123,53,232,0.76)_50%,rgba(184,107,255,0.78)_100%)] shadow-[0_4px_18px_rgba(105,41,245,0.50)]'
-                    : `${
-                        compactLandscape ? 'top-[3px] bottom-[3px]' : 'top-[5px] bottom-[5px]'
-                      } bg-[linear-gradient(180deg,rgba(255,255,255,0.12)_0%,rgba(255,255,255,0)_52%,rgba(184,107,255,0.12)_100%),linear-gradient(90deg,rgba(105,41,245,0.68)_0%,rgba(123,53,232,0.64)_50%,rgba(184,107,255,0.66)_100%)] dark:bg-[linear-gradient(180deg,rgba(255,255,255,0.10)_0%,rgba(255,255,255,0)_52%,rgba(184,107,255,0.14)_100%),linear-gradient(90deg,rgba(105,41,245,0.72)_0%,rgba(123,53,232,0.68)_50%,rgba(184,107,255,0.70)_100%)] shadow-[0_3px_14px_-2px_rgba(105,41,245,0.40)]`
+                  isPerformanceMode
+                    ? isPillPressed || isHoldingPill
+                      ? 'top-0 bottom-0 bg-[#5E24E6] dark:bg-[#8E52F5]'
+                      : `${compactLandscape ? 'top-[3px] bottom-[3px]' : 'top-[5px] bottom-[5px]'} bg-[#6929F5] dark:bg-[#8347F0]`
+                    : isPillPressed || isHoldingPill
+                      ? 'top-0 bottom-0 bg-[linear-gradient(180deg,rgba(255,255,255,0.14)_0%,rgba(255,255,255,0)_52%,rgba(184,107,255,0.14)_100%),linear-gradient(90deg,rgba(105,41,245,0.78)_0%,rgba(123,53,232,0.74)_50%,rgba(184,107,255,0.76)_100%)] dark:bg-[linear-gradient(180deg,rgba(255,255,255,0.12)_0%,rgba(255,255,255,0)_52%,rgba(184,107,255,0.16)_100%),linear-gradient(90deg,rgba(105,41,245,0.80)_0%,rgba(123,53,232,0.76)_50%,rgba(184,107,255,0.78)_100%)] shadow-[0_4px_18px_rgba(105,41,245,0.50)]'
+                      : `${
+                          compactLandscape ? 'top-[3px] bottom-[3px]' : 'top-[5px] bottom-[5px]'
+                        } bg-[linear-gradient(180deg,rgba(255,255,255,0.12)_0%,rgba(255,255,255,0)_52%,rgba(184,107,255,0.12)_100%),linear-gradient(90deg,rgba(105,41,245,0.68)_0%,rgba(123,53,232,0.64)_50%,rgba(184,107,255,0.66)_100%)] dark:bg-[linear-gradient(180deg,rgba(255,255,255,0.10)_0%,rgba(255,255,255,0)_52%,rgba(184,107,255,0.14)_100%),linear-gradient(90deg,rgba(105,41,245,0.72)_0%,rgba(123,53,232,0.68)_50%,rgba(184,107,255,0.70)_100%)] shadow-[0_3px_14px_-2px_rgba(105,41,245,0.40)]`
                 }`}
               />
 
@@ -643,7 +657,11 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
           }`}
         >
           <div
-            className={`w-full rounded-full flex items-center justify-between gap-1 border border-[#5925DC]/45 dark:border-[#9D5AF5]/45 bg-gradient-to-b from-white/36 via-white/22 to-white/30 dark:from-[#1E1530]/42 dark:via-[#120D1D]/26 dark:to-[#1A1229]/34 backdrop-blur-[8px] backdrop-saturate-150 shadow-[inset_0_1px_1.5px_rgba(255,255,255,0.72),0_10px_24px_-6px_rgba(89,37,220,0.18)] dark:shadow-[inset_0_1px_1.5px_rgba(255,255,255,0.16),0_12px_26px_-6px_rgba(0,0,0,0.58)] overflow-hidden transition-[max-width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+            className={`w-full rounded-full flex items-center justify-between gap-1 overflow-hidden transition-[max-width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+              isPerformanceMode
+                ? 'border border-[#DFD3F3] dark:border-[#3A2D50] bg-white dark:bg-[#1D152E] shadow-[0_2px_6px_rgba(30,26,36,0.08)] dark:shadow-[0_2px_8px_rgba(0,0,0,0.32)]'
+                : 'border border-[#5925DC]/45 dark:border-[#9D5AF5]/45 bg-gradient-to-b from-white/36 via-white/22 to-white/30 dark:from-[#1E1530]/42 dark:via-[#120D1D]/26 dark:to-[#1A1229]/34 backdrop-blur-[8px] backdrop-saturate-150 shadow-[inset_0_1px_1.5px_rgba(255,255,255,0.72),0_10px_24px_-6px_rgba(89,37,220,0.18)] dark:shadow-[inset_0_1px_1.5px_rgba(255,255,255,0.16),0_12px_26px_-6px_rgba(0,0,0,0.58)]'
+            } ${
               compactLandscape ? 'h-[44px] p-1' : 'p-1.5'
             } ${showEditButton ? (showHideButton ? 'max-w-[430px]' : 'max-w-[396px]') : showHideButton ? 'max-w-[360px]' : 'max-w-[316px]'}`}
           >

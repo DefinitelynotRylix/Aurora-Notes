@@ -77,6 +77,7 @@ import com.aurora.notes.model.Note
 import com.aurora.notes.model.NoteType
 import com.aurora.notes.ui.components.AnimatedBottomPillBar
 import com.aurora.notes.ui.components.AuroraBackdropState
+import com.aurora.notes.ui.components.FrostedAuroraFab
 import com.aurora.notes.ui.components.LocalAuroraBackdropState
 import com.aurora.notes.ui.components.SelectionActionBarState
 import com.aurora.notes.ui.components.rememberAuroraAdaptiveLayout
@@ -104,6 +105,7 @@ import com.aurora.notes.ui.screens.SettingsScreen
 import com.aurora.notes.ui.screens.TrashScreen
 import com.aurora.notes.ui.theme.AuroraRoyalViolet
 import com.aurora.notes.ui.theme.AuroraTheme
+import com.aurora.notes.ui.theme.LocalAuroraPerformanceMode
 import com.aurora.notes.util.NoteShareHelper
 import com.aurora.notes.util.sortNotesForDisplay
 import com.aurora.notes.viewmodel.NotesViewModel
@@ -189,6 +191,11 @@ class MainActivity : FragmentActivity() {
         viewModel.onAppResumed()
     }
 
+    override fun onPause() {
+        viewModel.onAppPaused()
+        super.onPause()
+    }
+
     private fun showBiometricPrompt(
         activity: FragmentActivity,
         onSuccess: () -> Unit,
@@ -262,6 +269,7 @@ fun AuroraApp(
     val isWelcomeOpen by viewModel.isWelcomeOpen.collectAsState()
     val isWhatsNewOpen by viewModel.isWhatsNewOpen.collectAsState()
     val isHapticsEnabled by viewModel.isHapticsEnabled.collectAsState()
+    val isPerformanceModeEnabled by viewModel.isPerformanceModeEnabled.collectAsState()
     val isDbEncryptionEnabled by viewModel.isDbEncryptionEnabled.collectAsState()
     val isTagsRailExpanded by viewModel.isTagsRailExpanded.collectAsState()
 
@@ -631,13 +639,17 @@ fun AuroraApp(
             val backdropState = remember(backdropLayer) {
                 AuroraBackdropState(backdropLayer, backdropBgColor)
             }
+            val effectiveBackdropState = if (isPerformanceModeEnabled) null else backdropState
             SideEffect {
-                if (backdropState.backgroundColor != backdropBgColor) {
+                if (!isPerformanceModeEnabled && backdropState.backgroundColor != backdropBgColor) {
                     backdropState.backgroundColor = backdropBgColor
                     backdropState.invalidate()
                 }
             }
-            CompositionLocalProvider(LocalAuroraBackdropState provides backdropState) {
+            CompositionLocalProvider(
+                LocalAuroraPerformanceMode provides isPerformanceModeEnabled,
+                LocalAuroraBackdropState provides effectiveBackdropState
+            ) {
             Scaffold(
                 floatingActionButton = {
                     AuroraFabHost(
@@ -662,7 +674,7 @@ fun AuroraApp(
                         isHapticsEnabled = isHapticsEnabled,
                         selectionState = selectionBarState,
                         swipeTabPositionProvider = { liveSwipeTabPos.value },
-                        backdropState = backdropState
+                        backdropState = effectiveBackdropState
                     )
                 }
             ) { paddingValues ->
@@ -675,15 +687,21 @@ fun AuroraApp(
                     modifier = Modifier
                         .fillMaxSize()
                         .onGloballyPositioned { coords ->
-                            val pos = coords.positionInWindow()
-                            if (abs(backdropState.originInWindow.x - pos.x) > 0.5f ||
-                                abs(backdropState.originInWindow.y - pos.y) > 0.5f
-                            ) {
-                                backdropState.originInWindow = pos
-                                backdropState.invalidate()
+                            if (!isPerformanceModeEnabled) {
+                                val pos = coords.positionInWindow()
+                                if (abs(backdropState.originInWindow.x - pos.x) > 0.5f ||
+                                    abs(backdropState.originInWindow.y - pos.y) > 0.5f
+                                ) {
+                                    backdropState.originInWindow = pos
+                                    backdropState.invalidate()
+                                }
                             }
                         }
                         .drawWithContent {
+                            if (isPerformanceModeEnabled) {
+                                drawContent()
+                                return@drawWithContent
+                            }
                             @Suppress("UNUSED_VARIABLE")
                             val version = backdropState.frameVersion
                             val bgColor = backdropState.backgroundColor
@@ -819,6 +837,8 @@ fun AuroraApp(
                             onSelectThemeMode = { mode -> viewModel.setThemeMode(mode) },
                             isHapticsEnabled = isHapticsEnabled,
                             onSetHapticsEnabled = { enabled -> viewModel.setHapticsEnabled(enabled) },
+                            isPerformanceModeEnabled = isPerformanceModeEnabled,
+                            onSetPerformanceMode = { enabled -> viewModel.setPerformanceModeEnabled(enabled) },
                             isDbEncryptionEnabled = isDbEncryptionEnabled,
                             onSetDatabaseEncryption = { enabled ->
                                 viewModel.setDatabaseEncryptionEnabled(enabled)
@@ -1597,11 +1617,10 @@ private fun AuroraFabHost(
                 }
             }
 
-            FloatingActionButton(
+            FrostedAuroraFab(
                 onClick = { isExpanded = !isExpanded },
-                containerColor = AuroraRoyalViolet,
-                contentColor = Color.White,
-                shape = CircleShape,
+                isExpanded = isExpanded,
+                contentDescription = if (isExpanded) "Close Menu" else "New Note",
                 modifier = Modifier
                     .size(if (adaptive.isCompactHeightLandscape) 46.dp else 56.dp)
                     .onGloballyPositioned { coords ->
@@ -1612,12 +1631,7 @@ private fun AuroraFabHost(
                             coords.size.width / 2f
                         )
                     }
-            ) {
-                Icon(
-                    imageVector = if (isExpanded) Icons.Default.Close else Icons.Default.Add,
-                    contentDescription = if (isExpanded) "Close Menu" else "New Note"
-                )
-            }
+            )
         }
     }
 }
@@ -1696,7 +1710,7 @@ private fun PreloadedTabViewport(
     val tabAlphas = remember { Array(4) { idx -> Animatable(if (idx == initialTab) 1f else 0f) } }
     val tabOffsets = remember { Array(4) { Animatable(0f) } }
     val tabAnimJobs = remember { arrayOfNulls<Job>(4) }
-    val smoothMenuEasing = remember { CubicBezierEasing(0.22f, 0.9f, 0.28f, 1f) }
+    val smoothMenuEasing = remember { CubicBezierEasing(0.25f, 0.46f, 0.45f, 0.94f) }
     val currentOnSwipeToTab by rememberUpdatedState(onSwipeToTab)
     val currentOnLiveSwipePos by rememberUpdatedState(onLiveSwipeTabPositionChange)
     val currentIsSwipeEnabled by rememberUpdatedState(isSwipeEnabledProvider)
@@ -1767,18 +1781,18 @@ private fun PreloadedTabViewport(
                 tabAnimJobs[targetTab]?.cancel()
                 tabAnimJobs[targetTab] = swipeScope.launch {
                     if (tabAlphas[targetTab].value < 0.05f) {
-                        tabOffsets[targetTab].snapTo(dir * 0.10f)
+                        tabOffsets[targetTab].snapTo(dir * 0.09f)
                     }
                     launch {
                         tabAlphas[targetTab].animateTo(
                             targetValue = 1f,
-                            animationSpec = tween(durationMillis = 380, easing = smoothMenuEasing)
+                            animationSpec = tween(durationMillis = 430, easing = smoothMenuEasing)
                         )
                     }
                     launch {
                         tabOffsets[targetTab].animateTo(
                             targetValue = 0f,
-                            animationSpec = tween(durationMillis = 380, easing = smoothMenuEasing)
+                            animationSpec = tween(durationMillis = 430, easing = smoothMenuEasing)
                         )
                     }
                 }
@@ -1792,13 +1806,13 @@ private fun PreloadedTabViewport(
                             launch {
                                 tabAlphas[i].animateTo(
                                     targetValue = 0f,
-                                    animationSpec = tween(durationMillis = 360, easing = smoothMenuEasing)
+                                    animationSpec = tween(durationMillis = 320, easing = smoothMenuEasing)
                                 )
                             }
                             launch {
                                 tabOffsets[i].animateTo(
-                                    targetValue = exitDir * 0.06f,
-                                    animationSpec = tween(durationMillis = 360, easing = smoothMenuEasing)
+                                    targetValue = exitDir * 0.05f,
+                                    animationSpec = tween(durationMillis = 320, easing = smoothMenuEasing)
                                 )
                             }
                         }
@@ -1840,7 +1854,7 @@ private fun PreloadedTabViewport(
             scaleY = 1f
             alpha = 0f
         } else {
-            val s = 0.990f + (0.010f * a)
+            val s = 0.986f + (0.014f * a)
             translationX = tabOffsets[tabIndex].value * widthPx
             scaleX = s
             scaleY = s
@@ -1984,7 +1998,7 @@ private fun PreloadedTabViewport(
                                 withFrameNanos { }
                                 currentOnLiveSwipePos(null)
                                 val remaining = abs(targetTab.toFloat() - releasePos).coerceIn(0f, 1f)
-                                val settleMs = (190f + remaining * 170f).toInt().coerceIn(190, 360)
+                                val settleMs = (250f + remaining * 190f).toInt().coerceIn(250, 440)
                                 swipeSettleAnim.animateTo(
                                     targetValue = targetTab.toFloat(),
                                     animationSpec = tween(
@@ -2140,11 +2154,10 @@ private fun HiddenSpaceFabHost(
                 }
             }
 
-            FloatingActionButton(
+            FrostedAuroraFab(
                 onClick = { isExpanded = !isExpanded },
-                containerColor = AuroraRoyalViolet,
-                contentColor = Color.White,
-                shape = CircleShape,
+                isExpanded = isExpanded,
+                contentDescription = if (isExpanded) "Close Menu" else "New Hidden Note",
                 modifier = Modifier
                     .size(if (adaptive.isCompactHeightLandscape) 46.dp else 56.dp)
                     .onGloballyPositioned { coords ->
@@ -2155,12 +2168,7 @@ private fun HiddenSpaceFabHost(
                             coords.size.width / 2f
                         )
                     }
-            ) {
-                Icon(
-                    imageVector = if (isExpanded) Icons.Default.Close else Icons.Default.Add,
-                    contentDescription = if (isExpanded) "Close Menu" else "New Hidden Note"
-                )
-            }
+            )
         }
     }
 }

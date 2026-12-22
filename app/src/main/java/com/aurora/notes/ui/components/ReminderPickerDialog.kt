@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.PowerManager
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -57,6 +58,11 @@ private fun canScheduleExactAlarmsSafely(context: Context): Boolean {
     return am.canScheduleExactAlarms()
 }
 
+private fun isIgnoringBatteryOptSafely(context: Context): Boolean {
+    val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return true
+    return pm.isIgnoringBatteryOptimizations(context.packageName)
+}
+
 private fun Context.findLifecycleOwner(): LifecycleOwner? {
     var current: Context? = this
     while (current is ContextWrapper) {
@@ -85,6 +91,7 @@ fun ReminderPickerDialog(
         mutableStateOf(ReminderHelper.normalizeRepeat(initialReminderRepeat))
     }
     var canExactAlarms by remember { mutableStateOf(canScheduleExactAlarmsSafely(context)) }
+    var ignoringBatteryOpt by remember { mutableStateOf(isIgnoringBatteryOptSafely(context)) }
     var pendingConfirm by remember { mutableStateOf(false) }
 
     DisposableEffect(lifecycleOwner, context) {
@@ -95,6 +102,7 @@ fun ReminderPickerDialog(
             val observer = LifecycleEventObserver { _, event ->
                 if (event == Lifecycle.Event.ON_RESUME) {
                     canExactAlarms = canScheduleExactAlarmsSafely(context)
+                    ignoringBatteryOpt = isIgnoringBatteryOptSafely(context)
                 }
             }
             owner.lifecycle.addObserver(observer)
@@ -314,6 +322,56 @@ fun ReminderPickerDialog(
                                             val fallback = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
                                                 data = Uri.parse("package:${context.packageName}")
                                             }
+                                            context.startActivity(fallback)
+                                        } catch (_: Exception) {
+                                            // Ignore if Settings screen cannot be opened.
+                                        }
+                                    }
+                                },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                            ) {
+                                Text(
+                                    text = "Allow",
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = AuroraRoyalViolet
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (!ignoringBatteryOpt) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = AuroraRoyalViolet.copy(alpha = 0.08f),
+                        border = BorderStroke(1.dp, AuroraRoyalViolet.copy(alpha = 0.28f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                        ) {
+                            Text(
+                                text = "Disable battery restriction so alerts fire while closed.",
+                                fontSize = 11.sp,
+                                lineHeight = 14.sp,
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(end = 8.dp)
+                            )
+                            TextButton(
+                                onClick = {
+                                    try {
+                                        val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                                            data = Uri.parse("package:${context.packageName}")
+                                        }
+                                        context.startActivity(intent)
+                                    } catch (_: Exception) {
+                                        try {
+                                            val fallback = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
                                             context.startActivity(fallback)
                                         } catch (_: Exception) {
                                             // Ignore if Settings screen cannot be opened.

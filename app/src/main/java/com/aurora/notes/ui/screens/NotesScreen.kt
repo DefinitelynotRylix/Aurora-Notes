@@ -116,10 +116,15 @@ fun NotesScreen(
     modifier: Modifier = Modifier
 ) {
     var reminderFilter by remember { mutableStateOf(ReminderFilterMode.ALL) }
+    val hasAnyReminder = remember(notes, isArchiveTab) {
+        !isArchiveTab && notes.any { it.reminderAt != null }
+    }
     var reminderClock by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(hasAnyReminder) {
+        if (!hasAnyReminder) return@LaunchedEffect
+        reminderClock = System.currentTimeMillis()
         while (true) {
-            delay(30_000L)
+            delay(60_000L)
             reminderClock = System.currentTimeMillis()
         }
     }
