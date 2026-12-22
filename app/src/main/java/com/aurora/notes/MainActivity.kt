@@ -1786,13 +1786,13 @@ private fun PreloadedTabViewport(
                     launch {
                         tabAlphas[targetTab].animateTo(
                             targetValue = 1f,
-                            animationSpec = tween(durationMillis = 430, easing = smoothMenuEasing)
+                            animationSpec = tween(durationMillis = 310, easing = smoothMenuEasing)
                         )
                     }
                     launch {
                         tabOffsets[targetTab].animateTo(
                             targetValue = 0f,
-                            animationSpec = tween(durationMillis = 430, easing = smoothMenuEasing)
+                            animationSpec = tween(durationMillis = 310, easing = smoothMenuEasing)
                         )
                     }
                 }
@@ -1806,13 +1806,13 @@ private fun PreloadedTabViewport(
                             launch {
                                 tabAlphas[i].animateTo(
                                     targetValue = 0f,
-                                    animationSpec = tween(durationMillis = 320, easing = smoothMenuEasing)
+                                    animationSpec = tween(durationMillis = 240, easing = smoothMenuEasing)
                                 )
                             }
                             launch {
                                 tabOffsets[i].animateTo(
                                     targetValue = exitDir * 0.05f,
-                                    animationSpec = tween(durationMillis = 320, easing = smoothMenuEasing)
+                                    animationSpec = tween(durationMillis = 240, easing = smoothMenuEasing)
                                 )
                             }
                         }
@@ -1998,7 +1998,7 @@ private fun PreloadedTabViewport(
                                 withFrameNanos { }
                                 currentOnLiveSwipePos(null)
                                 val remaining = abs(targetTab.toFloat() - releasePos).coerceIn(0f, 1f)
-                                val settleMs = (250f + remaining * 190f).toInt().coerceIn(250, 440)
+                                val settleMs = (185f + remaining * 145f).toInt().coerceIn(185, 330)
                                 swipeSettleAnim.animateTo(
                                     targetValue = targetTab.toFloat(),
                                     animationSpec = tween(

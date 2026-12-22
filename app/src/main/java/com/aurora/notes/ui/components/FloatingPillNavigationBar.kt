@@ -59,6 +59,7 @@ import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -648,7 +649,7 @@ fun FloatingPillNavigationBar(
                         targetValue = target,
                         animationSpec = spring(
                             dampingRatio = 0.88f,
-                            stiffness = 240f
+                            stiffness = 300f
                         )
                     )
                 }
@@ -657,7 +658,7 @@ fun FloatingPillNavigationBar(
                         targetValue = target,
                         animationSpec = spring(
                             dampingRatio = 0.90f,
-                            stiffness = 175f
+                            stiffness = 225f
                         )
                     )
                 }
@@ -1114,7 +1115,7 @@ fun FloatingPillNavigationBar(
 
                         val contentColor by animateColorAsState(
                             targetValue = if (isSelected) Color.White else unselectedItemColor,
-                            animationSpec = tween(durationMillis = 250),
+                            animationSpec = tween(durationMillis = 200),
                             label = "tab_content_color"
                         )
 
@@ -1260,51 +1261,72 @@ fun FrostedAuroraFab(
         Brush.linearGradient(colors = glassColors)
     }
 
-    Surface(
-        onClick = onClick,
-        shape = CircleShape,
-        color = Color.Transparent,
-        contentColor = Color.White,
-        tonalElevation = 0.dp,
-        shadowElevation = if (isPerformanceMode) 2.dp else 8.dp,
-        modifier = modifier
-            .onGloballyPositioned { coords ->
-                if (backdropState != null) {
-                    val pos = coords.positionInWindow()
-                    if (abs(fabWindowOrigin[0] - pos.x) > 0.5f ||
-                        abs(fabWindowOrigin[1] - pos.y) > 0.5f
-                    ) {
-                        fabWindowOrigin[0] = pos.x
-                        fabWindowOrigin[1] = pos.y
-                        backdropState.invalidate()
-                    }
+    val shadowBaseColor = if (isDarkTheme) Color(0xFF6929F5) else Color(0xFF5925DC)
+
+    // Use a plain Box with an external radial shadow instead of Surface(shadowElevation) so no
+    // hardware shadow caster octagon bleeds through the translucent frosted violet circle.
+    Box(
+        modifier = modifier.then(
+            if (isPerformanceMode) {
+                Modifier
+            } else {
+                Modifier.drawBehind {
+                    val glowRadius = size.minDimension * 0.68f
+                    val glowCenter = Offset(center.x, center.y + 3.dp.toPx())
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            0.0f to shadowBaseColor.copy(alpha = if (isDarkTheme) 0.34f else 0.28f),
+                            0.66f to shadowBaseColor.copy(alpha = if (isDarkTheme) 0.16f else 0.12f),
+                            1.0f to Color.Transparent,
+                            center = glowCenter,
+                            radius = glowRadius
+                        ),
+                        radius = glowRadius,
+                        center = glowCenter
+                    )
                 }
             }
-            .clip(CircleShape)
-            .drawBehind {
-                if (backdropState != null && backdropState.isReady && fabBlurEffect != null) {
-                    @Suppress("UNUSED_VARIABLE")
-                    val version = backdropState.frameVersion
-                    val wPx = size.width.toInt().coerceAtLeast(1)
-                    val hPx = size.height.toInt().coerceAtLeast(1)
-                    val origin = backdropState.originInWindow
-                    val dx = -(fabWindowOrigin[0] - origin.x)
-                    val dy = -(fabWindowOrigin[1] - origin.y)
-                    fabBlurLayer.renderEffect = fabBlurEffect
-                    fabBlurLayer.record(size = IntSize(wPx, hPx)) {
-                        drawRect(color = backdropState.backgroundColor)
-                        translate(left = dx, top = dy) {
-                            drawLayer(backdropState.layer)
-                        }
-                    }
-                    drawLayer(fabBlurLayer)
-                }
-            }
-            .background(fillBrush)
-            .let { base -> if (isPerformanceMode) base else base.background(sheenBrush) }
+        ),
+        contentAlignment = Alignment.Center
     ) {
         Box(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .onGloballyPositioned { coords ->
+                    if (backdropState != null) {
+                        val pos = coords.positionInWindow()
+                        if (abs(fabWindowOrigin[0] - pos.x) > 0.5f ||
+                            abs(fabWindowOrigin[1] - pos.y) > 0.5f
+                        ) {
+                            fabWindowOrigin[0] = pos.x
+                            fabWindowOrigin[1] = pos.y
+                            backdropState.invalidate()
+                        }
+                    }
+                }
+                .clip(CircleShape)
+                .drawBehind {
+                    if (backdropState != null && backdropState.isReady && fabBlurEffect != null) {
+                        @Suppress("UNUSED_VARIABLE")
+                        val version = backdropState.frameVersion
+                        val wPx = size.width.toInt().coerceAtLeast(1)
+                        val hPx = size.height.toInt().coerceAtLeast(1)
+                        val origin = backdropState.originInWindow
+                        val dx = -(fabWindowOrigin[0] - origin.x)
+                        val dy = -(fabWindowOrigin[1] - origin.y)
+                        fabBlurLayer.renderEffect = fabBlurEffect
+                        fabBlurLayer.record(size = IntSize(wPx, hPx)) {
+                            drawRect(color = backdropState.backgroundColor)
+                            translate(left = dx, top = dy) {
+                                drawLayer(backdropState.layer)
+                            }
+                        }
+                        drawLayer(fabBlurLayer)
+                    }
+                }
+                .background(fillBrush)
+                .let { base -> if (isPerformanceMode) base else base.background(sheenBrush) }
+                .clickable(role = Role.Button, onClick = onClick),
             contentAlignment = Alignment.Center
         ) {
             Icon(
