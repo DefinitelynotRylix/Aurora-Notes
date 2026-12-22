@@ -14,6 +14,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -44,13 +45,15 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -233,13 +236,28 @@ fun FloatingSelectionActionBar(
     val selectionCapsuleWindowOrigin = remember { FloatArray(2) }
     val blurRadiusPx = with(density) { 9.dp.toPx() }
     val selectionBlurEffect = remember(blurRadiusPx, supportsLiveBlur) {
-        if (supportsLiveBlur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            android.graphics.RenderEffect
-                .createBlurEffect(blurRadiusPx, blurRadiusPx, android.graphics.Shader.TileMode.CLAMP)
-                .asComposeRenderEffect()
+        if (supportsLiveBlur) {
+            createAuroraBackdropRenderEffect(blurRadiusPx = blurRadiusPx, saturation = 1.48f)
         } else {
             null
         }
+    }
+    val selectionGlowBlurPx = with(density) { 10.dp.toPx() }
+    val selectionGlowYOffsetPx = with(density) { 3.dp.toPx() }
+    val selectionGlowPaint = if (!isPerformanceMode && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        remember { android.graphics.Paint().apply { isAntiAlias = true } }
+    } else {
+        null
+    }
+    val selectionGlowMaskFilter = if (!isPerformanceMode && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        remember(selectionGlowBlurPx) {
+            android.graphics.BlurMaskFilter(
+                selectionGlowBlurPx.coerceAtLeast(1f),
+                android.graphics.BlurMaskFilter.Blur.NORMAL
+            )
+        }
+    } else {
+        null
     }
 
     // Keep track of the last active count so the bar doesn't change width mid-exit when count drops to 0
@@ -289,6 +307,28 @@ fun FloatingSelectionActionBar(
             ),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
+        Box(
+            modifier = Modifier
+                .widthIn(max = barMaxWidth)
+                .fillMaxWidth()
+                .height(if (adaptive.isCompactHeightLandscape) 46.dp else 62.dp)
+                .let { base ->
+                    if (isPerformanceMode) {
+                        base
+                    } else {
+                        base.drawBehind {
+                            drawAuroraSoftGlow(
+                                shape = RoundedCornerShape(100.dp),
+                                color = if (isDarkTheme) Color.Black.copy(alpha = 0.44f) else Color(0xFF5925DC).copy(alpha = 0.16f),
+                                blurRadiusPx = selectionGlowBlurPx,
+                                yOffsetPx = selectionGlowYOffsetPx,
+                                cachedPaint = selectionGlowPaint,
+                                cachedMaskFilter = selectionGlowMaskFilter
+                            )
+                        }
+                    }
+                }
+        ) {
         Surface(
             shape = RoundedCornerShape(100.dp),
             color = Color.Transparent,
@@ -313,9 +353,7 @@ fun FloatingSelectionActionBar(
                 )
             },
             modifier = Modifier
-                .widthIn(max = barMaxWidth)
-                .fillMaxWidth()
-                .height(if (adaptive.isCompactHeightLandscape) 46.dp else 62.dp)
+                .fillMaxSize()
                 .onGloballyPositioned { coords ->
                     val pos = coords.positionInWindow()
                     if (abs(selectionCapsuleWindowOrigin[0] - pos.x) > 0.5f ||
@@ -351,6 +389,19 @@ fun FloatingSelectionActionBar(
                         listOf(pillGlassTop, pillGlassMid, pillGlassBottom)
                     )
                 )
+                .let { base ->
+                    if (isPerformanceMode) {
+                        base
+                    } else {
+                        base.background(
+                            Brush.verticalGradient(
+                                0.0f to Color.White.copy(alpha = if (isDarkTheme) 0.14f else 0.36f),
+                                0.36f to Color.Transparent,
+                                1.0f to Color.Transparent
+                            )
+                        )
+                    }
+                }
         ) {
             Row(
                 modifier = Modifier
@@ -477,6 +528,7 @@ fun FloatingSelectionActionBar(
                     )
                 }
             }
+        }
         }
     }
 }
@@ -707,11 +759,32 @@ fun FloatingPillNavigationBar(
     val glassSheenBrush = remember(isDarkTheme, supportsLiveBlur, isPerformanceMode) {
         Brush.verticalGradient(listOf(glassTopColor, glassMidColor, glassBottomColor))
     }
-    val innerSpecularRimColor = when {
-        isPerformanceMode && isDarkTheme -> Color(0xFF3A2D50)
-        isPerformanceMode -> Color(0xFFDFD3F3)
-        isDarkTheme -> Color(0x2EFFFFFF)
-        else -> Color(0xB8FFFFFF)
+    val innerSpecularBorder = remember(isDarkTheme, isPerformanceMode) {
+        if (isPerformanceMode) {
+            BorderStroke(
+                width = 1.dp,
+                color = if (isDarkTheme) Color(0xFF3A2D50) else Color(0xFFDFD3F3)
+            )
+        } else {
+            BorderStroke(
+                width = 1.dp,
+                brush = Brush.verticalGradient(
+                    if (isDarkTheme) {
+                        listOf(
+                            Color.White.copy(alpha = 0.24f),
+                            Color.White.copy(alpha = 0.06f),
+                            Color.Black.copy(alpha = 0.24f)
+                        )
+                    } else {
+                        listOf(
+                            Color.White.copy(alpha = 0.86f),
+                            Color.White.copy(alpha = 0.22f),
+                            Color(0xFF5925DC).copy(alpha = 0.12f)
+                        )
+                    }
+                )
+            )
+        }
     }
     val unselectedItemColor = if (isDarkTheme) Color(0xFFEBE4FA) else Color(0xFF2B194D)
     val baseRimColor = if (isDarkTheme) Color(0xFFC296FD).copy(alpha = 0.14f) else AuroraRoyalViolet.copy(alpha = 0.14f)
@@ -723,10 +796,8 @@ fun FloatingPillNavigationBar(
     val capsuleWindowOrigin = remember { FloatArray(2) }
     val blurRadiusPx = with(density) { 9.dp.toPx() }
     val pillBlurEffect = remember(blurRadiusPx, supportsLiveBlur) {
-        if (supportsLiveBlur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            android.graphics.RenderEffect
-                .createBlurEffect(blurRadiusPx, blurRadiusPx, android.graphics.Shader.TileMode.CLAMP)
-                .asComposeRenderEffect()
+        if (supportsLiveBlur) {
+            createAuroraBackdropRenderEffect(blurRadiusPx = blurRadiusPx, saturation = 1.48f)
         } else {
             null
         }
@@ -774,6 +845,63 @@ fun FloatingPillNavigationBar(
                         startX = -rimHalfSpanPx,
                         endX = rimHalfSpanPx
                     )
+                    val useNativeBlurGlow = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+                    val shadowBlurPx = 10.dp.toPx()
+                    val shadowYOffsetPx = 3.dp.toPx()
+                    val capsuleShadowColor = if (isDarkTheme) {
+                        Color.Black.copy(alpha = 0.42f)
+                    } else {
+                        Color(0xFF1E1A24).copy(alpha = 0.12f)
+                    }
+                    val capsuleShadowPaint = if (useNativeBlurGlow) {
+                        android.graphics.Paint().apply {
+                            isAntiAlias = true
+                            style = android.graphics.Paint.Style.FILL
+                            setColor(capsuleShadowColor.toArgb())
+                            maskFilter = android.graphics.BlurMaskFilter(
+                                shadowBlurPx.coerceAtLeast(1f),
+                                android.graphics.BlurMaskFilter.Blur.NORMAL
+                            )
+                        }
+                    } else {
+                        null
+                    }
+                    val rimShader = if (useNativeBlurGlow) {
+                        android.graphics.LinearGradient(
+                            -rimHalfSpanPx,
+                            0f,
+                            rimHalfSpanPx,
+                            0f,
+                            intArrayOf(
+                                rimEdgeColor.copy(alpha = 0f).toArgb(),
+                                rimEdgeColor.toArgb(),
+                                rimMidColor.toArgb(),
+                                rimPeakColor.toArgb(),
+                                rimMidColor.toArgb(),
+                                rimEdgeColor.toArgb(),
+                                rimEdgeColor.copy(alpha = 0f).toArgb()
+                            ),
+                            floatArrayOf(0.0f, 0.16f, 0.34f, 0.50f, 0.66f, 0.84f, 1.0f),
+                            android.graphics.Shader.TileMode.CLAMP
+                        )
+                    } else {
+                        null
+                    }
+                    val rimShaderMatrix = if (useNativeBlurGlow) android.graphics.Matrix() else null
+                    val rimGlowPaint = if (useNativeBlurGlow) {
+                        android.graphics.Paint().apply {
+                            isAntiAlias = true
+                            style = android.graphics.Paint.Style.STROKE
+                            strokeWidth = 3.4.dp.toPx()
+                            shader = rimShader
+                            maskFilter = android.graphics.BlurMaskFilter(
+                                3.6.dp.toPx().coerceAtLeast(1f),
+                                android.graphics.BlurMaskFilter.Blur.NORMAL
+                            )
+                        }
+                    } else {
+                        null
+                    }
                     val bounds = FloatArray(2)
 
                     fun resolveGlowCenterX(): Float {
@@ -809,24 +937,51 @@ fun FloatingPillNavigationBar(
                         val glowCenterX = resolveGlowCenterX()
                         val holdT = pillHoldExpandState.value
 
-                        // Thin transparent feathered glow hugging strictly around the capsule border line
-                        translate(left = glowCenterX, top = 0f) {
-                            drawRoundRect(
-                                brush = movingRimBrush,
-                                topLeft = Offset(-glowCenterX + rimInsetPx, rimInsetPx),
-                                size = rimSize,
-                                cornerRadius = rimCornerRadius,
-                                alpha = 0.12f + 0.06f * holdT,
-                                style = glowOuterStroke
-                            )
-                            drawRoundRect(
-                                brush = movingRimBrush,
-                                topLeft = Offset(-glowCenterX + rimInsetPx, rimInsetPx),
-                                size = rimSize,
-                                cornerRadius = rimCornerRadius,
-                                alpha = 0.24f + 0.10f * holdT,
-                                style = glowInnerStroke
-                            )
+                        // Soft ambient drop shadow + feathered Gaussian perimeter glow around the capsule
+                        if (useNativeBlurGlow && capsuleShadowPaint != null && rimGlowPaint != null && rimShader != null && rimShaderMatrix != null) {
+                            drawIntoCanvas { canvas ->
+                                val nativeCanvas = canvas.nativeCanvas
+                                nativeCanvas.drawRoundRect(
+                                    rimInsetPx,
+                                    rimInsetPx + shadowYOffsetPx,
+                                    w - rimInsetPx,
+                                    h - rimInsetPx + shadowYOffsetPx,
+                                    h * 0.5f,
+                                    h * 0.5f,
+                                    capsuleShadowPaint
+                                )
+                                rimShaderMatrix.setTranslate(glowCenterX, 0f)
+                                rimShader.setLocalMatrix(rimShaderMatrix)
+                                rimGlowPaint.alpha = ((0.64f + 0.20f * holdT) * 255f).roundToInt().coerceIn(0, 255)
+                                nativeCanvas.drawRoundRect(
+                                    rimInsetPx,
+                                    rimInsetPx,
+                                    w - rimInsetPx,
+                                    h - rimInsetPx,
+                                    h * 0.5f,
+                                    h * 0.5f,
+                                    rimGlowPaint
+                                )
+                            }
+                        } else {
+                            translate(left = glowCenterX, top = 0f) {
+                                drawRoundRect(
+                                    brush = movingRimBrush,
+                                    topLeft = Offset(-glowCenterX + rimInsetPx, rimInsetPx),
+                                    size = rimSize,
+                                    cornerRadius = rimCornerRadius,
+                                    alpha = 0.14f + 0.06f * holdT,
+                                    style = glowOuterStroke
+                                )
+                                drawRoundRect(
+                                    brush = movingRimBrush,
+                                    topLeft = Offset(-glowCenterX + rimInsetPx, rimInsetPx),
+                                    size = rimSize,
+                                    cornerRadius = rimCornerRadius,
+                                    alpha = 0.28f + 0.10f * holdT,
+                                    style = glowInnerStroke
+                                )
+                            }
                         }
 
                         // Draw the floating Surface and its contents
@@ -861,7 +1016,7 @@ fun FloatingPillNavigationBar(
             contentColor = unselectedItemColor,
             tonalElevation = 0.dp,
             shadowElevation = 0.dp,
-            border = BorderStroke(width = 1.dp, color = innerSpecularRimColor),
+            border = innerSpecularBorder,
             modifier = Modifier
                 .fillMaxSize()
                 .onGloballyPositioned { coords ->
@@ -1045,6 +1200,32 @@ fun FloatingPillNavigationBar(
                                     endY = h
                                 )
                             }
+                            val activePillGlowColor = Color(0xFF6929F5)
+                            val usePillBlurGlow = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+                            val pillGlowBlurPx = 8.dp.toPx()
+                            val pillGlowYOffsetPx = 1.5.dp.toPx()
+                            val pillGlowPaint = if (usePillBlurGlow) {
+                                android.graphics.Paint().apply {
+                                    isAntiAlias = true
+                                    style = android.graphics.Paint.Style.FILL
+                                    maskFilter = android.graphics.BlurMaskFilter(
+                                        pillGlowBlurPx.coerceAtLeast(1f),
+                                        android.graphics.BlurMaskFilter.Blur.NORMAL
+                                    )
+                                }
+                            } else {
+                                null
+                            }
+                            val activePillRimStroke = Stroke(width = 0.85.dp.toPx())
+                            val activePillRimBrush = Brush.verticalGradient(
+                                listOf(
+                                    Color.White.copy(alpha = if (isDarkTheme) 0.24f else 0.34f),
+                                    Color.Transparent,
+                                    Color(0xFFB86BFF).copy(alpha = 0.16f)
+                                ),
+                                startY = 0f,
+                                endY = h
+                            )
                             val bounds = FloatArray(2)
 
                             onDrawBehind {
@@ -1084,6 +1265,39 @@ fun FloatingPillNavigationBar(
                                 val dynamicCornerRadius = CornerRadius(pillHeightPx / 2f, pillHeightPx / 2f)
 
                                 translate(left = clampedLeft, top = vertInset) {
+                                    // Soft violet outer halo dispersing through the frosted shell (skipped in Performance Mode)
+                                    if (!isPerformanceMode) {
+                                        val baseAlpha = (if (isDarkTheme) 0.42f else 0.34f) + 0.12f * holdT
+                                        if (usePillBlurGlow && pillGlowPaint != null) {
+                                            drawIntoCanvas { canvas ->
+                                                pillGlowPaint.setColor(activePillGlowColor.copy(alpha = baseAlpha).toArgb())
+                                                canvas.nativeCanvas.drawRoundRect(
+                                                    0f,
+                                                    pillGlowYOffsetPx,
+                                                    pillWidth,
+                                                    pillHeightPx + pillGlowYOffsetPx,
+                                                    pillHeightPx * 0.5f,
+                                                    pillHeightPx * 0.5f,
+                                                    pillGlowPaint
+                                                )
+                                            }
+                                        } else {
+                                            val glowRadius = (pillWidth.coerceAtLeast(pillHeightPx) * 0.65f).coerceAtLeast(1f)
+                                            val glowCenter = Offset(pillWidth * 0.5f, pillHeightPx * 0.5f + pillGlowYOffsetPx)
+                                            drawRoundRect(
+                                                brush = Brush.radialGradient(
+                                                    0.0f to activePillGlowColor.copy(alpha = baseAlpha * 0.7f),
+                                                    0.65f to activePillGlowColor.copy(alpha = baseAlpha * 0.25f),
+                                                    1.0f to Color.Transparent,
+                                                    center = glowCenter,
+                                                    radius = glowRadius
+                                                ),
+                                                topLeft = Offset(-3.dp.toPx(), -3.dp.toPx() + pillGlowYOffsetPx),
+                                                size = Size(pillWidth + 6.dp.toPx(), pillHeightPx + 6.dp.toPx()),
+                                                cornerRadius = CornerRadius(pillHeightPx * 0.5f + 3.dp.toPx(), pillHeightPx * 0.5f + 3.dp.toPx())
+                                            )
+                                        }
+                                    }
                                     // Semi-translucent vibrant Aurora violet glass tint over the blurred backdrop
                                     drawRoundRect(
                                         brush = fillBrush,
@@ -1091,13 +1305,20 @@ fun FloatingPillNavigationBar(
                                         size = pillSize,
                                         cornerRadius = dynamicCornerRadius
                                     )
-                                    // Soft internal vertical sheen (skipped in Performance Mode)
+                                    // Soft internal vertical sheen + delicate top specular rim (skipped in Performance Mode)
                                     if (!isPerformanceMode) {
                                         drawRoundRect(
                                             brush = sheenBrush,
                                             topLeft = Offset.Zero,
                                             size = pillSize,
                                             cornerRadius = dynamicCornerRadius
+                                        )
+                                        drawRoundRect(
+                                            brush = activePillRimBrush,
+                                            topLeft = Offset.Zero,
+                                            size = pillSize,
+                                            cornerRadius = dynamicCornerRadius,
+                                            style = activePillRimStroke
                                         )
                                     }
                                 }
@@ -1210,13 +1431,28 @@ fun FrostedAuroraFab(
     val fabWindowOrigin = remember { FloatArray(2) }
     val blurRadiusPx = with(density) { 9.dp.toPx() }
     val fabBlurEffect = remember(blurRadiusPx, supportsLiveBlur) {
-        if (supportsLiveBlur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            android.graphics.RenderEffect
-                .createBlurEffect(blurRadiusPx, blurRadiusPx, android.graphics.Shader.TileMode.CLAMP)
-                .asComposeRenderEffect()
+        if (supportsLiveBlur) {
+            createAuroraBackdropRenderEffect(blurRadiusPx = blurRadiusPx, saturation = 1.50f)
         } else {
             null
         }
+    }
+    val fabGlowBlurPx = with(density) { 12.dp.toPx() }
+    val fabGlowYOffsetPx = with(density) { 3.5.dp.toPx() }
+    val fabGlowPaint = if (!isPerformanceMode && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        remember { android.graphics.Paint().apply { isAntiAlias = true } }
+    } else {
+        null
+    }
+    val fabGlowMaskFilter = if (!isPerformanceMode && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        remember(fabGlowBlurPx) {
+            android.graphics.BlurMaskFilter(
+                fabGlowBlurPx.coerceAtLeast(1f),
+                android.graphics.BlurMaskFilter.Blur.NORMAL
+            )
+        }
+    } else {
+        null
     }
 
     val glassColors = when {
@@ -1260,29 +1496,33 @@ fun FrostedAuroraFab(
     val fillBrush = remember(glassColors) {
         Brush.linearGradient(colors = glassColors)
     }
+    val fabSpecularRimBrush = remember(isDarkTheme) {
+        Brush.verticalGradient(
+            listOf(
+                Color.White.copy(alpha = if (isDarkTheme) 0.30f else 0.38f),
+                Color.Transparent,
+                Color(0xFFB86BFF).copy(alpha = 0.22f)
+            )
+        )
+    }
 
-    val shadowBaseColor = if (isDarkTheme) Color(0xFF6929F5) else Color(0xFF5925DC)
+    val shadowBaseColor = Color(0xFF6929F5)
 
-    // Use a plain Box with an external radial shadow instead of Surface(shadowElevation) so no
-    // hardware shadow caster octagon bleeds through the translucent frosted violet circle.
+    // Use a plain Box with a feathered Gaussian BlurMaskFilter glow instead of Surface(shadowElevation)
+    // so no hardware shadow caster octagon bleeds through the translucent frosted violet circle.
     Box(
         modifier = modifier.then(
             if (isPerformanceMode) {
                 Modifier
             } else {
                 Modifier.drawBehind {
-                    val glowRadius = size.minDimension * 0.68f
-                    val glowCenter = Offset(center.x, center.y + 3.dp.toPx())
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            0.0f to shadowBaseColor.copy(alpha = if (isDarkTheme) 0.34f else 0.28f),
-                            0.66f to shadowBaseColor.copy(alpha = if (isDarkTheme) 0.16f else 0.12f),
-                            1.0f to Color.Transparent,
-                            center = glowCenter,
-                            radius = glowRadius
-                        ),
-                        radius = glowRadius,
-                        center = glowCenter
+                    drawAuroraSoftGlow(
+                        shape = CircleShape,
+                        color = shadowBaseColor.copy(alpha = if (isDarkTheme) 0.50f else 0.42f),
+                        blurRadiusPx = fabGlowBlurPx,
+                        yOffsetPx = fabGlowYOffsetPx,
+                        cachedPaint = fabGlowPaint,
+                        cachedMaskFilter = fabGlowMaskFilter
                     )
                 }
             }
@@ -1325,7 +1565,15 @@ fun FrostedAuroraFab(
                     }
                 }
                 .background(fillBrush)
-                .let { base -> if (isPerformanceMode) base else base.background(sheenBrush) }
+                .let { base ->
+                    if (isPerformanceMode) {
+                        base
+                    } else {
+                        base
+                            .background(sheenBrush)
+                            .border(width = 1.dp, brush = fabSpecularRimBrush, shape = CircleShape)
+                    }
+                }
                 .clickable(role = Role.Button, onClick = onClick),
             contentAlignment = Alignment.Center
         ) {

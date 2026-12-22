@@ -4,8 +4,6 @@ import {
   FileText,
   Maximize2,
   Plus,
-  Send,
-  Tag,
 } from 'lucide-react';
 
 interface QuickCaptureBarProps {
@@ -92,19 +90,19 @@ export const QuickCaptureBar: React.FC<QuickCaptureBarProps> = ({
     return (
       <div
         data-testid="quick-capture-collapsed"
-        className={`aurora-glass-neutral w-full rounded-xl flex items-center justify-between gap-1.5 transition-all ${
-          compact ? 'px-2 py-0.5 mb-1.5' : 'px-2.5 py-1 mb-2'
+        className={`w-full border-y border-[#E4D9F4]/80 dark:border-[#2D233D]/80 flex items-center justify-between gap-2 transition-colors ${
+          compact ? 'px-1 py-1 mb-2' : 'px-1 py-1.5 mb-2.5'
         }`}
       >
         <button
           type="button"
           data-testid="quick-capture-trigger"
           onClick={() => openMode(false)}
-          className="flex-1 min-w-0 flex items-center gap-1.5 text-left text-[12px] font-medium text-[#797487] dark:text-[#A39BAC] hover:text-[#1E1A24] dark:hover:text-[#F7EEFC] cursor-pointer py-0.5"
+          className="flex-1 min-w-0 min-h-[30px] flex items-center gap-2 text-left text-[13px] font-medium text-[#797487] dark:text-[#A39BAC] hover:text-[#1E1A24] dark:hover:text-[#F7EEFC] cursor-pointer transition-colors"
         >
-          <Plus className="w-3.5 h-3.5 text-[#5925DC] dark:text-[#C296FD] shrink-0" />
+          <Plus className="w-4 h-4 text-[#5925DC] dark:text-[#C296FD] shrink-0" />
           <span className="truncate">
-            {activeTag ? `Quick note in #${activeTag}...` : 'Quick note...'}
+            {activeTag ? `Quick note in #${activeTag}` : 'Quick note'}
           </span>
         </button>
 
@@ -114,9 +112,9 @@ export const QuickCaptureBar: React.FC<QuickCaptureBarProps> = ({
           onClick={() => openMode(true)}
           aria-label="New quick checklist"
           title="New quick checklist"
-          className="w-6 h-6 rounded-lg text-[#5925DC] dark:text-[#C296FD] flex items-center justify-center hover:bg-[#F4EBFF]/70 dark:hover:bg-[#2B1E3E]/70 active:scale-95 transition-all cursor-pointer shrink-0"
+          className="w-7 h-7 flex items-center justify-center text-[#797487] dark:text-[#A39BAC] hover:text-[#5925DC] dark:hover:text-[#C296FD] active:scale-95 transition-colors cursor-pointer shrink-0"
         >
-          <CheckSquare className="w-3.5 h-3.5" />
+          <CheckSquare className="w-4 h-4" />
         </button>
       </div>
     );
@@ -126,9 +124,9 @@ export const QuickCaptureBar: React.FC<QuickCaptureBarProps> = ({
     <form
       onSubmit={handleSubmit}
       data-testid="quick-capture-expanded"
-      className="aurora-glass-neutral w-full rounded-xl px-2.5 py-2 mb-2 space-y-1.5 transition-all"
+      className="w-full border-y border-[#E4D9F4] dark:border-[#2D233D] px-1 py-2.5 mb-2.5 space-y-2 transition-colors"
     >
-      <div className="flex items-center gap-1.5">
+      <div className="flex items-center gap-2">
         <input
           ref={titleInputRef}
           type="text"
@@ -146,9 +144,9 @@ export const QuickCaptureBar: React.FC<QuickCaptureBarProps> = ({
               }
             }
           }}
-          placeholder={isChecklist ? 'Checklist title (optional)' : 'Title (optional)'}
+          placeholder={isChecklist ? 'Checklist title' : 'Title (optional)'}
           data-testid="quick-capture-title-input"
-          className="flex-1 min-w-0 bg-transparent text-[12.5px] font-semibold text-[#1E1A24] dark:text-[#F7EEFC] placeholder:text-[#968FA3] dark:placeholder:text-[#7D758D] focus:outline-none"
+          className="flex-1 min-w-0 bg-transparent text-[13px] font-semibold text-[#1E1A24] dark:text-[#F7EEFC] placeholder:text-[#968FA3] dark:placeholder:text-[#7D758D] focus:outline-none"
         />
 
         <button
@@ -156,9 +154,9 @@ export const QuickCaptureBar: React.FC<QuickCaptureBarProps> = ({
           onClick={handleExpandEditor}
           aria-label="Open in full editor"
           title="Open in full editor"
-          className="p-1 rounded-md text-[#797487] dark:text-[#A39BAC] hover:text-[#5925DC] dark:hover:text-[#C296FD] hover:bg-[#F4EBFF]/60 dark:hover:bg-[#2B1E3E]/60 cursor-pointer"
+          className="w-7 h-7 flex items-center justify-center text-[#797487] dark:text-[#A39BAC] hover:text-[#5925DC] dark:hover:text-[#C296FD] transition-colors cursor-pointer shrink-0"
         >
-          <Maximize2 className="w-3 h-3" />
+          <Maximize2 className="w-3.5 h-3.5" />
         </button>
       </div>
 
@@ -178,48 +176,43 @@ export const QuickCaptureBar: React.FC<QuickCaptureBarProps> = ({
             handleSubmit();
           }
         }}
-        placeholder={
-          isChecklist
-            ? 'One item per line...'
-            : 'Write a quick note... (Ctrl+Enter to save)'
-        }
+        placeholder={isChecklist ? 'One item per line...' : 'Write a note...'}
         data-testid="quick-capture-body-input"
-        className="w-full resize-none overflow-y-auto max-h-[120px] bg-transparent text-[12px] leading-snug text-[#2D2738] dark:text-[#E8DEF8] placeholder:text-[#968FA3] dark:placeholder:text-[#7D758D] focus:outline-none"
+        className="w-full resize-none overflow-y-auto max-h-[120px] bg-transparent text-[12.5px] leading-snug text-[#2D2738] dark:text-[#E8DEF8] placeholder:text-[#968FA3] dark:placeholder:text-[#7D758D] focus:outline-none"
       />
 
-      <div className="flex items-center justify-between gap-2 pt-1 border-t border-[#EADBFC]/60 dark:border-[#322742]/80">
-        <div className="flex items-center gap-1 min-w-0">
+      <div className="flex items-center justify-between gap-2 pt-1">
+        <div className="flex items-center gap-2 min-w-0 text-[11px]">
           <button
             type="button"
             onClick={() => setIsChecklist((prev) => !prev)}
             data-testid="quick-capture-mode-toggle"
-            className={`px-2 py-0.5 rounded-md text-[10.5px] font-semibold flex items-center gap-1 transition-all cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
               isChecklist
-                ? 'aurora-glass-tinted text-[#5925DC] dark:text-[#C296FD]'
+                ? 'text-[#5925DC] dark:text-[#C296FD]'
                 : 'text-[#797487] dark:text-[#A39BAC] hover:text-[#5925DC] dark:hover:text-[#C296FD]'
             }`}
           >
             {isChecklist ? (
-              <CheckSquare className="w-3 h-3" />
+              <CheckSquare className="w-3.5 h-3.5" />
             ) : (
-              <FileText className="w-3 h-3" />
+              <FileText className="w-3.5 h-3.5" />
             )}
             <span>{isChecklist ? 'Checklist' : 'Note'}</span>
           </button>
 
           {activeTag && (
-            <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-[#F4EBFF] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD] text-[10px] font-semibold truncate max-w-[110px]">
-              <Tag className="w-2.5 h-2.5 shrink-0" />
-              <span className="truncate">#{activeTag}</span>
+            <span className="text-[#797487] dark:text-[#A39BAC] font-medium truncate">
+              · #{activeTag}
             </span>
           )}
         </div>
 
-        <div className="flex items-center gap-1 shrink-0">
+        <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={resetForm}
-            className="px-2 py-1 rounded-lg text-[11px] font-semibold text-[#797487] dark:text-[#A39BAC] hover:text-[#1E1A24] dark:hover:text-[#F7EEFC] cursor-pointer"
+            className="px-2 py-1 text-[11.5px] font-semibold text-[#797487] dark:text-[#A39BAC] hover:text-[#1E1A24] dark:hover:text-[#F7EEFC] transition-colors cursor-pointer"
           >
             Cancel
           </button>
@@ -227,14 +220,13 @@ export const QuickCaptureBar: React.FC<QuickCaptureBarProps> = ({
             type="submit"
             disabled={!hasDraft}
             data-testid="quick-capture-save-btn"
-            className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold flex items-center gap-1 transition-all ${
+            className={`px-3.5 py-1 rounded-xl text-[11.5px] font-bold transition-all ${
               hasDraft
-                ? 'aurora-glass-accent text-white active:scale-95 cursor-pointer'
-                : 'bg-[#F4EBFF]/60 dark:bg-[#2B1E3E]/60 text-[#968FA3] dark:text-[#6E6580] cursor-not-allowed'
+                ? 'aurora-glass-neutral text-[#5925DC] dark:text-[#C296FD] hover:brightness-[1.04] active:scale-95 cursor-pointer'
+                : 'text-[#968FA3] dark:text-[#6E6580] opacity-60 cursor-not-allowed'
             }`}
           >
-            <Send className="w-2.5 h-2.5" />
-            <span>Save</span>
+            Save
           </button>
         </div>
       </div>

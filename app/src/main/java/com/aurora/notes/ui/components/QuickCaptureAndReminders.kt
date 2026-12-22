@@ -31,7 +31,6 @@ import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Send
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -108,281 +107,243 @@ fun QuickCaptureBar(
         reset()
     }
 
-    if (!isExpanded) {
-        Row(
-            modifier = modifier
-                .fillMaxWidth()
-                .frostedAuroraSurface(
-                    shape = RoundedCornerShape(12.dp),
-                    variant = FrostedGlassVariant.NEUTRAL,
-                    borderWidth = 0.75.dp
-                )
-                .padding(
-                    horizontal = if (compact) 8.dp else 10.dp,
-                    vertical = if (compact) 4.dp else 5.dp
-                ),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .clickable {
-                        isChecklist = false
-                        isExpanded = true
-                    },
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Add,
-                    contentDescription = "Quick note",
-                    tint = accentColor,
-                    modifier = Modifier.size(16.dp)
-                )
-                Text(
-                    text = if (activeTag.isNotEmpty()) "Quick note in #$activeTag..." else "Quick note...",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = placeholderColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
+    val dividerColor = if (isDarkTheme) Color(0xFF2D233D) else Color(0xFFE4D9F4)
 
-            Box(
-                modifier = Modifier
-                    .size(24.dp)
-                    .clickable {
-                        isChecklist = true
-                        isExpanded = true
-                    },
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Default.CheckBox,
-                    contentDescription = "New quick checklist",
-                    tint = accentColor,
-                    modifier = Modifier.size(15.dp)
-                )
-            }
-        }
-    } else {
-        Column(
-            modifier = modifier
-                .fillMaxWidth()
-                .frostedAuroraSurface(
-                    shape = RoundedCornerShape(12.dp),
-                    variant = FrostedGlassVariant.NEUTRAL,
-                    borderWidth = 0.75.dp
-                )
-                .padding(horizontal = 10.dp, vertical = 7.dp),
-            verticalArrangement = Arrangement.spacedBy(5.dp)
-        ) {
+    if (!isExpanded) {
+        Column(modifier = modifier.fillMaxWidth()) {
+            HorizontalDivider(thickness = 0.75.dp, color = dividerColor.copy(alpha = 0.8f))
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        horizontal = 4.dp,
+                        vertical = if (compact) 6.dp else 8.dp
+                    ),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Box(modifier = Modifier.weight(1f)) {
-                    if (title.isEmpty()) {
-                        Text(
-                            text = if (isChecklist) "Checklist title (optional)" else "Title (optional)",
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = placeholderColor
-                        )
-                    }
-                    BasicTextField(
-                        value = title,
-                        onValueChange = { title = it },
-                        singleLine = true,
-                        cursorBrush = SolidColor(accentColor),
-                        textStyle = TextStyle(
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        ),
-                        keyboardOptions = KeyboardOptions(
-                            imeAction = if (isChecklist) ImeAction.Next else ImeAction.Done
-                        ),
-                        keyboardActions = KeyboardActions(
-                            onDone = { if (hasDraft) submit() }
-                        ),
-                        modifier = Modifier.fillMaxWidth()
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable {
+                            isChecklist = false
+                            isExpanded = true
+                        },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Add,
+                        contentDescription = "Quick note",
+                        tint = accentColor,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = if (activeTag.isNotEmpty()) "Quick note in #$activeTag" else "Quick note",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = placeholderColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
 
                 Box(
                     modifier = Modifier
-                        .size(22.dp)
+                        .size(28.dp)
                         .clickable {
-                            onExpandToEditor(
-                                QuickCaptureDraft(
-                                    title = title.trim(),
-                                    content = body,
-                                    isChecklist = isChecklist,
-                                    tag = activeTag
-                                )
-                            )
-                            reset()
+                            isChecklist = true
+                            isExpanded = true
                         },
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Default.OpenInFull,
-                        contentDescription = "Open in full editor",
+                        imageVector = Icons.Default.CheckBox,
+                        contentDescription = "New quick checklist",
                         tint = placeholderColor,
-                        modifier = Modifier.size(13.dp)
+                        modifier = Modifier.size(16.dp)
                     )
                 }
             }
-
-            Box(modifier = Modifier.fillMaxWidth()) {
-                if (body.isEmpty()) {
-                    Text(
-                        text = if (isChecklist) "One item per line..." else "Write a quick note...",
-                        fontSize = 12.sp,
-                        color = placeholderColor
-                    )
-                }
-                BasicTextField(
-                    value = body,
-                    onValueChange = { body = it },
-                    minLines = if (isChecklist) 2 else 1,
-                    maxLines = 4,
-                    cursorBrush = SolidColor(accentColor),
-                    textStyle = TextStyle(
-                        fontSize = 12.sp,
-                        lineHeight = 16.sp,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.9f)
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-
-            HorizontalDivider(
-                thickness = 0.6.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+            HorizontalDivider(thickness = 0.75.dp, color = dividerColor.copy(alpha = 0.8f))
+        }
+    } else {
+        Column(modifier = modifier.fillMaxWidth()) {
+            HorizontalDivider(thickness = 0.85.dp, color = dividerColor)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(7.dp)
             ) {
                 Row(
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    Box(modifier = Modifier.weight(1f)) {
+                        if (title.isEmpty()) {
+                            Text(
+                                text = if (isChecklist) "Checklist title" else "Title (optional)",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = placeholderColor
+                            )
+                        }
+                        BasicTextField(
+                            value = title,
+                            onValueChange = { title = it },
+                            singleLine = true,
+                            cursorBrush = SolidColor(accentColor),
+                            textStyle = TextStyle(
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            ),
+                            keyboardOptions = KeyboardOptions(
+                                imeAction = if (isChecklist) ImeAction.Next else ImeAction.Done
+                            ),
+                            keyboardActions = KeyboardActions(
+                                onDone = { if (hasDraft) submit() }
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+
                     Box(
                         modifier = Modifier
-                            .let { base ->
-                                if (isChecklist) {
-                                    base.frostedAuroraSurface(
-                                        shape = RoundedCornerShape(7.dp),
-                                        variant = FrostedGlassVariant.TINTED,
-                                        borderWidth = 0.65.dp
+                            .size(28.dp)
+                            .clickable {
+                                onExpandToEditor(
+                                    QuickCaptureDraft(
+                                        title = title.trim(),
+                                        content = body,
+                                        isChecklist = isChecklist,
+                                        tag = activeTag
                                     )
-                                } else {
-                                    base
-                                }
-                            }
-                            .clickable { isChecklist = !isChecklist }
-                            .padding(horizontal = 6.dp, vertical = 3.dp)
+                                )
+                                reset()
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.OpenInFull,
+                            contentDescription = "Open in full editor",
+                            tint = placeholderColor,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                }
+
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    if (body.isEmpty()) {
+                        Text(
+                            text = if (isChecklist) "One item per line..." else "Write a note...",
+                            fontSize = 12.5.sp,
+                            color = placeholderColor
+                        )
+                    }
+                    BasicTextField(
+                        value = body,
+                        onValueChange = { body = it },
+                        minLines = if (isChecklist) 2 else 1,
+                        maxLines = 4,
+                        cursorBrush = SolidColor(accentColor),
+                        textStyle = TextStyle(
+                            fontSize = 12.5.sp,
+                            lineHeight = 17.sp,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.9f)
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Row(
+                            modifier = Modifier
+                                .clickable { isChecklist = !isChecklist }
+                                .padding(vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
                             Icon(
                                 imageVector = if (isChecklist) Icons.Default.CheckBox else Icons.Default.Description,
                                 contentDescription = null,
                                 tint = if (isChecklist) accentColor else placeholderColor,
-                                modifier = Modifier.size(12.dp)
+                                modifier = Modifier.size(14.dp)
                             )
                             Text(
                                 text = if (isChecklist) "Checklist" else "Note",
-                                fontSize = 10.5.sp,
+                                fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = if (isChecklist) accentColor else placeholderColor
                             )
                         }
-                    }
 
-                    if (activeTag.isNotEmpty()) {
-                        Box(
-                            modifier = Modifier
-                                .background(
-                                    color = accentColor.copy(alpha = if (isDarkTheme) 0.16f else 0.10f),
-                                    shape = RoundedCornerShape(6.dp)
-                                )
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
-                        ) {
+                        if (activeTag.isNotEmpty()) {
                             Text(
-                                text = "#$activeTag",
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = accentColor,
+                                text = "· #$activeTag",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = placeholderColor,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
-                }
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Text(
-                        text = "Cancel",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = placeholderColor,
-                        modifier = Modifier
-                            .clickable { reset() }
-                            .padding(horizontal = 7.dp, vertical = 4.dp)
-                    )
-                    Box(
-                        modifier = Modifier
-                            .let { base ->
-                                if (hasDraft) {
-                                    base.frostedAuroraSurface(
-                                        shape = RoundedCornerShape(8.dp),
-                                        variant = FrostedGlassVariant.ACCENT,
-                                        borderWidth = 0.65.dp
-                                    )
-                                } else {
-                                    base.background(
-                                        color = accentColor.copy(alpha = 0.14f),
-                                        shape = RoundedCornerShape(8.dp)
-                                    )
-                                }
-                            }
-                            .clickable(enabled = hasDraft) { submit() }
-                            .padding(horizontal = 9.dp, vertical = 4.dp)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        Text(
+                            text = "Cancel",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = placeholderColor,
+                            modifier = Modifier
+                                .clickable { reset() }
+                                .padding(horizontal = 6.dp, vertical = 5.dp)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .let { base ->
+                                    if (hasDraft) {
+                                        base.frostedAuroraSurface(
+                                            shape = RoundedCornerShape(10.dp),
+                                            variant = FrostedGlassVariant.NEUTRAL,
+                                            borderWidth = 0.85.dp
+                                        )
+                                    } else {
+                                        base
+                                    }
+                                }
+                                .clickable(enabled = hasDraft) { submit() }
+                                .padding(horizontal = 12.dp, vertical = 5.dp),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.Send,
-                                contentDescription = "Save quick note",
-                                tint = if (hasDraft) Color.White else placeholderColor,
-                                modifier = Modifier.size(11.dp)
-                            )
                             Text(
                                 text = "Save",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (hasDraft) Color.White else placeholderColor
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (hasDraft) accentColor else placeholderColor.copy(alpha = 0.55f)
                             )
                         }
                     }
                 }
             }
+            HorizontalDivider(thickness = 0.85.dp, color = dividerColor)
         }
     }
 }
