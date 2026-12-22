@@ -96,12 +96,12 @@ export const SortMenuRollableButton: React.FC<SortMenuRollableButtonProps> = ({
         data-testid="sort-menu-trigger"
         data-sort-option={sortOption}
         title={`Sort notes (${currentMeta.label})`}
-        className={`relative rounded-xl border transition-all shadow-xs cursor-pointer active:scale-95 ${
+        className={`relative rounded-xl transition-all cursor-pointer active:scale-95 ${
           compact ? 'p-1.5' : 'p-2'
         } ${
           isOpen || isCustomSortActive
-            ? 'bg-[#F4EBFF] dark:bg-[#2B1E3E] border-[#5925DC]/45 dark:border-[#C296FD]/45 text-[#5925DC] dark:text-[#C296FD]'
-            : 'bg-white/90 dark:bg-[#1B1524] border-[#EADBFC] dark:border-[#322742] text-[#484455] dark:text-[#A39BAC] hover:text-[#5925DC] dark:hover:text-[#C296FD]'
+            ? 'aurora-glass-tinted text-[#5925DC] dark:text-[#C296FD]'
+            : 'aurora-glass-neutral text-[#484455] dark:text-[#A39BAC] hover:text-[#5925DC] dark:hover:text-[#C296FD]'
         }`}
       >
         <ArrowUpDown className={compact ? 'w-3.5 h-3.5' : 'w-4 h-4'} />

@@ -78,6 +78,8 @@ import com.aurora.notes.model.NoteType
 import com.aurora.notes.ui.components.AnimatedBottomPillBar
 import com.aurora.notes.ui.components.AuroraBackdropState
 import com.aurora.notes.ui.components.FrostedAuroraFab
+import com.aurora.notes.ui.components.FrostedGlassVariant
+import com.aurora.notes.ui.components.frostedAuroraSurface
 import com.aurora.notes.ui.components.LocalAuroraBackdropState
 import com.aurora.notes.ui.components.SelectionActionBarState
 import com.aurora.notes.ui.components.rememberAuroraAdaptiveLayout
@@ -1536,15 +1538,17 @@ private fun AuroraFabHost(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     // Handwritten Note Option
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, AuroraRoyalViolet.copy(alpha = 0.5f)),
-                        shadowElevation = 6.dp,
-                        modifier = Modifier.clickable {
-                            isExpanded = false
-                            onCreateHandwritingNote()
-                        }
+                    Box(
+                        modifier = Modifier
+                            .frostedAuroraSurface(
+                                shape = RoundedCornerShape(16.dp),
+                                variant = FrostedGlassVariant.NEUTRAL,
+                                borderWidth = 1.dp
+                            )
+                            .clickable {
+                                isExpanded = false
+                                onCreateHandwritingNote()
+                            }
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -1558,33 +1562,38 @@ private fun AuroraFabHost(
                                 )
                             )
                             Spacer(modifier = Modifier.width(10.dp))
-                            Surface(
-                                shape = CircleShape,
-                                color = AuroraRoyalViolet,
-                                modifier = Modifier.size(32.dp)
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .frostedAuroraSurface(
+                                        shape = CircleShape,
+                                        variant = FrostedGlassVariant.ACCENT,
+                                        borderWidth = 0.75.dp
+                                    ),
+                                contentAlignment = Alignment.Center
                             ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        Icons.Default.Brush,
-                                        contentDescription = "Handwritten Note",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(17.dp)
-                                    )
-                                }
+                                Icon(
+                                    Icons.Default.Brush,
+                                    contentDescription = "Handwritten Note",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(17.dp)
+                                )
                             }
                         }
                     }
 
                     // Text Note Option
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, AuroraRoyalViolet.copy(alpha = 0.5f)),
-                        shadowElevation = 6.dp,
-                        modifier = Modifier.clickable {
-                            isExpanded = false
-                            onCreateTextNote()
-                        }
+                    Box(
+                        modifier = Modifier
+                            .frostedAuroraSurface(
+                                shape = RoundedCornerShape(16.dp),
+                                variant = FrostedGlassVariant.NEUTRAL,
+                                borderWidth = 1.dp
+                            )
+                            .clickable {
+                                isExpanded = false
+                                onCreateTextNote()
+                            }
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -1598,19 +1607,22 @@ private fun AuroraFabHost(
                                 )
                             )
                             Spacer(modifier = Modifier.width(10.dp))
-                            Surface(
-                                shape = CircleShape,
-                                color = AuroraRoyalViolet,
-                                modifier = Modifier.size(32.dp)
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .frostedAuroraSurface(
+                                        shape = CircleShape,
+                                        variant = FrostedGlassVariant.ACCENT,
+                                        borderWidth = 0.75.dp
+                                    ),
+                                contentAlignment = Alignment.Center
                             ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        Icons.Default.Edit,
-                                        contentDescription = "Text Note",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(17.dp)
-                                    )
-                                }
+                                Icon(
+                                    Icons.Default.Edit,
+                                    contentDescription = "Text Note",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(17.dp)
+                                )
                             }
                         }
                     }
@@ -2074,15 +2086,17 @@ private fun HiddenSpaceFabHost(
                     horizontalAlignment = Alignment.End,
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, AuroraRoyalViolet.copy(alpha = 0.5f)),
-                        shadowElevation = 6.dp,
-                        modifier = Modifier.clickable {
-                            isExpanded = false
-                            onCreateHandwritingNote()
-                        }
+                    Box(
+                        modifier = Modifier
+                            .frostedAuroraSurface(
+                                shape = RoundedCornerShape(16.dp),
+                                variant = FrostedGlassVariant.NEUTRAL,
+                                borderWidth = 1.dp
+                            )
+                            .clickable {
+                                isExpanded = false
+                                onCreateHandwritingNote()
+                            }
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -2096,32 +2110,37 @@ private fun HiddenSpaceFabHost(
                                 )
                             )
                             Spacer(modifier = Modifier.width(10.dp))
-                            Surface(
-                                shape = CircleShape,
-                                color = AuroraRoyalViolet,
-                                modifier = Modifier.size(32.dp)
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .frostedAuroraSurface(
+                                        shape = CircleShape,
+                                        variant = FrostedGlassVariant.ACCENT,
+                                        borderWidth = 0.75.dp
+                                    ),
+                                contentAlignment = Alignment.Center
                             ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        Icons.Default.Brush,
-                                        contentDescription = "Handwritten Note",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(17.dp)
-                                    )
-                                }
+                                Icon(
+                                    Icons.Default.Brush,
+                                    contentDescription = "Handwritten Note",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(17.dp)
+                                )
                             }
                         }
                     }
 
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, AuroraRoyalViolet.copy(alpha = 0.5f)),
-                        shadowElevation = 6.dp,
-                        modifier = Modifier.clickable {
-                            isExpanded = false
-                            onCreateTextNote()
-                        }
+                    Box(
+                        modifier = Modifier
+                            .frostedAuroraSurface(
+                                shape = RoundedCornerShape(16.dp),
+                                variant = FrostedGlassVariant.NEUTRAL,
+                                borderWidth = 1.dp
+                            )
+                            .clickable {
+                                isExpanded = false
+                                onCreateTextNote()
+                            }
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -2135,19 +2154,22 @@ private fun HiddenSpaceFabHost(
                                 )
                             )
                             Spacer(modifier = Modifier.width(10.dp))
-                            Surface(
-                                shape = CircleShape,
-                                color = AuroraRoyalViolet,
-                                modifier = Modifier.size(32.dp)
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .frostedAuroraSurface(
+                                        shape = CircleShape,
+                                        variant = FrostedGlassVariant.ACCENT,
+                                        borderWidth = 0.75.dp
+                                    ),
+                                contentAlignment = Alignment.Center
                             ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        Icons.Default.Edit,
-                                        contentDescription = "Text Note",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(17.dp)
-                                    )
-                                }
+                                Icon(
+                                    Icons.Default.Edit,
+                                    contentDescription = "Text Note",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(17.dp)
+                                )
                             }
                         }
                     }

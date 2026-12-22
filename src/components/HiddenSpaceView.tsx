@@ -315,7 +315,7 @@ export const HiddenSpaceView: React.FC<HiddenSpaceViewProps> = ({
             data-testid="hidden-create-handwriting-btn"
             aria-label="Create hidden handwritten note"
             onClick={onCreateHandwritingNote}
-            className={`rounded-full bg-white/95 dark:bg-[#1B1524]/95 text-[#5925DC] dark:text-[#C296FD] border border-[#D6BBFB] dark:border-[#7D49D4] shadow-[0_8px_24px_rgba(89,37,220,0.22)] font-bold flex items-center gap-2 hover:bg-[#F4EBFF] dark:hover:bg-[#2B1E3E] active:scale-95 transition-all cursor-pointer ${
+            className={`aurora-glass-tinted rounded-full text-[#5925DC] dark:text-[#C296FD] font-bold flex items-center gap-2 hover:brightness-[1.04] active:scale-95 transition-all cursor-pointer ${
               compactLandscape ? 'h-11 px-3.5 text-xs' : 'h-12 px-4 text-xs'
             }`}
           >
@@ -328,7 +328,7 @@ export const HiddenSpaceView: React.FC<HiddenSpaceViewProps> = ({
             data-testid="hidden-create-regular-btn"
             aria-label="Create hidden regular note"
             onClick={onCreateRegularNote}
-            className={`rounded-full bg-gradient-to-tr from-[#5925DC] via-[#7B35E8] to-[#9B51E0] dark:from-[#7839EE] dark:via-[#9D5AF5] dark:to-[#C296FD] text-white border border-white/30 shadow-[0_8px_24px_rgba(89,37,220,0.45)] font-bold flex items-center gap-2 active:scale-95 transition-all cursor-pointer ${
+            className={`aurora-glass-accent rounded-full text-white font-bold flex items-center gap-2 active:scale-95 transition-all cursor-pointer ${
               compactLandscape ? 'h-11 px-3.5 text-xs' : 'h-12 px-4.5 text-xs'
             }`}
           >

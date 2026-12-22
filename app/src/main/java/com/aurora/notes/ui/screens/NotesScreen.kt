@@ -44,12 +44,15 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.aurora.notes.model.Note
+import com.aurora.notes.ui.components.FrostedAuroraSwitch
+import com.aurora.notes.ui.components.FrostedGlassVariant
 import com.aurora.notes.ui.components.MorphingNotesGrid
 import com.aurora.notes.ui.components.NoteCard
 import com.aurora.notes.ui.components.SelectionActionBarState
 import com.aurora.notes.ui.components.ShareNoteDialog
 import com.aurora.notes.ui.components.SortMenuRollableButton
 import com.aurora.notes.ui.components.ViewModeRollableButton
+import com.aurora.notes.ui.components.frostedAuroraSurface
 import com.aurora.notes.ui.components.rememberAuroraAdaptiveLayout
 import com.aurora.notes.util.NoteSortOption
 import com.aurora.notes.util.ReminderFilterMode
@@ -598,7 +601,7 @@ fun NotesScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text("Pin note to top", fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                        Switch(
+                        FrostedAuroraSwitch(
                             checked = detailsIsPinned,
                             onCheckedChange = { detailsIsPinned = it }
                         )
@@ -1352,36 +1355,36 @@ fun NotesScreen(
                                 letterSpacing = 0.8.sp,
                                 color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
                             )
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = MaterialTheme.colorScheme.surface,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
+                            Box(
                                 modifier = Modifier
                                     .size(24.dp)
-                                    .clickable { onSetTagsRailExpanded(false) }
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Default.ChevronLeft,
-                                        contentDescription = "Hide tags",
-                                        tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f),
-                                        modifier = Modifier.size(16.dp)
+                                    .frostedAuroraSurface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        variant = FrostedGlassVariant.NEUTRAL,
+                                        borderWidth = 1.dp
                                     )
-                                }
+                                    .clickable { onSetTagsRailExpanded(false) },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.ChevronLeft,
+                                    contentDescription = "Hide tags",
+                                    tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f),
+                                    modifier = Modifier.size(16.dp)
+                                )
                             }
                         }
 
                         // "All" Button
                         val isAllSelected = selectedCategory.equals("All", ignoreCase = true) && reminderFilter == ReminderFilterMode.ALL
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = if (isAllSelected) AuroraRoyalViolet else MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(
-                                1.dp,
-                                if (isAllSelected) AuroraRoyalViolet else MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
-                            ),
+                        Box(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .frostedAuroraSurface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    variant = if (isAllSelected) FrostedGlassVariant.ACCENT else FrostedGlassVariant.NEUTRAL,
+                                    borderWidth = 1.dp
+                                )
                                 .clickable {
                                     reminderFilter = ReminderFilterMode.ALL
                                     onSelectCategory("All")
@@ -1400,10 +1403,17 @@ fun NotesScreen(
                             val active = reminderFilter == ReminderFilterMode.OVERDUE
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
-                                color = if (active) Color(0xFFE11D48) else Color(0xFFE11D48).copy(alpha = 0.10f),
-                                border = BorderStroke(1.dp, Color(0xFFE11D48).copy(alpha = if (active) 1f else 0.35f)),
+                                color = if (active) Color(0xFFE11D48) else Color.Transparent,
+                                border = if (active) BorderStroke(1.dp, Color(0xFFE11D48)) else null,
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .let { base ->
+                                        if (active) base else base.frostedAuroraSurface(
+                                            shape = RoundedCornerShape(12.dp),
+                                            variant = FrostedGlassVariant.DANGER,
+                                            borderWidth = 1.dp
+                                        )
+                                    }
                                     .clickable {
                                         reminderFilter = if (active) ReminderFilterMode.ALL else ReminderFilterMode.OVERDUE
                                         if (!active) onSelectCategory("All")
@@ -1433,12 +1443,14 @@ fun NotesScreen(
 
                         if (!isArchiveTab && (reminderCounts.reminders > 0 || reminderFilter == ReminderFilterMode.REMINDERS)) {
                             val active = reminderFilter == ReminderFilterMode.REMINDERS
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = if (active) AuroraRoyalViolet else MaterialTheme.colorScheme.surface,
-                                border = BorderStroke(1.dp, if (active) AuroraRoyalViolet else AuroraRoyalViolet.copy(alpha = 0.35f)),
+                            Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .frostedAuroraSurface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        variant = if (active) FrostedGlassVariant.ACCENT else FrostedGlassVariant.NEUTRAL,
+                                        borderWidth = 1.dp
+                                    )
                                     .clickable {
                                         reminderFilter = if (active) ReminderFilterMode.ALL else ReminderFilterMode.REMINDERS
                                         if (!active) onSelectCategory("All")
@@ -1468,12 +1480,14 @@ fun NotesScreen(
 
                         // "+ Create Tag" Button (shown on main Notes tab)
                         if (!isArchiveTab) {
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = AuroraRoyalViolet.copy(alpha = 0.10f),
-                                border = BorderStroke(1.dp, AuroraRoyalViolet.copy(alpha = 0.45f)),
+                            Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .frostedAuroraSurface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        variant = FrostedGlassVariant.TINTED,
+                                        borderWidth = 1.dp
+                                    )
                                     .clickable { showCreateTagDialog = true }
                             ) {
                                 Row(
@@ -1502,15 +1516,14 @@ fun NotesScreen(
                         // User Tags
                         createdTags.forEach { tag ->
                             val isTagSelected = selectedCategory.equals(tag, ignoreCase = true)
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = if (isTagSelected) AuroraRoyalViolet else AuroraRoyalViolet.copy(alpha = 0.10f),
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (isTagSelected) AuroraRoyalViolet else AuroraRoyalViolet.copy(alpha = 0.35f)
-                                ),
+                            Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .frostedAuroraSurface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        variant = if (isTagSelected) FrostedGlassVariant.ACCENT else FrostedGlassVariant.TINTED,
+                                        borderWidth = 1.dp
+                                    )
                                     .combinedClickable(
                                         onClick = {
                                             if (isTagSelected) onSelectCategory("All") else onSelectCategory(tag)
@@ -1546,11 +1559,14 @@ fun NotesScreen(
                                 .padding(bottom = 6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = MaterialTheme.colorScheme.surface,
-                                border = BorderStroke(1.dp, AuroraRoyalViolet.copy(alpha = 0.4f)),
-                                modifier = Modifier.clickable { onSetTagsRailExpanded(true) }
+                            Box(
+                                modifier = Modifier
+                                    .frostedAuroraSurface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        variant = FrostedGlassVariant.NEUTRAL,
+                                        borderWidth = 1.dp
+                                    )
+                                    .clickable { onSetTagsRailExpanded(true) }
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
@@ -1594,17 +1610,17 @@ fun NotesScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 val isAllSelected = selectedCategory.equals("All", ignoreCase = true) && reminderFilter == ReminderFilterMode.ALL
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = if (isAllSelected) AuroraRoyalViolet else MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(
-                        1.dp,
-                        if (isAllSelected) AuroraRoyalViolet else MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
-                    ),
-                    modifier = Modifier.clickable {
-                        reminderFilter = ReminderFilterMode.ALL
-                        onSelectCategory("All")
-                    }
+                Box(
+                    modifier = Modifier
+                        .frostedAuroraSurface(
+                            shape = RoundedCornerShape(12.dp),
+                            variant = if (isAllSelected) FrostedGlassVariant.ACCENT else FrostedGlassVariant.NEUTRAL,
+                            borderWidth = 1.dp
+                        )
+                        .clickable {
+                            reminderFilter = ReminderFilterMode.ALL
+                            onSelectCategory("All")
+                        }
                 ) {
                     Text(
                         text = "All",
@@ -1619,12 +1635,20 @@ fun NotesScreen(
                     val active = reminderFilter == ReminderFilterMode.OVERDUE
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = if (active) Color(0xFFE11D48) else Color(0xFFE11D48).copy(alpha = 0.10f),
-                        border = BorderStroke(1.dp, Color(0xFFE11D48).copy(alpha = if (active) 1f else 0.35f)),
-                        modifier = Modifier.clickable {
-                            reminderFilter = if (active) ReminderFilterMode.ALL else ReminderFilterMode.OVERDUE
-                            if (!active) onSelectCategory("All")
-                        }
+                        color = if (active) Color(0xFFE11D48) else Color.Transparent,
+                        border = if (active) BorderStroke(1.dp, Color(0xFFE11D48)) else null,
+                        modifier = Modifier
+                            .let { base ->
+                                if (active) base else base.frostedAuroraSurface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    variant = FrostedGlassVariant.DANGER,
+                                    borderWidth = 1.dp
+                                )
+                            }
+                            .clickable {
+                                reminderFilter = if (active) ReminderFilterMode.ALL else ReminderFilterMode.OVERDUE
+                                if (!active) onSelectCategory("All")
+                            }
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -1650,14 +1674,17 @@ fun NotesScreen(
 
                 if (!isArchiveTab && (reminderCounts.reminders > 0 || reminderFilter == ReminderFilterMode.REMINDERS)) {
                     val active = reminderFilter == ReminderFilterMode.REMINDERS
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = if (active) AuroraRoyalViolet else MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, if (active) AuroraRoyalViolet else AuroraRoyalViolet.copy(alpha = 0.35f)),
-                        modifier = Modifier.clickable {
-                            reminderFilter = if (active) ReminderFilterMode.ALL else ReminderFilterMode.REMINDERS
-                            if (!active) onSelectCategory("All")
-                        }
+                    Box(
+                        modifier = Modifier
+                            .frostedAuroraSurface(
+                                shape = RoundedCornerShape(12.dp),
+                                variant = if (active) FrostedGlassVariant.ACCENT else FrostedGlassVariant.NEUTRAL,
+                                borderWidth = 1.dp
+                            )
+                            .clickable {
+                                reminderFilter = if (active) ReminderFilterMode.ALL else ReminderFilterMode.REMINDERS
+                                if (!active) onSelectCategory("All")
+                            }
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -1682,11 +1709,14 @@ fun NotesScreen(
                 }
 
                 if (!isArchiveTab) {
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = AuroraRoyalViolet.copy(alpha = 0.10f),
-                        border = BorderStroke(1.dp, AuroraRoyalViolet.copy(alpha = 0.45f)),
-                        modifier = Modifier.clickable { showCreateTagDialog = true }
+                    Box(
+                        modifier = Modifier
+                            .frostedAuroraSurface(
+                                shape = RoundedCornerShape(12.dp),
+                                variant = FrostedGlassVariant.TINTED,
+                                borderWidth = 1.dp
+                            )
+                            .clickable { showCreateTagDialog = true }
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -1711,21 +1741,21 @@ fun NotesScreen(
 
                 createdTags.forEach { tag ->
                     val isTagSelected = selectedCategory.equals(tag, ignoreCase = true)
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = if (isTagSelected) AuroraRoyalViolet else AuroraRoyalViolet.copy(alpha = 0.10f),
-                        border = BorderStroke(
-                            1.dp,
-                            if (isTagSelected) AuroraRoyalViolet else AuroraRoyalViolet.copy(alpha = 0.35f)
-                        ),
-                        modifier = Modifier.combinedClickable(
-                            onClick = {
-                                if (isTagSelected) onSelectCategory("All") else onSelectCategory(tag)
-                            },
-                            onLongClick = {
-                                if (!isArchiveTab) pendingDeleteTag = tag
-                            }
-                        )
+                    Box(
+                        modifier = Modifier
+                            .frostedAuroraSurface(
+                                shape = RoundedCornerShape(12.dp),
+                                variant = if (isTagSelected) FrostedGlassVariant.ACCENT else FrostedGlassVariant.TINTED,
+                                borderWidth = 1.dp
+                            )
+                            .combinedClickable(
+                                onClick = {
+                                    if (isTagSelected) onSelectCategory("All") else onSelectCategory(tag)
+                                },
+                                onLongClick = {
+                                    if (!isArchiveTab) pendingDeleteTag = tag
+                                }
+                            )
                     ) {
                         Text(
                             text = "#$tag",

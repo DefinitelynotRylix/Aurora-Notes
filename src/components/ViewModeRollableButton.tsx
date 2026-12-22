@@ -98,12 +98,12 @@ export const ViewModeRollableButton: React.FC<ViewModeRollableButtonProps> = ({
         aria-expanded={isOpen}
         data-testid="view-mode-rollable-trigger"
         title={isGridView ? 'Switch view (Grid view)' : 'Switch view (Column view)'}
-        className={`rounded-xl border transition-all shadow-xs cursor-pointer active:scale-95 ${
+        className={`rounded-xl transition-all cursor-pointer active:scale-95 ${
           compact ? 'p-1.5' : 'p-2'
         } ${
           isOpen
-            ? 'bg-[#F4EBFF] dark:bg-[#2B1E3E] border-[#5925DC]/50 dark:border-[#C296FD]/50 text-[#5925DC] dark:text-[#C296FD]'
-            : 'bg-white/90 dark:bg-[#1B1524] border-[#EADBFC] dark:border-[#322742] text-[#484455] dark:text-[#A39BAC] hover:text-[#5925DC] dark:hover:text-[#C296FD]'
+            ? 'aurora-glass-tinted text-[#5925DC] dark:text-[#C296FD]'
+            : 'aurora-glass-neutral text-[#484455] dark:text-[#A39BAC] hover:text-[#5925DC] dark:hover:text-[#C296FD]'
         }`}
       >
         {isGridView ? (

@@ -61,7 +61,11 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
+import com.aurora.notes.ui.components.FrostedAuroraIconBadge
+import com.aurora.notes.ui.components.FrostedAuroraSwitch
+import com.aurora.notes.ui.components.FrostedGlassVariant
 import com.aurora.notes.ui.components.LocalAuroraBackdropState
+import com.aurora.notes.ui.components.frostedAuroraSurface
 import com.aurora.notes.ui.components.rememberAuroraAdaptiveLayout
 import com.aurora.notes.ui.theme.AuroraDangerRed
 import com.aurora.notes.ui.theme.AuroraRoyalViolet
@@ -1116,20 +1120,16 @@ fun SettingsScreen(
                 ) {
                     themeOptions.forEach { option ->
                         val isSelected = themeMode.equals(option.id, ignoreCase = true)
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = if (isSelected) {
-                                if (isDarkTheme) Color(0xFF3A2759) else Color(0xFFEFE4FF)
-                            } else {
-                                unselectedControlBg
-                            },
-                            border = BorderStroke(
-                                width = if (isSelected) 1.5.dp else 1.dp,
-                                color = if (isSelected) AuroraRoyalViolet else unselectedControlBorder
-                            ),
+                        Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .clickable { onSelectThemeMode(option.id) }
+                                .frostedAuroraSurface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    variant = if (isSelected) FrostedGlassVariant.TINTED else FrostedGlassVariant.NEUTRAL,
+                                    borderWidth = if (isSelected) 1.4.dp else 1.dp
+                                )
+                                .clickable { onSelectThemeMode(option.id) },
+                            contentAlignment = Alignment.Center
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
@@ -1202,7 +1202,7 @@ fun SettingsScreen(
                         )
                     }
 
-                    Switch(
+                    FrostedAuroraSwitch(
                         checked = isHapticsEnabled,
                         onCheckedChange = { enabled ->
                             onSetHapticsEnabled(enabled)
@@ -1239,7 +1239,7 @@ fun SettingsScreen(
                         )
                     }
 
-                    Switch(
+                    FrostedAuroraSwitch(
                         checked = isPerformanceModeEnabled,
                         onCheckedChange = { enabled ->
                             onSetPerformanceMode(enabled)
@@ -1278,7 +1278,7 @@ fun SettingsScreen(
                         )
                     }
 
-                    Switch(
+                    FrostedAuroraSwitch(
                         checked = isBiometricEnabled,
                         onCheckedChange = { targetState ->
                             if (targetState) {
@@ -1373,22 +1373,29 @@ fun SettingsScreen(
                                 }
                             }
 
-                            OutlinedButton(
-                                onClick = { scanAndAutoPullUpdate() },
-                                enabled = !isScanningUpdate && !isDownloadingUpdate,
-                                shape = RoundedCornerShape(10.dp),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                colors = ButtonDefaults.outlinedButtonColors(containerColor = unselectedControlBg),
-                                border = BorderStroke(1.dp, unselectedControlBorder)
+                            val checkEnabled = !isScanningUpdate && !isDownloadingUpdate
+                            Box(
+                                modifier = Modifier
+                                    .alpha(if (checkEnabled) 1f else 0.6f)
+                                    .frostedAuroraSurface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        variant = FrostedGlassVariant.NEUTRAL,
+                                        borderWidth = 1.dp
+                                    )
+                                    .clickable(enabled = checkEnabled) { scanAndAutoPullUpdate() }
+                                    .padding(horizontal = 13.dp, vertical = 7.dp),
+                                contentAlignment = Alignment.Center
                             ) {
                                 if (isScanningUpdate) {
-                                    CircularProgressIndicator(
-                                        color = AuroraRoyalViolet,
-                                        strokeWidth = 2.dp,
-                                        modifier = Modifier.size(13.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Checking...", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = AuroraRoyalViolet)
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        CircularProgressIndicator(
+                                            color = AuroraRoyalViolet,
+                                            strokeWidth = 2.dp,
+                                            modifier = Modifier.size(13.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("Checking...", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = AuroraRoyalViolet)
+                                    }
                                 } else {
                                     Text(
                                         "Check",
@@ -1558,11 +1565,9 @@ fun SettingsScreen(
                         modifier = Modifier.weight(1f).padding(end = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Download,
-                            contentDescription = null,
-                            tint = if (isDarkTheme) Color(0xFFC296FD) else AuroraRoyalViolet,
-                            modifier = Modifier.size(17.dp)
+                        FrostedAuroraIconBadge(
+                            icon = Icons.Default.Download,
+                            tint = if (isDarkTheme) Color(0xFFC296FD) else AuroraRoyalViolet
                         )
                         Spacer(modifier = Modifier.width(12.dp))
                         Column {
@@ -1607,11 +1612,9 @@ fun SettingsScreen(
                         modifier = Modifier.weight(1f).padding(end = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Upload,
-                            contentDescription = null,
-                            tint = if (isDarkTheme) Color(0xFFC296FD) else AuroraRoyalViolet,
-                            modifier = Modifier.size(17.dp)
+                        FrostedAuroraIconBadge(
+                            icon = Icons.Default.Upload,
+                            tint = if (isDarkTheme) Color(0xFFC296FD) else AuroraRoyalViolet
                         )
                         Spacer(modifier = Modifier.width(12.dp))
                         Column {
@@ -1678,11 +1681,9 @@ fun SettingsScreen(
                         modifier = Modifier.weight(1f).padding(end = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.MenuBook,
-                            contentDescription = null,
-                            tint = if (isDarkTheme) Color(0xFFC296FD) else AuroraRoyalViolet,
-                            modifier = Modifier.size(17.dp)
+                        FrostedAuroraIconBadge(
+                            icon = Icons.AutoMirrored.Filled.MenuBook,
+                            tint = if (isDarkTheme) Color(0xFFC296FD) else AuroraRoyalViolet
                         )
                         Spacer(modifier = Modifier.width(12.dp))
                         Column {
@@ -1720,11 +1721,9 @@ fun SettingsScreen(
                         modifier = Modifier.weight(1f).padding(end = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.History,
-                            contentDescription = null,
-                            tint = if (isDarkTheme) Color(0xFFC296FD) else AuroraRoyalViolet,
-                            modifier = Modifier.size(17.dp)
+                        FrostedAuroraIconBadge(
+                            icon = Icons.Default.History,
+                            tint = if (isDarkTheme) Color(0xFFC296FD) else AuroraRoyalViolet
                         )
                         Spacer(modifier = Modifier.width(12.dp))
                         Column {
@@ -1769,11 +1768,9 @@ fun SettingsScreen(
                         modifier = Modifier.weight(1f).padding(end = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.Send,
-                            contentDescription = null,
-                            tint = if (isDarkTheme) Color(0xFFC296FD) else AuroraRoyalViolet,
-                            modifier = Modifier.size(17.dp)
+                        FrostedAuroraIconBadge(
+                            icon = Icons.AutoMirrored.Filled.Send,
+                            tint = if (isDarkTheme) Color(0xFFC296FD) else AuroraRoyalViolet
                         )
                         Spacer(modifier = Modifier.width(12.dp))
                         Column {
@@ -1846,11 +1843,10 @@ fun SettingsScreen(
                             .padding(end = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Warning,
-                            contentDescription = null,
+                        FrostedAuroraIconBadge(
+                            icon = Icons.Default.Warning,
                             tint = AuroraDangerRed,
-                            modifier = Modifier.size(17.dp)
+                            isDanger = true
                         )
                         Spacer(modifier = Modifier.width(12.dp))
                         Column {

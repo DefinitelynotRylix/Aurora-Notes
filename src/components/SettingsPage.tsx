@@ -311,10 +311,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 key={opt.id}
                 type="button"
                 onClick={() => onSelectTheme(opt.id)}
-                className={`py-2.5 px-2.5 rounded-xl border flex items-center justify-center gap-1.5 text-xs transition-all cursor-pointer ${
+                className={`py-2.5 px-2.5 rounded-xl flex items-center justify-center gap-1.5 text-xs transition-all cursor-pointer active:scale-[0.98] ${
                   isSelected
-                    ? 'bg-[#EFE4FF] dark:bg-[#3A2759] border-[#5925DC] dark:border-[#9D5AF5] text-[#5925DC] dark:text-[#DFC5FF] font-bold shadow-xs'
-                    : 'bg-white dark:bg-[#271F35] border-[#D6C6EC] dark:border-[#4A3B63] text-[#3B3447] dark:text-[#DCD4EB] font-semibold hover:bg-[#F7F3FC] dark:hover:bg-[#312743]'
+                    ? 'aurora-glass-tinted text-[#5925DC] dark:text-[#DFC5FF] font-bold'
+                    : 'aurora-glass-neutral text-[#3B3447] dark:text-[#DCD4EB] font-semibold hover:brightness-[1.03]'
                 }`}
               >
                 <Icon className="w-3.5 h-3.5 shrink-0" />
@@ -353,13 +353,18 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   navigator.vibrate(35);
                 }
               }}
-              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer shrink-0 ${
-                isHapticsEnabled
-                  ? 'bg-[#5925DC] dark:bg-[#9D5AF5] text-white border-transparent'
-                  : 'bg-white dark:bg-[#271F35] text-[#484455] dark:text-[#DCD4EB] border-[#D6C6EC] dark:border-[#4A3B63]'
+              className={`relative w-[52px] h-[30px] rounded-full transition-all duration-200 cursor-pointer shrink-0 p-1 flex items-center ${
+                isHapticsEnabled ? 'aurora-glass-accent' : 'aurora-glass-neutral'
               }`}
             >
-              {isHapticsEnabled ? 'On' : 'Off'}
+              <span
+                aria-hidden="true"
+                className={`block w-[22px] h-[22px] rounded-full transition-transform duration-200 ease-[cubic-bezier(0.25,0.46,0.45,0.94)] ${
+                  isHapticsEnabled
+                    ? 'translate-x-[22px] aurora-switch-thumb-on'
+                    : 'translate-x-0 aurora-switch-thumb-off'
+                }`}
+              />
             </button>
           </div>
 
@@ -379,13 +384,18 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               aria-label="Toggle performance mode"
               data-testid="settings-performance-mode-toggle"
               onClick={() => onTogglePerformanceMode?.(!isPerformanceModeEnabled)}
-              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer shrink-0 ${
-                isPerformanceModeEnabled
-                  ? 'bg-[#5925DC] dark:bg-[#9D5AF5] text-white border-transparent'
-                  : 'bg-white dark:bg-[#271F35] text-[#484455] dark:text-[#DCD4EB] border-[#D6C6EC] dark:border-[#4A3B63]'
+              className={`relative w-[52px] h-[30px] rounded-full transition-all duration-200 cursor-pointer shrink-0 p-1 flex items-center ${
+                isPerformanceModeEnabled ? 'aurora-glass-accent' : 'aurora-glass-neutral'
               }`}
             >
-              {isPerformanceModeEnabled ? 'On' : 'Off'}
+              <span
+                aria-hidden="true"
+                className={`block w-[22px] h-[22px] rounded-full transition-transform duration-200 ease-[cubic-bezier(0.25,0.46,0.45,0.94)] ${
+                  isPerformanceModeEnabled
+                    ? 'translate-x-[22px] aurora-switch-thumb-on'
+                    : 'translate-x-0 aurora-switch-thumb-off'
+                }`}
+              />
             </button>
           </div>
 
@@ -406,13 +416,18 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 aria-label="Toggle biometric lock"
                 onClick={handleToggleNativeLock}
                 disabled={isLockChecking}
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer shrink-0 ${
-                  isNativeLockOn
-                    ? 'bg-[#5925DC] dark:bg-[#9D5AF5] text-white border-transparent'
-                    : 'bg-white dark:bg-[#271F35] text-[#484455] dark:text-[#DCD4EB] border-[#D6C6EC] dark:border-[#4A3B63]'
+                className={`relative w-[52px] h-[30px] rounded-full transition-all duration-200 cursor-pointer shrink-0 p-1 flex items-center disabled:opacity-60 ${
+                  isNativeLockOn ? 'aurora-glass-accent' : 'aurora-glass-neutral'
                 }`}
               >
-                {isNativeLockOn ? 'On' : 'Off'}
+                <span
+                  aria-hidden="true"
+                  className={`block w-[22px] h-[22px] rounded-full transition-transform duration-200 ease-[cubic-bezier(0.25,0.46,0.45,0.94)] ${
+                    isNativeLockOn
+                      ? 'translate-x-[22px] aurora-switch-thumb-on'
+                      : 'translate-x-0 aurora-switch-thumb-off'
+                  }`}
+                />
               </button>
             </div>
 
@@ -461,7 +476,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 type="button"
                 onClick={handleScanForUpdates}
                 disabled={isScanningUpdate || isPullingUpdate}
-                className="px-3 py-1.5 rounded-xl bg-white dark:bg-[#271F35] hover:bg-[#F4EBFF] dark:hover:bg-[#312743] text-[#5925DC] dark:text-[#C296FD] border border-[#D6C6EC] dark:border-[#4A3B63] text-[11px] font-bold flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-60 shrink-0"
+                className="aurora-glass-neutral px-3.5 py-1.5 rounded-xl hover:brightness-[1.04] text-[#5925DC] dark:text-[#C296FD] text-[11px] font-bold flex items-center gap-1.5 transition-all cursor-pointer active:scale-95 disabled:opacity-60 shrink-0"
               >
                 <span>{isScanningUpdate ? 'Checking...' : 'Check'}</span>
               </button>
@@ -529,7 +544,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             className="w-full py-2.5 px-1 flex items-center justify-between gap-3 text-left transition-colors enabled:hover:bg-[#F4EBFF]/40 enabled:dark:hover:bg-[#1F182A]/70 enabled:cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <div className="flex items-center gap-3 min-w-0">
-              <Download className="w-4 h-4 text-[#5925DC] dark:text-[#C296FD] shrink-0" />
+              <span className="aurora-glass-tinted w-8 h-8 rounded-[10px] flex items-center justify-center shrink-0">
+                <Download className="w-4 h-4 text-[#5925DC] dark:text-[#C296FD]" />
+              </span>
               <div className="min-w-0">
                 <div className="text-[13px] font-semibold text-[#1E1A24] dark:text-[#F7EEFC]">
                   Export Backup
@@ -554,7 +571,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             className="w-full py-2.5 px-1 flex items-center justify-between gap-3 text-left hover:bg-[#F4EBFF]/40 dark:hover:bg-[#1F182A]/70 transition-colors cursor-pointer"
           >
             <div className="flex items-center gap-3 min-w-0">
-              <Upload className="w-4 h-4 text-[#5925DC] dark:text-[#C296FD] shrink-0" />
+              <span className="aurora-glass-tinted w-8 h-8 rounded-[10px] flex items-center justify-center shrink-0">
+                <Upload className="w-4 h-4 text-[#5925DC] dark:text-[#C296FD]" />
+              </span>
               <div className="min-w-0">
                 <div className="text-[13px] font-semibold text-[#1E1A24] dark:text-[#F7EEFC]">
                   Import Backup
@@ -595,7 +614,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               className="w-full py-2.5 px-1 flex items-center justify-between gap-3 text-left hover:bg-[#F4EBFF]/40 dark:hover:bg-[#1F182A]/70 transition-colors cursor-pointer"
             >
               <div className="flex items-center gap-3 min-w-0">
-                <BookOpen className="w-4 h-4 text-[#5925DC] dark:text-[#C296FD] shrink-0" />
+                <span className="aurora-glass-tinted w-8 h-8 rounded-[10px] flex items-center justify-center shrink-0">
+                  <BookOpen className="w-4 h-4 text-[#5925DC] dark:text-[#C296FD]" />
+                </span>
                 <div className="min-w-0">
                   <div className="text-[13px] font-semibold text-[#1E1A24] dark:text-[#F7EEFC]">Welcome Tour</div>
                   <div className="text-[11px] text-[#797487] dark:text-[#A39BAC] truncate">
@@ -615,7 +636,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               className="w-full py-2.5 px-1 flex items-center justify-between gap-3 text-left hover:bg-[#F4EBFF]/40 dark:hover:bg-[#1F182A]/70 transition-colors cursor-pointer"
             >
               <div className="flex items-center gap-3 min-w-0">
-                <History className="w-4 h-4 text-[#5925DC] dark:text-[#C296FD] shrink-0" />
+                <span className="aurora-glass-tinted w-8 h-8 rounded-[10px] flex items-center justify-center shrink-0">
+                  <History className="w-4 h-4 text-[#5925DC] dark:text-[#C296FD]" />
+                </span>
                 <div className="min-w-0">
                   <div className="text-[13px] font-semibold text-[#1E1A24] dark:text-[#F7EEFC]">What&apos;s New</div>
                   <div className="text-[11px] text-[#797487] dark:text-[#A39BAC] truncate">
@@ -634,7 +657,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             className="w-full py-2.5 px-1 flex items-center justify-between gap-3 text-left hover:bg-[#F4EBFF]/40 dark:hover:bg-[#1F182A]/70 transition-colors cursor-pointer"
           >
             <div className="flex items-center gap-3 min-w-0">
-              <Send className="w-4 h-4 text-[#5925DC] dark:text-[#C296FD] shrink-0" />
+              <span className="aurora-glass-tinted w-8 h-8 rounded-[10px] flex items-center justify-center shrink-0">
+                <Send className="w-4 h-4 text-[#5925DC] dark:text-[#C296FD]" />
+              </span>
               <div className="min-w-0">
                 <div className="text-[13px] font-semibold text-[#1E1A24] dark:text-[#F7EEFC]">Telegram Community</div>
                 <div className="text-[11px] text-[#797487] dark:text-[#A39BAC] truncate">
@@ -668,7 +693,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             className="w-full py-2.5 px-1 flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-rose-50/70 dark:hover:bg-rose-950/25 transition-colors"
           >
             <div className="flex items-center gap-3 min-w-0">
-              <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
+              <span className="aurora-glass-danger w-8 h-8 rounded-[10px] flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400" />
+              </span>
               <div className="min-w-0">
                 <div className="text-[13px] font-semibold text-rose-700 dark:text-rose-400">Manage Data</div>
                 <div className="text-[11px] text-rose-600/80 dark:text-rose-300/80 truncate">

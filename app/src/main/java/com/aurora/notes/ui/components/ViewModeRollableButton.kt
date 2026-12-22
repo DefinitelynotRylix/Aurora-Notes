@@ -117,27 +117,22 @@ fun ViewModeRollableButton(
     }
 
     Box(modifier = modifier) {
-        Surface(
-            shape = VIEW_MODE_BUTTON_SHAPE,
-            color = if (isPopupMounted) {
-                purpleAccent.copy(alpha = if (isDarkTheme) 0.2f else 0.12f)
-            } else {
-                MaterialTheme.colorScheme.surface
-            },
-            border = BorderStroke(
-                width = 1.dp,
-                color = if (isPopupMounted) purpleAccent.copy(alpha = 0.65f) else cardBorder
-            ),
+        Box(
             modifier = Modifier
                 .size(buttonSize)
-                .clip(VIEW_MODE_BUTTON_SHAPE)
+                .frostedAuroraSurface(
+                    shape = VIEW_MODE_BUTTON_SHAPE,
+                    variant = if (isPopupMounted) FrostedGlassVariant.TINTED else FrostedGlassVariant.NEUTRAL,
+                    borderWidth = 1.dp
+                )
                 .clickable(enabled = !isCommittingSelection) {
                     if (isPopupMounted) {
                         closeMenuGracefully()
                     } else {
                         openMenu()
                     }
-                }
+                },
+            contentAlignment = Alignment.Center
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(

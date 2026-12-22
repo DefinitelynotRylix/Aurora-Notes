@@ -120,23 +120,18 @@ fun SortMenuRollableButton(
     }
 
     Box(modifier = modifier) {
-        Surface(
-            shape = SORT_BUTTON_SHAPE,
-            color = if (isPopupMounted || isCustomSort) {
-                purpleAccent.copy(alpha = if (isDarkTheme) 0.2f else 0.12f)
-            } else {
-                MaterialTheme.colorScheme.surface
-            },
-            border = BorderStroke(
-                width = 1.dp,
-                color = if (isPopupMounted || isCustomSort) purpleAccent.copy(alpha = 0.65f) else cardBorder
-            ),
+        Box(
             modifier = Modifier
                 .size(buttonSize)
-                .clip(SORT_BUTTON_SHAPE)
+                .frostedAuroraSurface(
+                    shape = SORT_BUTTON_SHAPE,
+                    variant = if (isPopupMounted || isCustomSort) FrostedGlassVariant.TINTED else FrostedGlassVariant.NEUTRAL,
+                    borderWidth = 1.dp
+                )
                 .clickable(enabled = !isCommittingSelection) {
                     if (isPopupMounted) closeMenuGracefully() else openMenu()
-                }
+                },
+            contentAlignment = Alignment.Center
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(

@@ -317,4 +317,136 @@ html[data-performance-mode="true"] [class*="rgba(157,90,245"] {
   box-shadow: none !important;
 }
 
+/* Shared Frosted Glass Controls (Buttons, Pills, Switches, Icon Badges) */
+.aurora-glass-neutral {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.74) 0%, rgba(255, 255, 255, 0.46) 52%, rgba(247, 241, 255, 0.62) 100%);
+  backdrop-filter: blur(8px) saturate(150%);
+  -webkit-backdrop-filter: blur(8px) saturate(150%);
+  border: 1px solid rgba(214, 198, 236, 0.72);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.82), 0 2px 10px -4px rgba(89, 37, 220, 0.12);
+}
+.dark .aurora-glass-neutral {
+  background: linear-gradient(180deg, rgba(46, 35, 68, 0.64) 0%, rgba(27, 20, 41, 0.46) 52%, rgba(36, 27, 54, 0.56) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.16), 0 3px 12px -4px rgba(0, 0, 0, 0.36);
+}
+
+.aurora-glass-tinted {
+  background: linear-gradient(180deg, rgba(244, 235, 255, 0.78) 0%, rgba(232, 214, 255, 0.58) 52%, rgba(239, 226, 255, 0.70) 100%);
+  backdrop-filter: blur(8px) saturate(155%);
+  -webkit-backdrop-filter: blur(8px) saturate(155%);
+  border: 1px solid rgba(124, 58, 237, 0.38);
+  box-shadow: inset 0 1px 1.2px rgba(255, 255, 255, 0.76), 0 2px 10px -4px rgba(89, 37, 220, 0.18);
+}
+.dark .aurora-glass-tinted {
+  background: linear-gradient(180deg, rgba(82, 50, 133, 0.64) 0%, rgba(56, 34, 93, 0.48) 52%, rgba(72, 44, 116, 0.58) 100%);
+  border: 1px solid rgba(194, 150, 253, 0.38);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.20), 0 3px 12px -4px rgba(105, 41, 245, 0.30);
+}
+
+.aurora-glass-accent {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0) 52%, rgba(184, 107, 255, 0.16) 100%),
+    linear-gradient(135deg, rgba(105, 41, 245, 0.76) 0%, rgba(123, 53, 232, 0.72) 50%, rgba(184, 107, 255, 0.74) 100%);
+  backdrop-filter: blur(8px) saturate(155%);
+  -webkit-backdrop-filter: blur(8px) saturate(155%);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  box-shadow: inset 0 1px 1.2px rgba(255, 255, 255, 0.28), 0 4px 16px -4px rgba(105, 41, 245, 0.42);
+}
+.dark .aurora-glass-accent {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0) 52%, rgba(184, 107, 255, 0.18) 100%),
+    linear-gradient(135deg, rgba(105, 41, 245, 0.80) 0%, rgba(123, 53, 232, 0.76) 50%, rgba(184, 107, 255, 0.78) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow: inset 0 1px 1.2px rgba(255, 255, 255, 0.24), 0 4px 18px -4px rgba(105, 41, 245, 0.50);
+}
+
+.aurora-glass-danger {
+  background: linear-gradient(180deg, rgba(253, 231, 238, 0.78) 0%, rgba(251, 212, 224, 0.60) 100%);
+  backdrop-filter: blur(8px) saturate(145%);
+  -webkit-backdrop-filter: blur(8px) saturate(145%);
+  border: 1px solid rgba(225, 29, 72, 0.30);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.65);
+}
+.dark .aurora-glass-danger {
+  background: linear-gradient(180deg, rgba(74, 28, 42, 0.64) 0%, rgba(53, 18, 29, 0.52) 100%);
+  border: 1px solid rgba(251, 113, 133, 0.34);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.12);
+}
+
+.aurora-switch-thumb-on {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.98) 0%, rgba(244, 236, 255, 0.90) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  box-shadow: 0 2px 6px rgba(45, 10, 110, 0.26);
+}
+.aurora-switch-thumb-off {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.94) 0%, rgba(238, 230, 250, 0.82) 100%);
+  border: 1px solid rgba(214, 198, 236, 0.72);
+  box-shadow: 0 1px 4px rgba(30, 26, 36, 0.14);
+}
+.dark .aurora-switch-thumb-off {
+  background: linear-gradient(180deg, rgba(168, 152, 200, 0.84) 0%, rgba(124, 108, 154, 0.72) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.32);
+}
+
+/* Performance Mode overrides for frosted glass controls */
+html[data-performance-mode="true"] .aurora-glass-neutral,
+html[data-performance-mode="true"] .aurora-glass-tinted,
+html[data-performance-mode="true"] .aurora-glass-accent,
+html[data-performance-mode="true"] .aurora-glass-danger {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: none !important;
+}
+html[data-performance-mode="true"] .aurora-glass-neutral {
+  background: #FFFFFF;
+  border-color: #D6C6EC;
+}
+.dark[data-performance-mode="true"] .aurora-glass-neutral,
+html[data-performance-mode="true"].dark .aurora-glass-neutral {
+  background: #271F35;
+  border-color: #4A3B63;
+}
+html[data-performance-mode="true"] .aurora-glass-tinted {
+  background: #EFE4FF;
+  border-color: #5925DC;
+}
+html[data-performance-mode="true"].dark .aurora-glass-tinted {
+  background: #3A2759;
+  border-color: #9D5AF5;
+}
+html[data-performance-mode="true"] .aurora-glass-accent {
+  background: #6929F5;
+  border-color: transparent;
+}
+html[data-performance-mode="true"].dark .aurora-glass-accent {
+  background: #8347F0;
+  border-color: transparent;
+}
+html[data-performance-mode="true"] .aurora-glass-danger {
+  background: #FFE4EA;
+  border-color: rgba(225, 29, 72, 0.42);
+}
+html[data-performance-mode="true"].dark .aurora-glass-danger {
+  background: #3A1D28;
+  border-color: rgba(251, 113, 133, 0.45);
+}
+html[data-performance-mode="true"] .aurora-switch-thumb-on {
+  background: #FFFFFF;
+  border-color: transparent;
+  box-shadow: none;
+}
+html[data-performance-mode="true"] .aurora-switch-thumb-off {
+  background: #7D7294;
+  border-color: transparent;
+  box-shadow: none;
+}
+html[data-performance-mode="true"].dark .aurora-switch-thumb-off {
+  background: #9185A6;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+
 
