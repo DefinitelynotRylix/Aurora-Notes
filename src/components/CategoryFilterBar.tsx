@@ -122,7 +122,7 @@ export const CategoryFilterBar: React.FC<CategoryFilterBarProps> = ({
 
       {orientation === 'vertical' ? (
         <div className="flex flex-col gap-1.5 w-full select-none" data-testid="category-filter-rail">
-          <div className="px-1.5 pt-0.5 pb-1 flex items-center justify-between text-[10px] font-bold tracking-wider uppercase text-[#797487] dark:text-[#A39BAC]">
+          <div className="px-1 pt-0.5 pb-0.5 flex items-center justify-between text-[10px] font-bold tracking-wider uppercase text-[#797487] dark:text-[#A39BAC]">
             <div className="flex items-center gap-1.5">
               <span>Tags</span>
               <span className="text-[10px] opacity-75">{customCategories.length + 1}</span>
@@ -134,7 +134,7 @@ export const CategoryFilterBar: React.FC<CategoryFilterBarProps> = ({
                 aria-label="Hide tags"
                 aria-expanded="true"
                 onClick={onCollapseRail}
-                className="aurora-glass-neutral w-6 h-6 rounded-lg text-[#797487] dark:text-[#A39BAC] hover:text-[#5925DC] dark:hover:text-[#C296FD] flex items-center justify-center cursor-pointer transition-all"
+                className="w-6 h-6 rounded-lg bg-[#F4F1F8] dark:bg-[#1D1727] border border-[#E4DCF0] dark:border-[#312642] text-[#797487] dark:text-[#A39BAC] hover:text-[#5925DC] dark:hover:text-[#C296FD] flex items-center justify-center cursor-pointer transition-colors"
                 title="Hide tags"
               >
                 <ChevronLeft className="w-3.5 h-3.5" />
@@ -151,18 +151,18 @@ export const CategoryFilterBar: React.FC<CategoryFilterBarProps> = ({
             }}
             aria-pressed={isAllActive}
             data-testid="category-rail-item-All"
-            className={`w-full px-3 py-2 rounded-xl text-xs font-semibold tracking-wide transition-all flex items-center justify-between gap-1.5 cursor-pointer ${
+            className={`w-full px-2.5 py-1.5 rounded-lg text-[11px] font-medium transition-colors flex items-center justify-between gap-1.5 cursor-pointer ${
               isAllActive
-                ? 'aurora-glass-accent text-white'
-                : 'aurora-glass-neutral text-[#484455] dark:text-[#A39BAC] hover:text-[#5925DC] dark:hover:text-[#C296FD]'
+                ? 'bg-[#5925DC] dark:bg-[#7C3AED] text-white font-semibold border border-transparent'
+                : 'bg-[#F4F1F8] dark:bg-[#1D1727] border border-[#E4DCF0] dark:border-[#312642] text-[#484455] dark:text-[#C7BED8] hover:border-[#C9B6EA] dark:hover:border-[#4A3B63] hover:text-[#5925DC] dark:hover:text-[#D5B8FF]'
             }`}
           >
-            <span className="font-semibold">All</span>
+            <span>All</span>
             <span
-              className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold tabular-nums ${
+              className={`px-1.5 py-0.2 rounded-md text-[10px] font-semibold tabular-nums ${
                 isAllActive
-                  ? 'bg-white/25 text-white'
-                  : 'bg-[#F4EBFF] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD]'
+                  ? 'bg-white/20 text-white'
+                  : 'bg-[#EAE2F6] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD]'
               }`}
             >
               {counts.All ?? 0}
@@ -179,20 +179,20 @@ export const CategoryFilterBar: React.FC<CategoryFilterBarProps> = ({
                 onSelectReminderFilter?.(next);
                 if (next !== 'all') onSelectCategory('All');
               }}
-              className={`w-full px-3 py-2 rounded-xl text-xs font-semibold tracking-wide transition-all flex items-center justify-between gap-1.5 cursor-pointer ${
+              className={`w-full px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition-colors flex items-center justify-between gap-1.5 cursor-pointer ${
                 reminderFilter === 'overdue'
-                  ? 'bg-rose-600 text-white shadow-xs'
-                  : 'aurora-glass-danger text-rose-700 dark:text-rose-300'
+                  ? 'bg-rose-600 text-white border border-transparent'
+                  : 'bg-[#FFF1F3] dark:bg-[#2B1620] border border-rose-200 dark:border-rose-900/60 text-rose-700 dark:text-rose-300'
               }`}
             >
               <span className="flex items-center gap-1.5 truncate">
-                <BellRing className="w-3.5 h-3.5 shrink-0" />
+                <BellRing className="w-3 h-3 shrink-0" />
                 <span>Overdue</span>
               </span>
               <span
-                className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold tabular-nums ${
+                className={`px-1.5 py-0.2 rounded-md text-[10px] font-semibold tabular-nums ${
                   reminderFilter === 'overdue'
-                    ? 'bg-white/25 text-white'
+                    ? 'bg-white/20 text-white'
                     : 'bg-rose-100 dark:bg-rose-900/60 text-rose-700 dark:text-rose-300'
                 }`}
               >
@@ -211,21 +211,21 @@ export const CategoryFilterBar: React.FC<CategoryFilterBarProps> = ({
                 onSelectReminderFilter?.(next);
                 if (next !== 'all') onSelectCategory('All');
               }}
-              className={`w-full px-3 py-2 rounded-xl text-xs font-semibold tracking-wide transition-all flex items-center justify-between gap-1.5 cursor-pointer ${
+              className={`w-full px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition-colors flex items-center justify-between gap-1.5 cursor-pointer ${
                 reminderFilter === 'reminders'
-                  ? 'aurora-glass-accent text-white'
-                  : 'aurora-glass-neutral text-[#5925DC] dark:text-[#C296FD]'
+                  ? 'bg-[#5925DC] dark:bg-[#7C3AED] text-white border border-transparent'
+                  : 'bg-[#F4F1F8] dark:bg-[#1D1727] border border-[#E4DCF0] dark:border-[#312642] text-[#5925DC] dark:text-[#B794F4]'
               }`}
             >
               <span className="flex items-center gap-1.5 truncate">
-                <Bell className="w-3.5 h-3.5 shrink-0" />
+                <Bell className="w-3 h-3 shrink-0" />
                 <span>Reminders</span>
               </span>
               <span
-                className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold tabular-nums ${
+                className={`px-1.5 py-0.2 rounded-md text-[10px] font-semibold tabular-nums ${
                   reminderFilter === 'reminders'
-                    ? 'bg-white/25 text-white'
-                    : 'bg-[#F4EBFF] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD]'
+                    ? 'bg-white/20 text-white'
+                    : 'bg-[#EAE2F6] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD]'
                 }`}
               >
                 {reminderCounts?.reminders ?? 0}
@@ -235,26 +235,26 @@ export const CategoryFilterBar: React.FC<CategoryFilterBarProps> = ({
 
           {/* 2. "+ Create Tag" Button / Form */}
           {allowCreateTag && (isAdding ? (
-            <form onSubmit={handleAddSubmit} className="flex flex-col gap-1.5 p-2 rounded-xl bg-white/95 dark:bg-[#1B1524] border border-[#5925DC] dark:border-[#9D5AF5]">
+            <form onSubmit={handleAddSubmit} className="flex flex-col gap-1.5 p-2 rounded-lg bg-white dark:bg-[#1B1524] border border-[#5925DC] dark:border-[#9D5AF5]">
               <input
                 type="text"
                 autoFocus
                 placeholder="Tag name..."
                 value={newTagName}
                 onChange={(e) => setNewTagName(e.target.value)}
-                className="w-full px-2.5 py-1 text-xs rounded-lg bg-[#FAF8FB] dark:bg-[#120E17] border border-[#EADBFC] dark:border-[#322742] text-[#1E1A24] dark:text-[#F7EEFC] focus:outline-none"
+                className="w-full px-2 py-1 text-xs rounded-md bg-[#FAF8FB] dark:bg-[#120E17] border border-[#EADBFC] dark:border-[#322742] text-[#1E1A24] dark:text-[#F7EEFC] focus:outline-none"
               />
               <div className="flex items-center justify-end gap-1">
                 <button
                   type="button"
                   onClick={() => setIsAdding(false)}
-                  className="px-2 py-1 text-[11px] rounded-lg text-[#797487] hover:text-[#1E1A24] dark:hover:text-[#F7EEFC] cursor-pointer"
+                  className="px-2 py-1 text-[11px] rounded-md text-[#797487] hover:text-[#1E1A24] dark:hover:text-[#F7EEFC] cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-2.5 py-1 rounded-lg bg-[#5925DC] dark:bg-[#9D5AF5] text-white text-[11px] font-semibold cursor-pointer"
+                  className="px-2.5 py-1 rounded-md bg-[#5925DC] dark:bg-[#7C3AED] text-white text-[11px] font-semibold cursor-pointer"
                 >
                   Create
                 </button>
@@ -265,10 +265,10 @@ export const CategoryFilterBar: React.FC<CategoryFilterBarProps> = ({
               type="button"
               onClick={() => setIsAdding(true)}
               data-testid="category-rail-create-tag-btn"
-              className="aurora-glass-tinted w-full px-3 py-2 rounded-xl text-xs font-semibold text-[#5925DC] dark:text-[#C296FD] hover:brightness-[1.04] transition-all flex items-center justify-start gap-1.5 cursor-pointer"
+              className="w-full px-2.5 py-1.5 rounded-lg bg-[#FAF8FD] dark:bg-[#171220] border border-[#DCD2EC] dark:border-[#332846] text-[11px] font-medium text-[#5925DC] dark:text-[#B794F4] hover:bg-[#F4F1F8] dark:hover:bg-[#1D1727] transition-colors flex items-center justify-start gap-1.5 cursor-pointer"
               title="Create a new tag"
             >
-              <Plus className="w-3.5 h-3.5 shrink-0" />
+              <Plus className="w-3 h-3 shrink-0" />
               <span>Create Tag</span>
             </button>
           ))}
@@ -298,18 +298,18 @@ export const CategoryFilterBar: React.FC<CategoryFilterBarProps> = ({
                   onMouseLeave={clearLongPress}
                   aria-pressed={isActive}
                   title={allowDeleteTag ? 'Tap to filter, long-press to delete tag' : 'Tap to filter archived notes'}
-                  className={`w-full px-3 py-2 rounded-xl text-xs font-semibold tracking-wide transition-all flex items-center justify-between gap-1.5 cursor-pointer ${
+                  className={`w-full px-2.5 py-1.5 rounded-lg text-[11px] font-medium transition-colors flex items-center justify-between gap-1.5 cursor-pointer ${
                     isActive
-                      ? 'aurora-glass-accent text-white'
-                      : 'aurora-glass-neutral text-[#484455] dark:text-[#A39BAC] hover:text-[#5925DC] dark:hover:text-[#C296FD]'
+                      ? 'bg-[#5925DC] dark:bg-[#7C3AED] text-white font-semibold border border-transparent'
+                      : 'bg-[#F4F1F8] dark:bg-[#1D1727] border border-[#E4DCF0] dark:border-[#312642] text-[#484455] dark:text-[#C7BED8] hover:border-[#C9B6EA] dark:hover:border-[#4A3B63] hover:text-[#5925DC] dark:hover:text-[#D5B8FF]'
                   }`}
                 >
                   <span className="truncate max-w-[90px] sm:max-w-[110px]">#{tag}</span>
                   <span
-                    className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold shrink-0 ${
+                    className={`px-1.5 py-0.2 rounded-md text-[10px] font-semibold shrink-0 ${
                       isActive
-                        ? 'bg-white/25 text-white'
-                        : 'bg-[#F4EBFF] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD]'
+                        ? 'bg-white/20 text-white'
+                        : 'bg-[#EAE2F6] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD]'
                     }`}
                   >
                     {count}
@@ -320,7 +320,7 @@ export const CategoryFilterBar: React.FC<CategoryFilterBarProps> = ({
           </div>
         </div>
       ) : (
-        <div className="flex items-center gap-2 min-w-max">
+        <div className="flex items-center gap-1.5 min-w-max">
           {/* 1. "All" Button anchored on the left */}
           <button
             type="button"
@@ -330,18 +330,18 @@ export const CategoryFilterBar: React.FC<CategoryFilterBarProps> = ({
             }}
             aria-pressed={isAllActive}
             data-testid="category-filter-item-All"
-            className={`px-3.5 py-1.5 rounded-full text-xs font-semibold tracking-wide transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
+            className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
               isAllActive
-                ? 'aurora-glass-accent text-white'
-                : 'aurora-glass-neutral text-[#484455] dark:text-[#A39BAC] hover:text-[#5925DC] dark:hover:text-[#C296FD]'
+                ? 'bg-[#5925DC] dark:bg-[#7C3AED] text-white font-semibold border border-transparent'
+                : 'bg-[#F4F1F8] dark:bg-[#1D1727] border border-[#E4DCF0] dark:border-[#312642] text-[#484455] dark:text-[#C7BED8] hover:border-[#C9B6EA] dark:hover:border-[#4A3B63] hover:text-[#5925DC] dark:hover:text-[#D5B8FF]'
             }`}
           >
             <span>All</span>
             <span
-              className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold tabular-nums ${
+              className={`px-1 py-0.2 rounded-md text-[9.5px] font-semibold tabular-nums ${
                 isAllActive
-                  ? 'bg-white/25 text-white'
-                  : 'bg-[#F4EBFF] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD]'
+                  ? 'bg-white/20 text-white'
+                  : 'bg-[#EAE2F6] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD]'
               }`}
             >
               {counts.All ?? 0}
@@ -358,18 +358,18 @@ export const CategoryFilterBar: React.FC<CategoryFilterBarProps> = ({
                 onSelectReminderFilter?.(next);
                 if (next !== 'all') onSelectCategory('All');
               }}
-              className={`px-3 py-1.5 rounded-full text-xs font-semibold tracking-wide transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
+              className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 ${
                 reminderFilter === 'overdue'
-                  ? 'bg-rose-600 text-white shadow-[0_4px_14px_rgba(225,29,72,0.26)]'
-                  : 'aurora-glass-danger text-rose-700 dark:text-rose-300'
+                  ? 'bg-rose-600 text-white border border-transparent'
+                  : 'bg-[#FFF1F3] dark:bg-[#2B1620] border border-rose-200 dark:border-rose-900/60 text-rose-700 dark:text-rose-300'
               }`}
             >
-              <BellRing className="w-3.5 h-3.5 shrink-0" />
+              <BellRing className="w-3 h-3 shrink-0" />
               <span>Overdue</span>
               <span
-                className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold tabular-nums ${
+                className={`px-1 py-0.2 rounded-md text-[9.5px] font-semibold tabular-nums ${
                   reminderFilter === 'overdue'
-                    ? 'bg-white/25 text-white'
+                    ? 'bg-white/20 text-white'
                     : 'bg-rose-100 dark:bg-rose-900/60 text-rose-700 dark:text-rose-300'
                 }`}
               >
@@ -388,19 +388,19 @@ export const CategoryFilterBar: React.FC<CategoryFilterBarProps> = ({
                 onSelectReminderFilter?.(next);
                 if (next !== 'all') onSelectCategory('All');
               }}
-              className={`px-3 py-1.5 rounded-full text-xs font-semibold tracking-wide transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
+              className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 ${
                 reminderFilter === 'reminders'
-                  ? 'aurora-glass-accent text-white'
-                  : 'aurora-glass-neutral text-[#5925DC] dark:text-[#C296FD]'
+                  ? 'bg-[#5925DC] dark:bg-[#7C3AED] text-white border border-transparent'
+                  : 'bg-[#F4F1F8] dark:bg-[#1D1727] border border-[#E4DCF0] dark:border-[#312642] text-[#5925DC] dark:text-[#B794F4]'
               }`}
             >
-              <Bell className="w-3.5 h-3.5 shrink-0" />
+              <Bell className="w-3 h-3 shrink-0" />
               <span>Reminders</span>
               <span
-                className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold tabular-nums ${
+                className={`px-1 py-0.2 rounded-md text-[9.5px] font-semibold tabular-nums ${
                   reminderFilter === 'reminders'
-                    ? 'bg-white/25 text-white'
-                    : 'bg-[#F4EBFF] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD]'
+                    ? 'bg-white/20 text-white'
+                    : 'bg-[#EAE2F6] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD]'
                 }`}
               >
                 {reminderCounts?.reminders ?? 0}
@@ -417,11 +417,11 @@ export const CategoryFilterBar: React.FC<CategoryFilterBarProps> = ({
                 placeholder="Tag name..."
                 value={newTagName}
                 onChange={(e) => setNewTagName(e.target.value)}
-                className="px-2.5 py-1 text-xs rounded-full bg-white dark:bg-[#1B1524] border border-[#5925DC] dark:border-[#9D5AF5] text-[#1E1A24] dark:text-[#F7EEFC] focus:outline-none w-28"
+                className="px-2.5 py-1 text-[11px] rounded-lg bg-white dark:bg-[#1B1524] border border-[#5925DC] dark:border-[#9D5AF5] text-[#1E1A24] dark:text-[#F7EEFC] focus:outline-none w-24"
               />
               <button
                 type="submit"
-                className="px-2.5 py-1 rounded-full bg-[#5925DC] dark:bg-[#9D5AF5] text-white text-[10px] font-semibold cursor-pointer"
+                className="px-2 py-1 rounded-lg bg-[#5925DC] dark:bg-[#7C3AED] text-white text-[10px] font-semibold cursor-pointer"
               >
                 Create
               </button>
@@ -438,10 +438,10 @@ export const CategoryFilterBar: React.FC<CategoryFilterBarProps> = ({
               type="button"
               onClick={() => setIsAdding(true)}
               data-testid="category-filter-create-tag-btn"
-              className="aurora-glass-tinted px-3 py-1.5 rounded-full text-xs font-semibold text-[#5925DC] dark:text-[#C296FD] hover:brightness-[1.04] transition-all flex items-center gap-1 cursor-pointer"
+              className="px-2.5 py-1 rounded-lg bg-[#FAF8FD] dark:bg-[#171220] border border-[#DCD2EC] dark:border-[#332846] text-[11px] font-medium text-[#5925DC] dark:text-[#B794F4] hover:bg-[#F4F1F8] dark:hover:bg-[#1D1727] transition-colors flex items-center gap-1 cursor-pointer"
               title="Create a new tag"
             >
-              <Plus className="w-3.5 h-3.5" />
+              <Plus className="w-3 h-3" />
               <span>Create Tag</span>
             </button>
           ))}
@@ -470,18 +470,18 @@ export const CategoryFilterBar: React.FC<CategoryFilterBarProps> = ({
                   onMouseLeave={clearLongPress}
                   aria-pressed={isActive}
                   title={allowDeleteTag ? 'Tap to filter, long-press to delete tag' : 'Tap to filter archived notes'}
-                  className={`px-3.5 py-1.5 rounded-full text-xs font-semibold tracking-wide transition-all flex items-center gap-1.5 cursor-pointer ${
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition-colors flex items-center gap-1.5 cursor-pointer ${
                     isActive
-                      ? 'aurora-glass-accent text-white'
-                      : 'aurora-glass-neutral text-[#484455] dark:text-[#A39BAC] hover:text-[#5925DC] dark:hover:text-[#C296FD]'
+                      ? 'bg-[#5925DC] dark:bg-[#7C3AED] text-white font-semibold border border-transparent'
+                      : 'bg-[#F4F1F8] dark:bg-[#1D1727] border border-[#E4DCF0] dark:border-[#312642] text-[#484455] dark:text-[#C7BED8] hover:border-[#C9B6EA] dark:hover:border-[#4A3B63] hover:text-[#5925DC] dark:hover:text-[#D5B8FF]'
                   }`}
                 >
                   <span>#{tag}</span>
                   <span
-                    className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
+                    className={`px-1 py-0.2 rounded-md text-[9.5px] font-semibold ${
                       isActive
-                        ? 'bg-white/25 text-white'
-                        : 'bg-[#F4EBFF] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD]'
+                        ? 'bg-white/20 text-white'
+                        : 'bg-[#EAE2F6] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD]'
                     }`}
                   >
                     {count}

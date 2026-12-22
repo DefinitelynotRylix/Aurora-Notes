@@ -576,7 +576,22 @@ fun AuroraApp(
                 BackHandler(enabled = displayedEditorNote == null && !hiddenSelectionBarState.isVisible) {
                     viewModel.lockHiddenSpace()
                 }
-                val hiddenAdaptive = rememberAuroraAdaptiveLayout()
+                val hiddenBackdropBgColor = MaterialTheme.colorScheme.background
+                val hiddenBackdropLayer = rememberGraphicsLayer()
+                val hiddenBackdropState = remember(hiddenBackdropLayer) {
+                    AuroraBackdropState(hiddenBackdropLayer, hiddenBackdropBgColor)
+                }
+                val effectiveHiddenBackdropState = if (isPerformanceModeEnabled) null else hiddenBackdropState
+                SideEffect {
+                    if (!isPerformanceModeEnabled && hiddenBackdropState.backgroundColor != hiddenBackdropBgColor) {
+                        hiddenBackdropState.backgroundColor = hiddenBackdropBgColor
+                        hiddenBackdropState.invalidate()
+                    }
+                }
+                CompositionLocalProvider(
+                    LocalAuroraPerformanceMode provides isPerformanceModeEnabled,
+                    LocalAuroraBackdropState provides effectiveHiddenBackdropState
+                ) {
                 Scaffold(
                     floatingActionButton = {
                         HiddenSpaceFabHost(
@@ -602,7 +617,8 @@ fun AuroraApp(
                         ) {
                             FloatingSelectionActionBar(
                                 state = hiddenSelectionBarState,
-                                isHapticsEnabled = isHapticsEnabled
+                                isHapticsEnabled = isHapticsEnabled,
+                                backdropState = effectiveHiddenBackdropState
                             )
                         }
                     }
@@ -639,8 +655,35 @@ fun AuroraApp(
                         onSelectionBarStateChange = { state -> hiddenSelectionBarState = state },
                         modifier = Modifier
                             .fillMaxSize()
+                            .onGloballyPositioned { coords ->
+                                if (!isPerformanceModeEnabled) {
+                                    val pos = coords.positionInWindow()
+                                    if (abs(hiddenBackdropState.originInWindow.x - pos.x) > 0.5f ||
+                                        abs(hiddenBackdropState.originInWindow.y - pos.y) > 0.5f
+                                    ) {
+                                        hiddenBackdropState.originInWindow = pos
+                                        hiddenBackdropState.invalidate()
+                                    }
+                                }
+                            }
+                            .drawWithContent {
+                                if (isPerformanceModeEnabled) {
+                                    drawContent()
+                                    return@drawWithContent
+                                }
+                                @Suppress("UNUSED_VARIABLE")
+                                val version = hiddenBackdropState.frameVersion
+                                val bgColor = hiddenBackdropState.backgroundColor
+                                hiddenBackdropState.layer.record {
+                                    drawRect(color = bgColor)
+                                    this@drawWithContent.drawContent()
+                                }
+                                hiddenBackdropState.isReady = true
+                                drawLayer(hiddenBackdropState.layer)
+                            }
                             .padding(hiddenPadding)
                     )
+                }
                 }
             } else {
             val backdropBgColor = MaterialTheme.colorScheme.background
@@ -1582,7 +1625,14 @@ private fun AuroraFabHost(
 ) {
     val selectedTab by selectedTabFlow.collectAsState()
     val adaptive = rememberAuroraAdaptiveLayout()
+    val backdropState = LocalAuroraBackdropState.current
     var isExpanded by remember { mutableStateOf(false) }
+
+    LaunchedEffect(isExpanded, backdropState) {
+        if (isExpanded) {
+            backdropState?.invalidate()
+        }
+    }
 
     if (selectedTab == 0 && !isSelectionVisible) {
         val baseBottom = if (adaptive.isCompactHeightLandscape) 2.dp else if (adaptive.isTablet) 6.dp else 0.dp
@@ -2135,7 +2185,14 @@ private fun HiddenSpaceFabHost(
     onFabPositioned: (Float, Float, Float) -> Unit
 ) {
     val adaptive = rememberAuroraAdaptiveLayout()
+    val backdropState = LocalAuroraBackdropState.current
     var isExpanded by remember { mutableStateOf(false) }
+
+    LaunchedEffect(isExpanded, backdropState) {
+        if (isExpanded) {
+            backdropState?.invalidate()
+        }
+    }
 
     if (!isSelectionVisible) {
         Column(

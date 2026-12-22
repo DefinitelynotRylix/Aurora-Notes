@@ -245,10 +245,10 @@ fun Modifier.frostedAuroraSurface(
     val canDrawLiveBlur = backdropState != null && supportsLiveBlur
     val blurLayer = if (canDrawLiveBlur) rememberGraphicsLayer() else null
     val surfaceWindowOrigin = if (canDrawLiveBlur) remember { FloatArray(2) } else null
-    val blurRadiusPx = with(density) { 10.dp.toPx() }
+    val blurRadiusPx = with(density) { 14.dp.toPx() }
     val blurEffect = remember(blurRadiusPx, canDrawLiveBlur) {
         if (canDrawLiveBlur) {
-            createAuroraBackdropRenderEffect(blurRadiusPx = blurRadiusPx, saturation = 1.40f)
+            createAuroraBackdropRenderEffect(blurRadiusPx = blurRadiusPx, saturation = 1.48f)
         } else {
             null
         }
@@ -260,7 +260,7 @@ fun Modifier.frostedAuroraSurface(
             FrostedGlassVariant.TINTED -> if (isDarkTheme) Color(0xFF9D5AF5).copy(alpha = 0.16f) else Color(0xFF6929F5).copy(alpha = 0.10f)
             FrostedGlassVariant.DANGER -> if (isDarkTheme) Color(0xFFFB7185).copy(alpha = 0.18f) else AuroraDangerRed.copy(alpha = 0.12f)
             FrostedGlassVariant.NEUTRAL -> if (useBackdropBlur) {
-                if (isDarkTheme) Color.Black.copy(alpha = 0.40f) else Color(0xFF2B194D).copy(alpha = 0.13f)
+                if (isDarkTheme) Color.Black.copy(alpha = 0.34f) else Color(0xFF1E1A24).copy(alpha = 0.12f)
             } else {
                 Color.Transparent
             }
@@ -297,24 +297,34 @@ fun Modifier.frostedAuroraSurface(
         null
     }
 
-    val fillBrush = remember(variant, isDarkTheme) {
+    val fillBrush = remember(variant, isDarkTheme, canDrawLiveBlur) {
         when (variant) {
-            FrostedGlassVariant.NEUTRAL -> if (isDarkTheme) {
-                Brush.verticalGradient(
+            FrostedGlassVariant.NEUTRAL -> when {
+                canDrawLiveBlur && isDarkTheme -> Brush.verticalGradient(
+                    listOf(Color(0xA3261D38), Color(0x8F191228))
+                )
+                canDrawLiveBlur -> Brush.verticalGradient(
+                    listOf(Color(0xB3FFFFFF), Color(0xA1F7F1FF))
+                )
+                isDarkTheme -> Brush.verticalGradient(
                     listOf(Color(0xEB2A203B), Color(0xE221192F))
                 )
-            } else {
-                Brush.verticalGradient(
+                else -> Brush.verticalGradient(
                     listOf(Color(0xF5FFFFFF), Color(0xECF8F3FF))
                 )
             }
 
-            FrostedGlassVariant.TINTED -> if (isDarkTheme) {
-                Brush.verticalGradient(
+            FrostedGlassVariant.TINTED -> when {
+                canDrawLiveBlur && isDarkTheme -> Brush.verticalGradient(
+                    listOf(Color(0xA8392657), Color(0x962B1D44))
+                )
+                canDrawLiveBlur -> Brush.verticalGradient(
+                    listOf(Color(0xB8F5EEFF), Color(0xA6ECE0FF))
+                )
+                isDarkTheme -> Brush.verticalGradient(
                     listOf(Color(0xE0392657), Color(0xD62B1D44))
                 )
-            } else {
-                Brush.verticalGradient(
+                else -> Brush.verticalGradient(
                     listOf(Color(0xF2F5EEFF), Color(0xE8ECE0FF))
                 )
             }

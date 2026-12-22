@@ -12,6 +12,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
@@ -33,6 +35,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
@@ -1326,6 +1329,17 @@ fun NotesScreen(
             }
         }
 
+        val tagChipShape = RoundedCornerShape(8.dp)
+        val tagSelectedBg = if (isDarkTheme) Color(0xFF7C3AED) else Color(0xFF5925DC)
+        val tagNeutralBg = if (isDarkTheme) Color(0xFF1D1727) else Color(0xFFF4F1F8)
+        val tagNeutralBorder = if (isDarkTheme) Color(0xFF312642) else Color(0xFFE4DCF0)
+        val tagNeutralText = if (isDarkTheme) Color(0xFFC7BED8) else Color(0xFF484455)
+        val tagCreateBg = if (isDarkTheme) Color(0xFF171220) else Color(0xFFFAF8FD)
+        val tagCreateBorder = if (isDarkTheme) Color(0xFF332846) else Color(0xFFDCD2EC)
+        val tagCreateText = if (isDarkTheme) Color(0xFFB794F4) else Color(0xFF5925DC)
+        val tagDangerBg = if (isDarkTheme) Color(0xFF2B1620) else Color(0xFFFFF1F3)
+        val tagDangerBorder = if (isDarkTheme) Color(0xFF5B2336) else Color(0xFFFBCFE8)
+
         if (adaptive.isTablet) {
             // Tablet & Horizontal Phone layout: Collapsible Left-side Vertical Tag Rail beside Notes Grid
             val railWidth = if (adaptive.isCompactHeightLandscape) 136.dp else 164.dp
@@ -1369,11 +1383,9 @@ fun NotesScreen(
                             Box(
                                 modifier = Modifier
                                     .size(24.dp)
-                                    .frostedAuroraSurface(
-                                        shape = RoundedCornerShape(8.dp),
-                                        variant = FrostedGlassVariant.NEUTRAL,
-                                        borderWidth = 0.85.dp
-                                    )
+                                    .clip(tagChipShape)
+                                    .background(tagNeutralBg, tagChipShape)
+                                    .border(0.8.dp, tagNeutralBorder, tagChipShape)
                                     .clickable { onSetTagsRailExpanded(false) },
                                 contentAlignment = Alignment.Center
                             ) {
@@ -1381,7 +1393,7 @@ fun NotesScreen(
                                     imageVector = Icons.Default.ChevronLeft,
                                     contentDescription = "Hide tags",
                                     tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f),
-                                    modifier = Modifier.size(16.dp)
+                                    modifier = Modifier.size(15.dp)
                                 )
                             }
                         }
@@ -1391,11 +1403,11 @@ fun NotesScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .frostedAuroraSurface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    variant = if (isAllSelected) FrostedGlassVariant.ACCENT else FrostedGlassVariant.NEUTRAL,
-                                    borderWidth = 0.85.dp
-                                )
+                                .clip(tagChipShape)
+                                .background(if (isAllSelected) tagSelectedBg else tagNeutralBg, tagChipShape)
+                                .let { base ->
+                                    if (isAllSelected) base else base.border(0.8.dp, tagNeutralBorder, tagChipShape)
+                                }
                                 .clickable {
                                     reminderFilter = ReminderFilterMode.ALL
                                     onSelectCategory("All")
@@ -1403,27 +1415,22 @@ fun NotesScreen(
                         ) {
                             Text(
                                 text = "All",
-                                fontSize = 12.sp,
-                                fontWeight = if (isAllSelected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (isAllSelected) Color.White else MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = if (adaptive.isCompactHeightLandscape) 6.dp else 8.dp)
+                                fontSize = 11.5.sp,
+                                fontWeight = if (isAllSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                color = if (isAllSelected) Color.White else tagNeutralText,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = if (adaptive.isCompactHeightLandscape) 5.dp else 6.dp)
                             )
                         }
 
                         if (!isArchiveTab && (reminderCounts.overdue > 0 || reminderFilter == ReminderFilterMode.OVERDUE)) {
                             val active = reminderFilter == ReminderFilterMode.OVERDUE
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = if (active) Color(0xFFE11D48) else Color.Transparent,
-                                border = if (active) BorderStroke(1.dp, Color(0xFFE11D48)) else null,
+                            Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .clip(tagChipShape)
+                                    .background(if (active) Color(0xFFE11D48) else tagDangerBg, tagChipShape)
                                     .let { base ->
-                                        if (active) base else base.frostedAuroraSurface(
-                                            shape = RoundedCornerShape(12.dp),
-                                            variant = FrostedGlassVariant.DANGER,
-                                            borderWidth = 0.85.dp
-                                        )
+                                        if (active) base else base.border(0.8.dp, tagDangerBorder, tagChipShape)
                                     }
                                     .clickable {
                                         reminderFilter = if (active) ReminderFilterMode.ALL else ReminderFilterMode.OVERDUE
@@ -1433,17 +1440,17 @@ fun NotesScreen(
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = if (adaptive.isCompactHeightLandscape) 6.dp else 8.dp)
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = if (adaptive.isCompactHeightLandscape) 5.dp else 6.dp)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.NotificationsActive,
                                         contentDescription = "Overdue reminders",
                                         tint = if (active) Color.White else Color(0xFFE11D48),
-                                        modifier = Modifier.size(13.dp)
+                                        modifier = Modifier.size(12.dp)
                                     )
                                     Text(
                                         text = "Overdue (${reminderCounts.overdue})",
-                                        fontSize = 11.5.sp,
+                                        fontSize = 11.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         color = if (active) Color.White else Color(0xFFE11D48),
                                         maxLines = 1
@@ -1457,11 +1464,11 @@ fun NotesScreen(
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .frostedAuroraSurface(
-                                        shape = RoundedCornerShape(12.dp),
-                                        variant = if (active) FrostedGlassVariant.ACCENT else FrostedGlassVariant.NEUTRAL,
-                                        borderWidth = 0.85.dp
-                                    )
+                                    .clip(tagChipShape)
+                                    .background(if (active) tagSelectedBg else tagNeutralBg, tagChipShape)
+                                    .let { base ->
+                                        if (active) base else base.border(0.8.dp, tagNeutralBorder, tagChipShape)
+                                    }
                                     .clickable {
                                         reminderFilter = if (active) ReminderFilterMode.ALL else ReminderFilterMode.REMINDERS
                                         if (!active) onSelectCategory("All")
@@ -1470,19 +1477,19 @@ fun NotesScreen(
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = if (adaptive.isCompactHeightLandscape) 6.dp else 8.dp)
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = if (adaptive.isCompactHeightLandscape) 5.dp else 6.dp)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.Notifications,
                                         contentDescription = "Reminders",
-                                        tint = if (active) Color.White else tagAccentColor,
-                                        modifier = Modifier.size(13.dp)
+                                        tint = if (active) Color.White else tagCreateText,
+                                        modifier = Modifier.size(12.dp)
                                     )
                                     Text(
                                         text = "Reminders (${reminderCounts.reminders})",
-                                        fontSize = 11.5.sp,
+                                        fontSize = 11.sp,
                                         fontWeight = FontWeight.SemiBold,
-                                        color = if (active) Color.White else tagAccentColor,
+                                        color = if (active) Color.White else tagCreateText,
                                         maxLines = 1
                                     )
                                 }
@@ -1494,29 +1501,27 @@ fun NotesScreen(
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .frostedAuroraSurface(
-                                        shape = RoundedCornerShape(12.dp),
-                                        variant = FrostedGlassVariant.TINTED,
-                                        borderWidth = 0.85.dp
-                                    )
+                                    .clip(tagChipShape)
+                                    .background(tagCreateBg, tagChipShape)
+                                    .border(0.8.dp, tagCreateBorder, tagChipShape)
                                     .clickable { showCreateTagDialog = true }
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = if (adaptive.isCompactHeightLandscape) 6.dp else 8.dp)
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = if (adaptive.isCompactHeightLandscape) 5.dp else 6.dp)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.Add,
                                         contentDescription = "Create Tag",
-                                        tint = tagAccentColor,
-                                        modifier = Modifier.size(13.dp)
+                                        tint = tagCreateText,
+                                        modifier = Modifier.size(12.dp)
                                     )
                                     Spacer(modifier = Modifier.width(4.dp))
                                     Text(
                                         text = "Create Tag",
-                                        fontSize = 11.5.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = tagAccentColor,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = tagCreateText,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -1530,11 +1535,11 @@ fun NotesScreen(
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .frostedAuroraSurface(
-                                        shape = RoundedCornerShape(12.dp),
-                                        variant = if (isTagSelected) FrostedGlassVariant.ACCENT else FrostedGlassVariant.TINTED,
-                                        borderWidth = 0.85.dp
-                                    )
+                                    .clip(tagChipShape)
+                                    .background(if (isTagSelected) tagSelectedBg else tagNeutralBg, tagChipShape)
+                                    .let { base ->
+                                        if (isTagSelected) base else base.border(0.8.dp, tagNeutralBorder, tagChipShape)
+                                    }
                                     .combinedClickable(
                                         onClick = {
                                             if (isTagSelected) onSelectCategory("All") else onSelectCategory(tag)
@@ -1546,12 +1551,12 @@ fun NotesScreen(
                             ) {
                                 Text(
                                     text = "#$tag",
-                                    fontSize = 11.5.sp,
-                                    fontWeight = if (isTagSelected) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (isTagSelected) Color.White else tagAccentColor,
+                                    fontSize = 11.sp,
+                                    fontWeight = if (isTagSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                    color = if (isTagSelected) Color.White else tagNeutralText,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = if (adaptive.isCompactHeightLandscape) 6.dp else 8.dp)
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = if (adaptive.isCompactHeightLandscape) 5.dp else 6.dp)
                                 )
                             }
                         }
@@ -1572,30 +1577,28 @@ fun NotesScreen(
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .frostedAuroraSurface(
-                                        shape = RoundedCornerShape(10.dp),
-                                        variant = FrostedGlassVariant.NEUTRAL,
-                                        borderWidth = 0.85.dp
-                                    )
+                                    .clip(tagChipShape)
+                                    .background(tagNeutralBg, tagChipShape)
+                                    .border(0.8.dp, tagNeutralBorder, tagChipShape)
                                     .clickable { onSetTagsRailExpanded(true) }
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.5.dp)
                                 ) {
                                     Text(
                                         text = if (selectedCategory.equals("All", ignoreCase = true)) "TAGS" else "#$selectedCategory",
-                                        fontSize = 10.5.sp,
+                                        fontSize = 10.sp,
                                         fontWeight = FontWeight.Bold,
                                         letterSpacing = 0.5.sp,
-                                        color = tagAccentColor
+                                        color = tagCreateText
                                     )
                                     Spacer(modifier = Modifier.width(3.dp))
                                     Icon(
                                         imageVector = Icons.Default.ChevronRight,
                                         contentDescription = "Open tags",
-                                        tint = tagAccentColor,
-                                        modifier = Modifier.size(15.dp)
+                                        tint = tagCreateText,
+                                        modifier = Modifier.size(14.dp)
                                     )
                                 }
                             }
@@ -1638,22 +1641,22 @@ fun NotesScreen(
                 }
             }
         } else {
-            // Portrait Phone Tag Filter Bar (horizontal scroll)
+            // Portrait Phone Tag Filter Bar (compact matte chips)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 val isAllSelected = selectedCategory.equals("All", ignoreCase = true) && reminderFilter == ReminderFilterMode.ALL
                 Box(
                     modifier = Modifier
-                        .frostedAuroraSurface(
-                            shape = RoundedCornerShape(12.dp),
-                            variant = if (isAllSelected) FrostedGlassVariant.ACCENT else FrostedGlassVariant.NEUTRAL,
-                            borderWidth = 0.85.dp
-                        )
+                        .clip(tagChipShape)
+                        .background(if (isAllSelected) tagSelectedBg else tagNeutralBg, tagChipShape)
+                        .let { base ->
+                            if (isAllSelected) base else base.border(0.8.dp, tagNeutralBorder, tagChipShape)
+                        }
                         .clickable {
                             reminderFilter = ReminderFilterMode.ALL
                             onSelectCategory("All")
@@ -1661,26 +1664,21 @@ fun NotesScreen(
                 ) {
                     Text(
                         text = "All",
-                        fontSize = 12.sp,
-                        fontWeight = if (isAllSelected) FontWeight.Bold else FontWeight.Medium,
-                        color = if (isAllSelected) Color.White else MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                        fontSize = 11.5.sp,
+                        fontWeight = if (isAllSelected) FontWeight.SemiBold else FontWeight.Medium,
+                        color = if (isAllSelected) Color.White else tagNeutralText,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.5.dp)
                     )
                 }
 
                 if (!isArchiveTab && (reminderCounts.overdue > 0 || reminderFilter == ReminderFilterMode.OVERDUE)) {
                     val active = reminderFilter == ReminderFilterMode.OVERDUE
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = if (active) Color(0xFFE11D48) else Color.Transparent,
-                        border = if (active) BorderStroke(1.dp, Color(0xFFE11D48)) else null,
+                    Box(
                         modifier = Modifier
+                            .clip(tagChipShape)
+                            .background(if (active) Color(0xFFE11D48) else tagDangerBg, tagChipShape)
                             .let { base ->
-                                if (active) base else base.frostedAuroraSurface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    variant = FrostedGlassVariant.DANGER,
-                                    borderWidth = 0.85.dp
-                                )
+                                if (active) base else base.border(0.8.dp, tagDangerBorder, tagChipShape)
                             }
                             .clickable {
                                 reminderFilter = if (active) ReminderFilterMode.ALL else ReminderFilterMode.OVERDUE
@@ -1690,17 +1688,17 @@ fun NotesScreen(
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp)
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.5.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Default.NotificationsActive,
                                 contentDescription = "Overdue reminders",
                                 tint = if (active) Color.White else Color(0xFFE11D48),
-                                modifier = Modifier.size(13.dp)
+                                modifier = Modifier.size(12.dp)
                             )
                             Text(
                                 text = "Overdue (${reminderCounts.overdue})",
-                                fontSize = 12.sp,
+                                fontSize = 11.5.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = if (active) Color.White else Color(0xFFE11D48),
                                 maxLines = 1
@@ -1713,11 +1711,11 @@ fun NotesScreen(
                     val active = reminderFilter == ReminderFilterMode.REMINDERS
                     Box(
                         modifier = Modifier
-                            .frostedAuroraSurface(
-                                shape = RoundedCornerShape(12.dp),
-                                variant = if (active) FrostedGlassVariant.ACCENT else FrostedGlassVariant.NEUTRAL,
-                                borderWidth = 0.85.dp
-                            )
+                            .clip(tagChipShape)
+                            .background(if (active) tagSelectedBg else tagNeutralBg, tagChipShape)
+                            .let { base ->
+                                if (active) base else base.border(0.8.dp, tagNeutralBorder, tagChipShape)
+                            }
                             .clickable {
                                 reminderFilter = if (active) ReminderFilterMode.ALL else ReminderFilterMode.REMINDERS
                                 if (!active) onSelectCategory("All")
@@ -1726,19 +1724,19 @@ fun NotesScreen(
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp)
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.5.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Notifications,
                                 contentDescription = "Reminders",
-                                tint = if (active) Color.White else tagAccentColor,
-                                modifier = Modifier.size(13.dp)
+                                tint = if (active) Color.White else tagCreateText,
+                                modifier = Modifier.size(12.dp)
                             )
                             Text(
                                 text = "Reminders (${reminderCounts.reminders})",
-                                fontSize = 12.sp,
+                                fontSize = 11.5.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (active) Color.White else tagAccentColor,
+                                color = if (active) Color.White else tagCreateText,
                                 maxLines = 1
                             )
                         }
@@ -1748,29 +1746,27 @@ fun NotesScreen(
                 if (!isArchiveTab) {
                     Box(
                         modifier = Modifier
-                            .frostedAuroraSurface(
-                                shape = RoundedCornerShape(12.dp),
-                                variant = FrostedGlassVariant.TINTED,
-                                borderWidth = 0.85.dp
-                            )
+                            .clip(tagChipShape)
+                            .background(tagCreateBg, tagChipShape)
+                            .border(0.8.dp, tagCreateBorder, tagChipShape)
                             .clickable { showCreateTagDialog = true }
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.5.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Add,
                                 contentDescription = "Create Tag",
-                                tint = tagAccentColor,
-                                modifier = Modifier.size(14.dp)
+                                tint = tagCreateText,
+                                modifier = Modifier.size(12.dp)
                             )
-                            Spacer(modifier = Modifier.width(4.dp))
+                            Spacer(modifier = Modifier.width(3.dp))
                             Text(
                                 text = "Create Tag",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = tagAccentColor
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = tagCreateText
                             )
                         }
                     }
@@ -1780,11 +1776,11 @@ fun NotesScreen(
                     val isTagSelected = selectedCategory.equals(tag, ignoreCase = true)
                     Box(
                         modifier = Modifier
-                            .frostedAuroraSurface(
-                                shape = RoundedCornerShape(12.dp),
-                                variant = if (isTagSelected) FrostedGlassVariant.ACCENT else FrostedGlassVariant.TINTED,
-                                borderWidth = 0.85.dp
-                            )
+                            .clip(tagChipShape)
+                            .background(if (isTagSelected) tagSelectedBg else tagNeutralBg, tagChipShape)
+                            .let { base ->
+                                if (isTagSelected) base else base.border(0.8.dp, tagNeutralBorder, tagChipShape)
+                            }
                             .combinedClickable(
                                 onClick = {
                                     if (isTagSelected) onSelectCategory("All") else onSelectCategory(tag)
@@ -1796,10 +1792,10 @@ fun NotesScreen(
                     ) {
                         Text(
                             text = "#$tag",
-                            fontSize = 12.sp,
-                            fontWeight = if (isTagSelected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (isTagSelected) Color.White else tagAccentColor,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                            fontSize = 11.5.sp,
+                            fontWeight = if (isTagSelected) FontWeight.SemiBold else FontWeight.Medium,
+                            color = if (isTagSelected) Color.White else tagNeutralText,
+                            modifier = Modifier.padding(horizontal = 9.5.dp, vertical = 4.5.dp)
                         )
                     }
                 }

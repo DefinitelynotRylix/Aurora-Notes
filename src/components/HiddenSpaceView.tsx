@@ -315,7 +315,7 @@ export const HiddenSpaceView: React.FC<HiddenSpaceViewProps> = ({
             data-testid="hidden-create-handwriting-btn"
             aria-label="Create hidden handwritten note"
             onClick={onCreateHandwritingNote}
-            className={`aurora-glass-tinted rounded-full text-[#5925DC] dark:text-[#C296FD] font-bold flex items-center gap-2 hover:brightness-[1.04] active:scale-95 transition-all cursor-pointer ${
+            className={`aurora-glass-overlay-tinted rounded-full text-[#5925DC] dark:text-[#C296FD] font-bold flex items-center gap-2 hover:brightness-[1.04] active:scale-95 transition-all cursor-pointer ${
               compactLandscape ? 'h-11 px-3.5 text-xs' : 'h-12 px-4 text-xs'
             }`}
           >
