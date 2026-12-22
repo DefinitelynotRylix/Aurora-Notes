@@ -21,11 +21,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
@@ -182,7 +186,9 @@ fun Modifier.frostedAuroraSurface(
 }
 
 /**
- * Compact, lightly frosted glass icon tile used beside section rows (Backup, Help, Danger Zone).
+ * Box-free leading icon used beside section rows (Backup, Help, Danger Zone).
+ * Keeps the icon's original shape with no surrounding container box in either mode.
+ * In non-Performance Mode, applies a soft frosted glass gradient mask directly onto the glyph itself.
  */
 @Composable
 fun FrostedAuroraIconBadge(
@@ -190,12 +196,13 @@ fun FrostedAuroraIconBadge(
     contentDescription: String? = null,
     tint: Color,
     isDanger: Boolean = false,
-    size: Dp = 32.dp,
-    iconSize: Dp = 16.dp,
+    size: Dp = 24.dp,
+    iconSize: Dp = 20.dp,
     modifier: Modifier = Modifier
 ) {
+    val isDarkTheme = LocalAuroraDarkTheme.current
     val isPerformanceMode = LocalAuroraPerformanceMode.current
-    val shape = RoundedCornerShape(10.dp)
+
     if (isPerformanceMode) {
         Box(
             modifier = modifier.size(size),
@@ -205,25 +212,61 @@ fun FrostedAuroraIconBadge(
                 imageVector = icon,
                 contentDescription = contentDescription,
                 tint = tint,
-                modifier = Modifier.size(iconSize + 1.dp)
+                modifier = Modifier.size(iconSize)
             )
         }
     } else {
+        val glyphBrush = remember(isDanger, isDarkTheme) {
+            when {
+                isDanger && isDarkTheme -> Brush.verticalGradient(
+                    listOf(
+                        Color(0xF0FFD0DA),
+                        Color(0xCCF45B7A),
+                        Color(0x9EC81E45)
+                    )
+                )
+                isDanger -> Brush.verticalGradient(
+                    listOf(
+                        Color(0xE8F4718E),
+                        Color(0xCCE11D48),
+                        Color(0xAD9F1239)
+                    )
+                )
+                isDarkTheme -> Brush.verticalGradient(
+                    listOf(
+                        Color(0xF2F3E8FF),
+                        Color(0xC9C296FD),
+                        Color(0x998C52E8)
+                    )
+                )
+                else -> Brush.verticalGradient(
+                    listOf(
+                        Color(0xE8A77BF0),
+                        Color(0xCC6929F5),
+                        Color(0xAB4C1DC4)
+                    )
+                )
+            }
+        }
+
         Box(
-            modifier = modifier
-                .size(size)
-                .frostedAuroraSurface(
-                    shape = shape,
-                    variant = if (isDanger) FrostedGlassVariant.DANGER else FrostedGlassVariant.TINTED,
-                    borderWidth = 0.75.dp
-                ),
+            modifier = modifier.size(size),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = contentDescription,
-                tint = tint,
-                modifier = Modifier.size(iconSize)
+                tint = Color.White,
+                modifier = Modifier
+                    .size(iconSize)
+                    .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                    .drawWithContent {
+                        drawContent()
+                        drawRect(
+                            brush = glyphBrush,
+                            blendMode = BlendMode.SrcAtop
+                        )
+                    }
             )
         }
     }

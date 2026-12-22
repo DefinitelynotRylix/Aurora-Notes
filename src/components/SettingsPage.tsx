@@ -289,6 +289,32 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
   return (
     <div className="max-w-2xl mx-auto px-4 sm:px-6 pt-2 pb-32 space-y-4">
+      {/* Shared SVG gradients for box-free frosted glass icon glyphs (userSpaceOnUse keeps straight vertical/horizontal strokes visible) */}
+      <svg width="0" height="0" className="absolute pointer-events-none" aria-hidden="true">
+        <defs>
+          <linearGradient id="aurora-frosted-icon-light" gradientUnits="userSpaceOnUse" x1="0" y1="2" x2="0" y2="22">
+            <stop offset="0%" stopColor="#A77BF0" stopOpacity="0.92" />
+            <stop offset="52%" stopColor="#6929F5" stopOpacity="0.80" />
+            <stop offset="100%" stopColor="#4C1DC4" stopOpacity="0.68" />
+          </linearGradient>
+          <linearGradient id="aurora-frosted-icon-dark" gradientUnits="userSpaceOnUse" x1="0" y1="2" x2="0" y2="22">
+            <stop offset="0%" stopColor="#F3E8FF" stopOpacity="0.95" />
+            <stop offset="50%" stopColor="#C296FD" stopOpacity="0.78" />
+            <stop offset="100%" stopColor="#8C52E8" stopOpacity="0.62" />
+          </linearGradient>
+          <linearGradient id="aurora-frosted-icon-danger-light" gradientUnits="userSpaceOnUse" x1="0" y1="2" x2="0" y2="22">
+            <stop offset="0%" stopColor="#F4718E" stopOpacity="0.92" />
+            <stop offset="52%" stopColor="#E11D48" stopOpacity="0.80" />
+            <stop offset="100%" stopColor="#9F1239" stopOpacity="0.68" />
+          </linearGradient>
+          <linearGradient id="aurora-frosted-icon-danger-dark" gradientUnits="userSpaceOnUse" x1="0" y1="2" x2="0" y2="22">
+            <stop offset="0%" stopColor="#FFD0DA" stopOpacity="0.94" />
+            <stop offset="52%" stopColor="#FB7185" stopOpacity="0.80" />
+            <stop offset="100%" stopColor="#C81E45" stopOpacity="0.64" />
+          </linearGradient>
+        </defs>
+      </svg>
+
       {/* Compact Header */}
       <div className="pb-0.5">
         <h2 className="text-lg sm:text-xl font-bold text-[#1E1A24] dark:text-[#F7EEFC] tracking-tight">
@@ -544,8 +570,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             className="w-full py-2.5 px-1 flex items-center justify-between gap-3 text-left transition-colors enabled:hover:bg-[#F4EBFF]/40 enabled:dark:hover:bg-[#1F182A]/70 enabled:cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <div className="flex items-center gap-3 min-w-0">
-              <span className="aurora-glass-tinted w-8 h-8 rounded-[10px] flex items-center justify-center shrink-0">
-                <Download className="w-4 h-4 text-[#5925DC] dark:text-[#C296FD]" />
+              <span className="w-6 h-6 flex items-center justify-center shrink-0">
+                <Download className="aurora-icon-frosted w-[19px] h-[19px] text-[#5925DC] dark:text-[#C296FD]" />
               </span>
               <div className="min-w-0">
                 <div className="text-[13px] font-semibold text-[#1E1A24] dark:text-[#F7EEFC]">
@@ -571,8 +597,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             className="w-full py-2.5 px-1 flex items-center justify-between gap-3 text-left hover:bg-[#F4EBFF]/40 dark:hover:bg-[#1F182A]/70 transition-colors cursor-pointer"
           >
             <div className="flex items-center gap-3 min-w-0">
-              <span className="aurora-glass-tinted w-8 h-8 rounded-[10px] flex items-center justify-center shrink-0">
-                <Upload className="w-4 h-4 text-[#5925DC] dark:text-[#C296FD]" />
+              <span className="w-6 h-6 flex items-center justify-center shrink-0">
+                <Upload className="aurora-icon-frosted w-[19px] h-[19px] text-[#5925DC] dark:text-[#C296FD]" />
               </span>
               <div className="min-w-0">
                 <div className="text-[13px] font-semibold text-[#1E1A24] dark:text-[#F7EEFC]">
@@ -614,8 +640,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               className="w-full py-2.5 px-1 flex items-center justify-between gap-3 text-left hover:bg-[#F4EBFF]/40 dark:hover:bg-[#1F182A]/70 transition-colors cursor-pointer"
             >
               <div className="flex items-center gap-3 min-w-0">
-                <span className="aurora-glass-tinted w-8 h-8 rounded-[10px] flex items-center justify-center shrink-0">
-                  <BookOpen className="w-4 h-4 text-[#5925DC] dark:text-[#C296FD]" />
+                <span className="w-6 h-6 flex items-center justify-center shrink-0">
+                  <BookOpen className="aurora-icon-frosted w-[19px] h-[19px] text-[#5925DC] dark:text-[#C296FD]" />
                 </span>
                 <div className="min-w-0">
                   <div className="text-[13px] font-semibold text-[#1E1A24] dark:text-[#F7EEFC]">Welcome Tour</div>
@@ -636,8 +662,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               className="w-full py-2.5 px-1 flex items-center justify-between gap-3 text-left hover:bg-[#F4EBFF]/40 dark:hover:bg-[#1F182A]/70 transition-colors cursor-pointer"
             >
               <div className="flex items-center gap-3 min-w-0">
-                <span className="aurora-glass-tinted w-8 h-8 rounded-[10px] flex items-center justify-center shrink-0">
-                  <History className="w-4 h-4 text-[#5925DC] dark:text-[#C296FD]" />
+                <span className="w-6 h-6 flex items-center justify-center shrink-0">
+                  <History className="aurora-icon-frosted w-[19px] h-[19px] text-[#5925DC] dark:text-[#C296FD]" />
                 </span>
                 <div className="min-w-0">
                   <div className="text-[13px] font-semibold text-[#1E1A24] dark:text-[#F7EEFC]">What&apos;s New</div>
@@ -657,8 +683,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             className="w-full py-2.5 px-1 flex items-center justify-between gap-3 text-left hover:bg-[#F4EBFF]/40 dark:hover:bg-[#1F182A]/70 transition-colors cursor-pointer"
           >
             <div className="flex items-center gap-3 min-w-0">
-              <span className="aurora-glass-tinted w-8 h-8 rounded-[10px] flex items-center justify-center shrink-0">
-                <Send className="w-4 h-4 text-[#5925DC] dark:text-[#C296FD]" />
+              <span className="w-6 h-6 flex items-center justify-center shrink-0">
+                <Send className="aurora-icon-frosted w-[19px] h-[19px] text-[#5925DC] dark:text-[#C296FD]" />
               </span>
               <div className="min-w-0">
                 <div className="text-[13px] font-semibold text-[#1E1A24] dark:text-[#F7EEFC]">Telegram Community</div>
@@ -693,8 +719,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             className="w-full py-2.5 px-1 flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-rose-50/70 dark:hover:bg-rose-950/25 transition-colors"
           >
             <div className="flex items-center gap-3 min-w-0">
-              <span className="aurora-glass-danger w-8 h-8 rounded-[10px] flex items-center justify-center shrink-0">
-                <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400" />
+              <span className="w-6 h-6 flex items-center justify-center shrink-0">
+                <AlertTriangle className="aurora-icon-frosted-danger w-[19px] h-[19px] text-rose-600 dark:text-rose-400" />
               </span>
               <div className="min-w-0">
                 <div className="text-[13px] font-semibold text-rose-700 dark:text-rose-400">Manage Data</div>

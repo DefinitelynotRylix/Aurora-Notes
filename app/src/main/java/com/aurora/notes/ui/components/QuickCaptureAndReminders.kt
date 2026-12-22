@@ -113,16 +113,16 @@ fun QuickCaptureBar(
             modifier = modifier
                 .fillMaxWidth()
                 .frostedAuroraSurface(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(12.dp),
                     variant = FrostedGlassVariant.NEUTRAL,
-                    borderWidth = 0.85.dp
+                    borderWidth = 0.75.dp
                 )
                 .padding(
-                    horizontal = if (compact) 10.dp else 12.dp,
-                    vertical = if (compact) 7.dp else 9.dp
+                    horizontal = if (compact) 8.dp else 10.dp,
+                    vertical = if (compact) 4.dp else 5.dp
                 ),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Row(
                 modifier = Modifier
@@ -132,17 +132,17 @@ fun QuickCaptureBar(
                         isExpanded = true
                     },
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Icon(
                     imageVector = Icons.Default.Add,
                     contentDescription = "Quick note",
                     tint = accentColor,
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier.size(16.dp)
                 )
                 Text(
-                    text = if (activeTag.isNotEmpty()) "Quick note in #$activeTag..." else "Take a quick note...",
-                    fontSize = 12.5.sp,
+                    text = if (activeTag.isNotEmpty()) "Quick note in #$activeTag..." else "Quick note...",
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
                     color = placeholderColor,
                     maxLines = 1,
@@ -152,12 +152,7 @@ fun QuickCaptureBar(
 
             Box(
                 modifier = Modifier
-                    .size(28.dp)
-                    .frostedAuroraSurface(
-                        shape = RoundedCornerShape(9.dp),
-                        variant = FrostedGlassVariant.TINTED,
-                        borderWidth = 0.75.dp
-                    )
+                    .size(24.dp)
                     .clickable {
                         isChecklist = true
                         isExpanded = true
@@ -177,23 +172,23 @@ fun QuickCaptureBar(
             modifier = modifier
                 .fillMaxWidth()
                 .frostedAuroraSurface(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(12.dp),
                     variant = FrostedGlassVariant.NEUTRAL,
-                    borderWidth = 0.85.dp
+                    borderWidth = 0.75.dp
                 )
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(horizontal = 10.dp, vertical = 7.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Box(modifier = Modifier.weight(1f)) {
                     if (title.isEmpty()) {
                         Text(
                             text = if (isChecklist) "Checklist title (optional)" else "Title (optional)",
-                            fontSize = 13.5.sp,
+                            fontSize = 12.5.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = placeholderColor
                         )
@@ -204,7 +199,7 @@ fun QuickCaptureBar(
                         singleLine = true,
                         cursorBrush = SolidColor(accentColor),
                         textStyle = TextStyle(
-                            fontSize = 13.5.sp,
+                            fontSize = 12.5.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurface
                         ),
@@ -220,7 +215,7 @@ fun QuickCaptureBar(
 
                 Box(
                     modifier = Modifier
-                        .size(28.dp)
+                        .size(22.dp)
                         .clickable {
                             onExpandToEditor(
                                 QuickCaptureDraft(
@@ -238,7 +233,7 @@ fun QuickCaptureBar(
                         imageVector = Icons.Default.OpenInFull,
                         contentDescription = "Open in full editor",
                         tint = placeholderColor,
-                        modifier = Modifier.size(15.dp)
+                        modifier = Modifier.size(13.dp)
                     )
                 }
             }
@@ -246,20 +241,20 @@ fun QuickCaptureBar(
             Box(modifier = Modifier.fillMaxWidth()) {
                 if (body.isEmpty()) {
                     Text(
-                        text = if (isChecklist) "One checklist item per line..." else "Write something quickly...",
-                        fontSize = 12.5.sp,
+                        text = if (isChecklist) "One item per line..." else "Write a quick note...",
+                        fontSize = 12.sp,
                         color = placeholderColor
                     )
                 }
                 BasicTextField(
                     value = body,
                     onValueChange = { body = it },
-                    minLines = if (isChecklist) 3 else 2,
-                    maxLines = 5,
+                    minLines = if (isChecklist) 2 else 1,
+                    maxLines = 4,
                     cursorBrush = SolidColor(accentColor),
                     textStyle = TextStyle(
-                        fontSize = 12.5.sp,
-                        lineHeight = 18.sp,
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp,
                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.9f)
                     ),
                     modifier = Modifier.fillMaxWidth()
@@ -267,7 +262,7 @@ fun QuickCaptureBar(
             }
 
             HorizontalDivider(
-                thickness = 0.75.dp,
+                thickness = 0.6.dp,
                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
             )
 
@@ -278,37 +273,37 @@ fun QuickCaptureBar(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     Box(
                         modifier = Modifier
                             .let { base ->
                                 if (isChecklist) {
                                     base.frostedAuroraSurface(
-                                        shape = RoundedCornerShape(9.dp),
+                                        shape = RoundedCornerShape(7.dp),
                                         variant = FrostedGlassVariant.TINTED,
-                                        borderWidth = 0.75.dp
+                                        borderWidth = 0.65.dp
                                     )
                                 } else {
                                     base
                                 }
                             }
                             .clickable { isChecklist = !isChecklist }
-                            .padding(horizontal = 8.dp, vertical = 5.dp)
+                            .padding(horizontal = 6.dp, vertical = 3.dp)
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
                             Icon(
                                 imageVector = if (isChecklist) Icons.Default.CheckBox else Icons.Default.Description,
                                 contentDescription = null,
                                 tint = if (isChecklist) accentColor else placeholderColor,
-                                modifier = Modifier.size(13.dp)
+                                modifier = Modifier.size(12.dp)
                             )
                             Text(
                                 text = if (isChecklist) "Checklist" else "Note",
-                                fontSize = 11.sp,
+                                fontSize = 10.5.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = if (isChecklist) accentColor else placeholderColor
                             )
@@ -320,13 +315,13 @@ fun QuickCaptureBar(
                             modifier = Modifier
                                 .background(
                                     color = accentColor.copy(alpha = if (isDarkTheme) 0.16f else 0.10f),
-                                    shape = RoundedCornerShape(8.dp)
+                                    shape = RoundedCornerShape(6.dp)
                                 )
-                                .padding(horizontal = 7.dp, vertical = 3.dp)
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
                         ) {
                             Text(
                                 text = "#$activeTag",
-                                fontSize = 10.5.sp,
+                                fontSize = 10.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = accentColor,
                                 maxLines = 1,
@@ -338,49 +333,49 @@ fun QuickCaptureBar(
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Text(
                         text = "Cancel",
-                        fontSize = 11.5.sp,
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = placeholderColor,
                         modifier = Modifier
                             .clickable { reset() }
-                            .padding(horizontal = 8.dp, vertical = 6.dp)
+                            .padding(horizontal = 7.dp, vertical = 4.dp)
                     )
                     Box(
                         modifier = Modifier
                             .let { base ->
                                 if (hasDraft) {
                                     base.frostedAuroraSurface(
-                                        shape = RoundedCornerShape(10.dp),
+                                        shape = RoundedCornerShape(8.dp),
                                         variant = FrostedGlassVariant.ACCENT,
-                                        borderWidth = 0.75.dp
+                                        borderWidth = 0.65.dp
                                     )
                                 } else {
                                     base.background(
                                         color = accentColor.copy(alpha = 0.14f),
-                                        shape = RoundedCornerShape(10.dp)
+                                        shape = RoundedCornerShape(8.dp)
                                     )
                                 }
                             }
                             .clickable(enabled = hasDraft) { submit() }
-                            .padding(horizontal = 11.dp, vertical = 6.dp)
+                            .padding(horizontal = 9.dp, vertical = 4.dp)
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Send,
                                 contentDescription = "Save quick note",
                                 tint = if (hasDraft) Color.White else placeholderColor,
-                                modifier = Modifier.size(12.dp)
+                                modifier = Modifier.size(11.dp)
                             )
                             Text(
                                 text = "Save",
-                                fontSize = 11.5.sp,
+                                fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = if (hasDraft) Color.White else placeholderColor
                             )

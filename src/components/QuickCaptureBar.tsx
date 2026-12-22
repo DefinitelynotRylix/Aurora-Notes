@@ -82,38 +82,42 @@ export const QuickCaptureBar: React.FC<QuickCaptureBarProps> = ({
     });
   };
 
+  const resizeTextarea = (el: HTMLTextAreaElement | null) => {
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 120)}px`;
+  };
+
   if (!isExpanded) {
     return (
       <div
         data-testid="quick-capture-collapsed"
-        className={`aurora-glass-neutral w-full rounded-2xl flex items-center justify-between gap-2 transition-all ${
-          compact ? 'px-2.5 py-1.5 mb-2' : 'px-3 py-2 mb-3'
+        className={`aurora-glass-neutral w-full rounded-xl flex items-center justify-between gap-1.5 transition-all ${
+          compact ? 'px-2 py-0.5 mb-1.5' : 'px-2.5 py-1 mb-2'
         }`}
       >
         <button
           type="button"
           data-testid="quick-capture-trigger"
           onClick={() => openMode(false)}
-          className="flex-1 min-w-0 flex items-center gap-2 text-left text-[12.5px] font-medium text-[#797487] dark:text-[#A39BAC] hover:text-[#1E1A24] dark:hover:text-[#F7EEFC] cursor-pointer py-0.5"
+          className="flex-1 min-w-0 flex items-center gap-1.5 text-left text-[12px] font-medium text-[#797487] dark:text-[#A39BAC] hover:text-[#1E1A24] dark:hover:text-[#F7EEFC] cursor-pointer py-0.5"
         >
-          <Plus className="w-4 h-4 text-[#5925DC] dark:text-[#C296FD] shrink-0" />
+          <Plus className="w-3.5 h-3.5 text-[#5925DC] dark:text-[#C296FD] shrink-0" />
           <span className="truncate">
-            {activeTag ? `Quick note in #${activeTag}...` : 'Take a quick note...'}
+            {activeTag ? `Quick note in #${activeTag}...` : 'Quick note...'}
           </span>
         </button>
 
-        <div className="flex items-center gap-1 shrink-0">
-          <button
-            type="button"
-            data-testid="quick-capture-checklist-trigger"
-            onClick={() => openMode(true)}
-            aria-label="New quick checklist"
-            title="New quick checklist"
-            className="aurora-glass-tinted w-7 h-7 rounded-xl text-[#5925DC] dark:text-[#C296FD] flex items-center justify-center hover:brightness-[1.04] active:scale-95 transition-all cursor-pointer"
-          >
-            <CheckSquare className="w-3.5 h-3.5" />
-          </button>
-        </div>
+        <button
+          type="button"
+          data-testid="quick-capture-checklist-trigger"
+          onClick={() => openMode(true)}
+          aria-label="New quick checklist"
+          title="New quick checklist"
+          className="w-6 h-6 rounded-lg text-[#5925DC] dark:text-[#C296FD] flex items-center justify-center hover:bg-[#F4EBFF]/70 dark:hover:bg-[#2B1E3E]/70 active:scale-95 transition-all cursor-pointer shrink-0"
+        >
+          <CheckSquare className="w-3.5 h-3.5" />
+        </button>
       </div>
     );
   }
@@ -122,9 +126,9 @@ export const QuickCaptureBar: React.FC<QuickCaptureBarProps> = ({
     <form
       onSubmit={handleSubmit}
       data-testid="quick-capture-expanded"
-      className="aurora-glass-neutral w-full rounded-2xl p-3 mb-3 space-y-2 transition-all"
+      className="aurora-glass-neutral w-full rounded-xl px-2.5 py-2 mb-2 space-y-1.5 transition-all"
     >
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-1.5">
         <input
           ref={titleInputRef}
           type="text"
@@ -144,7 +148,7 @@ export const QuickCaptureBar: React.FC<QuickCaptureBarProps> = ({
           }}
           placeholder={isChecklist ? 'Checklist title (optional)' : 'Title (optional)'}
           data-testid="quick-capture-title-input"
-          className="flex-1 min-w-0 bg-transparent text-[13.5px] font-semibold text-[#1E1A24] dark:text-[#F7EEFC] placeholder:text-[#968FA3] dark:placeholder:text-[#7D758D] focus:outline-none"
+          className="flex-1 min-w-0 bg-transparent text-[12.5px] font-semibold text-[#1E1A24] dark:text-[#F7EEFC] placeholder:text-[#968FA3] dark:placeholder:text-[#7D758D] focus:outline-none"
         />
 
         <button
@@ -152,17 +156,20 @@ export const QuickCaptureBar: React.FC<QuickCaptureBarProps> = ({
           onClick={handleExpandEditor}
           aria-label="Open in full editor"
           title="Open in full editor"
-          className="p-1.5 rounded-lg text-[#797487] dark:text-[#A39BAC] hover:text-[#5925DC] dark:hover:text-[#C296FD] hover:bg-[#F4EBFF]/60 dark:hover:bg-[#2B1E3E]/60 cursor-pointer"
+          className="p-1 rounded-md text-[#797487] dark:text-[#A39BAC] hover:text-[#5925DC] dark:hover:text-[#C296FD] hover:bg-[#F4EBFF]/60 dark:hover:bg-[#2B1E3E]/60 cursor-pointer"
         >
-          <Maximize2 className="w-3.5 h-3.5" />
+          <Maximize2 className="w-3 h-3" />
         </button>
       </div>
 
       <textarea
         ref={bodyInputRef}
-        rows={isChecklist ? 3 : 2}
+        rows={isChecklist ? 2 : 1}
         value={body}
-        onChange={(e) => setBody(e.target.value)}
+        onChange={(e) => {
+          setBody(e.target.value);
+          resizeTextarea(e.target);
+        }}
         onKeyDown={(e) => {
           if (e.key === 'Escape' && !hasDraft) {
             resetForm();
@@ -173,46 +180,46 @@ export const QuickCaptureBar: React.FC<QuickCaptureBarProps> = ({
         }}
         placeholder={
           isChecklist
-            ? 'One checklist item per line...'
-            : 'Write something quickly... (Ctrl+Enter to save)'
+            ? 'One item per line...'
+            : 'Write a quick note... (Ctrl+Enter to save)'
         }
         data-testid="quick-capture-body-input"
-        className="w-full resize-none bg-transparent text-[12.5px] leading-relaxed text-[#2D2738] dark:text-[#E8DEF8] placeholder:text-[#968FA3] dark:placeholder:text-[#7D758D] focus:outline-none"
+        className="w-full resize-none overflow-y-auto max-h-[120px] bg-transparent text-[12px] leading-snug text-[#2D2738] dark:text-[#E8DEF8] placeholder:text-[#968FA3] dark:placeholder:text-[#7D758D] focus:outline-none"
       />
 
       <div className="flex items-center justify-between gap-2 pt-1 border-t border-[#EADBFC]/60 dark:border-[#322742]/80">
-        <div className="flex items-center gap-1.5 min-w-0">
+        <div className="flex items-center gap-1 min-w-0">
           <button
             type="button"
             onClick={() => setIsChecklist((prev) => !prev)}
             data-testid="quick-capture-mode-toggle"
-            className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold flex items-center gap-1 transition-all cursor-pointer ${
+            className={`px-2 py-0.5 rounded-md text-[10.5px] font-semibold flex items-center gap-1 transition-all cursor-pointer ${
               isChecklist
                 ? 'aurora-glass-tinted text-[#5925DC] dark:text-[#C296FD]'
                 : 'text-[#797487] dark:text-[#A39BAC] hover:text-[#5925DC] dark:hover:text-[#C296FD]'
             }`}
           >
             {isChecklist ? (
-              <CheckSquare className="w-3.5 h-3.5" />
+              <CheckSquare className="w-3 h-3" />
             ) : (
-              <FileText className="w-3.5 h-3.5" />
+              <FileText className="w-3 h-3" />
             )}
             <span>{isChecklist ? 'Checklist' : 'Note'}</span>
           </button>
 
           {activeTag && (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#F4EBFF] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD] text-[10.5px] font-semibold truncate max-w-[120px]">
+            <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-[#F4EBFF] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD] text-[10px] font-semibold truncate max-w-[110px]">
               <Tag className="w-2.5 h-2.5 shrink-0" />
               <span className="truncate">#{activeTag}</span>
             </span>
           )}
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex items-center gap-1 shrink-0">
           <button
             type="button"
             onClick={resetForm}
-            className="px-2.5 py-1.5 rounded-xl text-[11.5px] font-semibold text-[#797487] dark:text-[#A39BAC] hover:text-[#1E1A24] dark:hover:text-[#F7EEFC] cursor-pointer"
+            className="px-2 py-1 rounded-lg text-[11px] font-semibold text-[#797487] dark:text-[#A39BAC] hover:text-[#1E1A24] dark:hover:text-[#F7EEFC] cursor-pointer"
           >
             Cancel
           </button>
@@ -220,13 +227,13 @@ export const QuickCaptureBar: React.FC<QuickCaptureBarProps> = ({
             type="submit"
             disabled={!hasDraft}
             data-testid="quick-capture-save-btn"
-            className={`px-3 py-1.5 rounded-xl text-[11.5px] font-semibold flex items-center gap-1 transition-all ${
+            className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold flex items-center gap-1 transition-all ${
               hasDraft
                 ? 'aurora-glass-accent text-white active:scale-95 cursor-pointer'
                 : 'bg-[#F4EBFF]/60 dark:bg-[#2B1E3E]/60 text-[#968FA3] dark:text-[#6E6580] cursor-not-allowed'
             }`}
           >
-            <Send className="w-3 h-3" />
+            <Send className="w-2.5 h-2.5" />
             <span>Save</span>
           </button>
         </div>

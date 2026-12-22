@@ -1610,7 +1610,7 @@ fun NotesScreen(
                             compact = adaptive.isCompactHeightLandscape,
                             onQuickSave = onQuickSaveNote,
                             onExpandToEditor = onExpandQuickDraft,
-                            modifier = Modifier.padding(bottom = 8.dp)
+                            modifier = Modifier.padding(bottom = 6.dp)
                         )
                     }
                     if (!isArchiveTab && !isHiddenSpace && reminderFilter != ReminderFilterMode.ALL && onCompleteReminder != null && onSnoozeReminder != null) {
@@ -1815,7 +1815,7 @@ fun NotesScreen(
                     compact = false,
                     onQuickSave = onQuickSaveNote,
                     onExpandToEditor = onExpandQuickDraft,
-                    modifier = Modifier.padding(bottom = 8.dp)
+                    modifier = Modifier.padding(bottom = 6.dp)
                 )
             }
             if (!isArchiveTab && !isHiddenSpace && reminderFilter != ReminderFilterMode.ALL && onCompleteReminder != null && onSnoozeReminder != null) {
