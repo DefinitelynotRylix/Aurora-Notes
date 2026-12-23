@@ -3540,3 +3540,107 @@ export function detectFollowSystemColorsSupport(): boolean {
     computedAccentColor,
   });
 }
+
+/**
+ * Evaluates a CSS cubic-bezier(x1, y1, x2, y2) timing function at normalized time `t` in [0, 1].
+ * Matches Jetpack Compose's CubicBezierEasing math for Web <-> Android parity.
+ */
+export function evaluateCubicBezier(
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  t: number
+): number {
+  const clamped = Math.max(0, Math.min(1, Number.isFinite(t) ? t : 0));
+  if (clamped <= 0) return 0;
+  if (clamped >= 1) return 1;
+
+  const cx = 3 * x1;
+  const bx = 3 * (x2 - x1) - cx;
+  const ax = 1 - cx - bx;
+
+  const cy = 3 * y1;
+  const by = 3 * (y2 - y1) - cy;
+  const ay = 1 - cy - by;
+
+  const sampleX = (u: number) => ((ax * u + bx) * u + cx) * u;
+  const sampleDX = (u: number) => (3 * ax * u + 2 * bx) * u + cx;
+  const sampleY = (u: number) => ((ay * u + by) * u + cy) * u;
+
+  // Newton-Raphson with bisection fallback
+  let lo = 0;
+  let hi = 1;
+  let u = clamped;
+  for (let i = 0; i < 8; i++) {
+    const err = sampleX(u) - clamped;
+    if (Math.abs(err) < 1e-6) break;
+    if (err < 0) lo = u;
+    else hi = u;
+    const dx = sampleDX(u);
+    if (Math.abs(dx) > 1e-6) {
+      const next = u - err / dx;
+      u = next > lo && next < hi ? next : 0.5 * (lo + hi);
+    } else {
+      u = 0.5 * (lo + hi);
+    }
+  }
+  return Math.max(0, Math.min(1, sampleY(u)));
+}
+
+/**
+ * Snappy per-menu duration for regular menu button tapping using the straight horizontal slide.
+ */
+export function computeTapMenuSlideDurationMs(distanceTabs: number): number {
+  const dist = Math.max(0, Number.isFinite(distanceTabs) ? distanceTabs : 0);
+  return Math.min(325, Math.max(160, Math.round(185 + dist * 45)));
+}
+
+/**
+ * Computes continuous horizontal page position during a regular menu button tap,
+ * matching Android's CubicBezierEasing(0.30f, 0.70f, 0.30f, 1f).
+ */
+export function computeTapMenuSlidePosition(
+  startPos: number,
+  targetPos: number,
+  progress: number
+): number {
+  const t = Math.max(0, Math.min(1, Number.isFinite(progress) ? progress : 0));
+  if (t >= 1) return targetPos;
+  if (t <= 0) return startPos;
+  const eased = evaluateCubicBezier(0.3, 0.7, 0.3, 1.0, t);
+  return startPos + (targetPos - startPos) * eased;
+}
+
+/**
+ * Unhurried, silky per-menu slide duration while holding & scrubbing the floating navigation pill.
+ */
+export function computePillHoldSlideDurationMs(distanceTabs: number): number {
+  const dist = Math.max(0, Math.min(1.5, Number.isFinite(distanceTabs) ? distanceTabs : 0));
+  return Math.min(655, Math.max(460, Math.round(460 + dist * 130)));
+}
+
+/**
+ * Matching release-settle duration when letting go after holding & sliding the navigation pill.
+ */
+export function computePillHoldSettleDurationMs(remainingTabs: number): number {
+  const remaining = Math.max(0, Math.min(1, Number.isFinite(remainingTabs) ? remainingTabs : 0));
+  return Math.min(500, Math.max(330, Math.round(330 + remaining * 170)));
+}
+
+/**
+ * Calmer cubic-bezier curve (0.25, 0.46, 0.30, 1.0) so pill-hold menu slides feel smooth and unhurried.
+ */
+export function computePillHoldSlidePosition(
+  startPos: number,
+  targetPos: number,
+  progress: number
+): number {
+  const t = Math.max(0, Math.min(1, Number.isFinite(progress) ? progress : 0));
+  if (t >= 1) return targetPos;
+  if (t <= 0) return startPos;
+  const eased = evaluateCubicBezier(0.25, 0.46, 0.3, 1.0, t);
+  return startPos + (targetPos - startPos) * eased;
+}
+
+

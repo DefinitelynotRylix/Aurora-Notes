@@ -78,6 +78,11 @@ import {
   mergeTagsFromBackup,
   detectFollowSystemColorsSupport,
   resolveFollowSystemColorsEnabled,
+  computeTapMenuSlideDurationMs,
+  computeTapMenuSlidePosition,
+  computePillHoldSlideDurationMs,
+  computePillHoldSettleDurationMs,
+  computePillHoldSlidePosition,
 } from './utils/editorRules';
 import { FileText, Plus, Fingerprint, Smartphone, X, Archive, Tag, Pin, Check, ChevronRight, RotateCcw } from 'lucide-react';
 
@@ -255,41 +260,84 @@ export default function App() {
   };
 
   const handleSelectNavTab = (nextTab: ActiveTab) => {
+    const targetIdx = tabOrder.indexOf(nextTab);
+    if (targetIdx < 0) return;
+
+    const getWidth = () =>
+      mainContainerRef.current?.clientWidth ||
+      (typeof window !== 'undefined' ? window.innerWidth : 1024);
+
+    const startPos =
+      tapSlideCurrentPosRef.current ??
+      pillScrubCurrentPosRef.current ??
+      swipeSettleCurrentPosRef.current ??
+      activeTabIndex;
+
     if (pillScrubRafRef.current !== null) {
       cancelAnimationFrame(pillScrubRafRef.current);
       pillScrubRafRef.current = null;
     }
     pillScrubCurrentPosRef.current = null;
     pillScrubTargetPosRef.current = null;
+    pillScrubLastHoveredIndexRef.current = null;
+
     if (swipeSettleRafRef.current !== null) {
       cancelAnimationFrame(swipeSettleRafRef.current);
       swipeSettleRafRef.current = null;
-      clearInlinePanelSwipeStyles();
+      swipeSettleCurrentPosRef.current = null;
       liquidNavbarSwipeSyncRef.current?.(null);
     }
-    if (nextTab === activeTab) return;
-    const prevTab = activeTab;
+
+    if (tapSlideRafRef.current !== null) {
+      cancelAnimationFrame(tapSlideRafRef.current);
+      tapSlideRafRef.current = null;
+    }
+
+    const dist = Math.abs(targetIdx - startPos);
+    if (nextTab === activeTab && dist < 0.003) return;
+
+    clearAllTabExitTimers();
+    if (exitingTabs.length > 0) {
+      setExitingTabs([]);
+    }
     setSelectedNoteIds([]);
-    // Cancel any pending exit timer for the tab being reopened immediately
-    const existingNextTimer = tabExitTimersRef.current[nextTab];
-    if (typeof existingNextTimer === 'number') {
-      window.clearTimeout(existingNextTimer);
-      delete tabExitTimersRef.current[nextTab];
+    if (!secondaryTabsReady) {
+      setSecondaryTabsReady(true);
     }
-    // Keep previously active tab smoothly fading out even across rapid switches
-    setExitingTabs((prev) => {
-      const filtered = prev.filter((t) => t !== nextTab);
-      return filtered.includes(prevTab) ? filtered : [...filtered, prevTab];
-    });
-    const existingPrevTimer = tabExitTimersRef.current[prevTab];
-    if (typeof existingPrevTimer === 'number') {
-      window.clearTimeout(existingPrevTimer);
+    if (nextTab !== activeTab) {
+      setActiveTab(nextTab);
     }
-    tabExitTimersRef.current[prevTab] = window.setTimeout(() => {
-      setExitingTabs((prev) => prev.filter((t) => t !== prevTab));
-      delete tabExitTimersRef.current[prevTab];
-    }, 210);
-    setActiveTab(nextTab);
+
+    const width = getWidth();
+    if (dist < 0.003) {
+      tapSlideCurrentPosRef.current = null;
+      clearInlinePanelSwipeStyles();
+      return;
+    }
+
+    tapSlideCurrentPosRef.current = startPos;
+    applyInteractivePanelTransforms(startPos, width, true);
+    const durationMs = computeTapMenuSlideDurationMs(dist);
+    const startTime = performance.now();
+
+    const tickTapSlide = (now: number) => {
+      const t = Math.min(1, (now - startTime) / durationMs);
+      const nextPos = computeTapMenuSlidePosition(startPos, targetIdx, t);
+      tapSlideCurrentPosRef.current = nextPos;
+      applyInteractivePanelTransforms(nextPos, getWidth(), true);
+
+      if (t < 1) {
+        tapSlideRafRef.current = requestAnimationFrame(tickTapSlide);
+      } else {
+        tapSlideRafRef.current = null;
+        tapSlideCurrentPosRef.current = null;
+        requestAnimationFrame(() => {
+          clearInlinePanelSwipeStyles();
+        });
+      }
+    };
+
+    tapSlideRafRef.current = requestAnimationFrame(tickTapSlide);
   };
 
   // Interactive finger-tracking horizontal swiping across menus (Notes <-> Archive <-> Trash <-> Settings)
@@ -298,6 +346,9 @@ export default function App() {
   const tabPanelRefs = useRef<Array<HTMLElement | null>>([null, null, null, null]);
   const liquidNavbarSwipeSyncRef = useRef<((pos: number | null, releaseTargetIndex?: number) => void) | null>(null);
   const swipeSettleRafRef = useRef<number | null>(null);
+  const swipeSettleCurrentPosRef = useRef<number | null>(null);
+  const tapSlideRafRef = useRef<number | null>(null);
+  const tapSlideCurrentPosRef = useRef<number | null>(null);
   const pillScrubRafRef = useRef<number | null>(null);
   const pillScrubCurrentPosRef = useRef<number | null>(null);
   const pillScrubTargetPosRef = useRef<number | null>(null);
@@ -380,6 +431,10 @@ export default function App() {
         cancelAnimationFrame(swipeSettleRafRef.current);
         swipeSettleRafRef.current = null;
       }
+      if (tapSlideRafRef.current !== null) {
+        cancelAnimationFrame(tapSlideRafRef.current);
+        tapSlideRafRef.current = null;
+      }
       clearAllTabExitTimers();
       if (exitingTabs.length > 0) {
         setExitingTabs([]);
@@ -391,10 +446,16 @@ export default function App() {
       const clampedPos = Math.max(0, Math.min(tabOrder.length - 1, pos));
       const hoveredIdx = Math.max(0, Math.min(tabOrder.length - 1, Math.round(clampedPos)));
       if (pillScrubCurrentPosRef.current === null) {
-        pillScrubCurrentPosRef.current = activeTabIndex;
-        pillScrubTargetPosRef.current = activeTabIndex;
-        pillScrubLastHoveredIndexRef.current = activeTabIndex;
-        applyInteractivePanelTransforms(activeTabIndex, getWidth(), true);
+        const resumePos =
+          tapSlideCurrentPosRef.current ??
+          swipeSettleCurrentPosRef.current ??
+          activeTabIndex;
+        tapSlideCurrentPosRef.current = null;
+        swipeSettleCurrentPosRef.current = null;
+        pillScrubCurrentPosRef.current = resumePos;
+        pillScrubTargetPosRef.current = resumePos;
+        pillScrubLastHoveredIndexRef.current = Math.round(resumePos);
+        applyInteractivePanelTransforms(resumePos, getWidth(), true);
       }
 
       if (hoveredIdx !== pillScrubLastHoveredIndexRef.current) {
@@ -409,15 +470,13 @@ export default function App() {
           cancelAnimationFrame(pillScrubRafRef.current);
         }
         const dist = Math.abs(hoveredIdx - startPos);
-        const durationMs = Math.round(340 + Math.min(1.5, dist) * 90);
+        const durationMs = computePillHoldSlideDurationMs(dist);
         const startTime = performance.now();
         const width = getWidth();
 
         const stepSnapSlide = (now: number) => {
           const t = Math.min(1, (now - startTime) / durationMs);
-          // Smooth, relaxed ease-out straight slide between every menu
-          const eased = 1 - Math.pow(1 - t, 2.0);
-          const next = startPos + (hoveredIdx - startPos) * eased;
+          const next = computePillHoldSlidePosition(startPos, hoveredIdx, t);
           pillScrubCurrentPosRef.current = next;
           applyInteractivePanelTransforms(next, width, true);
           if (t < 1) {
@@ -459,7 +518,7 @@ export default function App() {
       return;
     }
 
-    const durationMs = Math.round(250 + Math.min(1, remaining) * 110);
+    const durationMs = computePillHoldSettleDurationMs(remaining);
     const startTime = performance.now();
     const width = getWidth();
 
@@ -469,13 +528,14 @@ export default function App() {
 
     const tickPillSettle = (now: number) => {
       const t = Math.min(1, (now - startTime) / durationMs);
-      const eased = 1 - Math.pow(1 - t, 2.0);
-      const nextPos = startPos + (targetIdx - startPos) * eased;
+      const nextPos = computePillHoldSlidePosition(startPos, targetIdx, t);
+      swipeSettleCurrentPosRef.current = nextPos;
       applyInteractivePanelTransforms(nextPos, width, true);
       if (t < 1) {
         swipeSettleRafRef.current = requestAnimationFrame(tickPillSettle);
       } else {
         swipeSettleRafRef.current = null;
+        swipeSettleCurrentPosRef.current = null;
         requestAnimationFrame(() => {
           clearInlinePanelSwipeStyles();
         });
@@ -488,6 +548,9 @@ export default function App() {
     return () => {
       if (swipeSettleRafRef.current !== null) {
         cancelAnimationFrame(swipeSettleRafRef.current);
+      }
+      if (tapSlideRafRef.current !== null) {
+        cancelAnimationFrame(tapSlideRafRef.current);
       }
       if (pillScrubRafRef.current !== null) {
         cancelAnimationFrame(pillScrubRafRef.current);
@@ -693,8 +756,15 @@ export default function App() {
     if (swipeSettleRafRef.current !== null) {
       cancelAnimationFrame(swipeSettleRafRef.current);
       swipeSettleRafRef.current = null;
+      swipeSettleCurrentPosRef.current = null;
       clearInlinePanelSwipeStyles();
       liquidNavbarSwipeSyncRef.current?.(null);
+    }
+    if (tapSlideRafRef.current !== null) {
+      cancelAnimationFrame(tapSlideRafRef.current);
+      tapSlideRafRef.current = null;
+      tapSlideCurrentPosRef.current = null;
+      clearInlinePanelSwipeStyles();
     }
     mainSwipeRef.current = {
       pointerId: e.pointerId,
@@ -838,12 +908,14 @@ export default function App() {
       // Smooth arrival ease-out with a gentler ending deceleration matching smoothMenuEasing
       const eased = 1 - Math.pow(1 - t, 2.2);
       const pos = startPos + (endPos - startPos) * eased;
+      swipeSettleCurrentPosRef.current = pos;
       applyInteractivePanelTransforms(pos, swipe.viewportWidth);
 
       if (t < 1) {
         swipeSettleRafRef.current = requestAnimationFrame(tickSettle);
       } else {
         swipeSettleRafRef.current = null;
+        swipeSettleCurrentPosRef.current = null;
         requestAnimationFrame(() => {
           clearInlinePanelSwipeStyles();
         });

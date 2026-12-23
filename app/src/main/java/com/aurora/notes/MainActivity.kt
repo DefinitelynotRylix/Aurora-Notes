@@ -1892,22 +1892,25 @@ private fun PreloadedTabViewport(
     var liveDragPos by remember { mutableFloatStateOf(selectedTabFlow.value.toFloat()) }
     val swipeSettleAnim = remember { Animatable(selectedTabFlow.value.toFloat()) }
 
-    // Navigation pill hold-drag straight-slide scrub state (zero fade, zero scale)
+    // Navigation pill hold-drag & button-tap straight-slide state (zero fade, zero scale)
     var isPillScrubbing by remember { mutableStateOf(false) }
     var isSettlingPillScrub by remember { mutableStateOf(false) }
     val pillScrubAnim = remember { Animatable(selectedTabFlow.value.toFloat()) }
+    var isTabSliding by remember { mutableStateOf(false) }
+    val tabSlideAnim = remember { Animatable(selectedTabFlow.value.toFloat()) }
 
     var skipNextFlowSlideForTab by remember { mutableIntStateOf(-1) }
     val swipeScope = rememberCoroutineScope()
     var swipeSettleJob by remember { mutableStateOf<Job?>(null) }
     var pillScrubJob by remember { mutableStateOf<Job?>(null) }
+    var tabSlideJob by remember { mutableStateOf<Job?>(null) }
     val backdropState = LocalAuroraBackdropState.current
 
     LaunchedEffect(backdropState) {
         if (backdropState == null) return@LaunchedEffect
         snapshotFlow {
             val alphaSum = tabAlphas[0].value + tabAlphas[1].value + tabAlphas[2].value + tabAlphas[3].value
-            val dragPack = liveDragPos + swipeSettleAnim.value + pillScrubAnim.value
+            val dragPack = liveDragPos + swipeSettleAnim.value + pillScrubAnim.value + tabSlideAnim.value
             Pair(alphaSum, dragPack)
         }.collect {
             backdropState.invalidate()
@@ -1930,8 +1933,9 @@ private fun PreloadedTabViewport(
         tab3Mounted = true
     }
 
-    // Hold-and-drag smooth per-menu straight horizontal slide driven by the floating navigation pill
+    // Hold-and-drag calm per-menu straight horizontal slide driven by the floating navigation pill
     val snappyPillSlideEasing = remember { CubicBezierEasing(0.30f, 0.70f, 0.30f, 1f) }
+    val pillHoldSlideEasing = remember { CubicBezierEasing(0.25f, 0.46f, 0.30f, 1f) }
     LaunchedEffect(Unit) {
         snapshotFlow {
             currentPillScrubPos()?.coerceIn(0f, 3f)?.roundToInt()?.coerceIn(0, 3)
@@ -1942,14 +1946,17 @@ private fun PreloadedTabViewport(
                 if (!tab3Mounted) tab3Mounted = true
                 swipeSettleJob?.cancel()
                 pillScrubJob?.cancel()
+                tabSlideJob?.cancel()
                 isDraggingTabs = false
                 isSettlingSwipe = false
                 for (i in 0..3) {
                     tabAnimJobs[i]?.cancel()
                 }
                 if (!isPillScrubbing && !isSettlingPillScrub) {
-                    pillScrubAnim.snapTo(selectedTabFlow.value.toFloat().coerceIn(0f, 3f))
+                    val resumePos = if (isTabSliding) tabSlideAnim.value else selectedTabFlow.value.toFloat()
+                    pillScrubAnim.snapTo(resumePos.coerceIn(0f, 3f))
                 }
+                isTabSliding = false
                 isSettlingPillScrub = false
                 isPillScrubbing = true
 
@@ -1961,11 +1968,11 @@ private fun PreloadedTabViewport(
                 val targetFloat = hoveredTab.toFloat()
                 val dist = abs(targetFloat - pillScrubAnim.value)
                 if (dist > 0.003f) {
-                    val slideMs = (340f + dist.coerceAtMost(1.5f) * 90f).toInt().coerceIn(340, 475)
+                    val slideMs = (460f + dist.coerceAtMost(1.5f) * 130f).toInt().coerceIn(460, 655)
                     pillScrubJob = swipeScope.launch {
                         pillScrubAnim.animateTo(
                             targetValue = targetFloat,
-                            animationSpec = tween(durationMillis = slideMs, easing = snappyPillSlideEasing)
+                            animationSpec = tween(durationMillis = slideMs, easing = pillHoldSlideEasing)
                         )
                     }
                 } else {
@@ -1984,10 +1991,10 @@ private fun PreloadedTabViewport(
                 pillScrubJob = swipeScope.launch {
                     val remaining = abs(landedTab.toFloat() - pillScrubAnim.value).coerceIn(0f, 1.5f)
                     if (remaining > 0.003f) {
-                        val settleMs = (250f + remaining.coerceAtMost(1f) * 110f).toInt().coerceIn(250, 360)
+                        val settleMs = (330f + remaining.coerceAtMost(1f) * 170f).toInt().coerceIn(330, 500)
                         pillScrubAnim.animateTo(
                             targetValue = landedTab.toFloat(),
-                            animationSpec = tween(durationMillis = settleMs, easing = snappyPillSlideEasing)
+                            animationSpec = tween(durationMillis = settleMs, easing = pillHoldSlideEasing)
                         )
                     } else {
                         pillScrubAnim.snapTo(landedTab.toFloat())
@@ -1999,6 +2006,7 @@ private fun PreloadedTabViewport(
                     }
                     fromTab = landedTab
                     toTab = landedTab
+                    tabSlideAnim.snapTo(landedTab.toFloat())
                     slideProgress.snapTo(1f)
                     isSettlingPillScrub = false
                 }
@@ -2008,19 +2016,25 @@ private fun PreloadedTabViewport(
 
     LaunchedEffect(selectedTabFlow) {
         selectedTabFlow.collectLatest { targetTab ->
-            if (targetTab == 1 && !tab1Mounted) tab1Mounted = true
-            if (targetTab == 2 && !tab2Mounted) tab2Mounted = true
-            if (targetTab == 3 && !tab3Mounted) tab3Mounted = true
+            if (!tab1Mounted) tab1Mounted = true
+            if (!tab2Mounted) tab2Mounted = true
+            if (!tab3Mounted) tab3Mounted = true
             if (isPillScrubbing || isSettlingPillScrub || currentPillScrubPos() != null) {
                 skipNextFlowSlideForTab = -1
                 fromTab = targetTab
                 toTab = targetTab
+                tabSlideJob?.cancel()
+                isTabSliding = false
+                tabSlideAnim.snapTo(targetTab.toFloat())
                 return@collectLatest
             }
             if (targetTab == skipNextFlowSlideForTab) {
                 skipNextFlowSlideForTab = -1
                 fromTab = targetTab
                 toTab = targetTab
+                tabSlideJob?.cancel()
+                isTabSliding = false
+                tabSlideAnim.snapTo(targetTab.toFloat())
                 slideProgress.snapTo(1f)
                 for (i in 0..3) {
                     tabAnimJobs[i]?.cancel()
@@ -2029,55 +2043,54 @@ private fun PreloadedTabViewport(
                 }
                 return@collectLatest
             }
-            if (targetTab != toTab) {
+            val targetFloat = targetTab.toFloat()
+            val needsSlide =
+                targetTab != toTab || (!isTabSliding && abs(tabSlideAnim.value - targetFloat) > 0.003f)
+            if (needsSlide) {
+                val startPos = when {
+                    isSettlingSwipe -> swipeSettleAnim.value
+                    isTabSliding -> tabSlideAnim.value
+                    else -> toTab.toFloat()
+                }.coerceIn(0f, 3f)
                 swipeSettleJob?.cancel()
+                tabSlideJob?.cancel()
                 isDraggingTabs = false
                 isSettlingSwipe = false
                 currentOnLiveSwipePos(null)
-                val prevTarget = toTab
-                val dir = if (targetTab >= prevTarget) 1f else -1f
-                fromTab = prevTarget
-                toTab = targetTab
-                // Animate the newly opened tab cleanly in without snapping away other visible tabs
-                tabAnimJobs[targetTab]?.cancel()
-                tabAnimJobs[targetTab] = swipeScope.launch {
-                    if (tabAlphas[targetTab].value < 0.05f) {
-                        tabOffsets[targetTab].snapTo(dir * 0.09f)
-                    }
-                    launch {
-                        tabAlphas[targetTab].animateTo(
-                            targetValue = 1f,
-                            animationSpec = tween(durationMillis = 225, easing = smoothMenuEasing)
-                        )
-                    }
-                    launch {
-                        tabOffsets[targetTab].animateTo(
-                            targetValue = 0f,
-                            animationSpec = tween(durationMillis = 225, easing = smoothMenuEasing)
-                        )
-                    }
-                }
-                // Let any departing or still-fading tab remain smoothly visible until it finishes exiting
                 for (i in 0..3) {
-                    if (i == targetTab) continue
-                    if (tabAlphas[i].value > 0.01f || i == prevTarget) {
-                        val exitDir = if (i < targetTab) -1f else 1f
-                        tabAnimJobs[i]?.cancel()
-                        tabAnimJobs[i] = swipeScope.launch {
-                            launch {
-                                tabAlphas[i].animateTo(
-                                    targetValue = 0f,
-                                    animationSpec = tween(durationMillis = 175, easing = smoothMenuEasing)
-                                )
-                            }
-                            launch {
-                                tabOffsets[i].animateTo(
-                                    targetValue = exitDir * 0.05f,
-                                    animationSpec = tween(durationMillis = 175, easing = smoothMenuEasing)
-                                )
-                            }
+                    tabAnimJobs[i]?.cancel()
+                }
+                fromTab = toTab
+                toTab = targetTab
+                val dist = abs(targetFloat - startPos)
+                if (dist > 0.003f) {
+                    tabSlideJob = swipeScope.launch {
+                        tabSlideAnim.snapTo(startPos)
+                        isTabSliding = true
+                        val slideMs = (185f + dist * 45f).toInt().coerceIn(160, 325)
+                        tabSlideAnim.animateTo(
+                            targetValue = targetFloat,
+                            animationSpec = tween(durationMillis = slideMs, easing = snappyPillSlideEasing)
+                        )
+                        for (i in 0..3) {
+                            tabAlphas[i].snapTo(if (i == targetTab) 1f else 0f)
+                            tabOffsets[i].snapTo(0f)
                         }
+                        fromTab = targetTab
+                        toTab = targetTab
+                        slideProgress.snapTo(1f)
+                        isTabSliding = false
                     }
+                } else {
+                    tabSlideAnim.snapTo(targetFloat)
+                    for (i in 0..3) {
+                        tabAlphas[i].snapTo(if (i == targetTab) 1f else 0f)
+                        tabOffsets[i].snapTo(0f)
+                    }
+                    fromTab = targetTab
+                    toTab = targetTab
+                    slideProgress.snapTo(1f)
+                    isTabSliding = false
                 }
             }
         }
@@ -2085,7 +2098,11 @@ private fun PreloadedTabViewport(
 
     fun Modifier.preloadedTabLayer(tabIndex: Int): Modifier = this.graphicsLayer {
         val widthPx = size.width.coerceAtLeast(1f)
-        val scrubPos: Float? = if (isPillScrubbing || isSettlingPillScrub) pillScrubAnim.value else null
+        val scrubPos: Float? = when {
+            isPillScrubbing || isSettlingPillScrub -> pillScrubAnim.value
+            isTabSliding -> tabSlideAnim.value
+            else -> null
+        }
         if (scrubPos != null) {
             val offsetPages = tabIndex.toFloat() - scrubPos
             if (abs(offsetPages) < 1.02f) {
@@ -2210,8 +2227,10 @@ private fun PreloadedTabViewport(
                                 isHorizontalSwipeLocked = true
                                 swipeSettleJob?.cancel()
                                 pillScrubJob?.cancel()
+                                tabSlideJob?.cancel()
                                 isPillScrubbing = false
                                 isSettlingPillScrub = false
+                                isTabSliding = false
                                 isSettlingSwipe = false
                                 isDraggingTabs = true
                             }
@@ -2294,6 +2313,7 @@ private fun PreloadedTabViewport(
                                 }
                                 fromTab = targetTab
                                 toTab = targetTab
+                                tabSlideAnim.snapTo(targetTab.toFloat())
                                 slideProgress.snapTo(1f)
                                 isSettlingSwipe = false
                             }
