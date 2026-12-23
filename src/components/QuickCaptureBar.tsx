@@ -100,7 +100,7 @@ export const QuickCaptureBar: React.FC<QuickCaptureBarProps> = ({
           onClick={() => openMode(false)}
           className="flex-1 min-w-0 min-h-[30px] flex items-center gap-2 text-left text-[13px] font-medium text-[#797487] dark:text-[#A39BAC] hover:text-[#1E1A24] dark:hover:text-[#F7EEFC] cursor-pointer transition-colors"
         >
-          <Plus className="w-4 h-4 text-[#5925DC] dark:text-[#C296FD] shrink-0" />
+          <Plus className="w-4 h-4 text-[var(--accent-text)] shrink-0" />
           <span className="truncate">
             {activeTag ? `Quick note in #${activeTag}` : 'Quick note'}
           </span>
@@ -112,7 +112,7 @@ export const QuickCaptureBar: React.FC<QuickCaptureBarProps> = ({
           onClick={() => openMode(true)}
           aria-label="New quick checklist"
           title="New quick checklist"
-          className="w-7 h-7 flex items-center justify-center text-[#797487] dark:text-[#A39BAC] hover:text-[#5925DC] dark:hover:text-[#C296FD] active:scale-95 transition-colors cursor-pointer shrink-0"
+          className="w-7 h-7 flex items-center justify-center text-[#797487] dark:text-[#A39BAC] hover:text-[var(--accent-text)] active:scale-95 transition-colors cursor-pointer shrink-0"
         >
           <CheckSquare className="w-4 h-4" />
         </button>
@@ -189,8 +189,8 @@ export const QuickCaptureBar: React.FC<QuickCaptureBarProps> = ({
             data-testid="quick-capture-mode-toggle"
             className={`inline-flex items-center gap-1.5 font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
               isChecklist
-                ? 'text-[#5925DC] dark:text-[#C296FD]'
-                : 'text-[#797487] dark:text-[#A39BAC] hover:text-[#5925DC] dark:hover:text-[#C296FD]'
+                ? 'text-[var(--accent-text)]'
+                : 'text-[#797487] dark:text-[#A39BAC] hover:text-[var(--accent-text)]'
             }`}
           >
             {isChecklist ? (
@@ -222,7 +222,7 @@ export const QuickCaptureBar: React.FC<QuickCaptureBarProps> = ({
             data-testid="quick-capture-save-btn"
             className={`px-3.5 py-1 rounded-xl text-[11.5px] font-bold transition-all ${
               hasDraft
-                ? 'aurora-glass-neutral text-[#5925DC] dark:text-[#C296FD] hover:brightness-[1.04] active:scale-95 cursor-pointer'
+                ? 'aurora-glass-neutral text-[var(--accent-text)] hover:brightness-[1.04] active:scale-95 cursor-pointer'
                 : 'text-[#968FA3] dark:text-[#6E6580] opacity-60 cursor-not-allowed'
             }`}
           >

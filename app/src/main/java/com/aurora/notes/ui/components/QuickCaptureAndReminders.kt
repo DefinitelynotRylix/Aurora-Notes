@@ -55,6 +55,7 @@ import com.aurora.notes.model.Note
 import com.aurora.notes.ui.theme.AuroraDangerRed
 import com.aurora.notes.ui.theme.AuroraRoyalViolet
 import com.aurora.notes.ui.theme.LocalAuroraDarkTheme
+import com.aurora.notes.ui.theme.LocalAuroraDynamicColors
 import com.aurora.notes.util.ReminderFilterMode
 import com.aurora.notes.util.ReminderHelper
 import com.aurora.notes.util.ReminderRepeat
@@ -76,7 +77,10 @@ fun QuickCaptureBar(
     modifier: Modifier = Modifier
 ) {
     val isDarkTheme = LocalAuroraDarkTheme.current
-    val accentColor = if (isDarkTheme) Color(0xFFC296FD) else AuroraRoyalViolet
+    val isDynamicColors = LocalAuroraDynamicColors.current
+    val accentColor = if (isDynamicColors) {
+        MaterialTheme.colorScheme.primary
+    } else if (isDarkTheme) Color(0xFFC296FD) else AuroraRoyalViolet
     val placeholderColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
     val activeTag = if (!activeCategory.equals("All", ignoreCase = true)) activeCategory else ""
 
@@ -107,7 +111,9 @@ fun QuickCaptureBar(
         reset()
     }
 
-    val dividerColor = if (isDarkTheme) Color(0xFF2D233D) else Color(0xFFE4D9F4)
+    val dividerColor = if (isDynamicColors) {
+        MaterialTheme.colorScheme.outlineVariant
+    } else if (isDarkTheme) Color(0xFF2D233D) else Color(0xFFE4D9F4)
 
     if (!isExpanded) {
         Column(modifier = modifier.fillMaxWidth()) {
@@ -362,7 +368,10 @@ fun RemindersOverviewPanel(
     modifier: Modifier = Modifier
 ) {
     val isDarkTheme = LocalAuroraDarkTheme.current
-    val accentColor = if (isDarkTheme) Color(0xFFC296FD) else AuroraRoyalViolet
+    val isDynamicColors = LocalAuroraDynamicColors.current
+    val accentColor = if (isDynamicColors) {
+        MaterialTheme.colorScheme.primary
+    } else if (isDarkTheme) Color(0xFFC296FD) else AuroraRoyalViolet
     val buckets = remember(notes, nowMs) { ReminderHelper.groupByBucket(notes, nowMs) }
     val overdue = buckets.overdue
     val today = if (mode == ReminderFilterMode.OVERDUE) emptyList() else buckets.today

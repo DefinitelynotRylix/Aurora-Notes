@@ -3,6 +3,7 @@ package com.aurora.notes.viewmodel
 import android.app.Application
 import android.content.Context
 import android.net.Uri
+import android.os.Build
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.aurora.notes.BuildConfig
@@ -21,6 +22,7 @@ import com.aurora.notes.util.NoteSortOption
 import com.aurora.notes.util.PrivateStorageStats
 import com.aurora.notes.util.ReminderScheduler
 import com.aurora.notes.util.StorageCleanupReport
+import com.aurora.notes.widget.NoteShowcaseWidgetProvider
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import kotlinx.coroutines.Dispatchers
@@ -48,6 +50,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         private const val KEY_USER_TAGS = "key_user_created_tags_v1"
         private const val KEY_HIDDEN_USER_TAGS = "key_hidden_user_tags_v1"
         private const val KEY_THEME_MODE = "key_theme_mode_v1"
+        private const val KEY_FOLLOW_SYSTEM_COLORS = "key_follow_system_colors_v1"
         private const val KEY_HAPTICS_ENABLED = "key_haptics_enabled_v1"
         private const val KEY_PERFORMANCE_MODE = "key_performance_mode_v1"
         private const val KEY_DB_ENCRYPTION_ENABLED = "key_room_db_encryption_enabled_v1"
@@ -138,6 +141,13 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
     private val _themeMode = MutableStateFlow<String>(prefs.getString(KEY_THEME_MODE, "system") ?: "system")
     val themeMode: StateFlow<String> = _themeMode.asStateFlow()
 
+    private val isDynamicColorsSupported: Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+
+    private val _followSystemColors = MutableStateFlow(
+        isDynamicColorsSupported && prefs.getBoolean(KEY_FOLLOW_SYSTEM_COLORS, false)
+    )
+    val followSystemColors: StateFlow<Boolean> = _followSystemColors.asStateFlow()
+
     private val _isHapticsEnabled = MutableStateFlow(prefs.getBoolean(KEY_HAPTICS_ENABLED, true))
     val isHapticsEnabled: StateFlow<Boolean> = _isHapticsEnabled.asStateFlow()
 
@@ -182,6 +192,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         data object CreateNote : PendingLaunchAction()
         data object CreateChecklistNote : PendingLaunchAction()
         data object CreateHandwritingNote : PendingLaunchAction()
+        data class OpenNoteById(val noteId: String) : PendingLaunchAction()
         data class OpenMarkdownUri(val uri: Uri, val onResult: (Boolean, String) -> Unit) : PendingLaunchAction()
     }
 
@@ -704,6 +715,35 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
+     * Triggered when the user taps a Note Showcase home-screen widget.
+     * Opens that note in the editor (or queues until unlocked if Biometric Lock is on).
+     */
+    fun requestOpenNoteById(noteId: String) {
+        if (noteId.isBlank()) return
+        if (_isAppLocked.value) {
+            pendingLaunchAction = PendingLaunchAction.OpenNoteById(noteId)
+            return
+        }
+        executeOpenNoteById(noteId)
+    }
+
+    private fun executeOpenNoteById(noteId: String) {
+        _isWelcomeOpen.value = false
+        _isWhatsNewOpen.value = false
+        viewModelScope.launch(Dispatchers.IO) {
+            val found = (allActiveNotes.value + allArchivedNotes.value)
+                .firstOrNull { it.id == noteId && !it.isDeleted && !it.isHidden }
+            if (found != null) {
+                withContext(Dispatchers.Main) {
+                    setSelectedTab(if (found.isArchived) 1 else 0)
+                    _isActiveNoteTypeLocked.value = true
+                    _activeEditingNote.value = found
+                }
+            }
+        }
+    }
+
+    /**
      * Triggered when the user opens a `.md` file with Aurora Notes from an Android File Manager.
      * Parses, saves, and immediately opens the imported note in the editor (or queues until unlocked).
      */
@@ -896,6 +936,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
 
         viewModelScope.launch(Dispatchers.IO + NonCancellable) {
             repository.saveNote(noteToPersist, preserveUpdatedAt = onlyPinChanged)
+            NoteShowcaseWidgetProvider.refreshAllWidgets(getApplication())
             _storageStats.value = repository.getStorageStats()
         }
     }
@@ -1149,6 +1190,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         if (ids.isEmpty()) return
         viewModelScope.launch(Dispatchers.IO) {
             repository.setNotesCardColorBatch(ids, cardColor)
+            NoteShowcaseWidgetProvider.refreshAllWidgets(getApplication())
         }
     }
 
@@ -1294,6 +1336,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch(Dispatchers.IO) {
             repository.moveToTrash(id)
             ReminderScheduler.cancel(getApplication(), id)
+            NoteShowcaseWidgetProvider.refreshAllWidgets(getApplication())
             _storageStats.value = repository.getStorageStats()
         }
     }
@@ -1308,6 +1351,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         }
         viewModelScope.launch(Dispatchers.IO) {
             repository.moveToTrashBatch(ids)
+            NoteShowcaseWidgetProvider.refreshAllWidgets(getApplication())
             _storageStats.value = repository.getStorageStats()
         }
     }
@@ -1378,6 +1422,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
     fun restoreFromTrash(id: String) {
         viewModelScope.launch(Dispatchers.IO) {
             repository.restoreFromTrash(id)
+            NoteShowcaseWidgetProvider.refreshAllWidgets(getApplication())
             _storageStats.value = repository.getStorageStats()
         }
     }
@@ -1386,6 +1431,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch(Dispatchers.IO) {
             repository.deletePermanently(id)
             ReminderScheduler.cancel(getApplication(), id)
+            NoteShowcaseWidgetProvider.refreshAllWidgets(getApplication())
             _storageStats.value = repository.getStorageStats()
         }
     }
@@ -1395,6 +1441,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch(Dispatchers.IO) {
             repository.emptyTrash()
             trashedIds.forEach { ReminderScheduler.cancel(getApplication(), it) }
+            NoteShowcaseWidgetProvider.refreshAllWidgets(getApplication())
             _storageStats.value = repository.getStorageStats()
         }
     }
@@ -1406,6 +1453,15 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         }
         prefs.edit().putString(KEY_THEME_MODE, normalized).apply()
         _themeMode.value = normalized
+        viewModelScope.launch(Dispatchers.IO) {
+            NoteShowcaseWidgetProvider.refreshAllWidgets(getApplication())
+        }
+    }
+
+    fun setFollowSystemColors(enabled: Boolean) {
+        val next = isDynamicColorsSupported && enabled
+        prefs.edit().putBoolean(KEY_FOLLOW_SYSTEM_COLORS, next).apply()
+        _followSystemColors.value = next
     }
 
     fun setHapticsEnabled(enabled: Boolean) {
@@ -1468,6 +1524,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
             is PendingLaunchAction.CreateNote -> executeCreateNoteFromShortcut()
             is PendingLaunchAction.CreateChecklistNote -> executeCreateChecklistNoteFromShortcut()
             is PendingLaunchAction.CreateHandwritingNote -> executeCreateHandwritingNoteFromShortcut()
+            is PendingLaunchAction.OpenNoteById -> executeOpenNoteById(queued.noteId)
             is PendingLaunchAction.OpenMarkdownUri -> importAndOpenMarkdownUri(queued.uri, queued.onResult)
             null -> Unit
         }

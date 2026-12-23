@@ -100,15 +100,15 @@ export const SortMenuRollableButton: React.FC<SortMenuRollableButtonProps> = ({
           compact ? 'w-7 h-7' : 'w-8 h-8'
         } ${
           isOpen || isCustomSortActive
-            ? 'aurora-glass-tinted text-[#5925DC] dark:text-[#C296FD]'
-            : 'aurora-glass-neutral text-[#484455] dark:text-[#A39BAC] hover:text-[#5925DC] dark:hover:text-[#C296FD]'
+            ? 'aurora-glass-tinted text-[var(--accent-text)]'
+            : 'aurora-glass-neutral text-[#484455] dark:text-[#A39BAC] hover:text-[var(--accent-text)]'
         }`}
       >
         <ArrowUpDown className={compact ? 'w-3 h-3' : 'w-3.5 h-3.5'} />
         {isCustomSortActive && (
           <span
             aria-hidden="true"
-            className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-[#5925DC] dark:bg-[#C296FD]"
+            className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-[var(--accent-text)]"
           />
         )}
       </button>
@@ -161,7 +161,7 @@ export const SortMenuRollableButton: React.FC<SortMenuRollableButtonProps> = ({
                   onClick={() => handleSelect(option.id)}
                   className={`w-full px-4 py-2.5 flex items-center justify-between text-left transition-colors cursor-pointer ${
                     isSelected
-                      ? 'text-[#5925DC] dark:text-[#C296FD] font-semibold bg-[#F8F3FF]/60 dark:bg-[#2B1E3E]/45'
+                      ? 'text-[var(--accent-text)] font-semibold bg-[var(--badge-bg)]/60'
                       : 'text-[#1E1A24] dark:text-[#F7EEFC] font-medium hover:bg-[#FAF6FF] dark:hover:bg-[#2A2237]'
                   }`}
                 >
@@ -169,7 +169,7 @@ export const SortMenuRollableButton: React.FC<SortMenuRollableButtonProps> = ({
                   {isSelected && (
                     <span
                       data-testid={`sort-checkmark-${option.id}`}
-                      className="text-[#5925DC] dark:text-[#C296FD] flex items-center shrink-0"
+                      className="text-[var(--accent-text)] flex items-center shrink-0"
                     >
                       <Check className="w-4 h-4 stroke-[2.6]" />
                     </span>

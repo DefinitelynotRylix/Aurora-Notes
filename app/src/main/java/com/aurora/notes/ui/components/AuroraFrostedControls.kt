@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -52,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import com.aurora.notes.ui.theme.AuroraDangerRed
 import com.aurora.notes.ui.theme.AuroraRoyalViolet
 import com.aurora.notes.ui.theme.LocalAuroraDarkTheme
+import com.aurora.notes.ui.theme.LocalAuroraDynamicColors
 import com.aurora.notes.ui.theme.LocalAuroraPerformanceMode
 import kotlin.math.abs
 
@@ -216,19 +218,21 @@ fun Modifier.frostedAuroraSurface(
 ): Modifier {
     val isDarkTheme = LocalAuroraDarkTheme.current
     val isPerformanceMode = LocalAuroraPerformanceMode.current
+    val isDynamicColors = LocalAuroraDynamicColors.current
+    val scheme = MaterialTheme.colorScheme
     val backdropState = if (useBackdropBlur && !isPerformanceMode) LocalAuroraBackdropState.current else null
     val supportsLiveBlur = !isPerformanceMode && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
     if (isPerformanceMode) {
         val solidBg = when (variant) {
-            FrostedGlassVariant.NEUTRAL -> if (isDarkTheme) Color(0xFF271F35) else Color(0xFFFFFFFF)
-            FrostedGlassVariant.TINTED -> if (isDarkTheme) Color(0xFF34244E) else Color(0xFFF3EBFF)
-            FrostedGlassVariant.ACCENT -> if (isDarkTheme) Color(0xFF8347F0) else Color(0xFF6929F5)
+            FrostedGlassVariant.NEUTRAL -> if (isDynamicColors) scheme.surfaceContainerHigh else if (isDarkTheme) Color(0xFF271F35) else Color(0xFFFFFFFF)
+            FrostedGlassVariant.TINTED -> if (isDynamicColors) scheme.secondaryContainer else if (isDarkTheme) Color(0xFF34244E) else Color(0xFFF3EBFF)
+            FrostedGlassVariant.ACCENT -> if (isDynamicColors) scheme.primary else if (isDarkTheme) Color(0xFF8347F0) else Color(0xFF6929F5)
             FrostedGlassVariant.DANGER -> if (isDarkTheme) Color(0xFF3A1D28) else Color(0xFFFFEBF0)
         }
         val solidBorder = when (variant) {
-            FrostedGlassVariant.NEUTRAL -> if (isDarkTheme) Color(0xFF423557) else Color(0xFFDCD0EE)
-            FrostedGlassVariant.TINTED -> if (isDarkTheme) Color(0xFF7B4EC9) else AuroraRoyalViolet.copy(alpha = 0.65f)
+            FrostedGlassVariant.NEUTRAL -> if (isDynamicColors) scheme.outlineVariant else if (isDarkTheme) Color(0xFF423557) else Color(0xFFDCD0EE)
+            FrostedGlassVariant.TINTED -> if (isDynamicColors) scheme.primary.copy(alpha = 0.55f) else if (isDarkTheme) Color(0xFF7B4EC9) else AuroraRoyalViolet.copy(alpha = 0.65f)
             FrostedGlassVariant.ACCENT -> Color.Transparent
             FrostedGlassVariant.DANGER -> AuroraDangerRed.copy(alpha = if (isDarkTheme) 0.45f else 0.35f)
         }
@@ -254,10 +258,14 @@ fun Modifier.frostedAuroraSurface(
         }
     }
 
-    val glowColor = remember(variant, isDarkTheme, useBackdropBlur) {
+    val glowColor = remember(variant, isDarkTheme, useBackdropBlur, isDynamicColors, scheme.primary) {
         when (variant) {
-            FrostedGlassVariant.ACCENT -> if (isDarkTheme) Color(0xFF8B4FF0).copy(alpha = 0.34f) else Color(0xFF6929F5).copy(alpha = 0.26f)
-            FrostedGlassVariant.TINTED -> if (isDarkTheme) Color(0xFF9D5AF5).copy(alpha = 0.16f) else Color(0xFF6929F5).copy(alpha = 0.10f)
+            FrostedGlassVariant.ACCENT -> if (isDynamicColors) {
+                scheme.primary.copy(alpha = if (isDarkTheme) 0.34f else 0.26f)
+            } else if (isDarkTheme) Color(0xFF8B4FF0).copy(alpha = 0.34f) else Color(0xFF6929F5).copy(alpha = 0.26f)
+            FrostedGlassVariant.TINTED -> if (isDynamicColors) {
+                scheme.primary.copy(alpha = if (isDarkTheme) 0.16f else 0.10f)
+            } else if (isDarkTheme) Color(0xFF9D5AF5).copy(alpha = 0.16f) else Color(0xFF6929F5).copy(alpha = 0.10f)
             FrostedGlassVariant.DANGER -> if (isDarkTheme) Color(0xFFFB7185).copy(alpha = 0.18f) else AuroraDangerRed.copy(alpha = 0.12f)
             FrostedGlassVariant.NEUTRAL -> if (useBackdropBlur) {
                 if (isDarkTheme) Color.Black.copy(alpha = 0.34f) else Color(0xFF1E1A24).copy(alpha = 0.12f)
@@ -297,9 +305,15 @@ fun Modifier.frostedAuroraSurface(
         null
     }
 
-    val fillBrush = remember(variant, isDarkTheme, canDrawLiveBlur) {
+    val fillBrush = remember(variant, isDarkTheme, canDrawLiveBlur, isDynamicColors, scheme.primary, scheme.tertiary, scheme.secondaryContainer, scheme.surfaceContainerHigh) {
         when (variant) {
             FrostedGlassVariant.NEUTRAL -> when {
+                isDynamicColors && canDrawLiveBlur -> Brush.verticalGradient(
+                    listOf(scheme.surfaceContainerHigh.copy(alpha = 0.72f), scheme.surface.copy(alpha = 0.62f))
+                )
+                isDynamicColors -> Brush.verticalGradient(
+                    listOf(scheme.surfaceContainerHigh.copy(alpha = 0.94f), scheme.surface.copy(alpha = 0.90f))
+                )
                 canDrawLiveBlur && isDarkTheme -> Brush.verticalGradient(
                     listOf(Color(0xA3261D38), Color(0x8F191228))
                 )
@@ -315,6 +329,12 @@ fun Modifier.frostedAuroraSurface(
             }
 
             FrostedGlassVariant.TINTED -> when {
+                isDynamicColors && canDrawLiveBlur -> Brush.verticalGradient(
+                    listOf(scheme.secondaryContainer.copy(alpha = 0.76f), scheme.secondaryContainer.copy(alpha = 0.64f))
+                )
+                isDynamicColors -> Brush.verticalGradient(
+                    listOf(scheme.secondaryContainer.copy(alpha = 0.94f), scheme.secondaryContainer.copy(alpha = 0.86f))
+                )
                 canDrawLiveBlur && isDarkTheme -> Brush.verticalGradient(
                     listOf(Color(0xA8392657), Color(0x962B1D44))
                 )
@@ -329,7 +349,11 @@ fun Modifier.frostedAuroraSurface(
                 )
             }
 
-            FrostedGlassVariant.ACCENT -> if (isDarkTheme) {
+            FrostedGlassVariant.ACCENT -> if (isDynamicColors) {
+                Brush.linearGradient(
+                    listOf(scheme.primary.copy(alpha = 0.94f), scheme.tertiary.copy(alpha = 0.88f))
+                )
+            } else if (isDarkTheme) {
                 Brush.linearGradient(
                     listOf(Color(0xEE6D32F0), Color(0xE68B4FF0))
                 )
@@ -365,9 +389,15 @@ fun Modifier.frostedAuroraSurface(
         )
     }
 
-    val borderBrush = remember(variant, isDarkTheme) {
+    val borderBrush = remember(variant, isDarkTheme, isDynamicColors, scheme.primary, scheme.outlineVariant) {
         val (topEdge, midEdge, bottomEdge) = when (variant) {
-            FrostedGlassVariant.NEUTRAL -> if (isDarkTheme) {
+            FrostedGlassVariant.NEUTRAL -> if (isDynamicColors) {
+                Triple(
+                    Color.White.copy(alpha = if (isDarkTheme) 0.18f else 0.78f),
+                    scheme.outlineVariant.copy(alpha = 0.65f),
+                    scheme.primary.copy(alpha = 0.14f)
+                )
+            } else if (isDarkTheme) {
                 Triple(
                     Color.White.copy(alpha = 0.22f),
                     Color.White.copy(alpha = 0.11f),
@@ -380,7 +410,13 @@ fun Modifier.frostedAuroraSurface(
                     Color(0xFF9D5AF5).copy(alpha = 0.20f)
                 )
             }
-            FrostedGlassVariant.TINTED -> if (isDarkTheme) {
+            FrostedGlassVariant.TINTED -> if (isDynamicColors) {
+                Triple(
+                    scheme.primary.copy(alpha = if (isDarkTheme) 0.42f else 0.36f),
+                    scheme.primary.copy(alpha = 0.26f),
+                    scheme.primary.copy(alpha = 0.20f)
+                )
+            } else if (isDarkTheme) {
                 Triple(
                     Color(0xFFE9D5FF).copy(alpha = 0.36f),
                     Color(0xFFC296FD).copy(alpha = 0.26f),
@@ -396,7 +432,7 @@ fun Modifier.frostedAuroraSurface(
             FrostedGlassVariant.ACCENT -> Triple(
                 Color.White.copy(alpha = if (isDarkTheme) 0.28f else 0.36f),
                 Color.White.copy(alpha = if (isDarkTheme) 0.14f else 0.18f),
-                Color(0xFFD8B4FE).copy(alpha = if (isDarkTheme) 0.16f else 0.18f)
+                (if (isDynamicColors) scheme.tertiary else Color(0xFFD8B4FE)).copy(alpha = if (isDarkTheme) 0.16f else 0.18f)
             )
             FrostedGlassVariant.DANGER -> if (isDarkTheme) {
                 Triple(
@@ -638,7 +674,8 @@ fun FrostedAuroraSwitch(
     )
 
     val interactionSource = remember { MutableInteractionSource() }
-    val glowColor = if (isDarkTheme) Color(0xFF9D5AF5) else Color(0xFF6929F5)
+    val isDynamicColors = LocalAuroraDynamicColors.current
+    val glowColor = if (isDynamicColors) MaterialTheme.colorScheme.primary else if (isDarkTheme) Color(0xFF9D5AF5) else Color(0xFF6929F5)
     val switchGlowBlurPx = with(density) { 6.5.dp.toPx() }
     val switchGlowYOffsetPx = with(density) { 1.5.dp.toPx() }
     val switchGlowPaint = if (!isPerformanceMode && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {

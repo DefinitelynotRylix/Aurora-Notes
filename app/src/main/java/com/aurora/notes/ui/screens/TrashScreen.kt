@@ -36,6 +36,7 @@ import com.aurora.notes.ui.components.buildBoundedNoteCardPreview
 import com.aurora.notes.ui.components.rememberAuroraAdaptiveLayout
 import com.aurora.notes.ui.theme.AuroraDangerRed
 import com.aurora.notes.ui.theme.AuroraRoyalViolet
+import com.aurora.notes.ui.theme.LocalAuroraDynamicColors
 import kotlinx.coroutines.flow.StateFlow
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -58,6 +59,8 @@ fun TrashScreen(
     modifier: Modifier = Modifier
 ) {
     val adaptive = rememberAuroraAdaptiveLayout()
+    val isDynamicColors = LocalAuroraDynamicColors.current
+    val accentColor = if (isDynamicColors) MaterialTheme.colorScheme.primary else AuroraRoyalViolet
     var showEmptyConfirmDialog by remember { mutableStateOf(false) }
     var pendingDeleteNote by remember { mutableStateOf<Note?>(null) }
 
@@ -212,7 +215,7 @@ fun TrashScreen(
                                     value = searchQuery,
                                     onValueChange = onSearchChange,
                                     singleLine = true,
-                                    cursorBrush = SolidColor(AuroraRoyalViolet),
+                                    cursorBrush = SolidColor(accentColor),
                                     textStyle = MaterialTheme.typography.bodySmall.copy(
                                         fontSize = if (adaptive.isCompactHeightLandscape) 12.sp else 12.5.sp,
                                         color = MaterialTheme.colorScheme.onSurface
@@ -312,6 +315,8 @@ private fun TrashedNoteCard(
     onDeletePermanent: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val isDynamicColors = LocalAuroraDynamicColors.current
+    val accentColor = if (isDynamicColors) MaterialTheme.colorScheme.primary else AuroraRoyalViolet
     val formattedDate = remember(note.deletedAt, note.updatedAt) {
         SimpleDateFormat("MMM d, HH:mm", Locale.US).format(Date(note.deletedAt ?: note.updatedAt))
     }
@@ -405,9 +410,9 @@ private fun TrashedNoteCard(
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                     modifier = Modifier.height(32.dp)
                 ) {
-                    Icon(Icons.Default.Restore, contentDescription = null, modifier = Modifier.size(14.dp), tint = AuroraRoyalViolet)
+                    Icon(Icons.Default.Restore, contentDescription = null, modifier = Modifier.size(14.dp), tint = accentColor)
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Restore", fontSize = 11.sp, color = AuroraRoyalViolet)
+                    Text("Restore", fontSize = 11.sp, color = accentColor)
                 }
 
                 Spacer(modifier = Modifier.width(6.dp))

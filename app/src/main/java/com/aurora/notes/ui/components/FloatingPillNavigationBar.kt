@@ -71,6 +71,7 @@ import com.aurora.notes.ui.theme.AuroraAmethyst
 import com.aurora.notes.ui.theme.AuroraDangerRed
 import com.aurora.notes.ui.theme.AuroraRoyalViolet
 import com.aurora.notes.ui.theme.LocalAuroraDarkTheme
+import com.aurora.notes.ui.theme.LocalAuroraDynamicColors
 import com.aurora.notes.ui.theme.LocalAuroraPerformanceMode
 import com.aurora.notes.util.HapticHelper
 import kotlin.math.abs
@@ -208,6 +209,11 @@ fun FloatingSelectionActionBar(
     val context = LocalContext.current
     val density = LocalDensity.current
     val isDarkTheme = LocalAuroraDarkTheme.current
+    val isDynamicColors = LocalAuroraDynamicColors.current
+    val dynamicPrimary = MaterialTheme.colorScheme.primary
+    val dynamicTertiary = MaterialTheme.colorScheme.tertiary
+    val accentPrimary = if (isDynamicColors) dynamicPrimary else AuroraRoyalViolet
+    val accentSecondary = if (isDynamicColors) dynamicTertiary else AuroraAmethyst
     val isPerformanceMode = LocalAuroraPerformanceMode.current
     val adaptive = rememberAuroraAdaptiveLayout()
     val supportsLiveBlur = !isPerformanceMode && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
@@ -323,7 +329,7 @@ fun FloatingSelectionActionBar(
                         base.drawBehind {
                             drawAuroraSoftGlow(
                                 shape = RoundedCornerShape(100.dp),
-                                color = if (isDarkTheme) Color.Black.copy(alpha = 0.44f) else Color(0xFF5925DC).copy(alpha = 0.16f),
+                                color = if (isDarkTheme) Color.Black.copy(alpha = 0.44f) else accentPrimary.copy(alpha = 0.16f),
                                 blurRadiusPx = selectionGlowBlurPx,
                                 yOffsetPx = selectionGlowYOffsetPx,
                                 cachedPaint = selectionGlowPaint,
@@ -349,9 +355,9 @@ fun FloatingSelectionActionBar(
                     width = 1.5.dp,
                     brush = Brush.horizontalGradient(
                         listOf(
-                            AuroraRoyalViolet.copy(alpha = 0.55f),
-                            AuroraAmethyst.copy(alpha = 0.72f),
-                            AuroraRoyalViolet.copy(alpha = 0.55f)
+                            accentPrimary.copy(alpha = 0.55f),
+                            accentSecondary.copy(alpha = 0.72f),
+                            accentPrimary.copy(alpha = 0.55f)
                         )
                     )
                 )
@@ -417,7 +423,7 @@ fun FloatingSelectionActionBar(
                 // Close / Exit Hold Selection Mode pill button on the left
                 Surface(
                     shape = CircleShape,
-                    color = AuroraRoyalViolet.copy(alpha = 0.14f),
+                    color = accentPrimary.copy(alpha = 0.14f),
                     modifier = Modifier
                         .height(if (adaptive.isCompactHeightLandscape) 34.dp else 44.dp)
                         .clip(CircleShape)
@@ -433,13 +439,13 @@ fun FloatingSelectionActionBar(
                         Icon(
                             imageVector = Icons.Default.Close,
                             contentDescription = "Exit Selection",
-                            tint = AuroraRoyalViolet,
+                            tint = accentPrimary,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(3.dp))
                         Text(
                             text = effectiveCount.toString(),
-                            color = AuroraRoyalViolet,
+                            color = accentPrimary,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -483,7 +489,7 @@ fun FloatingSelectionActionBar(
                     SelectionPillActionItem(
                         label = "Hide",
                         icon = Icons.Default.VisibilityOff,
-                        tint = AuroraRoyalViolet,
+                        tint = accentPrimary,
                         compactStacked = useCompactStack,
                         onClick = {
                             triggerNavbarHaptic(view, context, isHapticsEnabled)
@@ -627,6 +633,9 @@ fun FloatingPillNavigationBar(
     val context = LocalContext.current
     val density = LocalDensity.current
     val isDarkTheme = LocalAuroraDarkTheme.current
+    val isDynamicColors = LocalAuroraDynamicColors.current
+    val dynamicPrimary = MaterialTheme.colorScheme.primary
+    val dynamicTertiary = MaterialTheme.colorScheme.tertiary
     val currentOnTabSelected by rememberUpdatedState(onTabSelected)
     val currentOnPillScrubPositionChange by rememberUpdatedState(onPillScrubPositionChange)
     val currentOnPillScrubEnded by rememberUpdatedState(onPillScrubEnded)
@@ -767,7 +776,8 @@ fun FloatingPillNavigationBar(
     val glassSheenBrush = remember(isDarkTheme, supportsLiveBlur, isPerformanceMode) {
         Brush.verticalGradient(listOf(glassTopColor, glassMidColor, glassBottomColor))
     }
-    val innerSpecularBorder = remember(isDarkTheme, isPerformanceMode) {
+    val accentPrimary = if (isDynamicColors) dynamicPrimary else AuroraRoyalViolet
+    val innerSpecularBorder = remember(isDarkTheme, isPerformanceMode, isDynamicColors, dynamicPrimary) {
         if (isPerformanceMode) {
             BorderStroke(
                 width = 1.dp,
@@ -787,7 +797,7 @@ fun FloatingPillNavigationBar(
                         listOf(
                             Color.White.copy(alpha = 0.86f),
                             Color.White.copy(alpha = 0.22f),
-                            Color(0xFF5925DC).copy(alpha = 0.12f)
+                            accentPrimary.copy(alpha = 0.12f)
                         )
                     }
                 )
@@ -795,10 +805,18 @@ fun FloatingPillNavigationBar(
         }
     }
     val unselectedItemColor = if (isDarkTheme) Color(0xFFEBE4FA) else Color(0xFF2B194D)
-    val baseRimColor = if (isDarkTheme) Color(0xFFC296FD).copy(alpha = 0.14f) else AuroraRoyalViolet.copy(alpha = 0.14f)
-    val rimPeakColor = if (isDarkTheme) Color(0xFFDDD6FE).copy(alpha = 0.82f) else AuroraAmethyst.copy(alpha = 0.78f)
-    val rimMidColor = if (isDarkTheme) Color(0xFFC296FD).copy(alpha = 0.68f) else Color(0xFF7C3AED).copy(alpha = 0.66f)
-    val rimEdgeColor = if (isDarkTheme) Color(0xFF8B5CF6).copy(alpha = 0.32f) else AuroraRoyalViolet.copy(alpha = 0.28f)
+    val baseRimColor = if (isDynamicColors) {
+        dynamicPrimary.copy(alpha = 0.16f)
+    } else if (isDarkTheme) Color(0xFFC296FD).copy(alpha = 0.14f) else AuroraRoyalViolet.copy(alpha = 0.14f)
+    val rimPeakColor = if (isDynamicColors) {
+        dynamicTertiary.copy(alpha = 0.80f)
+    } else if (isDarkTheme) Color(0xFFDDD6FE).copy(alpha = 0.82f) else AuroraAmethyst.copy(alpha = 0.78f)
+    val rimMidColor = if (isDynamicColors) {
+        dynamicPrimary.copy(alpha = 0.72f)
+    } else if (isDarkTheme) Color(0xFFC296FD).copy(alpha = 0.68f) else Color(0xFF7C3AED).copy(alpha = 0.66f)
+    val rimEdgeColor = if (isDynamicColors) {
+        dynamicPrimary.copy(alpha = 0.30f)
+    } else if (isDarkTheme) Color(0xFF8B5CF6).copy(alpha = 0.32f) else AuroraRoyalViolet.copy(alpha = 0.28f)
 
     val pillBlurLayer = rememberGraphicsLayer()
     val capsuleWindowOrigin = remember { FloatArray(2) }
@@ -1171,6 +1189,14 @@ fun FloatingPillNavigationBar(
                             val holdHorizGrowPx = 2.5.dp.toPx()
                             val fillBrush = Brush.horizontalGradient(
                                 colors = when {
+                                    isDynamicColors && isPerformanceMode -> listOf(
+                                        dynamicPrimary,
+                                        dynamicTertiary
+                                    )
+                                    isDynamicColors -> listOf(
+                                        dynamicPrimary.copy(alpha = 0.84f),
+                                        dynamicTertiary.copy(alpha = 0.78f)
+                                    )
                                     isPerformanceMode && isDarkTheme -> listOf(
                                         Color(0xFF8347F0),
                                         Color(0xFF934DF2)
@@ -1197,7 +1223,7 @@ fun FloatingPillNavigationBar(
                                 Brush.verticalGradient(
                                     0.0f to Color.White.copy(alpha = 0.12f),
                                     0.52f to Color.Transparent,
-                                    1.0f to Color(0xFFB86BFF).copy(alpha = 0.14f),
+                                    1.0f to (if (isDynamicColors) dynamicTertiary else Color(0xFFB86BFF)).copy(alpha = 0.14f),
                                     startY = 0f,
                                     endY = h
                                 )
@@ -1205,12 +1231,12 @@ fun FloatingPillNavigationBar(
                                 Brush.verticalGradient(
                                     0.0f to Color.White.copy(alpha = 0.14f),
                                     0.52f to Color.Transparent,
-                                    1.0f to Color(0xFFB86BFF).copy(alpha = 0.12f),
+                                    1.0f to (if (isDynamicColors) dynamicTertiary else Color(0xFFB86BFF)).copy(alpha = 0.12f),
                                     startY = 0f,
                                     endY = h
                                 )
                             }
-                            val activePillGlowColor = Color(0xFF6929F5)
+                            val activePillGlowColor = if (isDynamicColors) dynamicPrimary else Color(0xFF6929F5)
                             val usePillBlurGlow = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
                             val pillGlowBlurPx = 8.dp.toPx()
                             val pillGlowYOffsetPx = 1.5.dp.toPx()
@@ -1231,7 +1257,7 @@ fun FloatingPillNavigationBar(
                                 listOf(
                                     Color.White.copy(alpha = if (isDarkTheme) 0.24f else 0.34f),
                                     Color.Transparent,
-                                    Color(0xFFB86BFF).copy(alpha = 0.16f)
+                                    (if (isDynamicColors) dynamicTertiary else Color(0xFFB86BFF)).copy(alpha = 0.16f)
                                 ),
                                 startY = 0f,
                                 endY = h
@@ -1398,11 +1424,11 @@ fun FloatingPillNavigationBar(
                                     Spacer(modifier = Modifier.width(3.dp))
                                     Surface(
                                         shape = CircleShape,
-                                        color = if (isSelected) Color.White.copy(alpha = 0.30f) else AuroraRoyalViolet.copy(alpha = 0.15f)
+                                        color = if (isSelected) Color.White.copy(alpha = 0.30f) else accentPrimary.copy(alpha = 0.15f)
                                     ) {
                                         Text(
                                             text = item.badge.toString(),
-                                            color = if (isSelected) Color.White else AuroraRoyalViolet,
+                                            color = if (isSelected) Color.White else accentPrimary,
                                             fontSize = 9.sp,
                                             fontWeight = FontWeight.Bold,
                                             modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
@@ -1434,6 +1460,9 @@ fun FrostedAuroraFab(
     val density = LocalDensity.current
     val isDarkTheme = LocalAuroraDarkTheme.current
     val isPerformanceMode = LocalAuroraPerformanceMode.current
+    val isDynamicColors = LocalAuroraDynamicColors.current
+    val dynamicPrimary = MaterialTheme.colorScheme.primary
+    val dynamicTertiary = MaterialTheme.colorScheme.tertiary
     val backdropState = if (isPerformanceMode) null else LocalAuroraBackdropState.current
     val supportsLiveBlur = !isPerformanceMode && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
@@ -1466,6 +1495,14 @@ fun FrostedAuroraFab(
     }
 
     val glassColors = when {
+        isDynamicColors && isPerformanceMode -> listOf(
+            dynamicPrimary,
+            dynamicTertiary
+        )
+        isDynamicColors -> listOf(
+            dynamicPrimary.copy(alpha = if (supportsLiveBlur) 0.88f else 0.94f),
+            dynamicTertiary.copy(alpha = if (supportsLiveBlur) 0.82f else 0.88f)
+        )
         isPerformanceMode && isDarkTheme -> listOf(
             Color(0xFF8347F0),
             Color(0xFF7B35E8)
@@ -1496,27 +1533,27 @@ fun FrostedAuroraFab(
         )
     }
 
-    val sheenBrush = remember(isDarkTheme) {
+    val sheenBrush = remember(isDarkTheme, isDynamicColors, dynamicTertiary) {
         Brush.verticalGradient(
             0.0f to Color.White.copy(alpha = if (isDarkTheme) 0.16f else 0.22f),
             0.50f to Color.Transparent,
-            1.0f to Color(0xFFB86BFF).copy(alpha = if (isDarkTheme) 0.18f else 0.16f)
+            1.0f to (if (isDynamicColors) dynamicTertiary else Color(0xFFB86BFF)).copy(alpha = if (isDarkTheme) 0.18f else 0.16f)
         )
     }
     val fillBrush = remember(glassColors) {
         Brush.linearGradient(colors = glassColors)
     }
-    val fabSpecularRimBrush = remember(isDarkTheme) {
+    val fabSpecularRimBrush = remember(isDarkTheme, isDynamicColors, dynamicTertiary) {
         Brush.verticalGradient(
             listOf(
                 Color.White.copy(alpha = if (isDarkTheme) 0.30f else 0.38f),
                 Color.Transparent,
-                Color(0xFFB86BFF).copy(alpha = 0.22f)
+                (if (isDynamicColors) dynamicTertiary else Color(0xFFB86BFF)).copy(alpha = 0.22f)
             )
         )
     }
 
-    val shadowBaseColor = Color(0xFF6929F5)
+    val shadowBaseColor = if (isDynamicColors) dynamicPrimary else Color(0xFF6929F5)
 
     // Use a plain Box with a feathered Gaussian BlurMaskFilter glow instead of Surface(shadowElevation)
     // so no hardware shadow caster octagon bleeds through the translucent frosted violet circle.

@@ -27,6 +27,7 @@ import {
   BackupImportMode,
   BackupPayload,
   compareReleaseVersions,
+  detectFollowSystemColorsSupport,
   extractReleaseRunNumber,
 } from '../utils/editorRules';
 import { ExportBackupModal, ImportBackupModal } from './BackupDialogs';
@@ -41,6 +42,9 @@ import {
 interface SettingsPageProps {
   currentTheme: ThemeOption;
   onSelectTheme: (theme: ThemeOption) => void;
+  isFollowSystemColorsSupported?: boolean;
+  isFollowSystemColorsEnabled?: boolean;
+  onToggleFollowSystemColors?: (enabled: boolean) => void;
   isHapticsEnabled?: boolean;
   onToggleHaptics?: (enabled: boolean) => void;
   isPerformanceModeEnabled?: boolean;
@@ -70,6 +74,9 @@ interface SettingsPageProps {
 export const SettingsPage: React.FC<SettingsPageProps> = ({
   currentTheme,
   onSelectTheme,
+  isFollowSystemColorsSupported,
+  isFollowSystemColorsEnabled = false,
+  onToggleFollowSystemColors,
   isHapticsEnabled = true,
   onToggleHaptics,
   isPerformanceModeEnabled = false,
@@ -83,6 +90,13 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   onOpenWelcomeTour,
   onOpenWhatsNew,
 }) => {
+  const [detectedSystemColorsSupport, setDetectedSystemColorsSupport] = useState<boolean>(() =>
+    detectFollowSystemColorsSupport()
+  );
+  useEffect(() => {
+    setDetectedSystemColorsSupport(detectFollowSystemColorsSupport());
+  }, []);
+  const canFollowSystemColors = isFollowSystemColorsSupported ?? detectedSystemColorsSupport;
   const [isDangerZoneExpanded, setIsDangerZoneExpanded] = useState(false);
   const [showWipeConfirm, setShowWipeConfirm] = useState(false);
   const [showExportBackupModal, setShowExportBackupModal] = useState(false);
@@ -349,6 +363,40 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             );
           })}
         </div>
+
+        {canFollowSystemColors && (
+          <div className="pt-1.5 px-1 flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="text-[13px] font-semibold text-[#1E1A24] dark:text-[#F7EEFC]">
+                Follow System Colors
+              </div>
+              <div className="text-[11px] text-[#797487] dark:text-[#A39BAC] truncate">
+                Uses system colors for background &amp; buttons; keeps note colors
+              </div>
+            </div>
+
+            <button
+              type="button"
+              role="switch"
+              aria-checked={isFollowSystemColorsEnabled}
+              aria-label="Toggle follow system colors"
+              data-testid="settings-dynamic-colors-toggle"
+              onClick={() => onToggleFollowSystemColors?.(!isFollowSystemColorsEnabled)}
+              className={`relative w-[52px] h-[30px] rounded-full transition-all duration-200 cursor-pointer shrink-0 p-1 flex items-center ${
+                isFollowSystemColorsEnabled ? 'aurora-glass-accent' : 'aurora-glass-neutral'
+              }`}
+            >
+              <span
+                aria-hidden="true"
+                className={`block w-[22px] h-[22px] rounded-full transition-transform duration-200 ease-[cubic-bezier(0.25,0.46,0.45,0.94)] ${
+                  isFollowSystemColorsEnabled
+                    ? 'translate-x-[22px] aurora-switch-thumb-on'
+                    : 'translate-x-0 aurora-switch-thumb-off'
+                }`}
+              />
+            </button>
+          </div>
+        )}
       </section>
 
       {/* 2. General (Flat rows, no icons) */}
@@ -502,7 +550,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 type="button"
                 onClick={handleScanForUpdates}
                 disabled={isScanningUpdate || isPullingUpdate}
-                className="aurora-glass-neutral px-3.5 py-1.5 rounded-xl hover:brightness-[1.04] text-[#5925DC] dark:text-[#C296FD] text-[11px] font-bold flex items-center gap-1.5 transition-all cursor-pointer active:scale-95 disabled:opacity-60 shrink-0"
+                className="aurora-glass-neutral px-3.5 py-1.5 rounded-xl hover:brightness-[1.04] text-[var(--accent-text)] text-[11px] font-bold flex items-center gap-1.5 transition-all cursor-pointer active:scale-95 disabled:opacity-60 shrink-0"
               >
                 <span>{isScanningUpdate ? 'Checking...' : 'Check'}</span>
               </button>
@@ -511,13 +559,13 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
           {isPullingUpdate && (
             <div className="space-y-1">
-              <div className="flex items-center justify-between text-[11px] font-semibold text-[#5925DC] dark:text-[#C296FD]">
+              <div className="flex items-center justify-between text-[11px] font-semibold text-[var(--accent-text)]">
                 <span>Pulling latest release...</span>
                 <span>{pullProgress}%</span>
               </div>
-              <div className="w-full h-1.5 rounded-full bg-[#F4EBFF] dark:bg-[#2B1E3E] overflow-hidden">
+              <div className="w-full h-1.5 rounded-full bg-[var(--badge-bg)] overflow-hidden">
                 <div
-                  className="h-full bg-[#5925DC] dark:bg-[#9D5AF5] transition-all duration-300"
+                  className="h-full bg-[var(--primary-purple)] transition-all duration-300"
                   style={{ width: `${pullProgress}%` }}
                 />
               </div>
@@ -528,7 +576,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             <div
               className={`p-2.5 rounded-xl text-[11px] font-medium border space-y-1.5 ${
                 updateStatus.type === 'available'
-                  ? 'bg-[#F4EBFF] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD] border-[#5925DC]/40'
+                  ? 'bg-[var(--badge-bg)] text-[var(--accent-text)] border-[var(--primary-purple)]/40'
                   : 'bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 border-rose-200 dark:border-rose-900'
               }`}
             >
@@ -540,7 +588,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 <a
                   href={updateStatus.apkUrl}
                   download="Aurora Notes.apk"
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#5925DC] text-white text-[11px] font-bold hover:bg-[#4A1FB8] transition-colors"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--primary-purple)] text-white text-[11px] font-bold hover:brightness-95 transition-all"
                 >
                   <Download className="w-3 h-3" />
                   <span>Download APK (v{updateStatus.latestVersion})</span>

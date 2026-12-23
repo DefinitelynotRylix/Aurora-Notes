@@ -131,6 +131,7 @@ import com.aurora.notes.ui.components.rememberAuroraAdaptiveLayout
 import com.aurora.notes.ui.theme.AuroraDangerRed
 import com.aurora.notes.ui.theme.AuroraRoyalViolet
 import com.aurora.notes.ui.theme.LocalAuroraDarkTheme
+import com.aurora.notes.ui.theme.LocalAuroraDynamicColors
 import com.aurora.notes.ui.theme.NoteCardColor
 import com.aurora.notes.ui.theme.NoteHighlightColor
 import com.aurora.notes.util.InkStrokeRenderer
@@ -1248,6 +1249,8 @@ fun NoteEditorScreen(
 
     val editorView = LocalView.current
     val isAuroraDark = LocalAuroraDarkTheme.current
+    val isDynamicColors = LocalAuroraDynamicColors.current
+    val editorChromeAccent = if (isDynamicColors) MaterialTheme.colorScheme.primary else AuroraRoyalViolet
     DisposableEffect(isHandwritingMode, isAuroraDark, editorView) {
         val window = (editorView.context as? Activity)?.window
         if (window != null && isHandwritingMode) {
@@ -2216,7 +2219,7 @@ fun NoteEditorScreen(
                         }
                         showAddChecklistDialog = false
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = AuroraRoyalViolet)
+                    colors = ButtonDefaults.buttonColors(containerColor = editorChromeAccent)
                 ) {
                     Text("Add Item", color = Color.White)
                 }
@@ -2264,7 +2267,7 @@ fun NoteEditorScreen(
             Surface(
                 shape = RoundedCornerShape(24.dp),
                 color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.2.dp, AuroraRoyalViolet.copy(alpha = 0.4f)),
+                border = BorderStroke(1.2.dp, editorChromeAccent.copy(alpha = 0.4f)),
                 tonalElevation = 8.dp,
                 shadowElevation = 0.dp,
                 modifier = Modifier
@@ -2323,8 +2326,8 @@ fun NoteEditorScreen(
                                 val isAttached = draftTags.any { it.equals(tag, ignoreCase = true) }
                                 Surface(
                                     shape = RoundedCornerShape(8.dp),
-                                    color = if (isAttached) AuroraRoyalViolet else AuroraRoyalViolet.copy(alpha = 0.12f),
-                                    border = BorderStroke(1.dp, AuroraRoyalViolet.copy(alpha = 0.4f)),
+                                    color = if (isAttached) editorChromeAccent else editorChromeAccent.copy(alpha = 0.12f),
+                                    border = BorderStroke(1.dp, editorChromeAccent.copy(alpha = 0.4f)),
                                     modifier = Modifier.combinedClickable(
                                         onClick = {
                                             if (isAttached) {
@@ -2344,7 +2347,7 @@ fun NoteEditorScreen(
                                             text = "#$tag",
                                             fontSize = 12.sp,
                                             fontWeight = FontWeight.SemiBold,
-                                            color = if (isAttached) Color.White else AuroraRoyalViolet
+                                            color = if (isAttached) Color.White else editorChromeAccent
                                         )
                                     }
                                 }
@@ -2370,7 +2373,7 @@ fun NoteEditorScreen(
                         )
                         Button(
                             onClick = addNewTagToDraft,
-                            colors = ButtonDefaults.buttonColors(containerColor = AuroraRoyalViolet),
+                            colors = ButtonDefaults.buttonColors(containerColor = editorChromeAccent),
                             shape = RoundedCornerShape(10.dp),
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                             modifier = Modifier
@@ -2409,7 +2412,7 @@ fun NoteEditorScreen(
                             },
                             shape = RoundedCornerShape(10.dp),
                             contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = AuroraRoyalViolet)
+                            colors = ButtonDefaults.buttonColors(containerColor = editorChromeAccent)
                         ) {
                             Text("Save", color = Color.White, fontWeight = FontWeight.Bold)
                         }
@@ -2485,20 +2488,9 @@ fun NoteEditorScreen(
                     color = if (isHandwritingMode) {
                         Color.Transparent
                     } else {
-                        activeCardColorToken.editorChrome(isAuroraDark)
+                        activeCardColorToken.editorBackground(isAuroraDark)
                     },
-                    border = if (isHandwritingMode) {
-                        null
-                    } else {
-                        BorderStroke(
-                            1.dp,
-                            if (activeCardColorToken != NoteCardColor.DEFAULT) {
-                                activeCardColorToken.cardBorder(isAuroraDark)
-                            } else {
-                                MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
-                            }
-                        )
-                    }
+                    border = null
                 ) {
                     Box(
                         modifier = Modifier.fillMaxWidth(),
@@ -2558,7 +2550,7 @@ fun NoteEditorScreen(
                                             Icon(
                                                 Icons.Default.Edit,
                                                 contentDescription = "Rename Title",
-                                                tint = AuroraRoyalViolet,
+                                                tint = editorChromeAccent,
                                                 modifier = Modifier.size(12.dp)
                                             )
                                             Spacer(modifier = Modifier.width(4.dp))
@@ -2575,7 +2567,7 @@ fun NoteEditorScreen(
                                         }
                                     }
                                 } else if (isReadOnly) {
-                                    val badgeAccent = if (isTrashedReadOnly) AuroraDangerRed else AuroraRoyalViolet
+                                    val badgeAccent = if (isTrashedReadOnly) AuroraDangerRed else editorChromeAccent
                                     Surface(
                                         shape = RoundedCornerShape(8.dp),
                                         color = badgeAccent.copy(alpha = 0.12f),
@@ -2633,7 +2625,7 @@ fun NoteEditorScreen(
                                     Icon(
                                         imageVector = Icons.Default.Search,
                                         contentDescription = "Find in note",
-                                        tint = AuroraRoyalViolet,
+                                        tint = editorChromeAccent,
                                         modifier = Modifier.size(15.dp)
                                     )
                                 }
@@ -2642,7 +2634,7 @@ fun NoteEditorScreen(
                                 if (onRestoreFromTrash != null) {
                                     Surface(
                                         shape = RoundedCornerShape(8.dp),
-                                        color = AuroraRoyalViolet,
+                                        color = editorChromeAccent,
                                         modifier = Modifier
                                             .height(30.dp)
                                             .clickable {
@@ -2709,7 +2701,7 @@ fun NoteEditorScreen(
                                 if (onUnarchiveNote != null) {
                                     Surface(
                                         shape = RoundedCornerShape(8.dp),
-                                        color = AuroraRoyalViolet,
+                                        color = editorChromeAccent,
                                         modifier = Modifier
                                             .height(30.dp)
                                             .clickable {
@@ -2795,7 +2787,7 @@ fun NoteEditorScreen(
                                     contentDescription = "Undo",
                                     modifier = Modifier.size(16.dp),
                                     tint = if (canUndo) {
-                                        AuroraRoyalViolet
+                                        editorChromeAccent
                                     } else {
                                         MaterialTheme.colorScheme.onSurface.copy(alpha = 0.30f)
                                     }
@@ -2822,7 +2814,7 @@ fun NoteEditorScreen(
                                     contentDescription = "Redo",
                                     modifier = Modifier.size(16.dp),
                                     tint = if (canRedo) {
-                                        AuroraRoyalViolet
+                                        editorChromeAccent
                                     } else {
                                         MaterialTheme.colorScheme.onSurface.copy(alpha = 0.30f)
                                     }
@@ -2844,7 +2836,7 @@ fun NoteEditorScreen(
                                     Icon(
                                         imageVector = Icons.Default.OpenInFull,
                                         contentDescription = "Fullscreen Focus",
-                                        tint = AuroraRoyalViolet,
+                                        tint = editorChromeAccent,
                                         modifier = Modifier.size(16.dp)
                                     )
                                 }
@@ -2854,7 +2846,7 @@ fun NoteEditorScreen(
                             val reminderStatus = remember(reminderAt) { ReminderHelper.getStatus(reminderAt) }
                             val reminderTint = when (reminderStatus) {
                                 ReminderStatus.OVERDUE -> AuroraDangerRed
-                                else -> AuroraRoyalViolet
+                                else -> editorChromeAccent
                             }
                             Box {
                                 Box(
@@ -2871,7 +2863,7 @@ fun NoteEditorScreen(
                                     Icon(
                                         imageVector = Icons.Default.MoreVert,
                                         contentDescription = "More options",
-                                        tint = if (showEditorMoreMenu) AuroraRoyalViolet else MaterialTheme.colorScheme.onSurface,
+                                        tint = if (showEditorMoreMenu) editorChromeAccent else MaterialTheme.colorScheme.onSurface,
                                         modifier = Modifier.size(17.dp)
                                     )
                                     if (reminderAt != null) {
@@ -2895,7 +2887,7 @@ fun NoteEditorScreen(
                                             Icon(
                                                 imageVector = Icons.Default.Edit,
                                                 contentDescription = null,
-                                                tint = AuroraRoyalViolet,
+                                                tint = editorChromeAccent,
                                                 modifier = Modifier.size(18.dp)
                                             )
                                         },
@@ -2929,7 +2921,7 @@ fun NoteEditorScreen(
                                                 Icon(
                                                     imageVector = Icons.Default.Search,
                                                     contentDescription = null,
-                                                    tint = AuroraRoyalViolet,
+                                                    tint = editorChromeAccent,
                                                     modifier = Modifier.size(18.dp)
                                                 )
                                             },
@@ -2992,7 +2984,7 @@ fun NoteEditorScreen(
                                             Icon(
                                                 imageVector = Icons.Default.Share,
                                                 contentDescription = null,
-                                                tint = AuroraRoyalViolet,
+                                                tint = editorChromeAccent,
                                                 modifier = Modifier.size(18.dp)
                                             )
                                         },
@@ -3063,7 +3055,7 @@ fun NoteEditorScreen(
                                 color = if (isSavedClean) {
                                     Color(0xFF10B981).copy(alpha = 0.14f)
                                 } else {
-                                    AuroraRoyalViolet
+                                    editorChromeAccent
                                 },
                                 border = if (isSavedClean) {
                                     BorderStroke(1.dp, Color(0xFF10B981).copy(alpha = 0.45f))
@@ -3115,7 +3107,7 @@ fun NoteEditorScreen(
                             Icon(
                                 imageVector = Icons.Default.Search,
                                 contentDescription = null,
-                                tint = AuroraRoyalViolet,
+                                tint = editorChromeAccent,
                                 modifier = Modifier.size(16.dp)
                             )
                             Box(
@@ -3137,7 +3129,7 @@ fun NoteEditorScreen(
                                         activeFindIdx = 0
                                     },
                                     singleLine = true,
-                                    cursorBrush = SolidColor(AuroraRoyalViolet),
+                                    cursorBrush = SolidColor(editorChromeAccent),
                                     textStyle = MaterialTheme.typography.bodySmall.copy(
                                         fontSize = 13.sp,
                                         color = MaterialTheme.colorScheme.onSurface
@@ -3155,7 +3147,7 @@ fun NoteEditorScreen(
                                     ),
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = if (findMatchRanges.isEmpty()) AuroraDangerRed else AuroraRoyalViolet,
+                                    color = if (findMatchRanges.isEmpty()) AuroraDangerRed else editorChromeAccent,
                                     maxLines = 1
                                 )
                             }
@@ -3173,7 +3165,7 @@ fun NoteEditorScreen(
                                 Icon(
                                     imageVector = Icons.Default.KeyboardArrowUp,
                                     contentDescription = "Previous match",
-                                    tint = if (findMatchRanges.isNotEmpty()) AuroraRoyalViolet else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f),
+                                    tint = if (findMatchRanges.isNotEmpty()) editorChromeAccent else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f),
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
@@ -3191,7 +3183,7 @@ fun NoteEditorScreen(
                                 Icon(
                                     imageVector = Icons.Default.KeyboardArrowDown,
                                     contentDescription = "Next match",
-                                    tint = if (findMatchRanges.isNotEmpty()) AuroraRoyalViolet else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f),
+                                    tint = if (findMatchRanges.isNotEmpty()) editorChromeAccent else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f),
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
@@ -3250,10 +3242,10 @@ fun NoteEditorScreen(
                         // Narrower Bold Toggle Button
                         Surface(
                             shape = RoundedCornerShape(8.dp),
-                            color = if (isBoldActive) AuroraRoyalViolet.copy(alpha = 0.15f) else Color.Transparent,
+                            color = if (isBoldActive) editorChromeAccent.copy(alpha = 0.15f) else Color.Transparent,
                             border = BorderStroke(
                                 1.dp,
-                                if (isBoldActive) AuroraRoyalViolet else MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
+                                if (isBoldActive) editorChromeAccent else MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
                             ),
                             modifier = Modifier
                                 .height(34.dp)
@@ -3282,7 +3274,7 @@ fun NoteEditorScreen(
                                 Icon(
                                     Icons.Default.FormatBold,
                                     contentDescription = "Bold",
-                                    tint = if (isBoldActive) AuroraRoyalViolet else MaterialTheme.colorScheme.onSurface,
+                                    tint = if (isBoldActive) editorChromeAccent else MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.size(16.dp)
                                 )
                             }
@@ -3291,10 +3283,10 @@ fun NoteEditorScreen(
                         // Narrower Italic Toggle Button
                         Surface(
                             shape = RoundedCornerShape(8.dp),
-                            color = if (isItalicActive) AuroraRoyalViolet.copy(alpha = 0.15f) else Color.Transparent,
+                            color = if (isItalicActive) editorChromeAccent.copy(alpha = 0.15f) else Color.Transparent,
                             border = BorderStroke(
                                 1.dp,
-                                if (isItalicActive) AuroraRoyalViolet else MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
+                                if (isItalicActive) editorChromeAccent else MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
                             ),
                             modifier = Modifier
                                 .height(34.dp)
@@ -3323,7 +3315,7 @@ fun NoteEditorScreen(
                                 Icon(
                                     Icons.Default.FormatItalic,
                                     contentDescription = "Italic",
-                                    tint = if (isItalicActive) AuroraRoyalViolet else MaterialTheme.colorScheme.onSurface,
+                                    tint = if (isItalicActive) editorChromeAccent else MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.size(16.dp)
                                 )
                             }
@@ -3401,10 +3393,10 @@ fun NoteEditorScreen(
                             val isHighlightHighlighted = showHighlightPopover || activeHighlight != null
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
-                                color = if (isHighlightHighlighted) AuroraRoyalViolet.copy(alpha = 0.15f) else Color.Transparent,
+                                color = if (isHighlightHighlighted) editorChromeAccent.copy(alpha = 0.15f) else Color.Transparent,
                                 border = BorderStroke(
                                     1.dp,
-                                    if (isHighlightHighlighted) AuroraRoyalViolet else MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
+                                    if (isHighlightHighlighted) editorChromeAccent else MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
                                 ),
                                 modifier = Modifier
                                     .height(34.dp)
@@ -3418,7 +3410,7 @@ fun NoteEditorScreen(
                                     Icon(
                                         imageVector = Icons.Default.Highlight,
                                         contentDescription = "Highlight Text",
-                                        tint = if (isHighlightHighlighted) AuroraRoyalViolet else MaterialTheme.colorScheme.onSurface,
+                                        tint = if (isHighlightHighlighted) editorChromeAccent else MaterialTheme.colorScheme.onSurface,
                                         modifier = Modifier.size(15.dp)
                                     )
                                     Spacer(modifier = Modifier.height(1.dp))
@@ -3582,8 +3574,8 @@ fun NoteEditorScreen(
                                 val isAlignSelected = activeTextAlign == alignOption
                                 Surface(
                                     shape = RoundedCornerShape(8.dp),
-                                    color = if (isAlignSelected) AuroraRoyalViolet.copy(alpha = 0.16f) else Color.Transparent,
-                                    border = if (isAlignSelected) BorderStroke(1.dp, AuroraRoyalViolet) else null,
+                                    color = if (isAlignSelected) editorChromeAccent.copy(alpha = 0.16f) else Color.Transparent,
+                                    border = if (isAlignSelected) BorderStroke(1.dp, editorChromeAccent) else null,
                                     modifier = Modifier
                                         .height(30.dp)
                                         .width(30.dp)
@@ -3593,7 +3585,7 @@ fun NoteEditorScreen(
                                         Icon(
                                             imageVector = iconVec,
                                             contentDescription = desc,
-                                            tint = if (isAlignSelected) AuroraRoyalViolet else MaterialTheme.colorScheme.onSurface,
+                                            tint = if (isAlignSelected) editorChromeAccent else MaterialTheme.colorScheme.onSurface,
                                             modifier = Modifier.size(16.dp)
                                         )
                                     }
@@ -3731,10 +3723,10 @@ fun NoteEditorScreen(
                         // Toggle Bullet List (Active / Inactive state; continues on Enter until disabled)
                         Surface(
                             shape = RoundedCornerShape(8.dp),
-                            color = if (isBulletHighlighted) AuroraRoyalViolet.copy(alpha = 0.15f) else Color.Transparent,
+                            color = if (isBulletHighlighted) editorChromeAccent.copy(alpha = 0.15f) else Color.Transparent,
                             border = BorderStroke(
                                 1.dp,
-                                if (isBulletHighlighted) AuroraRoyalViolet else MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
+                                if (isBulletHighlighted) editorChromeAccent else MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
                             ),
                             modifier = Modifier
                                 .height(34.dp)
@@ -3747,7 +3739,7 @@ fun NoteEditorScreen(
                                 Icon(
                                     Icons.AutoMirrored.Filled.FormatListBulleted,
                                     contentDescription = "Bullet List",
-                                    tint = if (isBulletHighlighted) AuroraRoyalViolet else MaterialTheme.colorScheme.onSurface,
+                                    tint = if (isBulletHighlighted) editorChromeAccent else MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.size(16.dp)
                                 )
                             }
@@ -3756,10 +3748,10 @@ fun NoteEditorScreen(
                         // Toggle Checkbox (Active / Inactive state; coexists with Bullet List on the same line and can always be disabled)
                         Surface(
                             shape = RoundedCornerShape(8.dp),
-                            color = if (isCheckboxHighlighted) AuroraRoyalViolet.copy(alpha = 0.15f) else Color.Transparent,
+                            color = if (isCheckboxHighlighted) editorChromeAccent.copy(alpha = 0.15f) else Color.Transparent,
                             border = BorderStroke(
                                 1.dp,
-                                if (isCheckboxHighlighted) AuroraRoyalViolet else MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
+                                if (isCheckboxHighlighted) editorChromeAccent else MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
                             ),
                             modifier = Modifier
                                 .height(34.dp)
@@ -3772,7 +3764,7 @@ fun NoteEditorScreen(
                                 Icon(
                                     Icons.Default.CheckBox,
                                     contentDescription = "Toggle Line Checkbox",
-                                    tint = if (isCheckboxHighlighted) AuroraRoyalViolet else MaterialTheme.colorScheme.onSurface,
+                                    tint = if (isCheckboxHighlighted) editorChromeAccent else MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.size(16.dp)
                                 )
                             }
@@ -3807,8 +3799,8 @@ fun NoteEditorScreen(
                         if (!isMethodLocked && title.isEmpty() && bodyValue.text.isEmpty() && checklistItems.isEmpty() && noteImages.isEmpty()) {
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
-                                color = AuroraRoyalViolet.copy(alpha = 0.14f),
-                                border = BorderStroke(1.dp, AuroraRoyalViolet.copy(alpha = 0.75f)),
+                                color = editorChromeAccent.copy(alpha = 0.14f),
+                                border = BorderStroke(1.dp, editorChromeAccent.copy(alpha = 0.75f)),
                                 modifier = Modifier
                                     .height(34.dp)
                                     .clickable {
@@ -3828,14 +3820,14 @@ fun NoteEditorScreen(
                                     Icon(
                                         imageVector = Icons.Default.Brush,
                                         contentDescription = "Switch to Handwriting Mode",
-                                        tint = AuroraRoyalViolet,
+                                        tint = editorChromeAccent,
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Text(
                                         text = "Ink",
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.SemiBold,
-                                        color = AuroraRoyalViolet
+                                        color = editorChromeAccent
                                     )
                                 }
                             }
@@ -4132,7 +4124,7 @@ fun NoteEditorScreen(
                         Surface(
                             shape = RoundedCornerShape(20.dp),
                             color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
-                            border = BorderStroke(1.dp, AuroraRoyalViolet.copy(alpha = 0.5f)),
+                            border = BorderStroke(1.dp, editorChromeAccent.copy(alpha = 0.5f)),
                             shadowElevation = 8.dp,
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
@@ -4154,7 +4146,7 @@ fun NoteEditorScreen(
                                     Icon(
                                         Icons.AutoMirrored.Filled.Undo,
                                         contentDescription = "Undo",
-                                        tint = if (canUndo) AuroraRoyalViolet else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f),
+                                        tint = if (canUndo) editorChromeAccent else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f),
                                         modifier = Modifier.size(16.dp)
                                     )
                                 }
@@ -4167,7 +4159,7 @@ fun NoteEditorScreen(
                                     Icon(
                                         Icons.AutoMirrored.Filled.Redo,
                                         contentDescription = "Redo",
-                                        tint = if (canRedo) AuroraRoyalViolet else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f),
+                                        tint = if (canRedo) editorChromeAccent else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f),
                                         modifier = Modifier.size(16.dp)
                                     )
                                 }
@@ -4179,7 +4171,7 @@ fun NoteEditorScreen(
                                     Icon(
                                         Icons.Default.Check,
                                         contentDescription = if (isSavedClean) "Saved" else "Save",
-                                        tint = if (!isSavedClean) AuroraRoyalViolet else Color(0xFF10B981),
+                                        tint = if (!isSavedClean) editorChromeAccent else Color(0xFF10B981),
                                         modifier = Modifier.size(16.dp)
                                     )
                                 }
@@ -4190,7 +4182,7 @@ fun NoteEditorScreen(
                                     Icon(
                                         Icons.Default.CloseFullscreen,
                                         contentDescription = "Exit Fullscreen",
-                                        tint = AuroraRoyalViolet,
+                                        tint = editorChromeAccent,
                                         modifier = Modifier.size(16.dp)
                                     )
                                 }
@@ -4208,7 +4200,7 @@ fun NoteEditorScreen(
                     .padding(horizontal = if (adaptive.isTablet) 28.dp else 16.dp, vertical = if (adaptive.isTablet) 16.dp else 12.dp)
             ) {
                 if (isReadOnly) {
-                    val bannerAccent = if (isTrashedReadOnly) AuroraDangerRed else AuroraRoyalViolet
+                    val bannerAccent = if (isTrashedReadOnly) AuroraDangerRed else editorChromeAccent
                     Surface(
                         shape = RoundedCornerShape(12.dp),
                         color = bannerAccent.copy(alpha = 0.10f),
@@ -4272,7 +4264,7 @@ fun NoteEditorScreen(
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onBackground
                     ),
-                    cursorBrush = SolidColor(AuroraRoyalViolet),
+                    cursorBrush = SolidColor(editorChromeAccent),
                     decorationBox = { innerTextField ->
                         if (title.isEmpty()) {
                             Text(
@@ -4331,7 +4323,7 @@ fun NoteEditorScreen(
                             style = MaterialTheme.typography.bodySmall.copy(
                                 fontSize = 11.5.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = AuroraRoyalViolet
+                                color = editorChromeAccent
                             ),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -4342,10 +4334,14 @@ fun NoteEditorScreen(
                         Spacer(modifier = Modifier.width(10.dp))
                         Surface(
                             shape = RoundedCornerShape(7.dp),
-                            color = if (isAuroraDark) Color(0xFF1E1728) else Color(0xFFFAF8FD),
+                            color = if (isDynamicColors) {
+                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)
+                            } else if (isAuroraDark) Color(0xFF1E1728) else Color(0xFFFAF8FD),
                             border = BorderStroke(
                                 1.dp,
-                                if (isAuroraDark) Color(0xFF342848) else Color(0xFFE2D6F2)
+                                if (isDynamicColors) {
+                                    MaterialTheme.colorScheme.outlineVariant
+                                } else if (isAuroraDark) Color(0xFF342848) else Color(0xFFE2D6F2)
                             ),
                             modifier = Modifier.clickable {
                                 renameTitleInput = title
@@ -4360,7 +4356,7 @@ fun NoteEditorScreen(
                                 Icon(
                                     imageVector = Icons.Default.Tag,
                                     contentDescription = "Edit title and tags",
-                                    tint = AuroraRoyalViolet,
+                                    tint = editorChromeAccent,
                                     modifier = Modifier.size(12.dp)
                                 )
                                 Text(
@@ -4374,7 +4370,9 @@ fun NoteEditorScreen(
                                     style = MaterialTheme.typography.labelSmall.copy(
                                         fontWeight = FontWeight.Medium,
                                         fontSize = 11.sp,
-                                        color = if (isAuroraDark) Color(0xFFC296FD) else AuroraRoyalViolet
+                                        color = if (isDynamicColors) {
+                                            editorChromeAccent
+                                        } else if (isAuroraDark) Color(0xFFC296FD) else AuroraRoyalViolet
                                     )
                                 )
                             }
@@ -4408,7 +4406,7 @@ fun NoteEditorScreen(
                                             markNoteDirty()
                                         }
                                     },
-                                    colors = CheckboxDefaults.colors(checkedColor = AuroraRoyalViolet),
+                                    colors = CheckboxDefaults.colors(checkedColor = editorChromeAccent),
                                     modifier = Modifier.size(22.dp)
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
@@ -4460,9 +4458,9 @@ fun NoteEditorScreen(
                                 onClick = { showAddChecklistDialog = true },
                                 contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
                             ) {
-                                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(14.dp), tint = AuroraRoyalViolet)
+                                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(14.dp), tint = editorChromeAccent)
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("Add checklist item", fontSize = 12.sp, color = AuroraRoyalViolet)
+                                Text("Add checklist item", fontSize = 12.sp, color = editorChromeAccent)
                             }
                         }
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f), thickness = 0.6.dp)
@@ -4666,7 +4664,7 @@ fun NoteEditorScreen(
                                 else -> TextAlign.Left
                             }
                         ),
-                        cursorBrush = SolidColor(AuroraRoyalViolet),
+                        cursorBrush = SolidColor(editorChromeAccent),
                         decorationBox = { innerTextField ->
                             Box(
                                 modifier = Modifier
@@ -4996,7 +4994,7 @@ fun NoteEditorScreen(
                                         else -> TextAlign.Left
                                     }
                                 ),
-                                cursorBrush = SolidColor(AuroraRoyalViolet),
+                                cursorBrush = SolidColor(editorChromeAccent),
                                 decorationBox = { innerTextField ->
                                     Box(
                                         modifier = Modifier
@@ -5115,7 +5113,7 @@ fun NoteEditorScreen(
                                     fun ImageThumbnailSurface() {
                                         Surface(
                                             shape = RoundedCornerShape(12.dp),
-                                            border = if (isMenuOpen) BorderStroke(2.dp, AuroraRoyalViolet) else null,
+                                            border = if (isMenuOpen) BorderStroke(2.dp, editorChromeAccent) else null,
                                             color = if (loadedBmp != null) Color.Transparent else MaterialTheme.colorScheme.surface,
                                             modifier = Modifier
                                                 .let { mod ->
@@ -5141,13 +5139,13 @@ fun NoteEditorScreen(
                                                 Box(
                                                     modifier = Modifier
                                                         .fillMaxSize()
-                                                        .background(AuroraRoyalViolet.copy(alpha = 0.08f)),
+                                                        .background(editorChromeAccent.copy(alpha = 0.08f)),
                                                     contentAlignment = Alignment.Center
                                                 ) {
                                                     Icon(
                                                         Icons.Default.Image,
                                                         contentDescription = null,
-                                                        tint = AuroraRoyalViolet
+                                                        tint = editorChromeAccent
                                                     )
                                                 }
                                             }
@@ -5161,7 +5159,7 @@ fun NoteEditorScreen(
                                             color = MaterialTheme.colorScheme.surface,
                                             tonalElevation = 6.dp,
                                             shadowElevation = 6.dp,
-                                            border = BorderStroke(1.dp, AuroraRoyalViolet.copy(alpha = 0.45f))
+                                            border = BorderStroke(1.dp, editorChromeAccent.copy(alpha = 0.45f))
                                         ) {
                                             Column(
                                                 modifier = Modifier.padding(6.dp),
@@ -5170,7 +5168,7 @@ fun NoteEditorScreen(
                                                 // Resize Option: Extends image downward & pushes text under it down; clicking again shrinks back & pulls text up
                                                 Surface(
                                                     shape = RoundedCornerShape(8.dp),
-                                                    color = AuroraRoyalViolet.copy(alpha = 0.12f),
+                                                    color = editorChromeAccent.copy(alpha = 0.12f),
                                                     modifier = Modifier.clickable {
                                                         recordHistoryBeforeEdit(forceNew = true)
                                                         noteImages[segIdx] = imgItem.copy(isExpanded = !imgItem.isExpanded)
@@ -5185,14 +5183,14 @@ fun NoteEditorScreen(
                                                         Icon(
                                                             imageVector = if (imgItem.isExpanded) Icons.Default.CloseFullscreen else Icons.Default.OpenInFull,
                                                             contentDescription = null,
-                                                            tint = AuroraRoyalViolet,
+                                                            tint = editorChromeAccent,
                                                             modifier = Modifier.size(14.dp)
                                                         )
                                                         Text(
                                                             text = if (imgItem.isExpanded) "Smaller" else "Resize",
                                                             fontSize = 11.5.sp,
                                                             fontWeight = FontWeight.SemiBold,
-                                                            color = AuroraRoyalViolet
+                                                            color = editorChromeAccent
                                                         )
                                                     }
                                                 }
@@ -5356,17 +5354,18 @@ private fun TextSizeButton(
     selected: Boolean,
     onClick: () -> Unit
 ) {
+    val accent = if (LocalAuroraDynamicColors.current) MaterialTheme.colorScheme.primary else AuroraRoyalViolet
     Surface(
         shape = RoundedCornerShape(8.dp),
-        color = if (selected) AuroraRoyalViolet.copy(alpha = 0.16f) else Color.Transparent,
-        border = if (selected) BorderStroke(1.dp, AuroraRoyalViolet) else null,
+        color = if (selected) accent.copy(alpha = 0.16f) else Color.Transparent,
+        border = if (selected) BorderStroke(1.dp, accent) else null,
         modifier = Modifier.clickable { onClick() }
     ) {
         Text(
             text = label,
             fontSize = 11.sp,
             fontWeight = FontWeight.Bold,
-            color = if (selected) AuroraRoyalViolet else MaterialTheme.colorScheme.onSurface,
+            color = if (selected) accent else MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
         )
     }

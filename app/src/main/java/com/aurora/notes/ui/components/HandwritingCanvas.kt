@@ -88,6 +88,7 @@ import com.aurora.notes.model.PageBackground
 import com.aurora.notes.model.StrokeTool
 import com.aurora.notes.ui.theme.AuroraRoyalViolet
 import com.aurora.notes.ui.theme.LocalAuroraDarkTheme
+import com.aurora.notes.ui.theme.LocalAuroraDynamicColors
 import com.aurora.notes.util.InkStrokeBounds
 import com.aurora.notes.util.InkStrokeRenderer
 import com.aurora.notes.util.InkStrokeRenderer.drawInkStroke
@@ -2039,6 +2040,8 @@ private fun PaperBackgroundButtonChip(
     floatingPillBorder: Color,
     onClick: () -> Unit
 ) {
+    val isDynamicColors = LocalAuroraDynamicColors.current
+    val chipAccent = if (isDynamicColors) MaterialTheme.colorScheme.primary else AuroraRoyalViolet
     val isMenuActive = menuController.mountedMenu == HandwritingRollableMenu.PAPER && menuController.isOpen
     val chevronAnim = remember { Animatable(if (isMenuActive) 180f else 0f) }
     LaunchedEffect(isMenuActive) {
@@ -2052,7 +2055,7 @@ private fun PaperBackgroundButtonChip(
         color = floatingPillBg,
         border = BorderStroke(
             1.dp,
-            if (isMenuActive) AuroraRoyalViolet else floatingPillBorder
+            if (isMenuActive) chipAccent else floatingPillBorder
         ),
         shadowElevation = 0.dp,
         modifier = Modifier
@@ -2069,7 +2072,7 @@ private fun PaperBackgroundButtonChip(
             Icon(
                 imageVector = currentPaperOption.third,
                 contentDescription = null,
-                tint = AuroraRoyalViolet,
+                tint = chipAccent,
                 modifier = Modifier.size(13.dp)
             )
             Spacer(modifier = Modifier.width(4.dp))
@@ -2145,14 +2148,45 @@ private fun HandwritingRollableMenuOverlay(
         }
     }
 
-    val purpleAccent = if (isDarkTheme) Color(0xFFC296FD) else AuroraRoyalViolet
-    val cardBackground = if (isDarkTheme) Color(0xFF211B2B) else Color(0xFFFFFFFF)
-    val cardBorderColor = if (isDarkTheme) Color(0xFF3E3254) else Color(0xFFE3CFF9)
+    val isDynamicColors = LocalAuroraDynamicColors.current
+    val purpleAccent = if (isDynamicColors) {
+        MaterialTheme.colorScheme.primary
+    } else if (isDarkTheme) {
+        Color(0xFFC296FD)
+    } else {
+        AuroraRoyalViolet
+    }
+    val cardBackground = if (isDynamicColors) {
+        MaterialTheme.colorScheme.surface
+    } else if (isDarkTheme) {
+        Color(0xFF211B2B)
+    } else {
+        Color(0xFFFFFFFF)
+    }
+    val cardBorderColor = if (isDynamicColors) {
+        MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+    } else if (isDarkTheme) {
+        Color(0xFF3E3254)
+    } else {
+        Color(0xFFE3CFF9)
+    }
     val cardBorderStroke = remember(cardBorderColor) { BorderStroke(1.2.dp, cardBorderColor) }
     val primaryText = if (isDarkTheme) Color(0xFFF7EEFC) else Color(0xFF1E1A24)
     val secondaryText = if (isDarkTheme) Color(0xFFA39BAC) else Color(0xFF797487)
-    val dividerColor = if (isDarkTheme) Color(0xFF342A45) else Color(0xFFEDE4FA)
-    val selectedRowTint = if (isDarkTheme) Color(0x732B1E3E) else Color(0x99F8F3FF)
+    val dividerColor = if (isDynamicColors) {
+        MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)
+    } else if (isDarkTheme) {
+        Color(0xFF342A45)
+    } else {
+        Color(0xFFEDE4FA)
+    }
+    val selectedRowTint = if (isDynamicColors) {
+        MaterialTheme.colorScheme.primary.copy(alpha = if (isDarkTheme) 0.18f else 0.10f)
+    } else if (isDarkTheme) {
+        Color(0x732B1E3E)
+    } else {
+        Color(0x99F8F3FF)
+    }
 
     val menuWidthDp = when (activeMenu) {
         HandwritingRollableMenu.ERASER -> 176.dp

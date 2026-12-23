@@ -3455,3 +3455,88 @@ export function mergeTagsFromBackup(
   return result;
 }
 
+export interface SystemColorSupportProbe {
+  hasCssSupports: boolean;
+  supportsAccentColorKeyword: boolean;
+  supportsColorMix: boolean;
+  computedAccentColor?: string | null;
+}
+
+export function isFollowSystemColorsSupportedOnDevice(
+  probe: SystemColorSupportProbe
+): boolean {
+  if (!probe.hasCssSupports) return false;
+  if (!probe.supportsAccentColorKeyword || !probe.supportsColorMix) return false;
+  if (probe.computedAccentColor !== undefined) {
+    const normalized = (probe.computedAccentColor ?? '').trim().toLowerCase();
+    if (
+      !normalized ||
+      normalized === 'transparent' ||
+      normalized === 'rgba(0, 0, 0, 0)' ||
+      normalized === 'inherit' ||
+      normalized === 'initial' ||
+      normalized === 'unset'
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+export function resolveFollowSystemColorsEnabled(
+  requestedEnabled: boolean,
+  isSupported: boolean
+): boolean {
+  return Boolean(isSupported && requestedEnabled);
+}
+
+export function detectFollowSystemColorsSupport(): boolean {
+  if (
+    typeof window === 'undefined' ||
+    typeof CSS === 'undefined' ||
+    typeof CSS.supports !== 'function'
+  ) {
+    return false;
+  }
+
+  let supportsAccentColorKeyword = false;
+  let supportsColorMix = false;
+  try {
+    supportsAccentColorKeyword = CSS.supports('color', 'AccentColor');
+    supportsColorMix = CSS.supports('color', 'color-mix(in srgb, AccentColor 20%, #FFFFFF)');
+  } catch {
+    return false;
+  }
+
+  if (!supportsAccentColorKeyword || !supportsColorMix) {
+    return false;
+  }
+
+  let computedAccentColor: string | undefined;
+  if (
+    typeof document !== 'undefined' &&
+    document.body &&
+    typeof window.getComputedStyle === 'function'
+  ) {
+    const probeEl = document.createElement('span');
+    probeEl.style.position = 'absolute';
+    probeEl.style.visibility = 'hidden';
+    probeEl.style.pointerEvents = 'none';
+    probeEl.style.color = 'AccentColor';
+    document.body.appendChild(probeEl);
+    try {
+      computedAccentColor = window.getComputedStyle(probeEl).color;
+    } catch {
+      computedAccentColor = '';
+    } finally {
+      probeEl.remove();
+    }
+  }
+
+  return isFollowSystemColorsSupportedOnDevice({
+    hasCssSupports: true,
+    supportsAccentColorKeyword,
+    supportsColorMix,
+    computedAccentColor,
+  });
+}

@@ -76,6 +76,8 @@ import {
   BackupPayload,
   mergeNotesFromBackup,
   mergeTagsFromBackup,
+  detectFollowSystemColorsSupport,
+  resolveFollowSystemColorsEnabled,
 } from './utils/editorRules';
 import { FileText, Plus, Fingerprint, Smartphone, X, Archive, Tag, Pin, Check, ChevronRight, RotateCcw } from 'lucide-react';
 
@@ -85,6 +87,7 @@ const STORAGE_WELCOME_KEY = 'aurora_notes_welcome_seen_v1';
 const STORAGE_WHATS_NEW_KEY = 'aurora_whats_new_seen_version_v1';
 const STORAGE_HAPTICS_KEY = 'aurora_haptics_enabled_v1';
 const STORAGE_PERFORMANCE_MODE_KEY = 'aurora_performance_mode_v1';
+const STORAGE_FOLLOW_SYSTEM_COLORS_KEY = 'aurora_follow_system_colors_v1';
 const STORAGE_DB_ENCRYPTED_KEY = 'aurora_room_db_encrypted_v1';
 const STORAGE_SORT_KEY = 'aurora_sort_option_v1';
 const DEVICE_PRIVATE_EXTERNAL_DIR =
@@ -158,6 +161,64 @@ export default function App() {
     setIsPerformanceModeEnabled(enabled);
     try {
       localStorage.setItem(STORAGE_PERFORMANCE_MODE_KEY, String(enabled));
+    } catch {
+      // ignore
+    }
+  };
+
+  // Follow System Colors (Material You / OS AccentColor for background & buttons only)
+  const [isFollowSystemColorsSupported, setIsFollowSystemColorsSupported] = useState<boolean>(() =>
+    detectFollowSystemColorsSupport()
+  );
+
+  const [isFollowSystemColorsEnabled, setIsFollowSystemColorsEnabled] = useState<boolean>(() => {
+    try {
+      return resolveFollowSystemColorsEnabled(
+        localStorage.getItem(STORAGE_FOLLOW_SYSTEM_COLORS_KEY) === 'true',
+        detectFollowSystemColorsSupport()
+      );
+    } catch {
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    const supported = detectFollowSystemColorsSupport();
+    setIsFollowSystemColorsSupported(supported);
+    if (!supported) {
+      setIsFollowSystemColorsEnabled(false);
+      try {
+        if (localStorage.getItem(STORAGE_FOLLOW_SYSTEM_COLORS_KEY) === 'true') {
+          localStorage.setItem(STORAGE_FOLLOW_SYSTEM_COLORS_KEY, 'false');
+        }
+      } catch {
+        // ignore
+      }
+    }
+  }, []);
+
+  const effectiveFollowSystemColors = resolveFollowSystemColorsEnabled(
+    isFollowSystemColorsEnabled,
+    isFollowSystemColorsSupported
+  );
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    if (effectiveFollowSystemColors) {
+      document.documentElement.setAttribute('data-dynamic-colors', 'true');
+    } else {
+      document.documentElement.removeAttribute('data-dynamic-colors');
+    }
+  }, [effectiveFollowSystemColors]);
+
+  const handleToggleFollowSystemColors = (enabled: boolean) => {
+    if (!isFollowSystemColorsSupported) {
+      setIsFollowSystemColorsEnabled(false);
+      return;
+    }
+    setIsFollowSystemColorsEnabled(enabled);
+    try {
+      localStorage.setItem(STORAGE_FOLLOW_SYSTEM_COLORS_KEY, String(enabled));
     } catch {
       // ignore
     }
@@ -348,14 +409,14 @@ export default function App() {
           cancelAnimationFrame(pillScrubRafRef.current);
         }
         const dist = Math.abs(hoveredIdx - startPos);
-        const durationMs = Math.round(240 + Math.min(1.5, dist) * 65);
+        const durationMs = Math.round(340 + Math.min(1.5, dist) * 90);
         const startTime = performance.now();
         const width = getWidth();
 
         const stepSnapSlide = (now: number) => {
           const t = Math.min(1, (now - startTime) / durationMs);
-          // Smooth, slightly relaxed ease-out straight slide with a gentle settle at each menu
-          const eased = 1 - Math.pow(1 - t, 2.4);
+          // Smooth, relaxed ease-out straight slide between every menu
+          const eased = 1 - Math.pow(1 - t, 2.0);
           const next = startPos + (hoveredIdx - startPos) * eased;
           pillScrubCurrentPosRef.current = next;
           applyInteractivePanelTransforms(next, width, true);
@@ -398,7 +459,7 @@ export default function App() {
       return;
     }
 
-    const durationMs = Math.round(190 + Math.min(1, remaining) * 80);
+    const durationMs = Math.round(250 + Math.min(1, remaining) * 110);
     const startTime = performance.now();
     const width = getWidth();
 
@@ -408,7 +469,7 @@ export default function App() {
 
     const tickPillSettle = (now: number) => {
       const t = Math.min(1, (now - startTime) / durationMs);
-      const eased = 1 - Math.pow(1 - t, 2.4);
+      const eased = 1 - Math.pow(1 - t, 2.0);
       const nextPos = startPos + (targetIdx - startPos) * eased;
       applyInteractivePanelTransforms(nextPos, width, true);
       if (t < 1) {
@@ -2886,7 +2947,7 @@ export default function App() {
                     aria-label="Show tags"
                     aria-expanded="false"
                     onClick={() => handleSetTagsRailExpanded(true)}
-                    className="aurora-glass-neutral inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[10.5px] font-bold tracking-wider uppercase text-[#5925DC] dark:text-[#C296FD] hover:brightness-[1.04] cursor-pointer transition-all"
+                    className="aurora-glass-neutral inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[10.5px] font-bold tracking-wider uppercase text-[var(--accent-text)] hover:brightness-[1.04] cursor-pointer transition-all"
                   >
                     <span>{selectedCategory === 'All' ? 'Tags' : `#${selectedCategory}`}</span>
                     <ChevronRight className="w-3.5 h-3.5" />
@@ -2915,7 +2976,7 @@ export default function App() {
                 />
               ) : allFilteredNotes.length === 0 ? (
                 <div className={`${layoutMode.isCompactHeightLandscape ? 'py-8' : 'py-16'} text-center flex flex-col items-center justify-center`}>
-                  <div className="aurora-glass-tinted w-14 h-14 rounded-2xl flex items-center justify-center text-[#5925DC] dark:text-[#C296FD] mb-3">
+                  <div className="aurora-glass-tinted w-14 h-14 rounded-2xl flex items-center justify-center text-[var(--accent-text)] mb-3">
                     <FileText className="w-7 h-7 stroke-[1.5]" />
                   </div>
                   <h3 className="font-bold text-base text-[#1E1A24] dark:text-[#F7EEFC] mb-1">
@@ -3033,7 +3094,7 @@ export default function App() {
                       aria-label="Show tags"
                       aria-expanded="false"
                       onClick={() => handleSetTagsRailExpanded(true)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white/95 dark:bg-[#1B1524] border border-[#D6BBFB] dark:border-[#7D49D4] text-[10.5px] font-bold tracking-wider uppercase text-[#5925DC] dark:text-[#C296FD] hover:bg-[#F4EBFF] dark:hover:bg-[#2B1E3E] shadow-xs cursor-pointer transition-colors"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white/95 dark:bg-[#1B1524] border border-[var(--card-border)] text-[10.5px] font-bold tracking-wider uppercase text-[var(--accent-text)] hover:bg-[var(--badge-bg)] shadow-xs cursor-pointer transition-colors"
                     >
                       <span>{selectedArchiveCategory === 'All' ? 'Tags' : `#${selectedArchiveCategory}`}</span>
                       <ChevronRight className="w-3.5 h-3.5" />
@@ -3042,7 +3103,7 @@ export default function App() {
                 )}
                 {archivedFilteredNotes.length === 0 ? (
                   <div className={`${layoutMode.isCompactHeightLandscape ? 'py-8' : 'py-16'} text-center flex flex-col items-center justify-center`}>
-                    <div className="w-14 h-14 rounded-2xl bg-[#F4EBFF] dark:bg-[#2B1E3E] border border-[#EADBFC] dark:border-[#322742] flex items-center justify-center text-[#5925DC] dark:text-[#C296FD] mb-3 shadow-sm">
+                    <div className="w-14 h-14 rounded-2xl bg-[var(--badge-bg)] border border-[var(--card-border)] flex items-center justify-center text-[var(--accent-text)] mb-3 shadow-sm">
                       <Archive className="w-7 h-7 stroke-[1.5]" />
                     </div>
                     <h3 className="font-bold text-base text-[#1E1A24] dark:text-[#F7EEFC] mb-1">
@@ -3136,6 +3197,9 @@ export default function App() {
             <SettingsPage
               currentTheme={theme}
               onSelectTheme={handleSelectTheme}
+              isFollowSystemColorsSupported={isFollowSystemColorsSupported}
+              isFollowSystemColorsEnabled={effectiveFollowSystemColors}
+              onToggleFollowSystemColors={handleToggleFollowSystemColors}
               isHapticsEnabled={isHapticsEnabled}
               onToggleHaptics={handleToggleHaptics}
               isPerformanceModeEnabled={isPerformanceModeEnabled}
@@ -3231,7 +3295,7 @@ export default function App() {
           >
             <div className="flex items-center justify-between">
               <h3 className="font-bold text-sm text-[#1E1A24] dark:text-[#F7EEFC] flex items-center gap-1.5">
-                <Tag className="w-4 h-4 text-[#5925DC] dark:text-[#C296FD]" />
+                <Tag className="w-4 h-4 text-[var(--accent-text)]" />
                 <span>Tag {(isHiddenSpaceOpen ? hiddenSelectedIds : selectedNoteIds).length} Selected Notes</span>
               </h3>
               <button
@@ -3265,13 +3329,13 @@ export default function App() {
                     handleAddBatchTagInput(e);
                   }
                 }}
-                className="flex-1 min-w-[110px] text-xs px-3 py-2 rounded-xl bg-[#FAF8FB] dark:bg-[#120E17] border border-[#EADBFC] dark:border-[#322742] text-[#1E1A24] dark:text-[#F7EEFC] focus:outline-none focus:border-[#5925DC]"
+                className="flex-1 min-w-[110px] text-xs px-3 py-2 rounded-xl bg-[#FAF8FB] dark:bg-[#120E17] border border-[#EADBFC] dark:border-[#322742] text-[#1E1A24] dark:text-[#F7EEFC] focus:outline-none focus:border-[var(--primary-purple)]"
               />
               <button
                 type="button"
                 data-testid="batch-tag-add-btn"
                 onClick={handleAddBatchTagInput}
-                className="shrink-0 min-w-[64px] px-3 py-2 rounded-xl bg-[#F4EBFF] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD] text-xs font-semibold flex items-center justify-center gap-1 border border-[#EADBFC] dark:border-[#322742] cursor-pointer"
+                className="shrink-0 min-w-[64px] px-3 py-2 rounded-xl bg-[var(--badge-bg)] text-[var(--accent-text)] text-xs font-semibold flex items-center justify-center gap-1 border border-[var(--card-border)] cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Add</span>
@@ -3317,8 +3381,8 @@ export default function App() {
                           }}
                           className={`px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer flex items-center gap-1 ${
                             isPicked
-                              ? 'bg-[#5925DC] dark:bg-[#9D5AF5] text-white border-[#5925DC] dark:border-[#9D5AF5] shadow-xs'
-                              : 'bg-[#FAF8FB] dark:bg-[#120E17] text-[#5925DC] dark:text-[#C296FD] border-[#EADBFC] dark:border-[#322742] hover:bg-[#F4EBFF] dark:hover:bg-[#2B1E3E]'
+                              ? 'bg-[var(--primary-purple)] text-white border-[var(--primary-purple)] shadow-xs'
+                              : 'bg-[#FAF8FB] dark:bg-[#120E17] text-[var(--accent-text)] border-[var(--card-border)] hover:bg-[var(--badge-bg)]'
                           }`}
                         >
                           <span>#{tag}</span>
@@ -3346,7 +3410,7 @@ export default function App() {
                 type="button"
                 data-testid="batch-tag-apply-btn"
                 onClick={handleApplyBatchTags}
-                className="px-4 py-2 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-[#5925DC] to-[#9B51E0] shadow-xs flex items-center gap-1.5 active:scale-95 cursor-pointer"
+                className="px-4 py-2 rounded-xl text-xs font-bold text-white bg-[linear-gradient(135deg,var(--primary-purple),var(--secondary-purple))] shadow-xs flex items-center gap-1.5 active:scale-95 cursor-pointer"
               >
                 <Check className="w-3.5 h-3.5 stroke-[2.5]" />
                 <span>Apply Tags</span>
@@ -3394,7 +3458,7 @@ export default function App() {
                 value={detailsTitle}
                 onChange={(e) => setDetailsTitle(e.target.value)}
                 placeholder="Note Title..."
-                className="w-full text-sm px-3 py-2 rounded-xl bg-[#FAF8FB] dark:bg-[#120E17] border border-[#EADBFC] dark:border-[#322742] text-[#1E1A24] dark:text-[#F7EEFC] focus:outline-none focus:border-[#5925DC]"
+                className="w-full text-sm px-3 py-2 rounded-xl bg-[#FAF8FB] dark:bg-[#120E17] border border-[#EADBFC] dark:border-[#322742] text-[#1E1A24] dark:text-[#F7EEFC] focus:outline-none focus:border-[var(--primary-purple)]"
               />
             </div>
 
@@ -3406,7 +3470,7 @@ export default function App() {
               <select
                 value={detailsCategory}
                 onChange={(e) => setDetailsCategory(e.target.value)}
-                className="w-full text-sm px-3 py-2 rounded-xl bg-[#FAF8FB] dark:bg-[#120E17] border border-[#EADBFC] dark:border-[#322742] text-[#1E1A24] dark:text-[#F7EEFC] focus:outline-none focus:border-[#5925DC]"
+                className="w-full text-sm px-3 py-2 rounded-xl bg-[#FAF8FB] dark:bg-[#120E17] border border-[#EADBFC] dark:border-[#322742] text-[#1E1A24] dark:text-[#F7EEFC] focus:outline-none focus:border-[var(--primary-purple)]"
               >
                 {Array.from(
                   new Set([
@@ -3436,7 +3500,7 @@ export default function App() {
                 {detailsTags.map((tag) => (
                   <span
                     key={tag}
-                    className="inline-flex items-center gap-1 text-xs font-medium px-2.5 py-1 rounded-lg bg-[#F4EBFF] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD] border border-[#EADBFC] dark:border-[#322742]"
+                    className="inline-flex items-center gap-1 text-xs font-medium px-2.5 py-1 rounded-lg bg-[var(--badge-bg)] text-[var(--accent-text)] border border-[var(--card-border)]"
                   >
                     <Tag className="w-3 h-3" />
                     <span>#{tag}</span>
@@ -3468,7 +3532,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={handleAddDetailsTag}
-                  className="shrink-0 min-w-[64px] px-3 py-2 rounded-xl bg-[#F4EBFF] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD] text-xs font-semibold flex items-center justify-center gap-1 border border-[#EADBFC] dark:border-[#322742] cursor-pointer"
+                  className="shrink-0 min-w-[64px] px-3 py-2 rounded-xl bg-[var(--badge-bg)] text-[var(--accent-text)] text-xs font-semibold flex items-center justify-center gap-1 border border-[var(--card-border)] cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>Add</span>
@@ -3486,7 +3550,7 @@ export default function App() {
                 onClick={() => setDetailsIsPinned(!detailsIsPinned)}
                 className={`p-2 rounded-xl border transition-all cursor-pointer ${
                   detailsIsPinned
-                    ? 'bg-[#F4EBFF] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD] border-[#D6BBFB]'
+                    ? 'bg-[var(--badge-bg)] text-[var(--accent-text)] border-[var(--primary-purple)]'
                     : 'bg-[#FAF8FB] dark:bg-[#120E17] text-[#797487] border-[#EADBFC] dark:border-[#322742]'
                 }`}
               >
@@ -3507,7 +3571,7 @@ export default function App() {
                 type="button"
                 data-testid="save-note-details-submit-btn"
                 onClick={handleSaveEditedNoteDetails}
-                className="px-5 py-2 rounded-xl text-xs font-semibold text-white bg-gradient-to-r from-[#5925DC] to-[#9B51E0] shadow-sm flex items-center gap-1.5 active:scale-95 cursor-pointer"
+                className="px-5 py-2 rounded-xl text-xs font-semibold text-white bg-[linear-gradient(135deg,var(--primary-purple),var(--secondary-purple))] shadow-sm flex items-center gap-1.5 active:scale-95 cursor-pointer"
               >
                 <Check className="w-4 h-4 stroke-[2.5]" />
                 <span>Save Note</span>
@@ -3534,6 +3598,7 @@ export default function App() {
           whileHover={{ scale: 1.1 }}
           whileTap={{ scale: 0.92 }}
           aria-label="Create note"
+          data-testid="fab-create-note"
           className={`fixed z-40 rounded-full text-white border-0 flex items-center justify-center cursor-pointer transition-all duration-200 group ${
             isPerformanceModeEnabled
               ? 'bg-[#6929F5] dark:bg-[#8347F0] shadow-[0_2px_6px_rgba(30,26,36,0.20)] hover:bg-[#5925DC] dark:hover:bg-[#7839EE]'
@@ -3569,7 +3634,7 @@ export default function App() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 14, scale: 0.96 }}
             transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-            className={`fixed left-1/2 -translate-x-1/2 z-50 w-[min(92vw,380px)] rounded-2xl px-3.5 py-2.5 bg-[#1E1828]/95 dark:bg-[#2A203A]/95 text-[#F7EEFC] border border-[#5925DC]/40 dark:border-[#9D5AF5]/45 shadow-[0_12px_32px_rgba(18,12,28,0.45)] backdrop-blur-md flex items-center justify-between gap-3 ${
+            className={`fixed left-1/2 -translate-x-1/2 z-50 w-[min(92vw,380px)] rounded-2xl px-3.5 py-2.5 bg-[#1E1828]/95 dark:bg-[#2A203A]/95 text-[#F7EEFC] border border-[var(--card-border)] shadow-[0_12px_32px_rgba(18,12,28,0.45)] backdrop-blur-md flex items-center justify-between gap-3 ${
               layoutMode.isCompactHeightLandscape ? 'bottom-16' : 'bottom-[88px] sm:bottom-24'
             }`}
           >
@@ -3579,7 +3644,7 @@ export default function App() {
                 type="button"
                 data-testid="undo-snackbar-action-btn"
                 onClick={handleUndoPendingAction}
-                className="px-2.5 py-1 rounded-xl bg-[#7839EE] hover:bg-[#8B4DF7] text-white text-[11.5px] font-bold flex items-center gap-1 cursor-pointer active:scale-95 transition-all"
+                className="px-2.5 py-1 rounded-xl bg-[var(--primary-purple)] hover:brightness-110 text-white text-[11.5px] font-bold flex items-center gap-1 cursor-pointer active:scale-95 transition-all"
               >
                 <RotateCcw className="w-3 h-3" />
                 <span>Undo</span>

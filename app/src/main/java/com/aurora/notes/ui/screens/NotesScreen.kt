@@ -80,6 +80,7 @@ import com.aurora.notes.model.InkStroke
 import com.aurora.notes.ui.theme.AuroraDangerRed
 import com.aurora.notes.ui.theme.AuroraRoyalViolet
 import com.aurora.notes.ui.theme.LocalAuroraDarkTheme
+import com.aurora.notes.ui.theme.LocalAuroraDynamicColors
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.math.abs
 
@@ -131,7 +132,11 @@ fun NotesScreen(
     modifier: Modifier = Modifier
 ) {
     val isDarkTheme = LocalAuroraDarkTheme.current
-    val tagAccentColor = if (isDarkTheme) Color(0xFFC296FD) else AuroraRoyalViolet
+    val isDynamicColors = LocalAuroraDynamicColors.current
+    val accentPrimary = if (isDynamicColors) MaterialTheme.colorScheme.primary else AuroraRoyalViolet
+    val tagAccentColor = if (isDynamicColors) {
+        MaterialTheme.colorScheme.primary
+    } else if (isDarkTheme) Color(0xFFC296FD) else AuroraRoyalViolet
     var reminderFilter by remember { mutableStateOf(ReminderFilterMode.ALL) }
     val hasAnyReminder = remember(notes, isArchiveTab) {
         !isArchiveTab && notes.any { it.reminderAt != null }
@@ -327,7 +332,7 @@ fun NotesScreen(
             Surface(
                 shape = RoundedCornerShape(24.dp),
                 color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.2.dp, AuroraRoyalViolet.copy(alpha = 0.4f)),
+                border = BorderStroke(1.2.dp, accentPrimary.copy(alpha = 0.4f)),
                 tonalElevation = 8.dp,
                 shadowElevation = 0.dp,
                 modifier = Modifier
@@ -383,7 +388,7 @@ fun NotesScreen(
                                     batchTagInput = ""
                                 }
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = AuroraRoyalViolet),
+                            colors = ButtonDefaults.buttonColors(containerColor = accentPrimary),
                             shape = RoundedCornerShape(10.dp),
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                             modifier = Modifier
@@ -417,10 +422,10 @@ fun NotesScreen(
                                 val isSelected = batchSelectedTags.any { it.equals(tag, ignoreCase = true) }
                                 Surface(
                                     shape = RoundedCornerShape(10.dp),
-                                    color = if (isSelected) AuroraRoyalViolet else AuroraRoyalViolet.copy(alpha = 0.12f),
+                                    color = if (isSelected) accentPrimary else accentPrimary.copy(alpha = 0.12f),
                                     border = BorderStroke(
                                         1.dp,
-                                        if (isSelected) AuroraRoyalViolet else AuroraRoyalViolet.copy(alpha = 0.4f)
+                                        if (isSelected) accentPrimary else accentPrimary.copy(alpha = 0.4f)
                                     ),
                                     modifier = Modifier.clickable {
                                         if (isSelected) {
@@ -434,7 +439,7 @@ fun NotesScreen(
                                         text = "#$tag",
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.SemiBold,
-                                        color = if (isSelected) Color.White else AuroraRoyalViolet,
+                                        color = if (isSelected) Color.White else accentPrimary,
                                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
                                     )
                                 }
@@ -475,7 +480,7 @@ fun NotesScreen(
                                 }
                             },
                             shape = RoundedCornerShape(10.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = AuroraRoyalViolet)
+                            colors = ButtonDefaults.buttonColors(containerColor = accentPrimary)
                         ) {
                             Text("Apply Tags", color = Color.White, fontWeight = FontWeight.Bold)
                         }
@@ -493,7 +498,7 @@ fun NotesScreen(
             Surface(
                 shape = RoundedCornerShape(24.dp),
                 color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.2.dp, AuroraRoyalViolet.copy(alpha = 0.4f)),
+                border = BorderStroke(1.2.dp, accentPrimary.copy(alpha = 0.4f)),
                 tonalElevation = 8.dp,
                 shadowElevation = 0.dp,
                 modifier = Modifier
@@ -546,8 +551,8 @@ fun NotesScreen(
                                 val isAttached = detailsTags.any { it.equals(tag, ignoreCase = true) }
                                 Surface(
                                     shape = RoundedCornerShape(8.dp),
-                                    color = if (isAttached) AuroraRoyalViolet else AuroraRoyalViolet.copy(alpha = 0.12f),
-                                    border = BorderStroke(1.dp, AuroraRoyalViolet.copy(alpha = 0.4f)),
+                                    color = if (isAttached) accentPrimary else accentPrimary.copy(alpha = 0.12f),
+                                    border = BorderStroke(1.dp, accentPrimary.copy(alpha = 0.4f)),
                                     modifier = Modifier.combinedClickable(
                                         onClick = {
                                             if (isAttached) {
@@ -567,7 +572,7 @@ fun NotesScreen(
                                             text = "#$tag",
                                             fontSize = 12.sp,
                                             fontWeight = FontWeight.SemiBold,
-                                            color = if (isAttached) Color.White else AuroraRoyalViolet
+                                            color = if (isAttached) Color.White else accentPrimary
                                         )
                                     }
                                 }
@@ -598,7 +603,7 @@ fun NotesScreen(
                                     detailsNewTagInput = ""
                                 }
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = AuroraRoyalViolet),
+                            colors = ButtonDefaults.buttonColors(containerColor = accentPrimary),
                             shape = RoundedCornerShape(10.dp),
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                             modifier = Modifier
@@ -647,7 +652,7 @@ fun NotesScreen(
                                 selectedNoteIds.clear()
                             },
                             shape = RoundedCornerShape(10.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = AuroraRoyalViolet)
+                            colors = ButtonDefaults.buttonColors(containerColor = accentPrimary)
                         ) {
                             Text("Save Note", color = Color.White, fontWeight = FontWeight.Bold)
                         }
@@ -725,7 +730,7 @@ fun NotesScreen(
                         newTagName = ""
                         showCreateTagDialog = false
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = AuroraRoyalViolet)
+                    colors = ButtonDefaults.buttonColors(containerColor = accentPrimary)
                 ) {
                     Text("Create", color = Color.White)
                 }
@@ -869,7 +874,7 @@ fun NotesScreen(
                                     value = searchQuery,
                                     onValueChange = onSearchChange,
                                     singleLine = true,
-                                    cursorBrush = SolidColor(AuroraRoyalViolet),
+                                    cursorBrush = SolidColor(accentPrimary),
                                     textStyle = MaterialTheme.typography.bodySmall.copy(
                                         fontSize = if (adaptive.isCompactHeightLandscape) 12.sp else 12.5.sp,
                                         color = MaterialTheme.colorScheme.onSurface
@@ -970,7 +975,7 @@ fun NotesScreen(
                                 value = searchQuery,
                                 onValueChange = onSearchChange,
                                 singleLine = true,
-                                cursorBrush = SolidColor(AuroraRoyalViolet),
+                                cursorBrush = SolidColor(accentPrimary),
                                 textStyle = MaterialTheme.typography.bodySmall.copy(
                                     fontSize = 12.5.sp,
                                     color = MaterialTheme.colorScheme.onSurface
@@ -1303,15 +1308,15 @@ fun NotesScreen(
                             text = if (isPullArmed) "Release to unlock" else "Pull down to unlock",
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.Bold,
-                            color = if (isPullArmed) AuroraRoyalViolet else MaterialTheme.colorScheme.onSurfaceVariant
+                            color = if (isPullArmed) accentPrimary else MaterialTheme.colorScheme.onSurfaceVariant
                         )
 
                         Surface(
                             shape = CircleShape,
-                            color = if (isPullArmed) AuroraRoyalViolet else MaterialTheme.colorScheme.surface,
+                            color = if (isPullArmed) accentPrimary else MaterialTheme.colorScheme.surface,
                             border = BorderStroke(
                                 1.2.dp,
-                                AuroraRoyalViolet.copy(alpha = if (isPullArmed) 0.9f else 0.35f)
+                                accentPrimary.copy(alpha = if (isPullArmed) 0.9f else 0.35f)
                             ),
                             shadowElevation = 6.dp,
                             modifier = Modifier.size(40.dp)
@@ -1322,15 +1327,15 @@ fun NotesScreen(
                             ) {
                                 CircularProgressIndicator(
                                     progress = { pullProgress },
-                                    color = if (isPullArmed) Color.White else AuroraRoyalViolet,
-                                    trackColor = if (isPullArmed) Color.White.copy(alpha = 0.25f) else AuroraRoyalViolet.copy(alpha = 0.16f),
+                                    color = if (isPullArmed) Color.White else accentPrimary,
+                                    trackColor = if (isPullArmed) Color.White.copy(alpha = 0.25f) else accentPrimary.copy(alpha = 0.16f),
                                     strokeWidth = 2.5.dp,
                                     modifier = Modifier.size(34.dp)
                                 )
                                 Icon(
                                     imageVector = if (isPullArmed) Icons.Default.LockOpen else Icons.Default.Lock,
                                     contentDescription = "Lock emblem",
-                                    tint = if (isPullArmed) Color.White else AuroraRoyalViolet,
+                                    tint = if (isPullArmed) Color.White else accentPrimary,
                                     modifier = Modifier.size(16.dp)
                                 )
                             }
@@ -1341,13 +1346,13 @@ fun NotesScreen(
         }
 
         val tagChipShape = RoundedCornerShape(8.dp)
-        val tagSelectedBg = if (isDarkTheme) Color(0xFF7C3AED) else Color(0xFF5925DC)
-        val tagNeutralBg = if (isDarkTheme) Color(0xFF1D1727) else Color(0xFFF4F1F8)
-        val tagNeutralBorder = if (isDarkTheme) Color(0xFF312642) else Color(0xFFE4DCF0)
-        val tagNeutralText = if (isDarkTheme) Color(0xFFC7BED8) else Color(0xFF484455)
-        val tagCreateBg = if (isDarkTheme) Color(0xFF171220) else Color(0xFFFAF8FD)
-        val tagCreateBorder = if (isDarkTheme) Color(0xFF332846) else Color(0xFFDCD2EC)
-        val tagCreateText = if (isDarkTheme) Color(0xFFB794F4) else Color(0xFF5925DC)
+        val tagSelectedBg = if (isDynamicColors) accentPrimary else if (isDarkTheme) Color(0xFF7C3AED) else Color(0xFF5925DC)
+        val tagNeutralBg = if (isDynamicColors) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f) else if (isDarkTheme) Color(0xFF1D1727) else Color(0xFFF4F1F8)
+        val tagNeutralBorder = if (isDynamicColors) MaterialTheme.colorScheme.outlineVariant else if (isDarkTheme) Color(0xFF312642) else Color(0xFFE4DCF0)
+        val tagNeutralText = if (isDynamicColors) MaterialTheme.colorScheme.onSurfaceVariant else if (isDarkTheme) Color(0xFFC7BED8) else Color(0xFF484455)
+        val tagCreateBg = if (isDynamicColors) MaterialTheme.colorScheme.surface else if (isDarkTheme) Color(0xFF171220) else Color(0xFFFAF8FD)
+        val tagCreateBorder = if (isDynamicColors) MaterialTheme.colorScheme.outlineVariant else if (isDarkTheme) Color(0xFF332846) else Color(0xFFDCD2EC)
+        val tagCreateText = tagAccentColor
         val tagDangerBg = if (isDarkTheme) Color(0xFF2B1620) else Color(0xFFFFF1F3)
         val tagDangerBorder = if (isDarkTheme) Color(0xFF5B2336) else Color(0xFFFBCFE8)
 

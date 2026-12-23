@@ -102,8 +102,8 @@ export const ViewModeRollableButton: React.FC<ViewModeRollableButtonProps> = ({
           compact ? 'w-7 h-7' : 'w-8 h-8'
         } ${
           isOpen
-            ? 'aurora-glass-tinted text-[#5925DC] dark:text-[#C296FD]'
-            : 'aurora-glass-neutral text-[#484455] dark:text-[#A39BAC] hover:text-[#5925DC] dark:hover:text-[#C296FD]'
+            ? 'aurora-glass-tinted text-[var(--accent-text)]'
+            : 'aurora-glass-neutral text-[#484455] dark:text-[#A39BAC] hover:text-[var(--accent-text)]'
         }`}
       >
         {isGridView ? (
@@ -163,7 +163,7 @@ export const ViewModeRollableButton: React.FC<ViewModeRollableButtonProps> = ({
               onClick={() => handleChooseMode(true)}
               className={`w-full px-4 py-2.5 flex items-center justify-between text-left transition-colors cursor-pointer ${
                 highlightedIsGrid
-                  ? 'text-[#5925DC] dark:text-[#C296FD] font-semibold bg-[#F8F3FF]/60 dark:bg-[#2B1E3E]/45'
+                  ? 'text-[var(--accent-text)] font-semibold bg-[var(--badge-bg)]/60'
                   : 'text-[#1E1A24] dark:text-[#F7EEFC] font-medium hover:bg-[#FAF6FF] dark:hover:bg-[#2A2237]'
               }`}
             >
@@ -171,7 +171,7 @@ export const ViewModeRollableButton: React.FC<ViewModeRollableButtonProps> = ({
               {highlightedIsGrid && (
                 <span
                   data-testid="view-mode-checkmark-grid"
-                  className="text-[#5925DC] dark:text-[#C296FD] flex items-center shrink-0"
+                  className="text-[var(--accent-text)] flex items-center shrink-0"
                 >
                   <Check className="w-4 h-4 stroke-[2.6]" />
                 </span>
@@ -188,7 +188,7 @@ export const ViewModeRollableButton: React.FC<ViewModeRollableButtonProps> = ({
               onClick={() => handleChooseMode(false)}
               className={`w-full px-4 py-2.5 flex items-center justify-between text-left transition-colors cursor-pointer ${
                 !highlightedIsGrid
-                  ? 'text-[#5925DC] dark:text-[#C296FD] font-semibold bg-[#F8F3FF]/60 dark:bg-[#2B1E3E]/45'
+                  ? 'text-[var(--accent-text)] font-semibold bg-[var(--badge-bg)]/60'
                   : 'text-[#1E1A24] dark:text-[#F7EEFC] font-medium hover:bg-[#FAF6FF] dark:hover:bg-[#2A2237]'
               }`}
             >
@@ -196,7 +196,7 @@ export const ViewModeRollableButton: React.FC<ViewModeRollableButtonProps> = ({
               {!highlightedIsGrid && (
                 <span
                   data-testid="view-mode-checkmark-column"
-                  className="text-[#5925DC] dark:text-[#C296FD] flex items-center shrink-0"
+                  className="text-[var(--accent-text)] flex items-center shrink-0"
                 >
                   <Check className="w-4 h-4 stroke-[2.6]" />
                 </span>

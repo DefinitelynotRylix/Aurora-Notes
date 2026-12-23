@@ -49,7 +49,7 @@ export const LiquidHeader: React.FC<LiquidHeaderProps> = ({
               placeholder={`Search ${noteCount} ${noteCount === 1 ? 'note' : 'notes'}...`}
               value={searchQuery}
               onChange={(e) => onSearchChange(e.target.value)}
-              className={`aurora-glass-neutral w-full pl-8 pr-6 rounded-lg text-[#1E1A24] dark:text-[#F7EEFC] placeholder-[#797487] dark:placeholder-[#A39BAC] focus:outline-none focus:ring-2 focus:ring-[#5925DC]/25 dark:focus:ring-[#9D5AF5]/35 focus:border-[#5925DC] dark:focus:border-[#9D5AF5] transition-all ${
+              className={`aurora-glass-neutral w-full pl-8 pr-6 rounded-lg text-[#1E1A24] dark:text-[#F7EEFC] placeholder-[#797487] dark:placeholder-[#A39BAC] focus:outline-none focus:ring-2 focus:ring-[var(--primary-purple)]/25 focus:border-[var(--primary-purple)] transition-all ${
                 compactLandscape ? 'h-7 text-[11.5px]' : 'h-8 text-xs'
               }`}
             />

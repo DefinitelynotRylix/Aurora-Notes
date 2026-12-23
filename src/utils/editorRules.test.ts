@@ -1940,6 +1940,69 @@ test('encrypted backup strictly requires a generated passphrase that was exporte
     /No notes available to export/i
   );
 });
+import {
+  isFollowSystemColorsSupportedOnDevice,
+  resolveFollowSystemColorsEnabled,
+} from './editorRules';
 
+test('isFollowSystemColorsSupportedOnDevice and resolveFollowSystemColorsEnabled hide and disable unsupported devices', () => {
+  assert.equal(
+    isFollowSystemColorsSupportedOnDevice({
+      hasCssSupports: false,
+      supportsAccentColorKeyword: true,
+      supportsColorMix: true,
+      computedAccentColor: 'rgb(0, 120, 212)',
+    }),
+    false
+  );
+  assert.equal(
+    isFollowSystemColorsSupportedOnDevice({
+      hasCssSupports: true,
+      supportsAccentColorKeyword: false,
+      supportsColorMix: true,
+      computedAccentColor: 'rgb(0, 120, 212)',
+    }),
+    false
+  );
+  assert.equal(
+    isFollowSystemColorsSupportedOnDevice({
+      hasCssSupports: true,
+      supportsAccentColorKeyword: true,
+      supportsColorMix: false,
+      computedAccentColor: 'rgb(0, 120, 212)',
+    }),
+    false
+  );
+  assert.equal(
+    isFollowSystemColorsSupportedOnDevice({
+      hasCssSupports: true,
+      supportsAccentColorKeyword: true,
+      supportsColorMix: true,
+      computedAccentColor: 'rgba(0, 0, 0, 0)',
+    }),
+    false
+  );
+  assert.equal(
+    isFollowSystemColorsSupportedOnDevice({
+      hasCssSupports: true,
+      supportsAccentColorKeyword: true,
+      supportsColorMix: true,
+      computedAccentColor: '',
+    }),
+    false
+  );
 
+  assert.equal(
+    isFollowSystemColorsSupportedOnDevice({
+      hasCssSupports: true,
+      supportsAccentColorKeyword: true,
+      supportsColorMix: true,
+      computedAccentColor: 'rgb(0, 120, 212)',
+    }),
+    true
+  );
 
+  assert.equal(resolveFollowSystemColorsEnabled(true, false), false);
+  assert.equal(resolveFollowSystemColorsEnabled(false, true), false);
+  assert.equal(resolveFollowSystemColorsEnabled(true, true), true);
+});

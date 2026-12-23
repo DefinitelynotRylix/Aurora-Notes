@@ -7,6 +7,8 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -14,11 +16,13 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 
 val LocalAuroraDarkTheme = compositionLocalOf { false }
 val LocalAuroraPerformanceMode = compositionLocalOf { false }
+val LocalAuroraDynamicColors = compositionLocalOf { false }
 
 private val DarkColorScheme = darkColorScheme(
     primary = AuroraRoyalViolet,
@@ -61,9 +65,17 @@ private val LightColorScheme = lightColorScheme(
 @Composable
 fun AuroraTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
+    followSystemColors: Boolean = false,
     content: @Composable () -> Unit
 ) {
-    val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
+    val context = LocalContext.current
+    val useDynamicColors = followSystemColors && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val colorScheme = when {
+        useDynamicColors && darkTheme -> dynamicDarkColorScheme(context)
+        useDynamicColors -> dynamicLightColorScheme(context)
+        darkTheme -> DarkColorScheme
+        else -> LightColorScheme
+    }
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
@@ -90,6 +102,7 @@ fun AuroraTheme(
 
     CompositionLocalProvider(
         LocalAuroraDarkTheme provides darkTheme,
+        LocalAuroraDynamicColors provides useDynamicColors,
         LocalContentColor provides colorScheme.onBackground
     ) {
         MaterialTheme(

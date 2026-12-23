@@ -33,6 +33,7 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import com.aurora.notes.ui.theme.AuroraRoyalViolet
 import com.aurora.notes.ui.theme.LocalAuroraDarkTheme
+import com.aurora.notes.ui.theme.LocalAuroraDynamicColors
 import kotlinx.coroutines.launch
 
 private val VIEW_MODE_POPUP_SHAPE = RoundedCornerShape(22.dp)
@@ -51,6 +52,7 @@ fun ViewModeRollableButton(
     buttonSize: Dp = 36.dp
 ) {
     val isDarkTheme = LocalAuroraDarkTheme.current
+    val isDynamicColors = LocalAuroraDynamicColors.current
     val coroutineScope = rememberCoroutineScope()
     val density = LocalDensity.current
     val screenHeightDp = LocalConfiguration.current.screenHeightDp
@@ -62,13 +64,21 @@ fun ViewModeRollableButton(
 
     val smoothRollOpenEasing = remember { CubicBezierEasing(0.22f, 0.86f, 0.30f, 1.0f) }
     val smoothRollCloseEasing = remember { CubicBezierEasing(0.32f, 0.0f, 0.68f, 1.0f) }
-    val purpleAccent = if (isDarkTheme) Color(0xFFC296FD) else AuroraRoyalViolet
-    val cardBackground = if (isDarkTheme) Color(0xFF211B2B) else Color(0xFFFFFFFF)
-    val cardBorder = if (isDarkTheme) Color(0xFF3E3254) else Color(0xFFE3CFF9)
+    val purpleAccent = if (isDynamicColors) {
+        MaterialTheme.colorScheme.primary
+    } else if (isDarkTheme) Color(0xFFC296FD) else AuroraRoyalViolet
+    val cardBackground = if (isDynamicColors) {
+        MaterialTheme.colorScheme.surface
+    } else if (isDarkTheme) Color(0xFF211B2B) else Color(0xFFFFFFFF)
+    val cardBorder = if (isDynamicColors) {
+        MaterialTheme.colorScheme.outlineVariant
+    } else if (isDarkTheme) Color(0xFF3E3254) else Color(0xFFE3CFF9)
     val cardBorderStroke = remember(cardBorder) { BorderStroke(1.2.dp, cardBorder) }
     val primaryText = if (isDarkTheme) Color(0xFFF7EEFC) else Color(0xFF1E1A24)
     val secondaryText = if (isDarkTheme) Color(0xFFA39BAC) else Color(0xFF797487)
-    val dividerColor = if (isDarkTheme) Color(0xFF342A45) else Color(0xFFEDE4FA)
+    val dividerColor = if (isDynamicColors) {
+        MaterialTheme.colorScheme.outlineVariant
+    } else if (isDarkTheme) Color(0xFF342A45) else Color(0xFFEDE4FA)
 
     fun openMenu() {
         if (isCommittingSelection) return

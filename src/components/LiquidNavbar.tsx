@@ -573,6 +573,7 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
             {!isPerformanceMode && (
               <div
                 aria-hidden="true"
+                data-testid="navbar-border-glow-track"
                 style={{
                   padding: '1.5px',
                   WebkitMask: 'linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0)',
@@ -660,7 +661,7 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
                     } ${
                       isSelected
                         ? 'text-white drop-shadow-[0_1px_1.5px_rgba(45,10,110,0.28)]'
-                        : 'text-[#2B194D] dark:text-[#D8CFE8] hover:text-[#5925DC] dark:hover:text-[#C296FD]'
+                        : 'text-[#2B194D] dark:text-[#D8CFE8] hover:text-[var(--accent-text)]'
                     }`}
                   >
                     <span className="relative z-10 flex items-center justify-center gap-1">
@@ -679,7 +680,7 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
                           } ${
                             isSelected
                               ? 'bg-white/30 text-white'
-                              : 'bg-[#F4EBFF] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD]'
+                              : 'bg-[var(--badge-bg)] text-[var(--accent-text)]'
                           }`}
                         >
                           {item.badge}
@@ -724,7 +725,7 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
                 triggerWebHaptic(isHapticsEnabled);
                 onClearSelection?.();
               }}
-              className={`rounded-full bg-[#F4EBFF] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD] font-bold flex items-center gap-1 shrink-0 hover:bg-[#EADBFC] dark:hover:bg-[#3A2854] active:scale-95 transition-all cursor-pointer ${
+              className={`rounded-full bg-[var(--badge-bg)] text-[var(--accent-text)] font-bold flex items-center gap-1 shrink-0 hover:brightness-95 active:scale-95 transition-all cursor-pointer ${
                 compactLandscape ? 'px-2 py-1 text-[10px]' : 'px-2.5 py-2 text-[11px]'
               }`}
             >
@@ -743,7 +744,7 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
                     triggerWebHaptic(isHapticsEnabled);
                     onShareSelected?.();
                   }}
-                  className={`flex-1 px-1 rounded-full flex items-center justify-center font-bold text-[#2B194D] dark:text-[#D8CFE8] hover:bg-[#F4EBFF]/70 dark:hover:bg-[#2B1E3E]/70 hover:text-[#5925DC] dark:hover:text-[#C296FD] active:scale-95 transition-all cursor-pointer ${selectionActionCls}`}
+                  className={`flex-1 px-1 rounded-full flex items-center justify-center font-bold text-[#2B194D] dark:text-[#D8CFE8] hover:bg-[var(--badge-bg)]/70 hover:text-[var(--accent-text)] active:scale-95 transition-all cursor-pointer ${selectionActionCls}`}
                 >
                   <Share2 className="w-3.5 h-3.5 shrink-0" />
                   <span className="truncate">Share</span>
@@ -757,7 +758,7 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
                     triggerWebHaptic(isHapticsEnabled);
                     onTagSelected?.();
                   }}
-                  className={`flex-1 px-1 rounded-full flex items-center justify-center font-bold text-[#2B194D] dark:text-[#D8CFE8] hover:bg-[#F4EBFF]/70 dark:hover:bg-[#2B1E3E]/70 hover:text-[#5925DC] dark:hover:text-[#C296FD] active:scale-95 transition-all cursor-pointer ${selectionActionCls}`}
+                  className={`flex-1 px-1 rounded-full flex items-center justify-center font-bold text-[#2B194D] dark:text-[#D8CFE8] hover:bg-[var(--badge-bg)]/70 hover:text-[var(--accent-text)] active:scale-95 transition-all cursor-pointer ${selectionActionCls}`}
                 >
                   <Tag className="w-3.5 h-3.5 shrink-0" />
                   <span className="truncate">Tag</span>
@@ -775,7 +776,7 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
                     triggerWebHaptic(isHapticsEnabled);
                     onHideSelected?.();
                   }}
-                  className={`flex-1 px-1 rounded-full flex items-center justify-center font-bold text-[#5925DC] dark:text-[#C296FD] hover:bg-[#F4EBFF]/70 dark:hover:bg-[#2B1E3E]/70 active:scale-95 transition-all cursor-pointer ${selectionActionCls}`}
+                  className={`flex-1 px-1 rounded-full flex items-center justify-center font-bold text-[var(--accent-text)] hover:bg-[var(--badge-bg)]/70 active:scale-95 transition-all cursor-pointer ${selectionActionCls}`}
                 >
                   <EyeOff className="w-3.5 h-3.5 shrink-0" />
                   <span className="truncate">Hide</span>

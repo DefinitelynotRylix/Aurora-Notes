@@ -41,6 +41,7 @@ import com.aurora.notes.model.NoteType
 import com.aurora.notes.model.PageBackground
 import com.aurora.notes.ui.theme.AuroraRoyalViolet
 import com.aurora.notes.ui.theme.LocalAuroraDarkTheme
+import com.aurora.notes.ui.theme.LocalAuroraDynamicColors
 import com.aurora.notes.util.NoteShareHelper
 import com.aurora.notes.util.PrivateStorageManager
 import com.aurora.notes.util.ShareNoteFormat
@@ -58,6 +59,8 @@ fun ShareNoteDialog(
 
     val context = LocalContext.current
     val isDarkTheme = LocalAuroraDarkTheme.current
+    val isDynamicColors = LocalAuroraDynamicColors.current
+    val accentColor = if (isDynamicColors) MaterialTheme.colorScheme.primary else AuroraRoyalViolet
 
     // Hard single-note guard: strictly export ONLY the firstly selected note even under fast tap races.
     val plainNotes = remember(notes) {
@@ -172,7 +175,7 @@ fun ShareNoteDialog(
         Surface(
             shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.2.dp, AuroraRoyalViolet.copy(alpha = 0.4f)),
+            border = BorderStroke(1.2.dp, accentColor.copy(alpha = 0.4f)),
             tonalElevation = 10.dp,
             shadowElevation = 20.dp,
             modifier = Modifier
@@ -201,7 +204,7 @@ fun ShareNoteDialog(
                         Icon(
                             imageVector = Icons.Default.Share,
                             contentDescription = null,
-                            tint = AuroraRoyalViolet,
+                            tint = accentColor,
                             modifier = Modifier.size(20.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
@@ -243,7 +246,7 @@ fun ShareNoteDialog(
                     text = if (isPngOnlyHandwriting) "EXPORT FORMAT (.PNG)" else "EXPORT FORMAT",
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
-                    color = AuroraRoyalViolet
+                    color = accentColor
                 )
 
                 Spacer(modifier = Modifier.height(6.dp))
@@ -256,10 +259,10 @@ fun ShareNoteDialog(
                         val isSelected = effectiveFormat == format
                         Surface(
                             shape = RoundedCornerShape(14.dp),
-                            color = if (isSelected) AuroraRoyalViolet.copy(alpha = 0.14f) else MaterialTheme.colorScheme.background,
+                            color = if (isSelected) accentColor.copy(alpha = 0.14f) else MaterialTheme.colorScheme.background,
                             border = BorderStroke(
                                 width = if (isSelected) 1.5.dp else 1.dp,
-                                color = if (isSelected) AuroraRoyalViolet else MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
+                                color = if (isSelected) accentColor else MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
                             ),
                             modifier = Modifier
                                 .weight(1f)
@@ -274,7 +277,7 @@ fun ShareNoteDialog(
                                     text = format.label,
                                     fontSize = 12.5.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (isSelected) AuroraRoyalViolet else MaterialTheme.colorScheme.onSurface,
+                                    color = if (isSelected) accentColor else MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f)
@@ -284,7 +287,7 @@ fun ShareNoteDialog(
                                     Icon(
                                         imageVector = Icons.Default.CheckCircle,
                                         contentDescription = null,
-                                        tint = AuroraRoyalViolet,
+                                        tint = accentColor,
                                         modifier = Modifier.size(16.dp)
                                     )
                                 }
@@ -312,7 +315,7 @@ fun ShareNoteDialog(
                                 Icons.Default.Description
                             },
                             contentDescription = null,
-                            tint = AuroraRoyalViolet,
+                            tint = accentColor,
                             modifier = Modifier.size(14.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
@@ -380,7 +383,7 @@ fun ShareNoteDialog(
                             }
                         },
                         shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = AuroraRoyalViolet),
+                        colors = ButtonDefaults.buttonColors(containerColor = accentColor),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Icon(
@@ -445,7 +448,7 @@ fun ShareNoteDialog(
                             onDismiss()
                         },
                         shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = AuroraRoyalViolet),
+                        colors = ButtonDefaults.buttonColors(containerColor = accentColor),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Icon(

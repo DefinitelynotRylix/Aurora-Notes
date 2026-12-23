@@ -121,6 +121,8 @@ class MainActivity : FragmentActivity() {
         const val ACTION_CREATE_NOTE = "com.aurora.notes.action.CREATE_NOTE"
         const val ACTION_CREATE_CHECKLIST_NOTE = "com.aurora.notes.action.CREATE_CHECKLIST_NOTE"
         const val ACTION_CREATE_HANDWRITING_NOTE = "com.aurora.notes.action.CREATE_HANDWRITING_NOTE"
+        const val ACTION_OPEN_NOTE = "com.aurora.notes.action.OPEN_NOTE"
+        const val EXTRA_NOTE_ID = "com.aurora.notes.extra.NOTE_ID"
     }
 
     private val viewModel: NotesViewModel by viewModels()
@@ -133,6 +135,7 @@ class MainActivity : FragmentActivity() {
         handleIncomingIntent(intent)
         setContent {
             val themeMode by viewModel.themeMode.collectAsState()
+            val followSystemColors by viewModel.followSystemColors.collectAsState()
             val systemDark = isSystemInDarkTheme()
             val useDarkTheme = when (themeMode.lowercase()) {
                 "dark" -> true
@@ -140,7 +143,7 @@ class MainActivity : FragmentActivity() {
                 else -> systemDark
             }
 
-            AuroraTheme(darkTheme = useDarkTheme) {
+            AuroraTheme(darkTheme = useDarkTheme, followSystemColors = followSystemColors) {
                 AuroraApp(
                     viewModel = viewModel,
                     onTriggerBiometricAuth = { onSuccess, onError ->
@@ -182,6 +185,14 @@ class MainActivity : FragmentActivity() {
             ACTION_CREATE_HANDWRITING_NOTE -> {
                 incoming.action = null
                 viewModel.requestCreateHandwritingNoteFromShortcut()
+            }
+            ACTION_OPEN_NOTE -> {
+                val noteId = incoming.getStringExtra(EXTRA_NOTE_ID)
+                incoming.action = null
+                incoming.removeExtra(EXTRA_NOTE_ID)
+                if (!noteId.isNullOrBlank()) {
+                    viewModel.requestOpenNoteById(noteId)
+                }
             }
             Intent.ACTION_VIEW, Intent.ACTION_EDIT -> {
                 val fileUri = incoming.data
@@ -273,6 +284,7 @@ fun AuroraApp(
     val selectedHiddenCategory by viewModel.selectedHiddenCategory.collectAsState()
     val isHiddenSpaceUnlocked by viewModel.isHiddenSpaceUnlocked.collectAsState()
     val themeMode by viewModel.themeMode.collectAsState()
+    val followSystemColors by viewModel.followSystemColors.collectAsState()
 
     val isBiometricEnabled by viewModel.isBiometricEnabled.collectAsState()
     val isAppLocked by viewModel.isAppLocked.collectAsState()
@@ -962,6 +974,8 @@ fun AuroraApp(
                         SettingsScreen(
                             themeMode = themeMode,
                             onSelectThemeMode = { mode -> viewModel.setThemeMode(mode) },
+                            isFollowSystemColorsEnabled = followSystemColors,
+                            onSetFollowSystemColors = { enabled -> viewModel.setFollowSystemColors(enabled) },
                             isHapticsEnabled = isHapticsEnabled,
                             onSetHapticsEnabled = { enabled -> viewModel.setHapticsEnabled(enabled) },
                             isPerformanceModeEnabled = isPerformanceModeEnabled,
@@ -1917,7 +1931,7 @@ private fun PreloadedTabViewport(
     }
 
     // Hold-and-drag smooth per-menu straight horizontal slide driven by the floating navigation pill
-    val snappyPillSlideEasing = remember { CubicBezierEasing(0.25f, 0.78f, 0.3f, 1f) }
+    val snappyPillSlideEasing = remember { CubicBezierEasing(0.30f, 0.70f, 0.30f, 1f) }
     LaunchedEffect(Unit) {
         snapshotFlow {
             currentPillScrubPos()?.coerceIn(0f, 3f)?.roundToInt()?.coerceIn(0, 3)
@@ -1947,7 +1961,7 @@ private fun PreloadedTabViewport(
                 val targetFloat = hoveredTab.toFloat()
                 val dist = abs(targetFloat - pillScrubAnim.value)
                 if (dist > 0.003f) {
-                    val slideMs = (240f + dist.coerceAtMost(1.5f) * 65f).toInt().coerceIn(240, 340)
+                    val slideMs = (340f + dist.coerceAtMost(1.5f) * 90f).toInt().coerceIn(340, 475)
                     pillScrubJob = swipeScope.launch {
                         pillScrubAnim.animateTo(
                             targetValue = targetFloat,
@@ -1970,7 +1984,7 @@ private fun PreloadedTabViewport(
                 pillScrubJob = swipeScope.launch {
                     val remaining = abs(landedTab.toFloat() - pillScrubAnim.value).coerceIn(0f, 1.5f)
                     if (remaining > 0.003f) {
-                        val settleMs = (190f + remaining.coerceAtMost(1f) * 80f).toInt().coerceIn(190, 270)
+                        val settleMs = (250f + remaining.coerceAtMost(1f) * 110f).toInt().coerceIn(250, 360)
                         pillScrubAnim.animateTo(
                             targetValue = landedTab.toFloat(),
                             animationSpec = tween(durationMillis = settleMs, easing = snappyPillSlideEasing)

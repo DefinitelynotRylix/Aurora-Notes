@@ -7,4 +7,8 @@
     <string name="shortcut_create_checklist_short">Checklist</string>
     <string name="widget_quick_note_hint">Quick note...</string>
     <string name="widget_quick_capture_desc">Quickly create a note, checklist, or drawing</string>
+    <string name="widget_note_showcase_name">Note Showcase</string>
+    <string name="widget_note_showcase_desc">Pin and resize any selected note on your home screen</string>
+    <string name="widget_note_showcase_empty_title">Select a note</string>
+    <string name="widget_note_showcase_empty_body">Tap to choose a note to display here</string>
 </resources>

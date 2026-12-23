@@ -2,6 +2,7 @@ package com.aurora.notes.ui.screens
 
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -70,6 +71,7 @@ import com.aurora.notes.ui.components.rememberAuroraAdaptiveLayout
 import com.aurora.notes.ui.theme.AuroraDangerRed
 import com.aurora.notes.ui.theme.AuroraRoyalViolet
 import com.aurora.notes.ui.theme.LocalAuroraDarkTheme
+import com.aurora.notes.ui.theme.LocalAuroraDynamicColors
 import com.aurora.notes.util.AppUpdateManager
 import com.aurora.notes.util.BackupEncryptedHeader
 import com.aurora.notes.util.BackupImportMode
@@ -98,6 +100,8 @@ private data class ThemeOptionItem(
 fun SettingsScreen(
     themeMode: String = "system",
     onSelectThemeMode: (String) -> Unit = {},
+    isFollowSystemColorsEnabled: Boolean = false,
+    onSetFollowSystemColors: (Boolean) -> Unit = {},
     isHapticsEnabled: Boolean = true,
     onSetHapticsEnabled: (Boolean) -> Unit = {},
     isPerformanceModeEnabled: Boolean = false,
@@ -377,10 +381,27 @@ fun SettingsScreen(
 
     val adaptive = rememberAuroraAdaptiveLayout()
     val isDarkTheme = LocalAuroraDarkTheme.current
-    val dividerColor = if (isDarkTheme) Color(0xFF2D233D) else Color(0xFFE4D9F4)
+    val isDynamicColors = LocalAuroraDynamicColors.current
+    val primaryAccent = if (isDynamicColors) MaterialTheme.colorScheme.primary else AuroraRoyalViolet
+    val softAccent = if (isDynamicColors) {
+        MaterialTheme.colorScheme.primary
+    } else if (isDarkTheme) Color(0xFFC296FD) else AuroraRoyalViolet
+    val chipSelectedBg = if (isDynamicColors) {
+        MaterialTheme.colorScheme.primaryContainer
+    } else if (isDarkTheme) Color(0xFF3A2759) else Color(0xFFEFE4FF)
+    val chipSelectedFg = if (isDynamicColors) {
+        MaterialTheme.colorScheme.onPrimaryContainer
+    } else if (isDarkTheme) Color(0xFFDFC5FF) else AuroraRoyalViolet
+    val dividerColor = if (isDynamicColors) {
+        MaterialTheme.colorScheme.outlineVariant
+    } else if (isDarkTheme) Color(0xFF2D233D) else Color(0xFFE4D9F4)
     val sectionLabelColor = if (isDarkTheme) Color(0xFFA39BAC) else Color(0xFF6E677D)
-    val unselectedControlBg = if (isDarkTheme) Color(0xFF271F35) else Color(0xFFFFFFFF)
-    val unselectedControlBorder = if (isDarkTheme) Color(0xFF4A3B63) else Color(0xFFD6C6EC)
+    val unselectedControlBg = if (isDynamicColors) {
+        MaterialTheme.colorScheme.surface
+    } else if (isDarkTheme) Color(0xFF271F35) else Color(0xFFFFFFFF)
+    val unselectedControlBorder = if (isDynamicColors) {
+        MaterialTheme.colorScheme.outlineVariant
+    } else if (isDarkTheme) Color(0xFF4A3B63) else Color(0xFFD6C6EC)
     val unselectedControlText = if (isDarkTheme) Color(0xFFDCD4EB) else Color(0xFF3B3447)
 
     val hasExportableNotes = totalNoteCount > 0
@@ -434,14 +455,10 @@ fun SettingsScreen(
                         ) {
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
-                                color = if (encryptBackupExport) {
-                                    if (isDarkTheme) Color(0xFF3A2759) else Color(0xFFEFE4FF)
-                                } else {
-                                    unselectedControlBg
-                                },
+                                color = if (encryptBackupExport) chipSelectedBg else unselectedControlBg,
                                 border = BorderStroke(
                                     width = if (encryptBackupExport) 1.5.dp else 1.dp,
-                                    color = if (encryptBackupExport) AuroraRoyalViolet else unselectedControlBorder
+                                    color = if (encryptBackupExport) primaryAccent else unselectedControlBorder
                                 ),
                                 modifier = Modifier
                                     .weight(1f)
@@ -458,11 +475,7 @@ fun SettingsScreen(
                                     Icon(
                                         imageVector = Icons.Default.Lock,
                                         contentDescription = null,
-                                        tint = if (encryptBackupExport) {
-                                            if (isDarkTheme) Color(0xFFDFC5FF) else AuroraRoyalViolet
-                                        } else {
-                                            unselectedControlText
-                                        },
+                                        tint = if (encryptBackupExport) chipSelectedFg else unselectedControlText,
                                         modifier = Modifier.size(15.dp)
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
@@ -470,11 +483,7 @@ fun SettingsScreen(
                                         text = "Encrypted",
                                         fontSize = 12.sp,
                                         fontWeight = if (encryptBackupExport) FontWeight.Bold else FontWeight.SemiBold,
-                                        color = if (encryptBackupExport) {
-                                            if (isDarkTheme) Color(0xFFDFC5FF) else AuroraRoyalViolet
-                                        } else {
-                                            unselectedControlText
-                                        },
+                                        color = if (encryptBackupExport) chipSelectedFg else unselectedControlText,
                                         maxLines = 1
                                     )
                                 }
@@ -482,14 +491,10 @@ fun SettingsScreen(
 
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
-                                color = if (!encryptBackupExport) {
-                                    if (isDarkTheme) Color(0xFF3A2759) else Color(0xFFEFE4FF)
-                                } else {
-                                    unselectedControlBg
-                                },
+                                color = if (!encryptBackupExport) chipSelectedBg else unselectedControlBg,
                                 border = BorderStroke(
                                     width = if (!encryptBackupExport) 1.5.dp else 1.dp,
-                                    color = if (!encryptBackupExport) AuroraRoyalViolet else unselectedControlBorder
+                                    color = if (!encryptBackupExport) primaryAccent else unselectedControlBorder
                                 ),
                                 modifier = Modifier
                                     .weight(1f)
@@ -506,11 +511,7 @@ fun SettingsScreen(
                                     Icon(
                                         imageVector = Icons.Default.Description,
                                         contentDescription = null,
-                                        tint = if (!encryptBackupExport) {
-                                            if (isDarkTheme) Color(0xFFDFC5FF) else AuroraRoyalViolet
-                                        } else {
-                                            unselectedControlText
-                                        },
+                                        tint = if (!encryptBackupExport) chipSelectedFg else unselectedControlText,
                                         modifier = Modifier.size(15.dp)
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
@@ -518,11 +519,7 @@ fun SettingsScreen(
                                         text = "Plain JSON",
                                         fontSize = 12.sp,
                                         fontWeight = if (!encryptBackupExport) FontWeight.Bold else FontWeight.SemiBold,
-                                        color = if (!encryptBackupExport) {
-                                            if (isDarkTheme) Color(0xFFDFC5FF) else AuroraRoyalViolet
-                                        } else {
-                                            unselectedControlText
-                                        },
+                                        color = if (!encryptBackupExport) chipSelectedFg else unselectedControlText,
                                         maxLines = 1
                                     )
                                 }
@@ -585,7 +582,7 @@ fun SettingsScreen(
                                     Icon(
                                         imageVector = Icons.Default.Refresh,
                                         contentDescription = "Generate new passphrase",
-                                        tint = if (isDarkTheme) Color(0xFFC296FD) else AuroraRoyalViolet,
+                                        tint = softAccent,
                                         modifier = Modifier.size(13.dp)
                                     )
                                     Spacer(modifier = Modifier.width(4.dp))
@@ -593,7 +590,7 @@ fun SettingsScreen(
                                         text = "New",
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = if (isDarkTheme) Color(0xFFC296FD) else AuroraRoyalViolet
+                                        color = softAccent
                                     )
                                 }
                             }
@@ -673,10 +670,8 @@ fun SettingsScreen(
                                         contentDescription = null,
                                         tint = if (isPassphraseSaved) {
                                             if (isDarkTheme) Color(0xFF6EE7B7) else Color(0xFF047857)
-                                        } else if (isDarkTheme) {
-                                            Color(0xFFC296FD)
                                         } else {
-                                            AuroraRoyalViolet
+                                            softAccent
                                         },
                                         modifier = Modifier.size(13.dp)
                                     )
@@ -687,10 +682,8 @@ fun SettingsScreen(
                                         fontWeight = FontWeight.Bold,
                                         color = if (isPassphraseSaved) {
                                             if (isDarkTheme) Color(0xFF6EE7B7) else Color(0xFF047857)
-                                        } else if (isDarkTheme) {
-                                            Color(0xFFC296FD)
                                         } else {
-                                            AuroraRoyalViolet
+                                            softAccent
                                         }
                                     )
                                 }
@@ -738,7 +731,7 @@ fun SettingsScreen(
             confirmButton = {
                 Button(
                     enabled = !isExportBusy && hasExportableNotes && onExportBackupJson != null && (!encryptBackupExport || canExport),
-                    colors = ButtonDefaults.buttonColors(containerColor = AuroraRoyalViolet),
+                    colors = ButtonDefaults.buttonColors(containerColor = primaryAccent),
                     onClick = {
                         if (!hasExportableNotes) {
                             exportErrorMsg = "No notes available to export."
@@ -809,7 +802,7 @@ fun SettingsScreen(
                 Icon(
                     imageVector = if (encHeader != null && ready == null) Icons.Default.Lock else Icons.Default.Upload,
                     contentDescription = null,
-                    tint = if (isDarkTheme) Color(0xFFC296FD) else AuroraRoyalViolet
+                    tint = softAccent
                 )
             },
             title = { Text("Import Backup", fontWeight = FontWeight.Bold, fontSize = 16.sp) },
@@ -855,11 +848,11 @@ fun SettingsScreen(
                                 modifier = Modifier.weight(1f),
                                 shape = RoundedCornerShape(10.dp),
                                 colors = ButtonDefaults.outlinedButtonColors(
-                                    containerColor = if (importMode == BackupImportMode.MERGE) AuroraRoyalViolet.copy(alpha = 0.14f) else Color.Transparent
+                                    containerColor = if (importMode == BackupImportMode.MERGE) primaryAccent.copy(alpha = 0.14f) else Color.Transparent
                                 ),
                                 border = BorderStroke(
                                     1.dp,
-                                    if (importMode == BackupImportMode.MERGE) AuroraRoyalViolet else dividerColor
+                                    if (importMode == BackupImportMode.MERGE) primaryAccent else dividerColor
                                 )
                             ) {
                                 Text("Merge", fontSize = 12.sp, fontWeight = FontWeight.Bold)
@@ -904,7 +897,7 @@ fun SettingsScreen(
                     encHeader != null && ready == null -> {
                         Button(
                             enabled = !isDecryptBusy,
-                            colors = ButtonDefaults.buttonColors(containerColor = AuroraRoyalViolet),
+                            colors = ButtonDefaults.buttonColors(containerColor = primaryAccent),
                             onClick = {
                                 isDecryptBusy = true
                                 importErrorMsg = null
@@ -928,7 +921,7 @@ fun SettingsScreen(
                         Button(
                             enabled = onImportBackupPayload != null,
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = if (importMode == BackupImportMode.REPLACE) AuroraDangerRed else AuroraRoyalViolet
+                                containerColor = if (importMode == BackupImportMode.REPLACE) AuroraDangerRed else primaryAccent
                             ),
                             onClick = {
                                 val importer = onImportBackupPayload ?: return@Button
@@ -1140,7 +1133,8 @@ fun SettingsScreen(
                                     imageVector = option.icon,
                                     contentDescription = option.label,
                                     tint = if (isSelected) {
-                                        if (isDarkTheme) Color(0xFFDFC5FF) else AuroraRoyalViolet
+                                        if (LocalAuroraDynamicColors.current) MaterialTheme.colorScheme.primary
+                                        else if (isDarkTheme) Color(0xFFDFC5FF) else AuroraRoyalViolet
                                     } else {
                                         unselectedControlText
                                     },
@@ -1152,7 +1146,8 @@ fun SettingsScreen(
                                     fontSize = 11.5.sp,
                                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
                                     color = if (isSelected) {
-                                        if (isDarkTheme) Color(0xFFDFC5FF) else AuroraRoyalViolet
+                                        if (LocalAuroraDynamicColors.current) MaterialTheme.colorScheme.primary
+                                        else if (isDarkTheme) Color(0xFFDFC5FF) else AuroraRoyalViolet
                                     } else {
                                         unselectedControlText
                                     },
@@ -1160,6 +1155,42 @@ fun SettingsScreen(
                                 )
                             }
                         }
+                    }
+                }
+
+                val supportsDynamicColors = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                if (supportsDynamicColors) {
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 2.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 12.dp)
+                        ) {
+                            Text(
+                                text = "Follow System Colors",
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onBackground
+                            )
+                            Text(
+                                text = "Uses Material You colors for background & buttons; keeps note colors",
+                                fontSize = 11.5.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        FrostedAuroraSwitch(
+                            checked = isFollowSystemColorsEnabled,
+                            onCheckedChange = onSetFollowSystemColors,
+                            enabled = true
+                        )
                     }
                 }
             }
@@ -1389,19 +1420,19 @@ fun SettingsScreen(
                                 if (isScanningUpdate) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         CircularProgressIndicator(
-                                            color = AuroraRoyalViolet,
+                                            color = primaryAccent,
                                             strokeWidth = 2.dp,
                                             modifier = Modifier.size(13.dp)
                                         )
                                         Spacer(modifier = Modifier.width(6.dp))
-                                        Text("Checking...", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = AuroraRoyalViolet)
+                                        Text("Checking...", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = primaryAccent)
                                     }
                                 } else {
                                     Text(
                                         "Check",
                                         fontSize = 11.5.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = if (isDarkTheme) Color(0xFFC296FD) else AuroraRoyalViolet
+                                        color = softAccent
                                     )
                                 }
                             }
@@ -1417,8 +1448,8 @@ fun SettingsScreen(
                             Spacer(modifier = Modifier.height(8.dp))
                             Surface(
                                 shape = RoundedCornerShape(10.dp),
-                                color = AuroraRoyalViolet.copy(alpha = 0.10f),
-                                border = BorderStroke(1.dp, AuroraRoyalViolet.copy(alpha = 0.4f)),
+                                color = primaryAccent.copy(alpha = 0.10f),
+                                border = BorderStroke(1.dp, primaryAccent.copy(alpha = 0.4f)),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Column(modifier = Modifier.padding(10.dp)) {
@@ -1426,7 +1457,7 @@ fun SettingsScreen(
                                         text = "Update available: v${res.latestVersion}",
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = AuroraRoyalViolet
+                                        color = primaryAccent
                                     )
                                     if (signatureMismatchDetected) {
                                         Spacer(modifier = Modifier.height(4.dp))
@@ -1454,21 +1485,21 @@ fun SettingsScreen(
                                                 text = "Downloading update...",
                                                 fontSize = 11.sp,
                                                 fontWeight = FontWeight.SemiBold,
-                                                color = AuroraRoyalViolet
+                                                color = primaryAccent
                                             )
                                             Text(
                                                 text = "$downloadProgress%",
                                                 fontSize = 11.sp,
                                                 fontWeight = FontWeight.Bold,
-                                                color = AuroraRoyalViolet
+                                                color = primaryAccent
                                             )
                                         }
                                         Spacer(modifier = Modifier.height(4.dp))
                                         LinearProgressIndicator(
                                             progress = { downloadProgress / 100f },
                                             modifier = Modifier.fillMaxWidth().height(5.dp),
-                                            color = AuroraRoyalViolet,
-                                            trackColor = AuroraRoyalViolet.copy(alpha = 0.2f)
+                                            color = primaryAccent,
+                                            trackColor = primaryAccent.copy(alpha = 0.2f)
                                         )
                                     } else {
                                         val readyApk = downloadedApkFile
@@ -1477,7 +1508,7 @@ fun SettingsScreen(
                                             Button(
                                                 onClick = { startApkInstall(readyApk) },
                                                 shape = RoundedCornerShape(8.dp),
-                                                colors = ButtonDefaults.buttonColors(containerColor = AuroraRoyalViolet),
+                                                colors = ButtonDefaults.buttonColors(containerColor = primaryAccent),
                                                 modifier = Modifier.fillMaxWidth()
                                             ) {
                                                 Text("Install & Update Now", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
@@ -1486,7 +1517,7 @@ fun SettingsScreen(
                                             Button(
                                                 onClick = { triggerPullAndSelfUpdate(res) },
                                                 shape = RoundedCornerShape(8.dp),
-                                                colors = ButtonDefaults.buttonColors(containerColor = AuroraRoyalViolet),
+                                                colors = ButtonDefaults.buttonColors(containerColor = primaryAccent),
                                                 modifier = Modifier.fillMaxWidth()
                                             ) {
                                                 Text("Download Update", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
@@ -1567,7 +1598,7 @@ fun SettingsScreen(
                     ) {
                         FrostedAuroraIconBadge(
                             icon = Icons.Default.Download,
-                            tint = if (isDarkTheme) Color(0xFFC296FD) else AuroraRoyalViolet
+                            tint = softAccent
                         )
                         Spacer(modifier = Modifier.width(12.dp))
                         Column {
@@ -1614,7 +1645,7 @@ fun SettingsScreen(
                     ) {
                         FrostedAuroraIconBadge(
                             icon = Icons.Default.Upload,
-                            tint = if (isDarkTheme) Color(0xFFC296FD) else AuroraRoyalViolet
+                            tint = softAccent
                         )
                         Spacer(modifier = Modifier.width(12.dp))
                         Column {
@@ -1646,7 +1677,7 @@ fun SettingsScreen(
                         text = status,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Medium,
-                        color = if (isDarkTheme) Color(0xFFC296FD) else AuroraRoyalViolet,
+                        color = softAccent,
                         modifier = Modifier.padding(horizontal = 4.dp)
                     )
                 }
@@ -1683,7 +1714,7 @@ fun SettingsScreen(
                     ) {
                         FrostedAuroraIconBadge(
                             icon = Icons.AutoMirrored.Filled.MenuBook,
-                            tint = if (isDarkTheme) Color(0xFFC296FD) else AuroraRoyalViolet
+                            tint = softAccent
                         )
                         Spacer(modifier = Modifier.width(12.dp))
                         Column {
@@ -1723,7 +1754,7 @@ fun SettingsScreen(
                     ) {
                         FrostedAuroraIconBadge(
                             icon = Icons.Default.History,
-                            tint = if (isDarkTheme) Color(0xFFC296FD) else AuroraRoyalViolet
+                            tint = softAccent
                         )
                         Spacer(modifier = Modifier.width(12.dp))
                         Column {
@@ -1770,7 +1801,7 @@ fun SettingsScreen(
                     ) {
                         FrostedAuroraIconBadge(
                             icon = Icons.AutoMirrored.Filled.Send,
-                            tint = if (isDarkTheme) Color(0xFFC296FD) else AuroraRoyalViolet
+                            tint = softAccent
                         )
                         Spacer(modifier = Modifier.width(12.dp))
                         Column {

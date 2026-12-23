@@ -153,8 +153,8 @@ export const CategoryFilterBar: React.FC<CategoryFilterBarProps> = ({
             data-testid="category-rail-item-All"
             className={`w-full px-2.5 py-1.5 rounded-lg text-[11px] font-medium transition-colors flex items-center justify-between gap-1.5 cursor-pointer ${
               isAllActive
-                ? 'bg-[#5925DC] dark:bg-[#7C3AED] text-white font-semibold border border-transparent'
-                : 'bg-[#F4F1F8] dark:bg-[#1D1727] border border-[#E4DCF0] dark:border-[#312642] text-[#484455] dark:text-[#C7BED8] hover:border-[#C9B6EA] dark:hover:border-[#4A3B63] hover:text-[#5925DC] dark:hover:text-[#D5B8FF]'
+                ? 'bg-[var(--primary-purple)] text-white font-semibold border border-transparent'
+                : 'bg-[#F4F1F8] dark:bg-[#1D1727] border border-[#E4DCF0] dark:border-[#312642] text-[#484455] dark:text-[#C7BED8] hover:border-[#C9B6EA] dark:hover:border-[#4A3B63] hover:text-[var(--accent-text)]'
             }`}
           >
             <span>All</span>
@@ -162,7 +162,7 @@ export const CategoryFilterBar: React.FC<CategoryFilterBarProps> = ({
               className={`px-1.5 py-0.2 rounded-md text-[10px] font-semibold tabular-nums ${
                 isAllActive
                   ? 'bg-white/20 text-white'
-                  : 'bg-[#EAE2F6] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD]'
+                  : 'bg-[var(--badge-bg)] text-[var(--accent-text)]'
               }`}
             >
               {counts.All ?? 0}
@@ -213,8 +213,8 @@ export const CategoryFilterBar: React.FC<CategoryFilterBarProps> = ({
               }}
               className={`w-full px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition-colors flex items-center justify-between gap-1.5 cursor-pointer ${
                 reminderFilter === 'reminders'
-                  ? 'bg-[#5925DC] dark:bg-[#7C3AED] text-white border border-transparent'
-                  : 'bg-[#F4F1F8] dark:bg-[#1D1727] border border-[#E4DCF0] dark:border-[#312642] text-[#5925DC] dark:text-[#B794F4]'
+                  ? 'bg-[var(--primary-purple)] text-white border border-transparent'
+                  : 'bg-[#F4F1F8] dark:bg-[#1D1727] border border-[#E4DCF0] dark:border-[#312642] text-[var(--accent-text)]'
               }`}
             >
               <span className="flex items-center gap-1.5 truncate">
@@ -225,7 +225,7 @@ export const CategoryFilterBar: React.FC<CategoryFilterBarProps> = ({
                 className={`px-1.5 py-0.2 rounded-md text-[10px] font-semibold tabular-nums ${
                   reminderFilter === 'reminders'
                     ? 'bg-white/20 text-white'
-                    : 'bg-[#EAE2F6] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD]'
+                    : 'bg-[var(--badge-bg)] text-[var(--accent-text)]'
                 }`}
               >
                 {reminderCounts?.reminders ?? 0}
@@ -235,7 +235,7 @@ export const CategoryFilterBar: React.FC<CategoryFilterBarProps> = ({
 
           {/* 2. "+ Create Tag" Button / Form */}
           {allowCreateTag && (isAdding ? (
-            <form onSubmit={handleAddSubmit} className="flex flex-col gap-1.5 p-2 rounded-lg bg-white dark:bg-[#1B1524] border border-[#5925DC] dark:border-[#9D5AF5]">
+            <form onSubmit={handleAddSubmit} className="flex flex-col gap-1.5 p-2 rounded-lg bg-white dark:bg-[#1B1524] border border-[var(--primary-purple)]">
               <input
                 type="text"
                 autoFocus
@@ -254,7 +254,7 @@ export const CategoryFilterBar: React.FC<CategoryFilterBarProps> = ({
                 </button>
                 <button
                   type="submit"
-                  className="px-2.5 py-1 rounded-md bg-[#5925DC] dark:bg-[#7C3AED] text-white text-[11px] font-semibold cursor-pointer"
+                  className="px-2.5 py-1 rounded-md bg-[var(--primary-purple)] text-white text-[11px] font-semibold cursor-pointer"
                 >
                   Create
                 </button>
@@ -265,7 +265,7 @@ export const CategoryFilterBar: React.FC<CategoryFilterBarProps> = ({
               type="button"
               onClick={() => setIsAdding(true)}
               data-testid="category-rail-create-tag-btn"
-              className="w-full px-2.5 py-1.5 rounded-lg bg-[#FAF8FD] dark:bg-[#171220] border border-[#DCD2EC] dark:border-[#332846] text-[11px] font-medium text-[#5925DC] dark:text-[#B794F4] hover:bg-[#F4F1F8] dark:hover:bg-[#1D1727] transition-colors flex items-center justify-start gap-1.5 cursor-pointer"
+              className="w-full px-2.5 py-1.5 rounded-lg bg-[#FAF8FD] dark:bg-[#171220] border border-[#DCD2EC] dark:border-[#332846] text-[11px] font-medium text-[var(--accent-text)] hover:bg-[#F4F1F8] dark:hover:bg-[#1D1727] transition-colors flex items-center justify-start gap-1.5 cursor-pointer"
               title="Create a new tag"
             >
               <Plus className="w-3 h-3 shrink-0" />
@@ -300,8 +300,8 @@ export const CategoryFilterBar: React.FC<CategoryFilterBarProps> = ({
                   title={allowDeleteTag ? 'Tap to filter, long-press to delete tag' : 'Tap to filter archived notes'}
                   className={`w-full px-2.5 py-1.5 rounded-lg text-[11px] font-medium transition-colors flex items-center justify-between gap-1.5 cursor-pointer ${
                     isActive
-                      ? 'bg-[#5925DC] dark:bg-[#7C3AED] text-white font-semibold border border-transparent'
-                      : 'bg-[#F4F1F8] dark:bg-[#1D1727] border border-[#E4DCF0] dark:border-[#312642] text-[#484455] dark:text-[#C7BED8] hover:border-[#C9B6EA] dark:hover:border-[#4A3B63] hover:text-[#5925DC] dark:hover:text-[#D5B8FF]'
+                      ? 'bg-[var(--primary-purple)] text-white font-semibold border border-transparent'
+                      : 'bg-[#F4F1F8] dark:bg-[#1D1727] border border-[#E4DCF0] dark:border-[#312642] text-[#484455] dark:text-[#C7BED8] hover:border-[#C9B6EA] dark:hover:border-[#4A3B63] hover:text-[var(--accent-text)]'
                   }`}
                 >
                   <span className="truncate max-w-[90px] sm:max-w-[110px]">#{tag}</span>
@@ -309,7 +309,7 @@ export const CategoryFilterBar: React.FC<CategoryFilterBarProps> = ({
                     className={`px-1.5 py-0.2 rounded-md text-[10px] font-semibold shrink-0 ${
                       isActive
                         ? 'bg-white/20 text-white'
-                        : 'bg-[#EAE2F6] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD]'
+                        : 'bg-[var(--badge-bg)] text-[var(--accent-text)]'
                     }`}
                   >
                     {count}
@@ -332,8 +332,8 @@ export const CategoryFilterBar: React.FC<CategoryFilterBarProps> = ({
             data-testid="category-filter-item-All"
             className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
               isAllActive
-                ? 'bg-[#5925DC] dark:bg-[#7C3AED] text-white font-semibold border border-transparent'
-                : 'bg-[#F4F1F8] dark:bg-[#1D1727] border border-[#E4DCF0] dark:border-[#312642] text-[#484455] dark:text-[#C7BED8] hover:border-[#C9B6EA] dark:hover:border-[#4A3B63] hover:text-[#5925DC] dark:hover:text-[#D5B8FF]'
+                ? 'bg-[var(--primary-purple)] text-white font-semibold border border-transparent'
+                : 'bg-[#F4F1F8] dark:bg-[#1D1727] border border-[#E4DCF0] dark:border-[#312642] text-[#484455] dark:text-[#C7BED8] hover:border-[#C9B6EA] dark:hover:border-[#4A3B63] hover:text-[var(--accent-text)]'
             }`}
           >
             <span>All</span>
@@ -341,7 +341,7 @@ export const CategoryFilterBar: React.FC<CategoryFilterBarProps> = ({
               className={`px-1 py-0.2 rounded-md text-[9.5px] font-semibold tabular-nums ${
                 isAllActive
                   ? 'bg-white/20 text-white'
-                  : 'bg-[#EAE2F6] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD]'
+                  : 'bg-[var(--badge-bg)] text-[var(--accent-text)]'
               }`}
             >
               {counts.All ?? 0}
@@ -390,8 +390,8 @@ export const CategoryFilterBar: React.FC<CategoryFilterBarProps> = ({
               }}
               className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 ${
                 reminderFilter === 'reminders'
-                  ? 'bg-[#5925DC] dark:bg-[#7C3AED] text-white border border-transparent'
-                  : 'bg-[#F4F1F8] dark:bg-[#1D1727] border border-[#E4DCF0] dark:border-[#312642] text-[#5925DC] dark:text-[#B794F4]'
+                  ? 'bg-[var(--primary-purple)] text-white border border-transparent'
+                  : 'bg-[#F4F1F8] dark:bg-[#1D1727] border border-[#E4DCF0] dark:border-[#312642] text-[var(--accent-text)]'
               }`}
             >
               <Bell className="w-3 h-3 shrink-0" />
@@ -400,7 +400,7 @@ export const CategoryFilterBar: React.FC<CategoryFilterBarProps> = ({
                 className={`px-1 py-0.2 rounded-md text-[9.5px] font-semibold tabular-nums ${
                   reminderFilter === 'reminders'
                     ? 'bg-white/20 text-white'
-                    : 'bg-[#EAE2F6] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD]'
+                    : 'bg-[var(--badge-bg)] text-[var(--accent-text)]'
                 }`}
               >
                 {reminderCounts?.reminders ?? 0}
@@ -417,11 +417,11 @@ export const CategoryFilterBar: React.FC<CategoryFilterBarProps> = ({
                 placeholder="Tag name..."
                 value={newTagName}
                 onChange={(e) => setNewTagName(e.target.value)}
-                className="px-2.5 py-1 text-[11px] rounded-lg bg-white dark:bg-[#1B1524] border border-[#5925DC] dark:border-[#9D5AF5] text-[#1E1A24] dark:text-[#F7EEFC] focus:outline-none w-24"
+                className="px-2.5 py-1 text-[11px] rounded-lg bg-white dark:bg-[#1B1524] border border-[var(--primary-purple)] text-[#1E1A24] dark:text-[#F7EEFC] focus:outline-none w-24"
               />
               <button
                 type="submit"
-                className="px-2 py-1 rounded-lg bg-[#5925DC] dark:bg-[#7C3AED] text-white text-[10px] font-semibold cursor-pointer"
+                className="px-2 py-1 rounded-lg bg-[var(--primary-purple)] text-white text-[10px] font-semibold cursor-pointer"
               >
                 Create
               </button>
@@ -438,7 +438,7 @@ export const CategoryFilterBar: React.FC<CategoryFilterBarProps> = ({
               type="button"
               onClick={() => setIsAdding(true)}
               data-testid="category-filter-create-tag-btn"
-              className="px-2.5 py-1 rounded-lg bg-[#FAF8FD] dark:bg-[#171220] border border-[#DCD2EC] dark:border-[#332846] text-[11px] font-medium text-[#5925DC] dark:text-[#B794F4] hover:bg-[#F4F1F8] dark:hover:bg-[#1D1727] transition-colors flex items-center gap-1 cursor-pointer"
+              className="px-2.5 py-1 rounded-lg bg-[#FAF8FD] dark:bg-[#171220] border border-[#DCD2EC] dark:border-[#332846] text-[11px] font-medium text-[var(--accent-text)] hover:bg-[#F4F1F8] dark:hover:bg-[#1D1727] transition-colors flex items-center gap-1 cursor-pointer"
               title="Create a new tag"
             >
               <Plus className="w-3 h-3" />
@@ -472,8 +472,8 @@ export const CategoryFilterBar: React.FC<CategoryFilterBarProps> = ({
                   title={allowDeleteTag ? 'Tap to filter, long-press to delete tag' : 'Tap to filter archived notes'}
                   className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition-colors flex items-center gap-1.5 cursor-pointer ${
                     isActive
-                      ? 'bg-[#5925DC] dark:bg-[#7C3AED] text-white font-semibold border border-transparent'
-                      : 'bg-[#F4F1F8] dark:bg-[#1D1727] border border-[#E4DCF0] dark:border-[#312642] text-[#484455] dark:text-[#C7BED8] hover:border-[#C9B6EA] dark:hover:border-[#4A3B63] hover:text-[#5925DC] dark:hover:text-[#D5B8FF]'
+                      ? 'bg-[var(--primary-purple)] text-white font-semibold border border-transparent'
+                      : 'bg-[#F4F1F8] dark:bg-[#1D1727] border border-[#E4DCF0] dark:border-[#312642] text-[#484455] dark:text-[#C7BED8] hover:border-[#C9B6EA] dark:hover:border-[#4A3B63] hover:text-[var(--accent-text)]'
                   }`}
                 >
                   <span>#{tag}</span>
@@ -481,7 +481,7 @@ export const CategoryFilterBar: React.FC<CategoryFilterBarProps> = ({
                     className={`px-1 py-0.2 rounded-md text-[9.5px] font-semibold ${
                       isActive
                         ? 'bg-white/20 text-white'
-                        : 'bg-[#EAE2F6] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD]'
+                        : 'bg-[var(--badge-bg)] text-[var(--accent-text)]'
                     }`}
                   >
                     {count}
