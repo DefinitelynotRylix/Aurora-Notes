@@ -38,7 +38,7 @@ import com.aurora.notes.util.NoteSortOption
 import kotlinx.coroutines.launch
 
 private val SORT_POPUP_SHAPE = RoundedCornerShape(22.dp)
-private val SORT_BUTTON_SHAPE = RoundedCornerShape(13.dp)
+private val SORT_BUTTON_SHAPE = RoundedCornerShape(11.dp)
 
 /**
  * Rollable sort-mode popup button matching ViewModeRollableButton's GPU-layer scaling transition.
@@ -48,7 +48,7 @@ fun SortMenuRollableButton(
     sortOption: NoteSortOption,
     onSelectSortOption: (NoteSortOption) -> Unit,
     modifier: Modifier = Modifier,
-    buttonSize: Dp = 44.dp
+    buttonSize: Dp = 36.dp
 ) {
     val isDarkTheme = LocalAuroraDarkTheme.current
     val coroutineScope = rememberCoroutineScope()
@@ -138,14 +138,14 @@ fun SortMenuRollableButton(
                     imageVector = Icons.Default.SwapVert,
                     contentDescription = "Sort notes (${sortOption.label})",
                     tint = if (isPopupMounted || isCustomSort) purpleAccent else MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(if (buttonSize <= 38.dp) 18.dp else 20.dp)
+                    modifier = Modifier.size(if (buttonSize <= 32.dp) 15.dp else if (buttonSize <= 36.dp) 17.dp else 19.dp)
                 )
                 if (isCustomSort) {
                     Box(
                         modifier = Modifier
                             .align(Alignment.TopEnd)
-                            .padding(6.dp)
-                            .size(6.dp)
+                            .padding(5.dp)
+                            .size(5.dp)
                             .clip(CircleShape)
                             .background(purpleAccent)
                     )

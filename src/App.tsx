@@ -348,14 +348,14 @@ export default function App() {
           cancelAnimationFrame(pillScrubRafRef.current);
         }
         const dist = Math.abs(hoveredIdx - startPos);
-        const durationMs = Math.round(150 + Math.min(1.5, dist) * 45);
+        const durationMs = Math.round(240 + Math.min(1.5, dist) * 65);
         const startTime = performance.now();
         const width = getWidth();
 
         const stepSnapSlide = (now: number) => {
           const t = Math.min(1, (now - startTime) / durationMs);
-          // Crisp fast ease-out straight slide with a smooth settle at each menu
-          const eased = 1 - Math.pow(1 - t, 3);
+          // Smooth, slightly relaxed ease-out straight slide with a gentle settle at each menu
+          const eased = 1 - Math.pow(1 - t, 2.4);
           const next = startPos + (hoveredIdx - startPos) * eased;
           pillScrubCurrentPosRef.current = next;
           applyInteractivePanelTransforms(next, width, true);
@@ -398,7 +398,7 @@ export default function App() {
       return;
     }
 
-    const durationMs = Math.round(120 + Math.min(1, remaining) * 55);
+    const durationMs = Math.round(190 + Math.min(1, remaining) * 80);
     const startTime = performance.now();
     const width = getWidth();
 
@@ -408,7 +408,7 @@ export default function App() {
 
     const tickPillSettle = (now: number) => {
       const t = Math.min(1, (now - startTime) / durationMs);
-      const eased = 1 - Math.pow(1 - t, 3);
+      const eased = 1 - Math.pow(1 - t, 2.4);
       const nextPos = startPos + (targetIdx - startPos) * eased;
       applyInteractivePanelTransforms(nextPos, width, true);
       if (t < 1) {

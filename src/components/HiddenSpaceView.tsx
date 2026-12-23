@@ -145,8 +145,8 @@ export const HiddenSpaceView: React.FC<HiddenSpaceViewProps> = ({
         >
           <div className="relative flex items-center flex-1 min-w-0">
             <Search
-              className={`absolute left-3 text-[#797487] dark:text-[#A39BAC] pointer-events-none ${
-                compactLandscape ? 'w-3.5 h-3.5' : 'w-4 h-4'
+              className={`absolute left-2.5 text-[#797487] dark:text-[#A39BAC] pointer-events-none z-10 ${
+                compactLandscape ? 'w-3 h-3' : 'w-3.5 h-3.5'
               }`}
             />
             <input
@@ -156,8 +156,8 @@ export const HiddenSpaceView: React.FC<HiddenSpaceViewProps> = ({
               placeholder="Search notes..."
               value={searchQuery}
               onChange={(e) => onSearchChange(e.target.value)}
-              className={`w-full pl-9 pr-8 rounded-xl bg-white/90 dark:bg-[#1B1524] border border-[#EADBFC] dark:border-[#322742] text-xs text-[#1E1A24] dark:text-[#F7EEFC] placeholder:text-[#797487]/65 dark:placeholder:text-[#A39BAC]/60 focus:outline-none focus:border-[#5925DC] dark:focus:border-[#9D5AF5] transition-all ${
-                compactLandscape ? 'h-8' : 'h-9 sm:h-10'
+              className={`w-full pl-8 pr-7 rounded-lg bg-white/90 dark:bg-[#1B1524] border border-[#EADBFC] dark:border-[#322742] text-xs text-[#1E1A24] dark:text-[#F7EEFC] placeholder:text-[#797487]/65 dark:placeholder:text-[#A39BAC]/60 focus:outline-none focus:border-[#5925DC] dark:focus:border-[#9D5AF5] transition-all ${
+                compactLandscape ? 'h-7 text-[11.5px]' : 'h-8 text-xs'
               }`}
             />
             {searchQuery && (

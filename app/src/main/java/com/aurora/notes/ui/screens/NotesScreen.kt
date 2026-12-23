@@ -832,108 +832,77 @@ fun NotesScreen(
                     },
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (adaptive.isCompactHeightLandscape) {
-                        Box(
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(if (adaptive.isCompactHeightLandscape) 32.dp else 36.dp)
+                            .frostedAuroraSurface(
+                                shape = RoundedCornerShape(11.dp),
+                                variant = FrostedGlassVariant.NEUTRAL,
+                                useBackdropBlur = false
+                            )
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
-                                .weight(1f)
-                                .height(38.dp)
-                                .frostedAuroraSurface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    variant = FrostedGlassVariant.NEUTRAL,
-                                    useBackdropBlur = false
-                                )
+                                .fillMaxSize()
+                                .padding(horizontal = 10.dp)
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(horizontal = 10.dp)
-                            ) {
-                                Icon(
-                                    Icons.Default.Search,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
-                                    modifier = Modifier.size(15.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                                    if (searchQuery.isEmpty()) {
-                                        Text(
-                                            text = if (isArchiveTab) "Search..." else "Search notes...",
-                                            fontSize = 12.sp,
-                                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.48f),
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                    BasicTextField(
-                                        value = searchQuery,
-                                        onValueChange = onSearchChange,
-                                        singleLine = true,
-                                        cursorBrush = SolidColor(AuroraRoyalViolet),
-                                        textStyle = MaterialTheme.typography.bodySmall.copy(
-                                            fontSize = 12.5.sp,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        ),
-                                        modifier = Modifier.fillMaxWidth()
+                            Icon(
+                                Icons.Default.Search,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
+                                modifier = Modifier.size(if (adaptive.isCompactHeightLandscape) 14.dp else 15.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                                if (searchQuery.isEmpty()) {
+                                    Text(
+                                        text = if (isArchiveTab) "Search..." else "Search notes...",
+                                        fontSize = if (adaptive.isCompactHeightLandscape) 11.5.sp else 12.sp,
+                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.48f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
-                                if (searchQuery.isNotEmpty()) {
-                                    IconButton(
-                                        onClick = { onSearchChange("") },
-                                        modifier = Modifier.size(22.dp)
-                                    ) {
-                                        Icon(Icons.Default.Close, contentDescription = "Clear", modifier = Modifier.size(14.dp))
-                                    }
+                                BasicTextField(
+                                    value = searchQuery,
+                                    onValueChange = onSearchChange,
+                                    singleLine = true,
+                                    cursorBrush = SolidColor(AuroraRoyalViolet),
+                                    textStyle = MaterialTheme.typography.bodySmall.copy(
+                                        fontSize = if (adaptive.isCompactHeightLandscape) 12.sp else 12.5.sp,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    ),
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                            if (searchQuery.isNotEmpty()) {
+                                IconButton(
+                                    onClick = { onSearchChange("") },
+                                    modifier = Modifier.size(20.dp)
+                                ) {
+                                    Icon(Icons.Default.Close, contentDescription = "Clear", modifier = Modifier.size(13.dp))
                                 }
                             }
                         }
-                    } else {
-                        OutlinedTextField(
-                            value = searchQuery,
-                            onValueChange = onSearchChange,
-                            placeholder = { Text(if (isArchiveTab) "Search..." else "Search notes...", fontSize = 12.sp) },
-                            leadingIcon = {
-                                Icon(
-                                    Icons.Default.Search,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            },
-                            trailingIcon = {
-                                if (searchQuery.isNotEmpty()) {
-                                    IconButton(onClick = { onSearchChange("") }) {
-                                        Icon(Icons.Default.Close, contentDescription = "Clear", modifier = Modifier.size(16.dp))
-                                    }
-                                }
-                            },
-                            shape = RoundedCornerShape(14.dp),
-                            singleLine = true,
-                            colors = OutlinedTextFieldDefaults.colors(
-                                unfocusedContainerColor = if (isDarkTheme) Color(0xCC21192D) else Color(0xD9FFFFFF),
-                                focusedContainerColor = if (isDarkTheme) Color(0xE6251C33) else Color(0xF0FFFFFF),
-                                unfocusedBorderColor = if (isDarkTheme) Color(0x28FFFFFF) else Color(0xA6D6C6EC),
-                                focusedBorderColor = if (isDarkTheme) Color(0xFF9D5AF5) else AuroraRoyalViolet
-                            ),
-                            modifier = Modifier.weight(1f)
-                        )
                     }
 
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Spacer(modifier = Modifier.width(5.dp))
 
                     if (onSelectSortOption != null) {
                         SortMenuRollableButton(
                             sortOption = sortOption,
                             onSelectSortOption = onSelectSortOption,
-                            buttonSize = if (adaptive.isCompactHeightLandscape) 38.dp else 44.dp
+                            buttonSize = if (adaptive.isCompactHeightLandscape) 32.dp else 36.dp
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
+                        Spacer(modifier = Modifier.width(5.dp))
                     }
 
                     ViewModeRollableButton(
                         isGridView = isGridView,
                         onSelectGridView = onSelectGridView,
-                        buttonSize = if (adaptive.isCompactHeightLandscape) 38.dp else 44.dp
+                        buttonSize = if (adaptive.isCompactHeightLandscape) 32.dp else 36.dp
                     )
                 }
             }
@@ -964,50 +933,77 @@ fun NotesScreen(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = onSearchChange,
-                    placeholder = { Text(if (isArchiveTab) "Search archived notes..." else "Search notes...", fontSize = 13.sp) },
-                    leadingIcon = {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(36.dp)
+                        .frostedAuroraSurface(
+                            shape = RoundedCornerShape(11.dp),
+                            variant = FrostedGlassVariant.NEUTRAL,
+                            useBackdropBlur = false
+                        )
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 10.dp)
+                    ) {
                         Icon(
                             Icons.Default.Search,
                             contentDescription = null,
-                            modifier = Modifier.size(18.dp)
+                            tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
+                            modifier = Modifier.size(15.dp)
                         )
-                    },
-                    trailingIcon = {
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                            if (searchQuery.isEmpty()) {
+                                Text(
+                                    text = if (isArchiveTab) "Search archived notes..." else "Search notes...",
+                                    fontSize = 12.sp,
+                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.48f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            BasicTextField(
+                                value = searchQuery,
+                                onValueChange = onSearchChange,
+                                singleLine = true,
+                                cursorBrush = SolidColor(AuroraRoyalViolet),
+                                textStyle = MaterialTheme.typography.bodySmall.copy(
+                                    fontSize = 12.5.sp,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                ),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
                         if (searchQuery.isNotEmpty()) {
-                            IconButton(onClick = { onSearchChange("") }) {
-                                Icon(Icons.Default.Close, contentDescription = "Clear", modifier = Modifier.size(16.dp))
+                            IconButton(
+                                onClick = { onSearchChange("") },
+                                modifier = Modifier.size(20.dp)
+                            ) {
+                                Icon(Icons.Default.Close, contentDescription = "Clear", modifier = Modifier.size(13.dp))
                             }
                         }
-                    },
-                    shape = RoundedCornerShape(16.dp),
-                    singleLine = true,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        unfocusedContainerColor = if (isDarkTheme) Color(0xCC21192D) else Color(0xD9FFFFFF),
-                        focusedContainerColor = if (isDarkTheme) Color(0xE6251C33) else Color(0xF0FFFFFF),
-                        unfocusedBorderColor = if (isDarkTheme) Color(0x28FFFFFF) else Color(0xA6D6C6EC),
-                        focusedBorderColor = if (isDarkTheme) Color(0xFF9D5AF5) else AuroraRoyalViolet
-                    ),
-                    modifier = Modifier.weight(1f)
-                )
+                    }
+                }
 
-                Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(5.dp))
 
                 if (onSelectSortOption != null) {
                     SortMenuRollableButton(
                         sortOption = sortOption,
                         onSelectSortOption = onSelectSortOption,
-                        buttonSize = 44.dp
+                        buttonSize = 36.dp
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Spacer(modifier = Modifier.width(5.dp))
                 }
 
                 ViewModeRollableButton(
                     isGridView = isGridView,
                     onSelectGridView = onSelectGridView,
-                    buttonSize = 44.dp
+                    buttonSize = 36.dp
                 )
             }
         }

@@ -36,7 +36,7 @@ import com.aurora.notes.ui.theme.LocalAuroraDarkTheme
 import kotlinx.coroutines.launch
 
 private val VIEW_MODE_POPUP_SHAPE = RoundedCornerShape(22.dp)
-private val VIEW_MODE_BUTTON_SHAPE = RoundedCornerShape(13.dp)
+private val VIEW_MODE_BUTTON_SHAPE = RoundedCornerShape(11.dp)
 
 /**
  * Rollable / expandable view-mode window button replacing the direct Grid/Column toggle.
@@ -48,7 +48,7 @@ fun ViewModeRollableButton(
     isGridView: Boolean,
     onSelectGridView: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
-    buttonSize: Dp = 44.dp
+    buttonSize: Dp = 36.dp
 ) {
     val isDarkTheme = LocalAuroraDarkTheme.current
     val coroutineScope = rememberCoroutineScope()
@@ -139,7 +139,7 @@ fun ViewModeRollableButton(
                     imageVector = if (isGridView) Icons.Default.GridView else Icons.AutoMirrored.Filled.ViewList,
                     contentDescription = "Switch view mode",
                     tint = if (isPopupMounted) purpleAccent else MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(if (buttonSize <= 38.dp) 18.dp else 20.dp)
+                    modifier = Modifier.size(if (buttonSize <= 32.dp) 15.dp else if (buttonSize <= 36.dp) 17.dp else 19.dp)
                 )
             }
         }

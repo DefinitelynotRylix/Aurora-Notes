@@ -1916,8 +1916,8 @@ private fun PreloadedTabViewport(
         tab3Mounted = true
     }
 
-    // Hold-and-drag snappy per-menu straight horizontal slide driven by the floating navigation pill
-    val snappyPillSlideEasing = remember { CubicBezierEasing(0.18f, 0.89f, 0.24f, 1f) }
+    // Hold-and-drag smooth per-menu straight horizontal slide driven by the floating navigation pill
+    val snappyPillSlideEasing = remember { CubicBezierEasing(0.25f, 0.78f, 0.3f, 1f) }
     LaunchedEffect(Unit) {
         snapshotFlow {
             currentPillScrubPos()?.coerceIn(0f, 3f)?.roundToInt()?.coerceIn(0, 3)
@@ -1947,7 +1947,7 @@ private fun PreloadedTabViewport(
                 val targetFloat = hoveredTab.toFloat()
                 val dist = abs(targetFloat - pillScrubAnim.value)
                 if (dist > 0.003f) {
-                    val slideMs = (150f + dist.coerceAtMost(1.5f) * 45f).toInt().coerceIn(150, 220)
+                    val slideMs = (240f + dist.coerceAtMost(1.5f) * 65f).toInt().coerceIn(240, 340)
                     pillScrubJob = swipeScope.launch {
                         pillScrubAnim.animateTo(
                             targetValue = targetFloat,
@@ -1970,7 +1970,7 @@ private fun PreloadedTabViewport(
                 pillScrubJob = swipeScope.launch {
                     val remaining = abs(landedTab.toFloat() - pillScrubAnim.value).coerceIn(0f, 1.5f)
                     if (remaining > 0.003f) {
-                        val settleMs = (120f + remaining.coerceAtMost(1f) * 55f).toInt().coerceIn(120, 175)
+                        val settleMs = (190f + remaining.coerceAtMost(1f) * 80f).toInt().coerceIn(190, 270)
                         pillScrubAnim.animateTo(
                             targetValue = landedTab.toFloat(),
                             animationSpec = tween(durationMillis = settleMs, easing = snappyPillSlideEasing)
