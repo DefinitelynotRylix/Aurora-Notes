@@ -292,6 +292,7 @@ export const HiddenSpaceView: React.FC<HiddenSpaceViewProps> = ({
                       onEditDetails={onEditDetails}
                       onToggleCheckItem={onToggleCheckItem}
                       onDeleteTag={onRemoveTag}
+                      searchQuery={searchQuery}
                     />
                   </div>
                 ))}

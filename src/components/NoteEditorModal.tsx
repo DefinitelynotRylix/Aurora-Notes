@@ -39,12 +39,20 @@ import {
   Tag,
   Pencil,
   Shield,
-  Palette,
   Highlighter,
   Eraser,
   Bell,
   BellRing,
+  Search,
+  ChevronUp,
+  ChevronDown,
+  MoreVertical,
 } from 'lucide-react';
+import {
+  findSearchMatchRanges,
+  stepMatchIndex,
+  formatMatchCounter,
+} from '../utils/searchHighlight';
 import {
   convertPlainTextToLinkedHtml,
   linkifyDomContainer,
@@ -178,6 +186,7 @@ function extractEditorPlainText(root: HTMLElement | null): string {
 interface NoteEditorModalProps {
   note: Note;
   customCategories: string[];
+  initialSearchQuery?: string;
   revealOrigin?: { x: number; y: number; radius: number } | null;
   onSave: (updatedNote: Note) => void;
   onUnarchive?: (id: string) => void;
@@ -191,6 +200,7 @@ interface NoteEditorModalProps {
 export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
   note,
   customCategories,
+  initialSearchQuery = '',
   revealOrigin,
   onSave,
   onUnarchive,
@@ -282,8 +292,8 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
   const cardColorRef = useRef<NoteCardColor>(cardColor);
   cardColorRef.current = cardColor;
   const baselineCardColorRef = useRef<NoteCardColor>(cardColor);
-  const [showColorPopover, setShowColorPopover] = useState(false);
-  const colorPopoverRef = useRef<HTMLDivElement | null>(null);
+  const [showMoreMenu, setShowMoreMenu] = useState(false);
+  const moreMenuRef = useRef<HTMLDivElement | null>(null);
   const [reminderAt, setReminderAt] = useState<number | null>(() =>
     normalizeReminderAt(note.reminderAt)
   );
@@ -302,11 +312,11 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
   const highlightPopoverRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (!showColorPopover && !showHighlightPopover) return;
+    if (!showHighlightPopover && !showMoreMenu) return;
     const handleOutside = (e: PointerEvent) => {
       const target = e.target as Node;
-      if (showColorPopover && colorPopoverRef.current && !colorPopoverRef.current.contains(target)) {
-        setShowColorPopover(false);
+      if (showMoreMenu && moreMenuRef.current && !moreMenuRef.current.contains(target)) {
+        setShowMoreMenu(false);
       }
       if (
         showHighlightPopover &&
@@ -318,7 +328,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
     };
     document.addEventListener('pointerdown', handleOutside);
     return () => document.removeEventListener('pointerdown', handleOutside);
-  }, [showColorPopover, showHighlightPopover]);
+  }, [showHighlightPopover, showMoreMenu]);
 
   // Explicit active/inactive toggle states for Checkbox and Bullet List
   const [isCurrentLineChecklist, setIsCurrentLineChecklist] = useState(false);
@@ -622,6 +632,203 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
     () => computeWordAndLetterCounts('', bodyContentSnapshot),
     [bodyContentSnapshot]
   );
+
+  // In-note Find bar state (uses CSS Custom Highlight API with zero DOM mutation)
+  const [showFindBar, setShowFindBar] = useState(false);
+  const [findQuery, setFindQuery] = useState(initialSearchQuery);
+  const [activeFindIdx, setActiveFindIdx] = useState(0);
+  const [findMatchCount, setFindMatchCount] = useState(0);
+  const findInputRef = useRef<HTMLInputElement | null>(null);
+  const findRangesRef = useRef<Range[]>([]);
+  const shouldScrollFindRef = useRef(false);
+
+  const clearFindHighlights = useCallback(() => {
+    try {
+      const api = (globalThis as unknown as { CSS?: { highlights?: { delete: (k: string) => void } } }).CSS?.highlights;
+      if (api) {
+        api.delete('aurora-find-match');
+        api.delete('aurora-find-current');
+      }
+    } catch {
+      // Ignore unsupported highlight API errors
+    }
+  }, []);
+
+  const scrollFindRangeIntoView = useCallback((range: Range | undefined) => {
+    if (!range) return;
+    const container = scrollContainerRef.current;
+    if (!container) return;
+    const rect = range.getBoundingClientRect();
+    if (!rect || (rect.top === 0 && rect.bottom === 0)) return;
+    const containerRect = container.getBoundingClientRect();
+    const topClearance = 56;
+    const bottomClearance = 104;
+    if (rect.top < containerRect.top + topClearance) {
+      container.scrollBy({
+        top: rect.top - (containerRect.top + topClearance),
+        behavior: 'smooth',
+      });
+    } else if (rect.bottom > containerRect.bottom - bottomClearance) {
+      container.scrollBy({
+        top: rect.bottom - (containerRect.bottom - bottomClearance),
+        behavior: 'smooth',
+      });
+    }
+  }, []);
+
+  const openFindBar = useCallback(() => {
+    setShowFindBar(true);
+    setFindQuery((prev) => (prev.trim() ? prev : initialSearchQuery));
+    shouldScrollFindRef.current = true;
+    requestAnimationFrame(() => {
+      findInputRef.current?.focus();
+      findInputRef.current?.select();
+    });
+  }, [initialSearchQuery]);
+
+  const closeFindBar = useCallback(() => {
+    setShowFindBar(false);
+    clearFindHighlights();
+  }, [clearFindHighlights]);
+
+  const stepFindMatch = useCallback(
+    (delta: 1 | -1) => {
+      const total = findRangesRef.current.length;
+      if (total <= 0) return;
+      const next = stepMatchIndex(activeFindIdx, total, delta);
+      shouldScrollFindRef.current = true;
+      setActiveFindIdx(next);
+    },
+    [activeFindIdx]
+  );
+
+  // Clean up highlights on unmount
+  useEffect(() => {
+    return () => {
+      clearFindHighlights();
+    };
+  }, [clearFindHighlights]);
+
+  // Ctrl+F / Cmd+F opens Find bar (works for editable & read-only non-handwriting notes)
+  useEffect(() => {
+    const onFindShortcut = (e: KeyboardEvent) => {
+      const key = e.key.toLowerCase();
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && key === 'f') {
+        if (!isHandwritingMode && !showShareModal && !showHandwritingDetailsModal) {
+          e.preventDefault();
+          e.stopPropagation();
+          openFindBar();
+        }
+      } else if (key === 'escape' && showFindBar) {
+        e.preventDefault();
+        e.stopPropagation();
+        closeFindBar();
+      }
+    };
+    window.addEventListener('keydown', onFindShortcut, true);
+    return () => window.removeEventListener('keydown', onFindShortcut, true);
+  }, [isHandwritingMode, showShareModal, showHandwritingDetailsModal, showFindBar, openFindBar, closeFindBar]);
+
+  // Synchronize live find match Ranges & CSS Custom Highlights
+  useEffect(() => {
+    if (!showFindBar || isHandwritingMode) {
+      findRangesRef.current = [];
+      setFindMatchCount(0);
+      clearFindHighlights();
+      return;
+    }
+
+    const trimmed = findQuery.trim();
+    const root = editorRef.current;
+    if (!trimmed || !root) {
+      findRangesRef.current = [];
+      setFindMatchCount(0);
+      setActiveFindIdx(0);
+      clearFindHighlights();
+      return;
+    }
+
+    const ranges: Range[] = [];
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    let node: Node | null = walker.nextNode();
+    while (node) {
+      const text = node.textContent || '';
+      if (text.length > 0) {
+        const matches = findSearchMatchRanges(text, trimmed);
+        for (const m of matches) {
+          try {
+            const range = document.createRange();
+            range.setStart(node, m.start);
+            range.setEnd(node, m.end);
+            ranges.push(range);
+          } catch {
+            // Skip invalid range boundaries
+          }
+        }
+      }
+      node = walker.nextNode();
+    }
+
+    findRangesRef.current = ranges;
+    const total = ranges.length;
+    setFindMatchCount(total);
+
+    if (total === 0) {
+      setActiveFindIdx(0);
+      clearFindHighlights();
+      return;
+    }
+
+    const safeIdx = activeFindIdx >= total ? 0 : activeFindIdx;
+    if (safeIdx !== activeFindIdx) {
+      setActiveFindIdx(safeIdx);
+    }
+
+    const HighlightCtor = (
+      globalThis as unknown as {
+        Highlight?: new (...ranges: Range[]) => unknown;
+      }
+    ).Highlight;
+    const cssHighlights = (
+      globalThis as unknown as {
+        CSS?: { highlights?: { set: (k: string, h: unknown) => void; delete: (k: string) => void } };
+      }
+    ).CSS?.highlights;
+
+    if (HighlightCtor && cssHighlights) {
+      try {
+        const otherRanges = ranges.filter((_, idx) => idx !== safeIdx);
+        if (otherRanges.length > 0) {
+          cssHighlights.set('aurora-find-match', new HighlightCtor(...otherRanges));
+        } else {
+          cssHighlights.delete('aurora-find-match');
+        }
+        cssHighlights.set('aurora-find-current', new HighlightCtor(ranges[safeIdx]));
+      } catch {
+        // Ignore highlight API errors
+      }
+    } else if (shouldScrollFindRef.current) {
+      // Fallback when CSS Custom Highlight API is unavailable: highlight via selection only when user steps
+      const sel = window.getSelection();
+      if (sel && document.activeElement !== findInputRef.current) {
+        sel.removeAllRanges();
+        sel.addRange(ranges[safeIdx]);
+      }
+    }
+
+    if (shouldScrollFindRef.current) {
+      scrollFindRangeIntoView(ranges[safeIdx]);
+      shouldScrollFindRef.current = false;
+    }
+  }, [
+    showFindBar,
+    isHandwritingMode,
+    findQuery,
+    activeFindIdx,
+    bodyContentSnapshot,
+    clearFindHighlights,
+    scrollFindRangeIntoView,
+  ]);
 
   const formattedLastEdited = React.useMemo(() => {
     return new Intl.DateTimeFormat('en-US', {
@@ -2167,7 +2374,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
     if (isReadOnly) return;
     setCardColor(nextColor);
     cardColorRef.current = nextColor;
-    setShowColorPopover(false);
+    setShowMoreMenu(false);
     markNoteDirty();
   };
 
@@ -3169,13 +3376,13 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
             type="button"
             onClick={handleAutoSaveAndClose}
             aria-label={isTrashedReadOnly ? 'Return to Trash' : isReadOnly ? 'Return to Archive' : 'Save and return'}
-            className="pointer-events-auto w-8 h-8 rounded-lg bg-white/92 dark:bg-[#1B1524]/92 backdrop-blur-sm border border-[#EADBFC] dark:border-[#322742] text-[#1E1A24] dark:text-[#F7EEFC] hover:text-[#5925DC] dark:hover:text-[#C296FD] shadow-xs flex items-center justify-center transition-all cursor-pointer active:scale-95 shrink-0"
+            className="pointer-events-auto w-8 h-8 rounded-lg aurora-glass-neutral text-[#1E1A24] dark:text-[#F7EEFC] hover:text-[#5925DC] dark:hover:text-[#C296FD] flex items-center justify-center transition-all cursor-pointer active:scale-95 shrink-0"
             title={isReadOnly ? 'Close' : 'Auto-Save & Close'}
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
 
-          {/* Current Category Pill or Read-Only Badge */}
+          {/* Current Status Badge (Read-Only) or Handwriting Title Pill */}
           {isReadOnly ? (
             <div
               data-testid="readonly-status-badge"
@@ -3188,7 +3395,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
               <Lock className="w-3 h-3" />
               <span>{isTrashedReadOnly ? 'Trashed' : 'Archived'}</span>
             </div>
-          ) : (
+          ) : isHandwritingMode ? (
             <button
               type="button"
               onClick={() => {
@@ -3202,39 +3409,35 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
               title="Tap to edit title and tags"
             >
               <Pencil className="w-3 h-3" />
-              <span className="truncate max-w-[72px] sm:max-w-[120px]">
-                {tags.length > 0 ? `#${tags[0]}${tags.length > 1 ? ` +${tags.length - 1}` : ''}` : 'Edit'}
+              <span className="truncate max-w-[130px] sm:max-w-[200px]">
+                {title.trim() || 'Handwritten Note'}
               </span>
             </button>
-          )}
-
-          {/* Compact Title Badge (Handwriting) or Live Word & Letter Counter Pill (Text) */}
-          {isHandwritingMode ? (
-            <span
-              data-testid="handwriting-static-title"
-              className="pointer-events-auto px-2 py-1 rounded-lg bg-white/92 dark:bg-[#1B1524]/92 backdrop-blur-sm text-[11px] font-bold text-[#1E1A24] dark:text-[#F7EEFC] border border-[#EADBFC] dark:border-[#322742] shadow-xs truncate max-w-[130px] sm:max-w-[200px] select-none"
-              title={`Edited ${formattedLastEdited}`}
-            >
-              {title.trim() || 'Handwritten Note'}
-            </span>
-          ) : (
-            <div
-              data-testid="note-word-letter-counter"
-              className="pointer-events-auto flex items-center gap-1 px-2 py-1 rounded-lg bg-[#FAF8FB] dark:bg-[#120E17] text-[10.5px] font-semibold text-[#5925DC] dark:text-[#C296FD] border border-[#EADBFC] dark:border-[#322742] whitespace-nowrap shrink-0"
-              title="Live word and letter counter"
-            >
-              <span>
-                {`${wordLetterStats.words}w • ${wordLetterStats.letters}l`}
-              </span>
-            </div>
-          )}
+          ) : null}
         </div>
 
-        {/* Right side: Restore + Delete when archived/trashed, or Share + Undo + Redo + Save Checkmark when active */}
-        <div className="pointer-events-auto flex items-center gap-1 shrink-0">
+        {/* Right side: Restore + Delete when archived/trashed, or calm Undo + Redo + More + Save when active */}
+        <div className="pointer-events-auto flex items-center gap-1.5 shrink-0">
           {isReadOnly ? (
             isTrashedReadOnly ? (
               <>
+                {!isHandwritingMode && (
+                  <button
+                    type="button"
+                    data-testid="editor-find-btn"
+                    onClick={() => (showFindBar ? closeFindBar() : openFindBar())}
+                    aria-label="Find in note"
+                    aria-pressed={showFindBar}
+                    title="Find in note (Ctrl+F)"
+                    className={`w-7 h-7 sm:w-7.5 sm:h-7.5 rounded-lg flex items-center justify-center transition-all active:scale-95 cursor-pointer shrink-0 ${
+                      showFindBar
+                        ? 'aurora-glass-tinted text-[#5925DC] dark:text-[#C296FD]'
+                        : 'aurora-glass-neutral text-[#5925DC] dark:text-[#C296FD] hover:brightness-95'
+                    }`}
+                  >
+                    <Search className="w-3.5 h-3.5" />
+                  </button>
+                )}
                 {onRestoreFromTrash && (
                   <button
                     type="button"
@@ -3264,6 +3467,23 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
               </>
             ) : (
               <>
+                {!isHandwritingMode && (
+                  <button
+                    type="button"
+                    data-testid="editor-find-btn"
+                    onClick={() => (showFindBar ? closeFindBar() : openFindBar())}
+                    aria-label="Find in note"
+                    aria-pressed={showFindBar}
+                    title="Find in note (Ctrl+F)"
+                    className={`w-7 h-7 sm:w-7.5 sm:h-7.5 rounded-lg flex items-center justify-center transition-all active:scale-95 cursor-pointer shrink-0 ${
+                      showFindBar
+                        ? 'aurora-glass-tinted text-[#5925DC] dark:text-[#C296FD]'
+                        : 'aurora-glass-neutral text-[#5925DC] dark:text-[#C296FD] hover:brightness-95'
+                    }`}
+                  >
+                    <Search className="w-3.5 h-3.5" />
+                  </button>
+                )}
                 {onUnarchive && (
                   <button
                     type="button"
@@ -3298,121 +3518,19 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
             <>
               <button
                 type="button"
-                data-testid="editor-reminder-btn"
-                onClick={() => setShowReminderPicker(true)}
-                aria-label={
-                  reminderAt !== null
-                    ? `Reminder set for ${formatReminderShortLabel(reminderAt)}`
-                    : 'Set reminder'
-                }
-                title={
-                  reminderAt !== null
-                    ? `Reminder: ${formatReminderShortLabel(reminderAt)}`
-                    : 'Set reminder'
-                }
-                className={`w-7 h-7 sm:w-7.5 sm:h-7.5 rounded-lg backdrop-blur-sm border shadow-xs flex items-center justify-center transition-all active:scale-95 cursor-pointer shrink-0 ${
-                  reminderAt !== null
-                    ? getReminderStatus(reminderAt) === 'overdue'
-                      ? 'bg-rose-50 dark:bg-rose-950/50 border-rose-300 dark:border-rose-800 text-rose-600 dark:text-rose-400'
-                      : 'bg-[#F4EBFF] dark:bg-[#2B1E3E] border-[#5925DC]/60 dark:border-[#9D5AF5] text-[#5925DC] dark:text-[#C296FD]'
-                    : 'bg-white/92 dark:bg-[#1B1524]/92 border-[#EADBFC] dark:border-[#322742] text-[#5925DC] dark:text-[#C296FD] hover:bg-[#F4EBFF] dark:hover:bg-[#2B1E3E]'
-                }`}
-              >
-                {reminderAt !== null && getReminderStatus(reminderAt) === 'overdue' ? (
-                  <BellRing className="w-3.5 h-3.5" />
-                ) : (
-                  <Bell className="w-3.5 h-3.5" />
-                )}
-              </button>
-
-              <div ref={colorPopoverRef} className="relative shrink-0">
-                <button
-                  type="button"
-                  data-testid="editor-card-color-btn"
-                  onClick={() => setShowColorPopover((prev) => !prev)}
-                  aria-label="Note card color"
-                  aria-expanded={showColorPopover}
-                  className={`w-7 h-7 sm:w-7.5 sm:h-7.5 rounded-lg backdrop-blur-sm border shadow-xs flex items-center justify-center transition-all active:scale-95 cursor-pointer shrink-0 ${
-                    showColorPopover || cardColor !== 'default'
-                      ? 'bg-[#F4EBFF] dark:bg-[#2B1E3E] border-[#5925DC]/60 dark:border-[#9D5AF5] text-[#5925DC] dark:text-[#C296FD]'
-                      : 'bg-white/92 dark:bg-[#1B1524]/92 border-[#EADBFC] dark:border-[#322742] text-[#5925DC] dark:text-[#C296FD] hover:bg-[#F4EBFF] dark:hover:bg-[#2B1E3E]'
-                  }`}
-                  title="Note color"
-                >
-                  <Palette className="w-3.5 h-3.5" />
-                </button>
-
-                {showColorPopover && (
-                  <div
-                    data-testid="editor-card-color-popover"
-                    role="menu"
-                    aria-label="Choose note color"
-                    className="absolute right-0 top-full mt-2 z-50 px-2.5 py-2 rounded-2xl bg-white/95 dark:bg-[#1B1524]/95 backdrop-blur-xl border border-[#EADBFC] dark:border-[#3A2D4D] shadow-[0_14px_34px_rgba(89,37,220,0.22)] dark:shadow-[0_14px_34px_rgba(0,0,0,0.65)] flex items-center gap-2"
-                  >
-                    {NOTE_CARD_COLORS.map((option) => {
-                      const isActive = cardColor === option.id;
-                      return (
-                        <button
-                          key={option.id}
-                          type="button"
-                          data-testid={`editor-card-color-swatch-${option.id}`}
-                          aria-label={`${option.label} card color`}
-                          aria-pressed={isActive}
-                          title={option.label}
-                          onClick={() => handleSelectCardColor(option.id)}
-                          className={`w-7 h-7 rounded-full border-2 flex items-center justify-center transition-transform cursor-pointer hover:scale-110 active:scale-95 ${
-                            option.swatchClass
-                          } ${isActive ? 'ring-2 ring-[#5925DC] dark:ring-[#C296FD] ring-offset-1 ring-offset-white dark:ring-offset-[#1B1524]' : ''}`}
-                        >
-                          {isActive && (
-                            <Check className="w-3.5 h-3.5 text-[#5925DC] dark:text-[#F7EEFC] stroke-[2.75]" />
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-
-              <button
-                type="button"
-                data-testid="editor-share-btn"
-                onClick={() => setShowShareModal(true)}
-                aria-label="Share or export note"
-                className="w-7 h-7 sm:w-7.5 sm:h-7.5 rounded-lg bg-white/92 dark:bg-[#1B1524]/92 backdrop-blur-sm border border-[#EADBFC] dark:border-[#322742] shadow-xs text-[#5925DC] dark:text-[#C296FD] hover:bg-[#F4EBFF] dark:hover:bg-[#2B1E3E] flex items-center justify-center transition-all active:scale-95 cursor-pointer shrink-0"
-                title="Share note"
-              >
-                <Share2 className="w-3.5 h-3.5" />
-              </button>
-
-              {isHandwritingMode && (
-                <button
-                  type="button"
-                  data-testid="editor-fullscreen-btn"
-                  onClick={() => setIsFullscreenFocus(true)}
-                  aria-label="Fullscreen canvas"
-                  className="w-7 h-7 sm:w-7.5 sm:h-7.5 rounded-lg bg-white/92 dark:bg-[#1B1524]/92 backdrop-blur-sm border border-[#EADBFC] dark:border-[#322742] shadow-xs text-[#5925DC] dark:text-[#C296FD] hover:bg-[#F4EBFF] dark:hover:bg-[#2B1E3E] flex items-center justify-center transition-all active:scale-95 cursor-pointer shrink-0"
-                  title="Fullscreen canvas"
-                >
-                  <Maximize2 className="w-3.5 h-3.5" />
-                </button>
-              )}
-
-              <button
-                type="button"
                 disabled={isHandwritingMode ? inkUndoStack.length === 0 : !canUndo}
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={isHandwritingMode ? handleInkUndo : handleUndo}
                 aria-label="Undo"
                 data-testid="editor-undo-btn"
-                className={`w-7 h-7 sm:w-7.5 sm:h-7.5 rounded-lg border backdrop-blur-sm shadow-xs flex items-center justify-center transition-all shrink-0 ${
+                className={`w-8 h-8 rounded-lg flex items-center justify-center transition-all shrink-0 ${
                   (isHandwritingMode ? inkUndoStack.length > 0 : canUndo)
-                    ? 'bg-white/92 dark:bg-[#1B1524]/92 border-[#EADBFC] dark:border-[#322742] text-[#5925DC] dark:text-[#C296FD] hover:bg-[#F4EBFF] dark:hover:bg-[#2B1E3E] active:scale-95 cursor-pointer'
-                    : 'bg-white/85 dark:bg-[#1B1524]/85 border-[#EADBFC]/60 dark:border-[#322742]/60 text-[#797487]/40 dark:text-[#A39BAC]/35 cursor-not-allowed'
+                    ? 'aurora-glass-neutral text-[#5925DC] dark:text-[#C296FD] hover:brightness-95 active:scale-95 cursor-pointer'
+                    : 'aurora-glass-neutral opacity-45 text-[#797487] dark:text-[#A39BAC] cursor-not-allowed'
                 }`}
                 title={(isHandwritingMode ? inkUndoStack.length > 0 : canUndo) ? 'Undo (Ctrl+Z)' : 'Nothing to undo'}
               >
-                <Undo2 className="w-3.5 h-3.5" />
+                <Undo2 className="w-4 h-4" />
               </button>
 
               <button
@@ -3422,15 +3540,193 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
                 onClick={isHandwritingMode ? handleInkRedo : handleRedo}
                 aria-label="Redo"
                 data-testid="editor-redo-btn"
-                className={`w-7 h-7 sm:w-7.5 sm:h-7.5 rounded-lg border backdrop-blur-sm shadow-xs flex items-center justify-center transition-all shrink-0 ${
+                className={`w-8 h-8 rounded-lg flex items-center justify-center transition-all shrink-0 ${
                   (isHandwritingMode ? inkRedoStack.length > 0 : canRedo)
-                    ? 'bg-white/92 dark:bg-[#1B1524]/92 border-[#EADBFC] dark:border-[#322742] text-[#5925DC] dark:text-[#C296FD] hover:bg-[#F4EBFF] dark:hover:bg-[#2B1E3E] active:scale-95 cursor-pointer'
-                    : 'bg-white/85 dark:bg-[#1B1524]/85 border-[#EADBFC]/60 dark:border-[#322742]/60 text-[#797487]/40 dark:text-[#A39BAC]/35 cursor-not-allowed'
+                    ? 'aurora-glass-neutral text-[#5925DC] dark:text-[#C296FD] hover:brightness-95 active:scale-95 cursor-pointer'
+                    : 'aurora-glass-neutral opacity-45 text-[#797487] dark:text-[#A39BAC] cursor-not-allowed'
                 }`}
                 title={(isHandwritingMode ? inkRedoStack.length > 0 : canRedo) ? 'Redo (Ctrl+Y)' : 'Nothing to redo'}
               >
-                <Redo2 className="w-3.5 h-3.5" />
+                <Redo2 className="w-4 h-4" />
               </button>
+
+              {isHandwritingMode && (
+                <button
+                  type="button"
+                  data-testid="editor-fullscreen-btn"
+                  onClick={() => setIsFullscreenFocus(true)}
+                  aria-label="Fullscreen canvas"
+                  className="w-8 h-8 rounded-lg aurora-glass-neutral text-[#5925DC] dark:text-[#C296FD] hover:brightness-95 flex items-center justify-center transition-all active:scale-95 cursor-pointer shrink-0"
+                  title="Fullscreen canvas"
+                >
+                  <Maximize2 className="w-4 h-4" />
+                </button>
+              )}
+
+              <div ref={moreMenuRef} className="relative shrink-0">
+                <button
+                  type="button"
+                  data-testid="editor-more-btn"
+                  onClick={() => setShowMoreMenu((prev) => !prev)}
+                  aria-label="More note options"
+                  aria-expanded={showMoreMenu}
+                  title="More options"
+                  className={`relative w-8 h-8 rounded-lg flex items-center justify-center transition-all active:scale-95 cursor-pointer shrink-0 ${
+                    showMoreMenu
+                      ? 'aurora-glass-tinted text-[#5925DC] dark:text-[#C296FD]'
+                      : 'aurora-glass-neutral text-[#1E1A24] dark:text-[#F7EEFC] hover:text-[#5925DC] dark:hover:text-[#C296FD] hover:brightness-95'
+                  }`}
+                >
+                  <MoreVertical className="w-4 h-4" />
+                  {reminderAt !== null && (
+                    <span
+                      aria-hidden="true"
+                      className={`absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full ${
+                        getReminderStatus(reminderAt) === 'overdue'
+                          ? 'bg-rose-500'
+                          : 'bg-[#7C3AED] dark:bg-[#C296FD]'
+                      }`}
+                    />
+                  )}
+                </button>
+
+                {showMoreMenu && (
+                  <div
+                    data-testid="editor-more-menu"
+                    role="menu"
+                    aria-label="Note options"
+                    className="absolute right-0 top-full mt-2 z-50 w-60 p-1.5 rounded-2xl aurora-glass-overlay-tinted flex flex-col gap-0.5"
+                  >
+                    <button
+                      type="button"
+                      role="menuitem"
+                      data-testid="editor-more-details-btn"
+                      onClick={() => {
+                        setShowMoreMenu(false);
+                        setDetailsTitleInput(title);
+                        setDetailsTagsDraft(tags);
+                        setDetailsNewTagInput('');
+                        setShowHandwritingDetailsModal(true);
+                      }}
+                      className="w-full px-2.5 py-2 rounded-xl text-xs font-medium text-[#1E1A24] dark:text-[#F7EEFC] hover:bg-[#5925DC]/8 dark:hover:bg-white/8 flex items-center justify-between gap-2 transition-colors cursor-pointer"
+                    >
+                      <span className="flex items-center gap-2.5">
+                        <Pencil className="w-3.5 h-3.5 text-[#5925DC] dark:text-[#C296FD] shrink-0" />
+                        <span>Title &amp; tags</span>
+                      </span>
+                      {tags.length > 0 && (
+                        <span className="text-[10.5px] font-semibold text-[#797487] dark:text-[#A39BAC] truncate max-w-[82px]">
+                          #{tags[0]}{tags.length > 1 ? ` +${tags.length - 1}` : ''}
+                        </span>
+                      )}
+                    </button>
+
+                    {!isHandwritingMode && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        data-testid="editor-find-btn"
+                        onClick={() => {
+                          setShowMoreMenu(false);
+                          if (showFindBar) {
+                            closeFindBar();
+                          } else {
+                            openFindBar();
+                          }
+                        }}
+                        className="w-full px-2.5 py-2 rounded-xl text-xs font-medium text-[#1E1A24] dark:text-[#F7EEFC] hover:bg-[#5925DC]/8 dark:hover:bg-white/8 flex items-center justify-between gap-2 transition-colors cursor-pointer"
+                      >
+                        <span className="flex items-center gap-2.5">
+                          <Search className="w-3.5 h-3.5 text-[#5925DC] dark:text-[#C296FD] shrink-0" />
+                          <span>{showFindBar ? 'Hide find' : 'Find in note'}</span>
+                        </span>
+                        <span className="text-[10px] font-medium text-[#797487] dark:text-[#A39BAC]">
+                          Ctrl+F
+                        </span>
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      data-testid="editor-reminder-btn"
+                      onClick={() => {
+                        setShowMoreMenu(false);
+                        setShowReminderPicker(true);
+                      }}
+                      className="w-full px-2.5 py-2 rounded-xl text-xs font-medium text-[#1E1A24] dark:text-[#F7EEFC] hover:bg-[#5925DC]/8 dark:hover:bg-white/8 flex items-center justify-between gap-2 transition-colors cursor-pointer"
+                    >
+                      <span className="flex items-center gap-2.5">
+                        {reminderAt !== null && getReminderStatus(reminderAt) === 'overdue' ? (
+                          <BellRing className="w-3.5 h-3.5 text-rose-500 shrink-0" />
+                        ) : (
+                          <Bell className="w-3.5 h-3.5 text-[#5925DC] dark:text-[#C296FD] shrink-0" />
+                        )}
+                        <span>Reminder</span>
+                      </span>
+                      {reminderAt !== null && (
+                        <span
+                          className={`text-[10.5px] font-semibold truncate max-w-[96px] ${
+                            getReminderStatus(reminderAt) === 'overdue'
+                              ? 'text-rose-500 dark:text-rose-400'
+                              : 'text-[#5925DC] dark:text-[#C296FD]'
+                          }`}
+                        >
+                          {formatReminderShortLabel(reminderAt)}
+                        </span>
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      data-testid="editor-share-btn"
+                      onClick={() => {
+                        setShowMoreMenu(false);
+                        setShowShareModal(true);
+                      }}
+                      className="w-full px-2.5 py-2 rounded-xl text-xs font-medium text-[#1E1A24] dark:text-[#F7EEFC] hover:bg-[#5925DC]/8 dark:hover:bg-white/8 flex items-center gap-2.5 transition-colors cursor-pointer"
+                    >
+                      <Share2 className="w-3.5 h-3.5 text-[#5925DC] dark:text-[#C296FD] shrink-0" />
+                      <span>Share or export</span>
+                    </button>
+
+                    <div className="my-1 border-t border-[#EADBFC]/70 dark:border-white/10" />
+
+                    <div className="px-2.5 pt-1 pb-1.5">
+                      <div className="text-[10px] font-semibold uppercase tracking-wider text-[#797487] dark:text-[#A39BAC] mb-2">
+                        Note color
+                      </div>
+                      <div className="flex items-center justify-between gap-1.5">
+                        {NOTE_CARD_COLORS.map((option) => {
+                          const isActive = cardColor === option.id;
+                          return (
+                            <button
+                              key={option.id}
+                              type="button"
+                              data-testid={`editor-card-color-swatch-${option.id}`}
+                              aria-label={`${option.label} card color`}
+                              aria-pressed={isActive}
+                              title={option.label}
+                              onClick={() => {
+                                handleSelectCardColor(option.id);
+                                setShowMoreMenu(false);
+                              }}
+                              className={`w-6 h-6 rounded-full border-2 flex items-center justify-center transition-transform cursor-pointer hover:scale-110 active:scale-95 ${
+                                option.swatchClass
+                              } ${isActive ? 'ring-2 ring-[#5925DC] dark:ring-[#C296FD] ring-offset-1 ring-offset-white dark:ring-offset-[#1B1524]' : ''}`}
+                            >
+                              {isActive && (
+                                <Check className="w-3 h-3 text-[#5925DC] dark:text-[#F7EEFC] stroke-[2.75]" />
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
 
               <button
                 type="button"
@@ -3438,10 +3734,10 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
                 onClick={handleQuickSaveInEditor}
                 aria-label="Save note"
                 data-testid="editor-save-checkmark-btn"
-                className={`w-7.5 h-7.5 rounded-lg flex items-center justify-center transition-colors duration-200 shrink-0 ${
+                className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors duration-200 shrink-0 ${
                   isSavedClean
                     ? 'bg-emerald-50/95 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-500/40 shadow-xs cursor-default'
-                    : 'bg-gradient-to-r from-[#5925DC] to-[#9B51E0] dark:from-[#9D5AF5] dark:to-[#C296FD] text-white shadow-xs active:scale-95 cursor-pointer'
+                    : 'aurora-glass-accent text-white active:scale-95 cursor-pointer'
                 }`}
                 title={isSavedClean ? 'Note saved' : 'Save note'}
               >
@@ -3451,6 +3747,104 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
           )}
         </div>
       </div>
+      )}
+
+      {/* Frosted In-Note Find Bar */}
+      {showFindBar && !isHandwritingMode && !isFullscreenFocus && (
+        <div
+          data-testid="editor-find-bar"
+          className="px-3 py-1.5 border-b border-[#EADBFC]/80 dark:border-[#322742] shrink-0 z-20 flex items-center justify-center"
+        >
+          <div className="w-full max-w-3xl flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl aurora-glass-overlay-tinted">
+            <Search className="w-3.5 h-3.5 text-[#5925DC] dark:text-[#C296FD] shrink-0" />
+            <input
+              ref={findInputRef}
+              type="text"
+              data-testid="editor-find-input"
+              value={findQuery}
+              onChange={(e) => {
+                setFindQuery(e.target.value);
+                setActiveFindIdx(0);
+                shouldScrollFindRef.current = true;
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  stepFindMatch(e.shiftKey ? -1 : 1);
+                } else if (e.key === 'Escape') {
+                  e.preventDefault();
+                  closeFindBar();
+                }
+              }}
+              placeholder="Find in note..."
+              aria-label="Find in note"
+              className="flex-1 min-w-0 bg-transparent text-xs text-[#1E1A24] dark:text-[#F7EEFC] placeholder:text-[#797487] dark:placeholder:text-[#A39BAC] focus:outline-none"
+            />
+            {findQuery.trim().length > 0 && (
+              <span
+                data-testid="editor-find-count"
+                className={`text-[11px] font-semibold tabular-nums px-1.5 shrink-0 ${
+                  findMatchCount === 0
+                    ? 'text-rose-500 dark:text-rose-400'
+                    : 'text-[#5925DC] dark:text-[#C296FD]'
+                }`}
+              >
+                {formatMatchCounter(activeFindIdx, findMatchCount)}
+              </span>
+            )}
+            <button
+              type="button"
+              data-testid="editor-find-prev-btn"
+              disabled={findMatchCount === 0}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => stepFindMatch(-1)}
+              aria-label="Previous match"
+              title="Previous match (Shift+Enter)"
+              className="w-6 h-6 rounded-md flex items-center justify-center text-[#5925DC] dark:text-[#C296FD] hover:bg-[#F4EBFF] dark:hover:bg-[#2B1E3E] disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer transition-colors shrink-0"
+            >
+              <ChevronUp className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              data-testid="editor-find-next-btn"
+              disabled={findMatchCount === 0}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => stepFindMatch(1)}
+              aria-label="Next match"
+              title="Next match (Enter)"
+              className="w-6 h-6 rounded-md flex items-center justify-center text-[#5925DC] dark:text-[#C296FD] hover:bg-[#F4EBFF] dark:hover:bg-[#2B1E3E] disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer transition-colors shrink-0"
+            >
+              <ChevronDown className="w-3.5 h-3.5" />
+            </button>
+            {findQuery.length > 0 && (
+              <button
+                type="button"
+                data-testid="editor-find-clear-btn"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => {
+                  setFindQuery('');
+                  setActiveFindIdx(0);
+                  findInputRef.current?.focus();
+                }}
+                aria-label="Clear search"
+                title="Clear search"
+                className="text-[10.5px] font-semibold px-1.5 py-0.5 rounded-md text-[#797487] dark:text-[#A39BAC] hover:text-[#1E1A24] dark:hover:text-[#F7EEFC] hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer shrink-0"
+              >
+                Clear
+              </button>
+            )}
+            <button
+              type="button"
+              data-testid="editor-find-close-btn"
+              onClick={closeFindBar}
+              aria-label="Close find bar"
+              title="Close (Esc)"
+              className="w-6 h-6 rounded-md flex items-center justify-center text-[#797487] dark:text-[#A39BAC] hover:text-[#1E1A24] dark:hover:text-[#F7EEFC] hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer transition-colors shrink-0"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
       )}
 
       {showShareModal && (
@@ -3966,10 +4360,43 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
               className="w-full text-2xl sm:text-3xl font-bold text-[#1E1A24] dark:text-[#F7EEFC] placeholder-[#797487]/50 dark:placeholder-[#A39BAC]/50 border-none focus:outline-none focus:ring-0 bg-transparent tracking-tight py-1"
             />
 
-            {/* Last Edited Timestamp with Day, Month, Hour, and Minute */}
-            <div className="flex items-center gap-1.5 text-[11px] text-[#797487] dark:text-[#A39BAC] font-medium -mt-1 select-none">
-              <Clock className="w-3.5 h-3.5 opacity-60 shrink-0" />
-              <span>Edited {formattedLastEdited}</span>
+            {/* Spacious Metadata Row: Last Edited + Word & Letter Counter + Inline Tags Trigger */}
+            <div className="flex items-center justify-between gap-3 pb-2 border-b border-[#EADBFC]/60 dark:border-[#322742]/70 text-[11.5px] text-[#797487] dark:text-[#A39BAC] font-medium -mt-1 select-none">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-y-0.5 sm:gap-x-2 min-w-0 flex-1">
+                <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                  <Clock className="w-3 h-3 opacity-65 shrink-0" />
+                  <span>Edited {formattedLastEdited}</span>
+                </span>
+                <span aria-hidden="true" className="hidden sm:inline opacity-45">•</span>
+                <span
+                  data-testid="note-word-letter-counter"
+                  className="tabular-nums text-[#5925DC] dark:text-[#C296FD] font-semibold whitespace-nowrap"
+                  title="Live word and letter counter"
+                >
+                  {`${wordLetterStats.words} ${wordLetterStats.words === 1 ? 'word' : 'words'} · ${wordLetterStats.letters} ${wordLetterStats.letters === 1 ? 'letter' : 'letters'}`}
+                </span>
+              </div>
+
+              {!isReadOnly && (
+                <button
+                  type="button"
+                  data-testid="editor-meta-tags-btn"
+                  onClick={() => {
+                    setDetailsTitleInput(title);
+                    setDetailsTagsDraft(tags);
+                    setDetailsNewTagInput('');
+                    setShowHandwritingDetailsModal(true);
+                  }}
+                  aria-label="Edit note title and tags"
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-[#E2D6F2] dark:border-[#342848] bg-[#FAF8FD] dark:bg-[#1E1728] text-[11px] font-medium text-[#5925DC] dark:text-[#C296FD] hover:border-[#5925DC]/45 dark:hover:border-[#9D5AF5]/50 transition-colors cursor-pointer shrink-0"
+                  title="Edit title and tags"
+                >
+                  <Tag className="w-3 h-3 opacity-80" />
+                  <span className="truncate max-w-[110px]">
+                    {tags.length > 0 ? `#${tags[0]}${tags.length > 1 ? ` +${tags.length - 1}` : ''}` : 'Add tag'}
+                  </span>
+                </button>
+              )}
             </div>
 
             {/*
@@ -4247,7 +4674,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
             top: `${activeImagePopover.top}px`,
             left: `${activeImagePopover.left}px`,
           }}
-          className="fixed z-50 bg-white/95 dark:bg-[#1B1524]/95 backdrop-blur-md rounded-xl border border-[#5925DC]/40 dark:border-[#9D5AF5]/50 shadow-[0_10px_28px_rgba(89,37,220,0.22)] p-1.5 flex flex-col gap-1 min-w-[138px]"
+          className="fixed z-50 aurora-glass-overlay-tinted rounded-xl p-1.5 flex flex-col gap-1 min-w-[138px]"
           onClick={(e) => e.stopPropagation()}
         >
           <button
@@ -4301,7 +4728,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
             data-testid="editor-highlight-popover"
             role="menu"
             aria-label="Choose text highlight color"
-            className="absolute bottom-full mb-2 left-3 z-50 px-2.5 py-2 rounded-2xl bg-white/95 dark:bg-[#1B1524]/95 backdrop-blur-xl border border-[#EADBFC] dark:border-[#3A2D4D] shadow-[0_14px_34px_rgba(89,37,220,0.22)] dark:shadow-[0_14px_34px_rgba(0,0,0,0.65)] flex items-center gap-2"
+            className="absolute bottom-full mb-2 left-3 z-50 px-2.5 py-2 rounded-2xl aurora-glass-overlay-tinted flex items-center gap-2"
           >
             {NOTE_HIGHLIGHT_COLORS.map((option) => {
               const isActive = activeHighlightColor === option.id;

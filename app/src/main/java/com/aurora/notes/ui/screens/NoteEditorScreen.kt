@@ -48,13 +48,16 @@ import androidx.compose.material.icons.filled.FormatColorReset
 import androidx.compose.material.icons.filled.FormatItalic
 import androidx.compose.material.icons.filled.Highlight
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.OpenInFull
-import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Restore
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Tag
 import androidx.compose.material.icons.filled.Unarchive
@@ -115,12 +118,15 @@ import com.aurora.notes.model.NoteImage
 import com.aurora.notes.model.NoteType
 import com.aurora.notes.model.PageBackground
 import com.aurora.notes.model.StrokeTool
+import com.aurora.notes.ui.components.FrostedGlassVariant
 import com.aurora.notes.ui.components.HandwritingCanvas
 import com.aurora.notes.ui.components.HandwritingToolState
 import com.aurora.notes.ui.components.ReminderPickerDialog
 import com.aurora.notes.ui.components.ShareNoteDialog
+import com.aurora.notes.ui.components.frostedAuroraSurface
 import com.aurora.notes.util.ReminderHelper
 import com.aurora.notes.util.ReminderStatus
+import com.aurora.notes.util.SearchHighlightHelper
 import com.aurora.notes.ui.components.rememberAuroraAdaptiveLayout
 import com.aurora.notes.ui.theme.AuroraDangerRed
 import com.aurora.notes.ui.theme.AuroraRoyalViolet
@@ -970,7 +976,9 @@ private data class RichNoteVisualTransformation(
     val baseOffset: Int = 0,
     val lineAlignments: Map<Int, NoteTextAlign> = emptyMap(),
     val baseLineIndex: Int = 0,
-    val isDarkTheme: Boolean = false
+    val isDarkTheme: Boolean = false,
+    val findQuery: String = "",
+    val activeFindRange: IntRange? = null
 ) : VisualTransformation {
     override fun filter(text: AnnotatedString): TransformedText {
         val raw = text.text
@@ -1148,6 +1156,29 @@ private data class RichNoteVisualTransformation(
                     )
                 }
             }
+
+            if (findQuery.isNotBlank() && len > 0) {
+                val matchBg = if (isDarkTheme) Color(0x5CFACC15) else Color(0x85FDE047)
+                val matchFg = if (isDarkTheme) Color(0xFFFFFBEB) else Color(0xFF1E1A24)
+                val activeBg = if (isDarkTheme) Color(0xEB9D5AF5) else Color(0xD97C3AED)
+                val localMatches = SearchHighlightHelper.findMatchRanges(raw, findQuery)
+                for (range in localMatches) {
+                    val absStart = baseOffset + range.first
+                    val absEnd = baseOffset + range.last
+                    val isActive = activeFindRange != null &&
+                        activeFindRange.first == absStart &&
+                        activeFindRange.last == absEnd
+                    addStyle(
+                        style = SpanStyle(
+                            background = if (isActive) activeBg else matchBg,
+                            color = if (isActive) Color.White else matchFg,
+                            fontWeight = if (isActive) FontWeight.Bold else FontWeight.SemiBold
+                        ),
+                        start = range.first,
+                        end = (range.last + 1).coerceAtMost(len)
+                    )
+                }
+            }
         }
         return TransformedText(annotated, OffsetMapping.Identity)
     }
@@ -1158,6 +1189,7 @@ private data class RichNoteVisualTransformation(
 fun NoteEditorScreen(
     note: Note,
     userTags: List<String> = emptyList(),
+    initialSearchQuery: String = "",
     isMethodLockedInitially: Boolean = true,
     isRevealAnimating: Boolean = false,
     onSaveAndClose: (Note) -> Unit,
@@ -1315,7 +1347,7 @@ fun NoteEditorScreen(
     var activeHighlight by remember { mutableStateOf<NoteHighlightColor?>(null) }
     var showHighlightPopover by remember { mutableStateOf(false) }
     var cardColorId by remember(note.id) { mutableStateOf(note.cardColor) }
-    var showCardColorPopover by remember { mutableStateOf(false) }
+    var showEditorMoreMenu by remember { mutableStateOf(false) }
     val activeCardColorToken = remember(cardColorId) { NoteCardColor.fromId(cardColorId) }
     var reminderAt by remember(note.id) { mutableStateOf(note.reminderAt) }
     var reminderRepeat by remember(note.id) { mutableStateOf(note.reminderRepeat) }
@@ -1958,15 +1990,53 @@ fun NoteEditorScreen(
         PrivateStorageManager.computeWordAndLetterCounts("", bodyValue.text)
     }
 
+    // In-note Find bar state (shared across single-field and image-segmented editors)
+    var showFindBar by remember(note.id) { mutableStateOf(false) }
+    var findQuery by remember(note.id) { mutableStateOf(initialSearchQuery) }
+    var activeFindIdx by remember(note.id) { mutableIntStateOf(0) }
+    val findFocusRequester = remember { FocusRequester() }
+    val findMatchRanges = remember(bodyValue.text, findQuery, showFindBar) {
+        if (!showFindBar || findQuery.isBlank()) {
+            emptyList()
+        } else {
+            SearchHighlightHelper.findMatchRanges(bodyValue.text, findQuery)
+        }
+    }
+    LaunchedEffect(findMatchRanges.size) {
+        if (findMatchRanges.isEmpty()) {
+            activeFindIdx = 0
+        } else if (activeFindIdx >= findMatchRanges.size) {
+            activeFindIdx = 0
+        }
+    }
+    val activeFindRange = remember(findMatchRanges, activeFindIdx) {
+        findMatchRanges.getOrNull(activeFindIdx.coerceIn(0, (findMatchRanges.size - 1).coerceAtLeast(0)))
+    }
+    LaunchedEffect(showFindBar) {
+        if (showFindBar) {
+            runCatching { findFocusRequester.requestFocus() }
+        }
+    }
+
     // Value-based VisualTransformation keeps IME typing 100% lag-free and immediately reflects charSpans & alignment updates
-    val richVisualTransformation = remember(charSpans, detectedBodyLinks, lineAlignments, isAuroraDark) {
+    val richVisualTransformation = remember(
+        charSpans,
+        detectedBodyLinks,
+        lineAlignments,
+        isAuroraDark,
+        showFindBar,
+        findQuery,
+        activeFindRange
+    ) {
         RichNoteVisualTransformation(
             spans = charSpans.toList(),
             links = detectedBodyLinks,
             baseOffset = 0,
             lineAlignments = lineAlignments,
             baseLineIndex = 0,
-            isDarkTheme = isAuroraDark
+            isDarkTheme = isAuroraDark,
+            findQuery = if (showFindBar) findQuery else "",
+            activeFindRange = if (showFindBar) activeFindRange else null
         )
     }
 
@@ -2407,6 +2477,7 @@ fun NoteEditorScreen(
                 val topBarChipBorder = MaterialTheme.colorScheme.outline.copy(
                     alpha = if (isHandwritingMode) 0.58f else 0.5f
                 )
+                Column(modifier = Modifier.fillMaxWidth()) {
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -2450,36 +2521,23 @@ fun NoteEditorScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                if (isHandwritingMode) {
-                                    Surface(
-                                        shape = RoundedCornerShape(8.dp),
-                                        color = topBarChipBg,
-                                        border = BorderStroke(1.dp, topBarChipBorder),
-                                        shadowElevation = 3.dp,
-                                        modifier = Modifier
-                                            .size(30.dp)
-                                            .clickable { handleExitEditor() }
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Icon(
-                                                Icons.AutoMirrored.Filled.ArrowBack,
-                                                contentDescription = "Back",
-                                                tint = MaterialTheme.colorScheme.onSurface,
-                                                modifier = Modifier.size(17.dp)
-                                            )
-                                        }
-                                    }
-                                } else {
-                                    IconButton(
-                                        onClick = { handleExitEditor() },
-                                        modifier = Modifier.size(32.dp)
-                                    ) {
-                                        Icon(
-                                            Icons.AutoMirrored.Filled.ArrowBack,
-                                            contentDescription = "Back",
-                                            modifier = Modifier.size(18.dp)
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .size(32.dp)
+                                        .frostedAuroraSurface(
+                                            shape = RoundedCornerShape(9.dp),
+                                            variant = FrostedGlassVariant.NEUTRAL,
+                                            useBackdropBlur = isHandwritingMode
                                         )
-                                    }
+                                        .clickable { handleExitEditor() }
+                                ) {
+                                    Icon(
+                                        Icons.AutoMirrored.Filled.ArrowBack,
+                                        contentDescription = "Back",
+                                        tint = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.size(17.dp)
+                                    )
                                 }
 
                                 if (isHandwritingMode && !isReadOnly) {
@@ -2546,63 +2604,40 @@ fun NoteEditorScreen(
                                         }
                                     }
                                 } else {
-                                    Surface(
-                                        shape = RoundedCornerShape(8.dp),
-                                        color = MaterialTheme.colorScheme.background,
-                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
-                                        modifier = Modifier.clickable {
-                                            renameTitleInput = title
-                                            showRenameTitleDialog = true
-                                        }
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Icon(
-                                                Icons.Default.Edit,
-                                                contentDescription = "Edit title and tags",
-                                                tint = AuroraRoyalViolet,
-                                                modifier = Modifier.size(12.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(3.dp))
-                                            Text(
-                                                text = if (tags.isNotEmpty()) "#${tags.first().take(10)}" else "Edit",
-                                                maxLines = 1,
-                                                style = MaterialTheme.typography.labelSmall.copy(
-                                                    fontWeight = FontWeight.Bold,
-                                                    fontSize = 10.5.sp
-                                                )
-                                            )
-                                        }
-                                    }
-
-                                    // Compact Live Word & Letter Counter Pill on Top of Note Editor
-                                    Surface(
-                                        shape = RoundedCornerShape(8.dp),
-                                        color = AuroraRoyalViolet.copy(alpha = 0.10f),
-                                        border = BorderStroke(1.dp, AuroraRoyalViolet.copy(alpha = 0.28f))
-                                    ) {
-                                        Text(
-                                            text = "${wordLetterStats.words}w • ${wordLetterStats.letters}l",
-                                            maxLines = 1,
-                                            softWrap = false,
-                                            style = MaterialTheme.typography.labelSmall.copy(
-                                                fontWeight = FontWeight.SemiBold,
-                                                fontSize = 10.5.sp,
-                                                color = AuroraRoyalViolet
-                                            ),
-                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
-                                        )
-                                    }
+                                    // Text-note Edit/Tags and Word/Letter counter now live in the spacious metadata row below the title.
                                 }
                             }
 
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         if (isReadOnly) {
+                            if (!isHandwritingMode) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .size(28.dp)
+                                        .frostedAuroraSurface(
+                                            shape = RoundedCornerShape(8.dp),
+                                            variant = if (showFindBar) FrostedGlassVariant.TINTED else FrostedGlassVariant.NEUTRAL,
+                                            useBackdropBlur = false
+                                        )
+                                        .clickable {
+                                            if (!showFindBar && findQuery.isBlank()) {
+                                                findQuery = initialSearchQuery
+                                            }
+                                            showFindBar = !showFindBar
+                                        }
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Search,
+                                        contentDescription = "Find in note",
+                                        tint = AuroraRoyalViolet,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                }
+                            }
                             if (isTrashedReadOnly) {
                                 if (onRestoreFromTrash != null) {
                                     Surface(
@@ -2740,133 +2775,280 @@ fun NoteEditorScreen(
                                 }
                             }
                         } else {
-                            // Reminder Picker Button
+                            // Undo Button (32dp frosted glass control)
+                            val canUndo = if (isHandwritingMode) inkUndoStack.isNotEmpty() else undoStack.isNotEmpty()
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .frostedAuroraSurface(
+                                        shape = RoundedCornerShape(9.dp),
+                                        variant = FrostedGlassVariant.NEUTRAL,
+                                        useBackdropBlur = isHandwritingMode
+                                    )
+                                    .clickable(enabled = canUndo) {
+                                        if (isHandwritingMode) performInkUndo() else performUndo()
+                                    }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.Undo,
+                                    contentDescription = "Undo",
+                                    modifier = Modifier.size(16.dp),
+                                    tint = if (canUndo) {
+                                        AuroraRoyalViolet
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.30f)
+                                    }
+                                )
+                            }
+
+                            // Redo Button (32dp frosted glass control)
+                            val canRedo = if (isHandwritingMode) inkRedoStack.isNotEmpty() else redoStack.isNotEmpty()
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .frostedAuroraSurface(
+                                        shape = RoundedCornerShape(9.dp),
+                                        variant = FrostedGlassVariant.NEUTRAL,
+                                        useBackdropBlur = isHandwritingMode
+                                    )
+                                    .clickable(enabled = canRedo) {
+                                        if (isHandwritingMode) performInkRedo() else performRedo()
+                                    }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.Redo,
+                                    contentDescription = "Redo",
+                                    modifier = Modifier.size(16.dp),
+                                    tint = if (canRedo) {
+                                        AuroraRoyalViolet
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.30f)
+                                    }
+                                )
+                            }
+
+                            if (isHandwritingMode) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .size(32.dp)
+                                        .frostedAuroraSurface(
+                                            shape = RoundedCornerShape(9.dp),
+                                            variant = FrostedGlassVariant.NEUTRAL,
+                                            useBackdropBlur = true
+                                        )
+                                        .clickable { isFullscreenFocus = !isFullscreenFocus }
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.OpenInFull,
+                                        contentDescription = "Fullscreen Focus",
+                                        tint = AuroraRoyalViolet,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+
+                            // Overflow Menu: Title & Tags, Find in Note, Reminder, Share, Note Color
                             val reminderStatus = remember(reminderAt) { ReminderHelper.getStatus(reminderAt) }
                             val reminderTint = when (reminderStatus) {
                                 ReminderStatus.OVERDUE -> AuroraDangerRed
                                 else -> AuroraRoyalViolet
                             }
-                            if (isHandwritingMode) {
-                                Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = topBarChipBg,
-                                    border = BorderStroke(
-                                        1.dp,
-                                        if (reminderAt != null) reminderTint else topBarChipBorder
-                                    ),
-                                    shadowElevation = 3.dp,
+                            Box {
+                                Box(
+                                    contentAlignment = Alignment.Center,
                                     modifier = Modifier
-                                        .size(28.dp)
-                                        .clickable { showReminderDialog = true }
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = if (reminderStatus == ReminderStatus.OVERDUE) {
-                                                Icons.Default.NotificationsActive
-                                            } else {
-                                                Icons.Default.Notifications
-                                            },
-                                            contentDescription = "Set Reminder",
-                                            tint = reminderTint,
-                                            modifier = Modifier.size(15.dp)
+                                        .size(32.dp)
+                                        .frostedAuroraSurface(
+                                            shape = RoundedCornerShape(9.dp),
+                                            variant = if (showEditorMoreMenu) FrostedGlassVariant.TINTED else FrostedGlassVariant.NEUTRAL,
+                                            useBackdropBlur = isHandwritingMode
                                         )
-                                    }
-                                }
-                            } else {
-                                IconButton(
-                                    onClick = { showReminderDialog = true },
-                                    modifier = Modifier.size(30.dp)
+                                        .clickable { showEditorMoreMenu = !showEditorMoreMenu }
                                 ) {
                                     Icon(
-                                        imageVector = if (reminderStatus == ReminderStatus.OVERDUE) {
-                                            Icons.Default.NotificationsActive
-                                        } else {
-                                            Icons.Default.Notifications
-                                        },
-                                        contentDescription = "Set Reminder",
-                                        tint = reminderTint,
-                                        modifier = Modifier.size(18.dp)
+                                        imageVector = Icons.Default.MoreVert,
+                                        contentDescription = "More options",
+                                        tint = if (showEditorMoreMenu) AuroraRoyalViolet else MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.size(17.dp)
                                     )
-                                }
-                            }
-
-                            // Card Color Palette Picker (popover anchored cleanly to button)
-                            Box {
-                                if (isHandwritingMode) {
-                                    Surface(
-                                        shape = RoundedCornerShape(8.dp),
-                                        color = topBarChipBg,
-                                        border = BorderStroke(
-                                            1.dp,
-                                            if (activeCardColorToken != NoteCardColor.DEFAULT || showCardColorPopover) AuroraRoyalViolet else topBarChipBorder
-                                        ),
-                                        shadowElevation = 3.dp,
-                                        modifier = Modifier
-                                            .size(28.dp)
-                                            .clickable { showCardColorPopover = !showCardColorPopover }
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Icon(
-                                                imageVector = Icons.Default.Palette,
-                                                contentDescription = "Note Color",
-                                                tint = AuroraRoyalViolet,
-                                                modifier = Modifier.size(15.dp)
-                                            )
-                                        }
-                                    }
-                                } else {
-                                    IconButton(
-                                        onClick = { showCardColorPopover = !showCardColorPopover },
-                                        modifier = Modifier.size(28.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Palette,
-                                            contentDescription = "Note Color",
-                                            tint = if (activeCardColorToken != NoteCardColor.DEFAULT || showCardColorPopover) {
-                                                AuroraRoyalViolet
-                                            } else {
-                                                AuroraRoyalViolet.copy(alpha = 0.85f)
-                                            },
-                                            modifier = Modifier.size(16.dp)
+                                    if (reminderAt != null) {
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.TopEnd)
+                                                .padding(6.dp)
+                                                .size(6.dp)
+                                                .clip(CircleShape)
+                                                .background(reminderTint)
                                         )
                                     }
                                 }
 
                                 DropdownMenu(
-                                    expanded = showCardColorPopover,
-                                    onDismissRequest = { showCardColorPopover = false }
+                                    expanded = showEditorMoreMenu,
+                                    onDismissRequest = { showEditorMoreMenu = false }
                                 ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        NoteCardColor.entries.forEach { option ->
-                                            val isSelected = activeCardColorToken == option
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(28.dp)
-                                                    .clip(CircleShape)
-                                                    .background(option.swatchColor(isAuroraDark))
-                                                    .border(
-                                                        width = if (isSelected) 2.dp else 1.dp,
-                                                        color = if (isSelected) AuroraRoyalViolet else option.cardBorder(isAuroraDark),
-                                                        shape = CircleShape
-                                                    )
-                                                    .clickable {
-                                                        cardColorId = option.id
-                                                        showCardColorPopover = false
-                                                        markNoteDirty()
-                                                    },
-                                                contentAlignment = Alignment.Center
+                                    DropdownMenuItem(
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = Icons.Default.Edit,
+                                                contentDescription = null,
+                                                tint = AuroraRoyalViolet,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        },
+                                        text = {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
                                             ) {
-                                                if (isSelected) {
-                                                    Icon(
-                                                        imageVector = Icons.Default.Check,
-                                                        contentDescription = option.label,
-                                                        tint = if (isAuroraDark) Color.White else AuroraRoyalViolet,
-                                                        modifier = Modifier.size(14.dp)
+                                                Text("Title & tags", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                                                if (tags.isNotEmpty()) {
+                                                    Spacer(modifier = Modifier.width(12.dp))
+                                                    Text(
+                                                        text = "#${tags.first().take(10)}",
+                                                        fontSize = 11.sp,
+                                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
                                                     )
+                                                }
+                                            }
+                                        },
+                                        onClick = {
+                                            showEditorMoreMenu = false
+                                            renameTitleInput = title
+                                            showRenameTitleDialog = true
+                                        }
+                                    )
+
+                                    if (!isHandwritingMode) {
+                                        DropdownMenuItem(
+                                            leadingIcon = {
+                                                Icon(
+                                                    imageVector = Icons.Default.Search,
+                                                    contentDescription = null,
+                                                    tint = AuroraRoyalViolet,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            },
+                                            text = {
+                                                Text(
+                                                    text = if (showFindBar) "Hide find" else "Find in note",
+                                                    fontSize = 13.sp,
+                                                    fontWeight = FontWeight.Medium
+                                                )
+                                            },
+                                            onClick = {
+                                                showEditorMoreMenu = false
+                                                if (!showFindBar && findQuery.isBlank()) {
+                                                    findQuery = initialSearchQuery
+                                                }
+                                                showFindBar = !showFindBar
+                                            }
+                                        )
+                                    }
+
+                                    DropdownMenuItem(
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = if (reminderStatus == ReminderStatus.OVERDUE) {
+                                                    Icons.Default.NotificationsActive
+                                                } else {
+                                                    Icons.Default.Notifications
+                                                },
+                                                contentDescription = null,
+                                                tint = reminderTint,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        },
+                                        text = {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text("Reminder", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                                                if (reminderAt != null) {
+                                                    Spacer(modifier = Modifier.width(12.dp))
+                                                    Text(
+                                                        text = ReminderHelper.formatShortLabel(reminderAt!!),
+                                                        fontSize = 11.sp,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = reminderTint
+                                                    )
+                                                }
+                                            }
+                                        },
+                                        onClick = {
+                                            showEditorMoreMenu = false
+                                            showReminderDialog = true
+                                        }
+                                    )
+
+                                    DropdownMenuItem(
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = Icons.Default.Share,
+                                                contentDescription = null,
+                                                tint = AuroraRoyalViolet,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        },
+                                        text = {
+                                            Text("Share or export", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                                        },
+                                        onClick = {
+                                            showEditorMoreMenu = false
+                                            showShareDialog = true
+                                        }
+                                    )
+
+                                    HorizontalDivider(
+                                        modifier = Modifier.padding(vertical = 4.dp),
+                                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+                                    )
+
+                                    Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
+                                        Text(
+                                            text = "NOTE COLOR",
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
+                                            modifier = Modifier.padding(bottom = 8.dp)
+                                        )
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            NoteCardColor.entries.forEach { option ->
+                                                val isSelected = activeCardColorToken == option
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(26.dp)
+                                                        .clip(CircleShape)
+                                                        .background(option.swatchColor(isAuroraDark))
+                                                        .border(
+                                                            width = if (isSelected) 2.dp else 1.dp,
+                                                            color = if (isSelected) AuroraRoyalViolet else option.cardBorder(isAuroraDark),
+                                                            shape = CircleShape
+                                                        )
+                                                        .clickable {
+                                                            cardColorId = option.id
+                                                            showEditorMoreMenu = false
+                                                            markNoteDirty()
+                                                        },
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    if (isSelected) {
+                                                        Icon(
+                                                            imageVector = Icons.Default.Check,
+                                                            contentDescription = option.label,
+                                                            tint = if (isAuroraDark) Color.White else AuroraRoyalViolet,
+                                                            modifier = Modifier.size(13.dp)
+                                                        )
+                                                    }
                                                 }
                                             }
                                         }
@@ -2874,124 +3056,10 @@ fun NoteEditorScreen(
                                 }
                             }
 
-                            if (isHandwritingMode) {
-                                Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = topBarChipBg,
-                                    border = BorderStroke(1.dp, topBarChipBorder),
-                                    shadowElevation = 3.dp,
-                                    modifier = Modifier
-                                        .size(28.dp)
-                                        .clickable { showShareDialog = true }
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = Icons.Default.Share,
-                                            contentDescription = "Share Note",
-                                            tint = AuroraRoyalViolet,
-                                            modifier = Modifier.size(15.dp)
-                                        )
-                                    }
-                                }
-                            } else {
-                                IconButton(
-                                    onClick = { showShareDialog = true },
-                                    modifier = Modifier.size(28.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Share,
-                                        contentDescription = "Share Note",
-                                        tint = AuroraRoyalViolet,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                            }
-
-                            if (isHandwritingMode) {
-                                Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = topBarChipBg,
-                                    border = BorderStroke(1.dp, topBarChipBorder),
-                                    shadowElevation = 3.dp,
-                                    modifier = Modifier
-                                        .size(28.dp)
-                                        .clickable { isFullscreenFocus = !isFullscreenFocus }
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = Icons.Default.OpenInFull,
-                                            contentDescription = "Fullscreen Focus",
-                                            tint = AuroraRoyalViolet,
-                                            modifier = Modifier.size(15.dp)
-                                        )
-                                    }
-                                }
-                            }
-
-                            // Undo Button (right before Redo & Save)
-                            val canUndo = if (isHandwritingMode) inkUndoStack.isNotEmpty() else undoStack.isNotEmpty()
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = topBarChipBg,
-                                border = BorderStroke(
-                                    1.dp,
-                                    MaterialTheme.colorScheme.outline.copy(alpha = if (canUndo) 0.58f else 0.30f)
-                                ),
-                                shadowElevation = if (isHandwritingMode) 3.dp else 0.dp,
-                                modifier = Modifier
-                                    .size(28.dp)
-                                    .clickable(enabled = canUndo) {
-                                        if (isHandwritingMode) performInkUndo() else performUndo()
-                                    }
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.Undo,
-                                        contentDescription = "Undo",
-                                        modifier = Modifier.size(15.dp),
-                                        tint = if (canUndo) {
-                                            AuroraRoyalViolet
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.30f)
-                                        }
-                                    )
-                                }
-                            }
-
-                            // Redo Button (right before Save)
-                            val canRedo = if (isHandwritingMode) inkRedoStack.isNotEmpty() else redoStack.isNotEmpty()
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = topBarChipBg,
-                                border = BorderStroke(
-                                    1.dp,
-                                    MaterialTheme.colorScheme.outline.copy(alpha = if (canRedo) 0.58f else 0.30f)
-                                ),
-                                shadowElevation = if (isHandwritingMode) 3.dp else 0.dp,
-                                modifier = Modifier
-                                    .size(28.dp)
-                                    .clickable(enabled = canRedo) {
-                                        if (isHandwritingMode) performInkRedo() else performRedo()
-                                    }
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.Redo,
-                                        contentDescription = "Redo",
-                                        modifier = Modifier.size(15.dp),
-                                        tint = if (canRedo) {
-                                            AuroraRoyalViolet
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.30f)
-                                        }
-                                    )
-                                }
-                            }
-
                             // Checkmark Icon Button: saves note in place without popup, closes keyboard, stays in editor,
                             // and turns green after saving until the user changes something in the note.
                             Surface(
-                                shape = RoundedCornerShape(8.dp),
+                                shape = RoundedCornerShape(9.dp),
                                 color = if (isSavedClean) {
                                     Color(0xFF10B981).copy(alpha = 0.14f)
                                 } else {
@@ -3004,14 +3072,14 @@ fun NoteEditorScreen(
                                 },
                                 shadowElevation = if (isHandwritingMode) 3.dp else 0.dp,
                                 modifier = Modifier
-                                    .size(30.dp)
+                                    .size(32.dp)
                                     .clickable(enabled = !isSavedClean) { handleSaveStayInEditor() }
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
                                         Icons.Default.Check,
                                         contentDescription = if (isSavedClean) "Saved" else "Save Note",
-                                        modifier = Modifier.size(16.dp),
+                                        modifier = Modifier.size(17.dp),
                                         tint = if (isSavedClean) {
                                             Color(0xFF10B981)
                                         } else {
@@ -3019,6 +3087,124 @@ fun NoteEditorScreen(
                                         }
                                     )
                                 }
+                            }
+                        }
+                    }
+                }
+                }
+                if (showFindBar && !isHandwritingMode) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = if (adaptive.isTablet) 20.dp else 10.dp, vertical = 6.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .widthIn(max = 720.dp)
+                                .frostedAuroraSurface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    variant = FrostedGlassVariant.NEUTRAL,
+                                    useBackdropBlur = true
+                                )
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Search,
+                                contentDescription = null,
+                                tint = AuroraRoyalViolet,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Box(
+                                modifier = Modifier.weight(1f),
+                                contentAlignment = Alignment.CenterStart
+                            ) {
+                                if (findQuery.isEmpty()) {
+                                    Text(
+                                        text = "Find in note...",
+                                        fontSize = 13.sp,
+                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
+                                        maxLines = 1
+                                    )
+                                }
+                                BasicTextField(
+                                    value = findQuery,
+                                    onValueChange = {
+                                        findQuery = it
+                                        activeFindIdx = 0
+                                    },
+                                    singleLine = true,
+                                    cursorBrush = SolidColor(AuroraRoyalViolet),
+                                    textStyle = MaterialTheme.typography.bodySmall.copy(
+                                        fontSize = 13.sp,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .focusRequester(findFocusRequester)
+                                )
+                            }
+                            if (findQuery.isNotBlank()) {
+                                Text(
+                                    text = SearchHighlightHelper.formatMatchCounter(
+                                        activeFindIdx,
+                                        findMatchRanges.size
+                                    ),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (findMatchRanges.isEmpty()) AuroraDangerRed else AuroraRoyalViolet,
+                                    maxLines = 1
+                                )
+                            }
+                            IconButton(
+                                enabled = findMatchRanges.isNotEmpty(),
+                                onClick = {
+                                    activeFindIdx = SearchHighlightHelper.stepMatchIndex(
+                                        activeFindIdx,
+                                        findMatchRanges.size,
+                                        -1
+                                    )
+                                },
+                                modifier = Modifier.size(26.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.KeyboardArrowUp,
+                                    contentDescription = "Previous match",
+                                    tint = if (findMatchRanges.isNotEmpty()) AuroraRoyalViolet else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            IconButton(
+                                enabled = findMatchRanges.isNotEmpty(),
+                                onClick = {
+                                    activeFindIdx = SearchHighlightHelper.stepMatchIndex(
+                                        activeFindIdx,
+                                        findMatchRanges.size,
+                                        1
+                                    )
+                                },
+                                modifier = Modifier.size(26.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.KeyboardArrowDown,
+                                    contentDescription = "Next match",
+                                    tint = if (findMatchRanges.isNotEmpty()) AuroraRoyalViolet else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            IconButton(
+                                onClick = { showFindBar = false },
+                                modifier = Modifier.size(26.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = "Close find bar",
+                                    tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
+                                    modifier = Modifier.size(16.dp)
+                                )
                             }
                         }
                     }
@@ -4104,29 +4290,96 @@ fun NoteEditorScreen(
                         .padding(top = 8.dp, bottom = 4.dp)
                 )
 
-                // Last Edited Timestamp with Day, Month, Hour, and Minute
+                // Spacious Metadata Row: Last Edited + Word/Letter Counter + Inline Tag Trigger
                 val editorDateFormat = remember { SimpleDateFormat("MMM d, h:mm a", Locale.US) }
                 val formattedLastEdited = remember(displayedUpdatedAt) {
                     editorDateFormat.format(Date(displayedUpdatedAt))
                 }
+                val wordLabel = if (wordLetterStats.words == 1) "word" else "words"
+                val letterLabel = if (wordLetterStats.letters == 1) "letter" else "letters"
                 Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(bottom = 6.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 2.dp, bottom = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Schedule,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f),
-                        modifier = Modifier.size(12.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = "Edited $formattedLastEdited",
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Default.Schedule,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f),
+                                modifier = Modifier.size(12.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "Edited $formattedLastEdited",
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    fontSize = 11.5.sp,
+                                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.62f)
+                                ),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Text(
+                            text = "${wordLetterStats.words} $wordLabel · ${wordLetterStats.letters} $letterLabel",
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = AuroraRoyalViolet
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
-                    )
+                    }
+
+                    if (!isReadOnly) {
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Surface(
+                            shape = RoundedCornerShape(7.dp),
+                            color = if (isAuroraDark) Color(0xFF1E1728) else Color(0xFFFAF8FD),
+                            border = BorderStroke(
+                                1.dp,
+                                if (isAuroraDark) Color(0xFF342848) else Color(0xFFE2D6F2)
+                            ),
+                            modifier = Modifier.clickable {
+                                renameTitleInput = title
+                                showRenameTitleDialog = true
+                            }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Tag,
+                                    contentDescription = "Edit title and tags",
+                                    tint = AuroraRoyalViolet,
+                                    modifier = Modifier.size(12.dp)
+                                )
+                                Text(
+                                    text = if (tags.isNotEmpty()) {
+                                        "#${tags.first().take(12)}${if (tags.size > 1) " +${tags.size - 1}" else ""}"
+                                    } else {
+                                        "Add tag"
+                                    },
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = FontWeight.Medium,
+                                        fontSize = 11.sp,
+                                        color = if (isAuroraDark) Color(0xFFC296FD) else AuroraRoyalViolet
+                                    )
+                                )
+                            }
+                        }
+                    }
                 }
 
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f), thickness = 0.8.dp)
@@ -4582,14 +4835,26 @@ fun NoteEditorScreen(
                             val segBaseLineIndex = remember(bodyValue.text, segStartOffset) {
                                 getLineIndexAtOffset(bodyValue.text, segStartOffset.coerceIn(0, bodyValue.text.length))
                             }
-                            val segVisualTransformation = remember(charSpans, detectedBodyLinks, segStartOffset, lineAlignments, segBaseLineIndex, isAuroraDark) {
+                            val segVisualTransformation = remember(
+                                charSpans,
+                                detectedBodyLinks,
+                                segStartOffset,
+                                lineAlignments,
+                                segBaseLineIndex,
+                                isAuroraDark,
+                                showFindBar,
+                                findQuery,
+                                activeFindRange
+                            ) {
                                 RichNoteVisualTransformation(
                                     spans = charSpans.toList(),
                                     links = detectedBodyLinks,
                                     baseOffset = segStartOffset,
                                     lineAlignments = lineAlignments,
                                     baseLineIndex = segBaseLineIndex,
-                                    isDarkTheme = isAuroraDark
+                                    isDarkTheme = isAuroraDark,
+                                    findQuery = if (showFindBar) findQuery else "",
+                                    activeFindRange = if (showFindBar) activeFindRange else null
                                 )
                             }
                             var segLayoutResult by remember(note.id, segIdx, noteImages.size) {

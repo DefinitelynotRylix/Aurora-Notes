@@ -54,6 +54,7 @@ import com.aurora.notes.util.PrivateStorageManager
 import com.aurora.notes.util.ReminderHelper
 import com.aurora.notes.util.ReminderRepeat
 import com.aurora.notes.util.ReminderStatus
+import com.aurora.notes.util.SearchHighlightHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
@@ -132,6 +133,7 @@ fun NoteCard(
     isSelected: Boolean = false,
     onLongClick: (() -> Unit)? = null,
     inkPreview: InkNotePreviewTuple? = null,
+    searchQuery: String = "",
     modifier: Modifier = Modifier
 ) {
     val currentOnClick by rememberUpdatedState(onClick)
@@ -146,6 +148,12 @@ fun NoteCard(
     }
 
     val isDarkTheme = LocalAuroraDarkTheme.current
+    val searchHighlightBg = remember(isDarkTheme) {
+        if (isDarkTheme) Color(0x57FACC15) else Color(0x94FDE047)
+    }
+    val searchHighlightFg = remember(isDarkTheme) {
+        if (isDarkTheme) Color(0xFFFFFBEB) else Color(0xFF1E1A24)
+    }
     val cardColorToken = remember(note.cardColor) { NoteCardColor.fromId(note.cardColor) }
     val defaultOutlineColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)
     val defaultSurfaceColor = MaterialTheme.colorScheme.surface
@@ -212,8 +220,17 @@ fun NoteCard(
                         Spacer(modifier = Modifier.width(6.dp))
                     }
 
+                    val titleDisplay = if (note.title.isNotBlank()) note.title else "Untitled Note"
+                    val highlightedTitle = remember(titleDisplay, searchQuery, searchHighlightBg, searchHighlightFg) {
+                        SearchHighlightHelper.buildHighlightedAnnotatedString(
+                            text = titleDisplay,
+                            query = searchQuery,
+                            matchBackground = searchHighlightBg,
+                            matchTextColor = searchHighlightFg
+                        )
+                    }
                     Text(
-                        text = if (note.title.isNotBlank()) note.title else "Untitled Note",
+                        text = highlightedTitle,
                         style = MaterialTheme.typography.titleMedium.copy(
                             fontWeight = FontWeight.Bold,
                             fontSize = 15.sp
@@ -296,8 +313,13 @@ fun NoteCard(
 
             // Body Preview (with purple link highlighting)
             if (plainTextPreview.isNotBlank()) {
-                val annotatedPreview = remember(plainTextPreview) {
-                    LinkHelper.buildLinkAnnotatedString(plainTextPreview)
+                val annotatedPreview = remember(plainTextPreview, searchQuery, searchHighlightBg, searchHighlightFg) {
+                    SearchHighlightHelper.applyHighlightsToAnnotatedString(
+                        base = LinkHelper.buildLinkAnnotatedString(plainTextPreview),
+                        query = searchQuery,
+                        matchBackground = searchHighlightBg,
+                        matchTextColor = searchHighlightFg
+                    )
                 }
                 Text(
                     text = annotatedPreview,
@@ -497,8 +519,13 @@ fun NoteCard(
                                 )
                             }
                             Spacer(modifier = Modifier.width(6.dp))
-                            val checklistAnnotated = remember(item.text) {
-                                LinkHelper.buildLinkAnnotatedString(item.text.take(140))
+                            val checklistAnnotated = remember(item.text, searchQuery, searchHighlightBg, searchHighlightFg) {
+                                SearchHighlightHelper.applyHighlightsToAnnotatedString(
+                                    base = LinkHelper.buildLinkAnnotatedString(item.text.take(140)),
+                                    query = searchQuery,
+                                    matchBackground = searchHighlightBg,
+                                    matchTextColor = searchHighlightFg
+                                )
                             }
                             Text(
                                 text = checklistAnnotated,
@@ -579,8 +606,17 @@ fun NoteCard(
                                 }
                             )
                         ) {
+                            val tagText = "#$tag"
+                            val highlightedTag = remember(tagText, searchQuery, searchHighlightBg, searchHighlightFg) {
+                                SearchHighlightHelper.buildHighlightedAnnotatedString(
+                                    text = tagText,
+                                    query = searchQuery,
+                                    matchBackground = searchHighlightBg,
+                                    matchTextColor = searchHighlightFg
+                                )
+                            }
                             Text(
-                                text = "#$tag",
+                                text = highlightedTag,
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.SemiBold,

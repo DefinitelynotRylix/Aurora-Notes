@@ -182,7 +182,24 @@ export default function App() {
     };
   }, []);
 
+  const clearAllTabExitTimers = () => {
+    const timers = tabExitTimersRef.current;
+    (Object.keys(timers) as ActiveTab[]).forEach((k) => {
+      const id = timers[k];
+      if (typeof id === 'number') {
+        window.clearTimeout(id);
+        delete timers[k];
+      }
+    });
+  };
+
   const handleSelectNavTab = (nextTab: ActiveTab) => {
+    if (pillScrubRafRef.current !== null) {
+      cancelAnimationFrame(pillScrubRafRef.current);
+      pillScrubRafRef.current = null;
+    }
+    pillScrubCurrentPosRef.current = null;
+    pillScrubTargetPosRef.current = null;
     if (swipeSettleRafRef.current !== null) {
       cancelAnimationFrame(swipeSettleRafRef.current);
       swipeSettleRafRef.current = null;
@@ -216,9 +233,14 @@ export default function App() {
 
   // Interactive finger-tracking horizontal swiping across menus (Notes <-> Archive <-> Trash <-> Settings)
   // Reveals the adjacent preloaded page side-by-side in real time and moves the bottom purple pill in lockstep.
+  const mainContainerRef = useRef<HTMLElement | null>(null);
   const tabPanelRefs = useRef<Array<HTMLElement | null>>([null, null, null, null]);
   const liquidNavbarSwipeSyncRef = useRef<((pos: number | null, releaseTargetIndex?: number) => void) | null>(null);
   const swipeSettleRafRef = useRef<number | null>(null);
+  const pillScrubRafRef = useRef<number | null>(null);
+  const pillScrubCurrentPosRef = useRef<number | null>(null);
+  const pillScrubTargetPosRef = useRef<number | null>(null);
+  const pillScrubLastHoveredIndexRef = useRef<number | null>(null);
   const mainSwipeRef = useRef<{
     pointerId: number;
     startX: number;
@@ -246,10 +268,15 @@ export default function App() {
       panel.style.visibility = '';
       panel.style.zIndex = '';
       delete panel.dataset.swiping;
+      delete panel.dataset.scrubbing;
     }
   };
 
-  const applyInteractivePanelTransforms = (continuousPagePos: number, viewportWidth: number) => {
+  const applyInteractivePanelTransforms = (
+    continuousPagePos: number,
+    viewportWidth: number,
+    straightSlide: boolean = false
+  ) => {
     const width = Math.max(1, viewportWidth);
     for (let i = 0; i < tabOrder.length; i++) {
       const panel = tabPanelRefs.current[i];
@@ -257,11 +284,17 @@ export default function App() {
       const offsetPages = i - continuousPagePos;
       if (Math.abs(offsetPages) < 1.02) {
         const tx = offsetPages * width;
-        const s = 1 - 0.014 * Math.min(1, Math.abs(offsetPages));
         panel.style.transition = 'none';
         panel.style.visibility = 'visible';
         panel.style.opacity = '1';
-        panel.style.transform = `translate3d(${tx.toFixed(1)}px, 0, 0) scale(${s.toFixed(4)})`;
+        if (straightSlide) {
+          panel.style.transform = `translate3d(${tx.toFixed(1)}px, 0, 0)`;
+          panel.dataset.scrubbing = 'true';
+        } else {
+          const s = 1 - 0.014 * Math.min(1, Math.abs(offsetPages));
+          panel.style.transform = `translate3d(${tx.toFixed(1)}px, 0, 0) scale(${s.toFixed(4)})`;
+          delete panel.dataset.scrubbing;
+        }
         panel.style.zIndex = Math.abs(offsetPages) < 0.5 ? '11' : '10';
         panel.dataset.swiping = 'true';
       } else {
@@ -271,14 +304,132 @@ export default function App() {
         panel.style.transform = `translate3d(${(offsetPages > 0 ? width : -width).toFixed(1)}px, 0, 0)`;
         panel.style.zIndex = '0';
         delete panel.dataset.swiping;
+        delete panel.dataset.scrubbing;
       }
     }
+  };
+
+  const handlePillScrub = (pos: number | null, releaseTargetIndex?: number) => {
+    const getWidth = () =>
+      mainContainerRef.current?.clientWidth ||
+      (typeof window !== 'undefined' ? window.innerWidth : 1024);
+
+    if (pos !== null) {
+      if (swipeSettleRafRef.current !== null) {
+        cancelAnimationFrame(swipeSettleRafRef.current);
+        swipeSettleRafRef.current = null;
+      }
+      clearAllTabExitTimers();
+      if (exitingTabs.length > 0) {
+        setExitingTabs([]);
+      }
+      if (!secondaryTabsReady) {
+        setSecondaryTabsReady(true);
+      }
+
+      const clampedPos = Math.max(0, Math.min(tabOrder.length - 1, pos));
+      const hoveredIdx = Math.max(0, Math.min(tabOrder.length - 1, Math.round(clampedPos)));
+      if (pillScrubCurrentPosRef.current === null) {
+        pillScrubCurrentPosRef.current = activeTabIndex;
+        pillScrubTargetPosRef.current = activeTabIndex;
+        pillScrubLastHoveredIndexRef.current = activeTabIndex;
+        applyInteractivePanelTransforms(activeTabIndex, getWidth(), true);
+      }
+
+      if (hoveredIdx !== pillScrubLastHoveredIndexRef.current) {
+        const startPos = pillScrubCurrentPosRef.current;
+        pillScrubLastHoveredIndexRef.current = hoveredIdx;
+        pillScrubTargetPosRef.current = hoveredIdx;
+        setSelectedNoteIds([]);
+        setExitingTabs([]);
+        setActiveTab(tabOrder[hoveredIdx]);
+
+        if (pillScrubRafRef.current !== null) {
+          cancelAnimationFrame(pillScrubRafRef.current);
+        }
+        const dist = Math.abs(hoveredIdx - startPos);
+        const durationMs = Math.round(150 + Math.min(1.5, dist) * 45);
+        const startTime = performance.now();
+        const width = getWidth();
+
+        const stepSnapSlide = (now: number) => {
+          const t = Math.min(1, (now - startTime) / durationMs);
+          // Crisp fast ease-out straight slide with a smooth settle at each menu
+          const eased = 1 - Math.pow(1 - t, 3);
+          const next = startPos + (hoveredIdx - startPos) * eased;
+          pillScrubCurrentPosRef.current = next;
+          applyInteractivePanelTransforms(next, width, true);
+          if (t < 1) {
+            pillScrubRafRef.current = requestAnimationFrame(stepSnapSlide);
+          } else {
+            pillScrubCurrentPosRef.current = hoveredIdx;
+            applyInteractivePanelTransforms(hoveredIdx, width, true);
+            pillScrubRafRef.current = null;
+          }
+        };
+        pillScrubRafRef.current = requestAnimationFrame(stepSnapSlide);
+      }
+      return;
+    }
+
+    // Release from hold-drag scrubbing: finish any in-flight snappy slide straight to landedIndex
+    if (pillScrubRafRef.current !== null) {
+      cancelAnimationFrame(pillScrubRafRef.current);
+      pillScrubRafRef.current = null;
+    }
+    const targetIdx =
+      typeof releaseTargetIndex === 'number'
+        ? Math.max(0, Math.min(tabOrder.length - 1, releaseTargetIndex))
+        : activeTabIndex;
+    const startPos = pillScrubCurrentPosRef.current ?? activeTabIndex;
+    pillScrubCurrentPosRef.current = null;
+    pillScrubTargetPosRef.current = null;
+    pillScrubLastHoveredIndexRef.current = null;
+    clearAllTabExitTimers();
+    setExitingTabs([]);
+    if (targetIdx !== activeTabIndex) {
+      setSelectedNoteIds([]);
+      setActiveTab(tabOrder[targetIdx]);
+    }
+
+    const remaining = Math.abs(targetIdx - startPos);
+    if (remaining < 0.003) {
+      clearInlinePanelSwipeStyles();
+      return;
+    }
+
+    const durationMs = Math.round(120 + Math.min(1, remaining) * 55);
+    const startTime = performance.now();
+    const width = getWidth();
+
+    if (swipeSettleRafRef.current !== null) {
+      cancelAnimationFrame(swipeSettleRafRef.current);
+    }
+
+    const tickPillSettle = (now: number) => {
+      const t = Math.min(1, (now - startTime) / durationMs);
+      const eased = 1 - Math.pow(1 - t, 3);
+      const nextPos = startPos + (targetIdx - startPos) * eased;
+      applyInteractivePanelTransforms(nextPos, width, true);
+      if (t < 1) {
+        swipeSettleRafRef.current = requestAnimationFrame(tickPillSettle);
+      } else {
+        swipeSettleRafRef.current = null;
+        requestAnimationFrame(() => {
+          clearInlinePanelSwipeStyles();
+        });
+      }
+    };
+    swipeSettleRafRef.current = requestAnimationFrame(tickPillSettle);
   };
 
   useEffect(() => {
     return () => {
       if (swipeSettleRafRef.current !== null) {
         cancelAnimationFrame(swipeSettleRafRef.current);
+      }
+      if (pillScrubRafRef.current !== null) {
+        cancelAnimationFrame(pillScrubRafRef.current);
       }
     };
   }, []);
@@ -2595,19 +2746,21 @@ export default function App() {
         />
       ) : (
       <>
-      {/* Liquid Glass Header */}
-      <LiquidHeader
-        searchQuery={searchQuery}
-        onSearchChange={setSearchQuery}
-        isGridView={isGridView}
-        onSelectGridView={setIsGridView}
-        showViewModeSwitcher={activeTab !== 'settings'}
-        sortOption={sortOption}
-        onSelectSortOption={handleSelectSortOption}
-        showSortMenu={activeTab === 'notes' || activeTab === 'archive'}
-        noteCount={activeNotes.length}
-        compactLandscape={layoutMode.isCompactHeightLandscape}
-      />
+      {/* Liquid Glass Header (hidden on Settings to match Android) */}
+      {activeTab !== 'settings' && (
+        <LiquidHeader
+          searchQuery={searchQuery}
+          onSearchChange={setSearchQuery}
+          isGridView={isGridView}
+          onSelectGridView={setIsGridView}
+          showViewModeSwitcher={true}
+          sortOption={sortOption}
+          onSelectSortOption={handleSelectSortOption}
+          showSortMenu={activeTab === 'notes' || activeTab === 'archive'}
+          noteCount={activeNotes.length}
+          compactLandscape={layoutMode.isCompactHeightLandscape}
+        />
+      )}
 
       <PullDownLockIndicator
         pullDistancePx={hiddenPullState.pullDistancePx}
@@ -2620,6 +2773,7 @@ export default function App() {
 
       {/* Main Workspace: All 4 menus permanently preloaded for instant, smooth GPU switching */}
       <main
+        ref={mainContainerRef}
         data-active-tab={activeTab}
         onPointerDown={handleMainPointerDown}
         onPointerMove={handleMainPointerMove}
@@ -2788,6 +2942,7 @@ export default function App() {
                       <NoteCard
                         note={note}
                         isGridView={isGridView}
+                        searchQuery={searchQuery}
                         animateMovement={note.id === lastPinnedId}
                         isSelectionMode={activeTab === 'notes' && selectedNoteIds.length > 0}
                         isSelected={activeTab === 'notes' && selectedNoteIds.includes(note.id)}
@@ -2914,6 +3069,7 @@ export default function App() {
                         <NoteCard
                           note={note}
                           isGridView={isGridView}
+                          searchQuery={searchQuery}
                           animateMovement={false}
                           isSelectionMode={activeTab === 'archive' && selectedNoteIds.length > 0}
                           isSelected={activeTab === 'archive' && selectedNoteIds.includes(note.id)}
@@ -3497,6 +3653,7 @@ export default function App() {
           }
         }}
         swipeSyncRef={liquidNavbarSwipeSyncRef}
+        onPillScrub={handlePillScrub}
       />
 
       {/* Note Editor Modal with Circular Reveal & Predictive Back */}
@@ -3505,6 +3662,7 @@ export default function App() {
           <NoteEditorModal
             key={activeNote.id}
             note={activeNote}
+            initialSearchQuery={isHiddenSpaceOpen ? hiddenSearchQuery : searchQuery}
             customCategories={
               activeNote.isHidden
                 ? hiddenTagSummary.tags

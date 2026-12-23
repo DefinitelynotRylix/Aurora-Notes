@@ -833,13 +833,15 @@ fun NotesScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     if (adaptive.isCompactHeightLandscape) {
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)),
+                        Box(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(38.dp)
+                                .frostedAuroraSurface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    variant = FrostedGlassVariant.NEUTRAL,
+                                    useBackdropBlur = false
+                                )
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -907,6 +909,12 @@ fun NotesScreen(
                             },
                             shape = RoundedCornerShape(14.dp),
                             singleLine = true,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                unfocusedContainerColor = if (isDarkTheme) Color(0xCC21192D) else Color(0xD9FFFFFF),
+                                focusedContainerColor = if (isDarkTheme) Color(0xE6251C33) else Color(0xF0FFFFFF),
+                                unfocusedBorderColor = if (isDarkTheme) Color(0x28FFFFFF) else Color(0xA6D6C6EC),
+                                focusedBorderColor = if (isDarkTheme) Color(0xFF9D5AF5) else AuroraRoyalViolet
+                            ),
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -976,6 +984,12 @@ fun NotesScreen(
                     },
                     shape = RoundedCornerShape(16.dp),
                     singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        unfocusedContainerColor = if (isDarkTheme) Color(0xCC21192D) else Color(0xD9FFFFFF),
+                        focusedContainerColor = if (isDarkTheme) Color(0xE6251C33) else Color(0xF0FFFFFF),
+                        unfocusedBorderColor = if (isDarkTheme) Color(0x28FFFFFF) else Color(0xA6D6C6EC),
+                        focusedBorderColor = if (isDarkTheme) Color(0xFF9D5AF5) else AuroraRoyalViolet
+                    ),
                     modifier = Modifier.weight(1f)
                 )
 
@@ -1246,6 +1260,7 @@ fun NotesScreen(
                                     onToggleCheckItem = { itemId -> onToggleCheckItem(note.id, itemId) },
                                     onDeleteTag = onDeleteTag,
                                     inkPreview = inkPreviews[note.id],
+                                    searchQuery = searchQuery,
                                     modifier = Modifier.fillMaxWidth()
                                 )
                             }

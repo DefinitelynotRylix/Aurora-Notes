@@ -28,18 +28,18 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Sort
-import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.OpenWith
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -88,6 +88,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -569,6 +570,8 @@ fun AuroraApp(
                 !isClosingEditor
 
         val liveSwipeTabPos = remember { mutableStateOf<Float?>(null) }
+        val livePillScrubPos = remember { mutableStateOf<Float?>(null) }
+        val pillScrubLandedTab = remember { mutableStateOf<Int?>(null) }
 
         Box(modifier = Modifier.fillMaxSize()) {
             if (!isEditorFullyCoveringScreen) {
@@ -726,6 +729,15 @@ fun AuroraApp(
                         isHapticsEnabled = isHapticsEnabled,
                         selectionState = selectionBarState,
                         swipeTabPositionProvider = { liveSwipeTabPos.value },
+                        onPillScrubPositionChange = { pos ->
+                            if (pos != null) {
+                                pillScrubLandedTab.value = null
+                            }
+                            livePillScrubPos.value = pos
+                        },
+                        onPillScrubEnded = { landedTab ->
+                            pillScrubLandedTab.value = landedTab
+                        },
                         backdropState = effectiveBackdropState
                     )
                 }
@@ -736,6 +748,9 @@ fun AuroraApp(
                     isSwipeEnabledProvider = { !selectionBarState.isVisible && displayedEditorNote == null },
                     onSwipeToTab = { targetTab -> viewModel.setSelectedTab(targetTab) },
                     onLiveSwipeTabPositionChange = { pos -> liveSwipeTabPos.value = pos },
+                    pillScrubPositionProvider = { livePillScrubPos.value },
+                    pillScrubLandedTabProvider = { pillScrubLandedTab.value },
+                    onClearPillScrubLandedTab = { pillScrubLandedTab.value = null },
                     modifier = Modifier
                         .fillMaxSize()
                         .onGloballyPositioned { coords ->
@@ -1108,6 +1123,7 @@ fun AuroraApp(
                     NoteEditorScreen(
                         note = currentEditorNote,
                         userTags = if (isHiddenNote) hiddenKnownTags else allKnownTags,
+                        initialSearchQuery = if (isHiddenNote) hiddenSearchQuery else searchQuery,
                         isMethodLockedInitially = isActiveNoteTypeLocked,
                         isRevealAnimating = showCircleOpenReveal,
                         onSaveAndClose = { updatedNote ->
@@ -1409,27 +1425,27 @@ private fun WhatsNewDialog(
     val features = remember {
         listOf(
             WhatsNewFeatureItem(
-                title = "Local Backup & Restore + Save Passphrase",
-                badge = "BACKUP",
-                description = "Export and restore full backups (including tags and handwriting ink) right from Settings. Encrypted backups use generated-only passphrases that can be regenerated and saved as a .txt file—exporting the passphrase unlocks Export Encrypted.",
-                icon = Icons.Default.Download
+                title = "Cleaner Note Editor & Live Counter",
+                badge = "EDITOR",
+                description = "Streamlined frosted header with Back, Undo, Redo, More (⋮), and Save. Title & tags, Find, Reminder, Share, and note colors now live in the More menu, while a spacious row below the title shows your live word and letter count and quick Add tag button.",
+                icon = Icons.Default.MoreVert
             ),
             WhatsNewFeatureItem(
-                title = "Rollable Sort Menu",
-                badge = "ORGANIZE",
-                description = "Sort notes from the header by Manual order, Last updated, Date created, Title (A–Z), or Card color while always keeping pinned notes prioritized at the top.",
-                icon = Icons.AutoMirrored.Filled.Sort
+                title = "In-Note Find & Search Highlighting",
+                badge = "SEARCH",
+                description = "Search highlights matching text right on note cards across titles, bodies, checklist items, and tags. Open Find inside any note for a frosted bar with match counts, previous/next jumping, and wrap-around.",
+                icon = Icons.Default.Search
             ),
             WhatsNewFeatureItem(
-                title = "Undo Snackbar for Trash & Archive",
-                badge = "SAFETY",
-                description = "Archiving or moving notes to Trash now shows a quick Undo snackbar cleanly positioned above the navigation bar so accidental moves can be reversed instantly.",
-                icon = Icons.AutoMirrored.Filled.Undo
+                title = "Snappy Straight-Slide Navigation",
+                badge = "MOTION",
+                description = "Holding and dragging the navigation pill now slides screens straight horizontally with a crisp, responsive ease-out transition instead of fading in and out.",
+                icon = Icons.Default.OpenWith
             ),
             WhatsNewFeatureItem(
-                title = "Smoother Views, Navbar Glow & Color PNGs",
+                title = "Refined Frosted Glass & Tag Chips",
                 badge = "POLISH",
-                description = "Eliminated the first-switch lag between Grid and Column views, added a smooth moving glow effect across the navigation bar pill, and applied selected note card colors to exported PNG images.",
+                description = "Balanced light and dark frosted glass across headers, search bars, overlays, and popovers alongside smaller, cleaner matte tag filter chips—while continuing to respect Performance Mode.",
                 icon = Icons.Default.AutoAwesome
             )
         )
@@ -1486,7 +1502,7 @@ private fun WhatsNewDialog(
 
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "MAJOR UPDATE • v${NotesViewModel.CURRENT_MAJOR_UPDATE_ID}",
+                            text = "LATEST UPDATE • v${NotesViewModel.CURRENT_MAJOR_UPDATE_ID}",
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
                             color = AuroraRoyalViolet,
@@ -1776,6 +1792,8 @@ private fun AuroraBottomBarHost(
     isHapticsEnabled: Boolean,
     selectionState: SelectionActionBarState,
     swipeTabPositionProvider: () -> Float? = { null },
+    onPillScrubPositionChange: (Float?) -> Unit = {},
+    onPillScrubEnded: (Int) -> Unit = {},
     backdropState: AuroraBackdropState? = null
 ) {
     val selectedTab by selectedTabFlow.collectAsState()
@@ -1789,6 +1807,8 @@ private fun AuroraBottomBarHost(
         isHapticsEnabled = isHapticsEnabled,
         selectionState = selectionState,
         swipeTabPositionProvider = swipeTabPositionProvider,
+        onPillScrubPositionChange = onPillScrubPositionChange,
+        onPillScrubEnded = onPillScrubEnded,
         backdropState = backdropState
     )
 }
@@ -1822,6 +1842,9 @@ private fun PreloadedTabViewport(
     isSwipeEnabledProvider: () -> Boolean,
     onSwipeToTab: (Int) -> Unit,
     onLiveSwipeTabPositionChange: (Float?) -> Unit = {},
+    pillScrubPositionProvider: () -> Float? = { null },
+    pillScrubLandedTabProvider: () -> Int? = { null },
+    onClearPillScrubLandedTab: () -> Unit = {},
     modifier: Modifier = Modifier,
     tab0: @Composable () -> Unit,
     tab1: @Composable () -> Unit,
@@ -1844,6 +1867,9 @@ private fun PreloadedTabViewport(
     val smoothMenuEasing = remember { CubicBezierEasing(0.25f, 0.46f, 0.45f, 0.94f) }
     val currentOnSwipeToTab by rememberUpdatedState(onSwipeToTab)
     val currentOnLiveSwipePos by rememberUpdatedState(onLiveSwipeTabPositionChange)
+    val currentPillScrubPos by rememberUpdatedState(pillScrubPositionProvider)
+    val currentPillScrubLandedTab by rememberUpdatedState(pillScrubLandedTabProvider)
+    val currentOnClearPillScrubLandedTab by rememberUpdatedState(onClearPillScrubLandedTab)
     val currentIsSwipeEnabled by rememberUpdatedState(isSwipeEnabledProvider)
 
     // Interactive finger-tracking swipe state (read inside graphicsLayer to avoid recomposition per frame)
@@ -1851,16 +1877,24 @@ private fun PreloadedTabViewport(
     var isSettlingSwipe by remember { mutableStateOf(false) }
     var liveDragPos by remember { mutableFloatStateOf(selectedTabFlow.value.toFloat()) }
     val swipeSettleAnim = remember { Animatable(selectedTabFlow.value.toFloat()) }
+
+    // Navigation pill hold-drag straight-slide scrub state (zero fade, zero scale)
+    var isPillScrubbing by remember { mutableStateOf(false) }
+    var isSettlingPillScrub by remember { mutableStateOf(false) }
+    val pillScrubAnim = remember { Animatable(selectedTabFlow.value.toFloat()) }
+
     var skipNextFlowSlideForTab by remember { mutableIntStateOf(-1) }
     val swipeScope = rememberCoroutineScope()
     var swipeSettleJob by remember { mutableStateOf<Job?>(null) }
+    var pillScrubJob by remember { mutableStateOf<Job?>(null) }
     val backdropState = LocalAuroraBackdropState.current
 
     LaunchedEffect(backdropState) {
         if (backdropState == null) return@LaunchedEffect
         snapshotFlow {
             val alphaSum = tabAlphas[0].value + tabAlphas[1].value + tabAlphas[2].value + tabAlphas[3].value
-            Triple(alphaSum, liveDragPos, swipeSettleAnim.value)
+            val dragPack = liveDragPos + swipeSettleAnim.value + pillScrubAnim.value
+            Pair(alphaSum, dragPack)
         }.collect {
             backdropState.invalidate()
         }
@@ -1882,11 +1916,93 @@ private fun PreloadedTabViewport(
         tab3Mounted = true
     }
 
+    // Hold-and-drag snappy per-menu straight horizontal slide driven by the floating navigation pill
+    val snappyPillSlideEasing = remember { CubicBezierEasing(0.18f, 0.89f, 0.24f, 1f) }
+    LaunchedEffect(Unit) {
+        snapshotFlow {
+            currentPillScrubPos()?.coerceIn(0f, 3f)?.roundToInt()?.coerceIn(0, 3)
+        }.distinctUntilChanged().collect { hoveredTab ->
+            if (hoveredTab != null) {
+                if (!tab1Mounted) tab1Mounted = true
+                if (!tab2Mounted) tab2Mounted = true
+                if (!tab3Mounted) tab3Mounted = true
+                swipeSettleJob?.cancel()
+                pillScrubJob?.cancel()
+                isDraggingTabs = false
+                isSettlingSwipe = false
+                for (i in 0..3) {
+                    tabAnimJobs[i]?.cancel()
+                }
+                if (!isPillScrubbing && !isSettlingPillScrub) {
+                    pillScrubAnim.snapTo(selectedTabFlow.value.toFloat().coerceIn(0f, 3f))
+                }
+                isSettlingPillScrub = false
+                isPillScrubbing = true
+
+                if (hoveredTab != selectedTabFlow.value) {
+                    skipNextFlowSlideForTab = hoveredTab
+                    currentOnSwipeToTab(hoveredTab)
+                }
+
+                val targetFloat = hoveredTab.toFloat()
+                val dist = abs(targetFloat - pillScrubAnim.value)
+                if (dist > 0.003f) {
+                    val slideMs = (150f + dist.coerceAtMost(1.5f) * 45f).toInt().coerceIn(150, 220)
+                    pillScrubJob = swipeScope.launch {
+                        pillScrubAnim.animateTo(
+                            targetValue = targetFloat,
+                            animationSpec = tween(durationMillis = slideMs, easing = snappyPillSlideEasing)
+                        )
+                    }
+                } else {
+                    pillScrubAnim.snapTo(targetFloat)
+                }
+            } else if (isPillScrubbing) {
+                val landedTab = (currentPillScrubLandedTab() ?: selectedTabFlow.value).coerceIn(0, 3)
+                currentOnClearPillScrubLandedTab()
+                if (landedTab != selectedTabFlow.value) {
+                    skipNextFlowSlideForTab = landedTab
+                    currentOnSwipeToTab(landedTab)
+                }
+                isSettlingPillScrub = true
+                isPillScrubbing = false
+                pillScrubJob?.cancel()
+                pillScrubJob = swipeScope.launch {
+                    val remaining = abs(landedTab.toFloat() - pillScrubAnim.value).coerceIn(0f, 1.5f)
+                    if (remaining > 0.003f) {
+                        val settleMs = (120f + remaining.coerceAtMost(1f) * 55f).toInt().coerceIn(120, 175)
+                        pillScrubAnim.animateTo(
+                            targetValue = landedTab.toFloat(),
+                            animationSpec = tween(durationMillis = settleMs, easing = snappyPillSlideEasing)
+                        )
+                    } else {
+                        pillScrubAnim.snapTo(landedTab.toFloat())
+                    }
+                    for (i in 0..3) {
+                        tabAnimJobs[i]?.cancel()
+                        tabAlphas[i].snapTo(if (i == landedTab) 1f else 0f)
+                        tabOffsets[i].snapTo(0f)
+                    }
+                    fromTab = landedTab
+                    toTab = landedTab
+                    slideProgress.snapTo(1f)
+                    isSettlingPillScrub = false
+                }
+            }
+        }
+    }
+
     LaunchedEffect(selectedTabFlow) {
         selectedTabFlow.collectLatest { targetTab ->
             if (targetTab == 1 && !tab1Mounted) tab1Mounted = true
             if (targetTab == 2 && !tab2Mounted) tab2Mounted = true
             if (targetTab == 3 && !tab3Mounted) tab3Mounted = true
+            if (isPillScrubbing || isSettlingPillScrub || currentPillScrubPos() != null) {
+                skipNextFlowSlideForTab = -1
+                fromTab = targetTab
+                toTab = targetTab
+                return@collectLatest
+            }
             if (targetTab == skipNextFlowSlideForTab) {
                 skipNextFlowSlideForTab = -1
                 fromTab = targetTab
@@ -1955,6 +2071,23 @@ private fun PreloadedTabViewport(
 
     fun Modifier.preloadedTabLayer(tabIndex: Int): Modifier = this.graphicsLayer {
         val widthPx = size.width.coerceAtLeast(1f)
+        val scrubPos: Float? = if (isPillScrubbing || isSettlingPillScrub) pillScrubAnim.value else null
+        if (scrubPos != null) {
+            val offsetPages = tabIndex.toFloat() - scrubPos
+            if (abs(offsetPages) < 1.02f) {
+                translationX = offsetPages * widthPx
+                scaleX = 1f
+                scaleY = 1f
+                alpha = 1f
+            } else {
+                translationX = widthPx * 2.5f
+                scaleX = 1f
+                scaleY = 1f
+                alpha = 0f
+            }
+            return@graphicsLayer
+        }
+
         val interactivePos: Float? = when {
             isDraggingTabs -> liveDragPos
             isSettlingSwipe -> swipeSettleAnim.value
@@ -2062,6 +2195,9 @@ private fun PreloadedTabViewport(
                             if (!isHorizontalSwipeLocked && abs(totalDx) > touchSlopPx * 1.1f && abs(totalDx) > abs(totalDy) * 1.2f) {
                                 isHorizontalSwipeLocked = true
                                 swipeSettleJob?.cancel()
+                                pillScrubJob?.cancel()
+                                isPillScrubbing = false
+                                isSettlingPillScrub = false
                                 isSettlingSwipe = false
                                 isDraggingTabs = true
                             }

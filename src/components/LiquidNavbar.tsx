@@ -35,6 +35,7 @@ interface LiquidNavbarProps {
   onDeleteSelected?: () => void;
   onClearSelection?: () => void;
   swipeSyncRef?: React.MutableRefObject<((pos: number | null, releaseTargetIndex?: number) => void) | null>;
+  onPillScrub?: (pos: number | null, releaseTargetIndex?: number) => void;
   compactLandscape?: boolean;
 }
 
@@ -75,6 +76,7 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
   onDeleteSelected,
   onClearSelection,
   swipeSyncRef,
+  onPillScrub,
   compactLandscape = false,
 }) => {
   const isSelectionMode = selectedCount > 0;
@@ -104,6 +106,9 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
   const [swipeHighlightIndex, setSwipeHighlightIndex] = useState<number | null>(null);
   const externalSwipePosRef = useRef<number | null>(null);
   const dragTabPosRef = useRef<number>(targetIndex);
+  const suppressNextClickRef = useRef<boolean>(false);
+  const onPillScrubRef = useRef(onPillScrub);
+  onPillScrubRef.current = onPillScrub;
   isPillHeldRef.current = isPillPressed || isHoldingPill;
 
   useEffect(() => {
@@ -113,10 +118,16 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
         window.clearTimeout(gestureRef.current.holdTimer);
         gestureRef.current.holdTimer = null;
       }
+      const wasHolding = gestureRef.current.holdModeActive;
+      const lastPos = dragTabPosRef.current;
       gestureRef.current.pointerId = null;
       gestureRef.current.holdModeActive = false;
       setIsPillPressed(false);
       setIsHoldingPill(false);
+      if (wasHolding) {
+        const landedIndex = Math.min(items.length - 1, Math.max(0, Math.round(lastPos)));
+        onPillScrubRef.current?.(null, landedIndex);
+      }
     };
     window.addEventListener('pointerup', handleGlobalRelease);
     window.addEventListener('pointercancel', handleGlobalRelease);
@@ -124,7 +135,7 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
       window.removeEventListener('pointerup', handleGlobalRelease);
       window.removeEventListener('pointercancel', handleGlobalRelease);
     };
-  }, [isPillPressed]);
+  }, [isPillPressed, items.length]);
 
   const animRef = useRef({
     currentLeft: targetIndex,
@@ -346,11 +357,6 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
       Math.max(0, Math.floor(relX / tabWidth))
     );
 
-    if (tappedIndex !== targetIndex) {
-      triggerWebHaptic(isHapticsEnabled);
-      onChangeTab(items[tappedIndex].id);
-    }
-
     if (gestureRef.current.holdTimer !== null) {
       window.clearTimeout(gestureRef.current.holdTimer);
     }
@@ -359,6 +365,7 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
       if (gestureRef.current.pointerId === e.pointerId) {
         gestureRef.current.holdModeActive = true;
         const pos = computeDragPosFromClientX(gestureRef.current.currentX);
+        const hovered = Math.min(items.length - 1, Math.max(0, Math.round(pos)));
         dragTabPosRef.current = pos;
         cancelAnimationFrame(animRef.current.rafId);
         animRef.current.currentLeft = pos;
@@ -366,8 +373,16 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
         animRef.current.targetLeft = pos;
         animRef.current.targetRight = pos + 1;
         applyPillTransform(pos, pos + 1);
-        setDragTabPos(Math.round(pos));
+        setDragTabPos(hovered);
         setIsHoldingPill(true);
+        if (hovered !== gestureRef.current.tappedIndex) {
+          gestureRef.current.tappedIndex = hovered;
+          triggerWebHaptic(isHapticsEnabled);
+          if (!onPillScrub) {
+            onChangeTab(items[hovered].id);
+          }
+        }
+        onPillScrub?.(pos);
       }
     }, 150);
 
@@ -393,9 +408,24 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
       }
       gestureRef.current.holdModeActive = true;
       const startDragPos = computeDragPosFromClientX(e.clientX);
+      const hovered = Math.min(items.length - 1, Math.max(0, Math.round(startDragPos)));
       dragTabPosRef.current = startDragPos;
-      setDragTabPos(Math.min(items.length - 1, Math.max(0, Math.round(startDragPos))));
+      cancelAnimationFrame(animRef.current.rafId);
+      animRef.current.currentLeft = startDragPos;
+      animRef.current.currentRight = startDragPos + 1;
+      animRef.current.targetLeft = startDragPos;
+      animRef.current.targetRight = startDragPos + 1;
+      applyPillTransform(startDragPos, startDragPos + 1);
+      setDragTabPos(hovered);
       setIsHoldingPill(true);
+      if (hovered !== gestureRef.current.tappedIndex) {
+        gestureRef.current.tappedIndex = hovered;
+        triggerWebHaptic(isHapticsEnabled);
+        if (!onPillScrub) {
+          onChangeTab(items[hovered].id);
+        }
+      }
+      onPillScrub?.(startDragPos);
     }
 
     if (gestureRef.current.holdModeActive) {
@@ -407,6 +437,7 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
       animRef.current.targetLeft = nextDragPos;
       animRef.current.targetRight = nextDragPos + 1;
       applyPillTransform(nextDragPos, nextDragPos + 1);
+      onPillScrub?.(nextDragPos);
 
       const hoveredIndex = Math.min(
         items.length - 1,
@@ -416,7 +447,9 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
         gestureRef.current.tappedIndex = hoveredIndex;
         setDragTabPos(hoveredIndex);
         triggerWebHaptic(isHapticsEnabled);
-        onChangeTab(items[hoveredIndex].id);
+        if (!onPillScrub) {
+          onChangeTab(items[hoveredIndex].id);
+        }
       }
     }
   };
@@ -430,21 +463,34 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
     }
 
     const wasHolding = gestureRef.current.holdModeActive;
-    const lastAppliedIdx = gestureRef.current.tappedIndex;
+    const tappedIndex = gestureRef.current.tappedIndex;
     const finalDragPos = computeDragPosFromClientX(e.clientX);
     gestureRef.current.pointerId = null;
     gestureRef.current.holdModeActive = false;
     setIsHoldingPill(false);
+
+    suppressNextClickRef.current = true;
+    window.setTimeout(() => {
+      suppressNextClickRef.current = false;
+    }, 120);
 
     if (wasHolding) {
       const landedIndex = Math.min(
         items.length - 1,
         Math.max(0, Math.round(finalDragPos))
       );
-      if (landedIndex !== lastAppliedIdx) {
+      if (onPillScrub) {
+        if (landedIndex !== tappedIndex) {
+          triggerWebHaptic(isHapticsEnabled);
+        }
+        onPillScrub(null, landedIndex);
+      } else if (landedIndex !== tappedIndex) {
         triggerWebHaptic(isHapticsEnabled);
         onChangeTab(items[landedIndex].id);
       }
+    } else if (tappedIndex !== targetIndex) {
+      triggerWebHaptic(isHapticsEnabled);
+      onChangeTab(items[tappedIndex].id);
     }
   };
 
@@ -600,6 +646,10 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
                     aria-current={isSelected ? 'page' : undefined}
                     onClick={(e) => {
                       e.preventDefault();
+                      if (suppressNextClickRef.current) {
+                        suppressNextClickRef.current = false;
+                        return;
+                      }
                       if (idx !== targetIndex) {
                         triggerWebHaptic(isHapticsEnabled);
                         onChangeTab(item.id);

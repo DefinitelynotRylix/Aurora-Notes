@@ -1,10 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import {
-  Download,
-  ArrowUpDown,
-  RotateCcw,
+  SlidersHorizontal,
+  Search,
+  MoveHorizontal,
   Sparkles,
-  Wand2,
   Check,
   X,
 } from 'lucide-react';
@@ -34,47 +33,47 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({
 
   const highlights = [
     {
-      icon: <Download className="w-5 h-5 text-[#5925DC] dark:text-[#C296FD]" />,
-      title: 'Local Backup & Restore + Save Passphrase',
-      badge: 'BACKUP',
+      icon: <SlidersHorizontal className="w-5 h-5 text-[#5925DC] dark:text-[#C296FD]" />,
+      title: 'Cleaner Note Editor & Live Counter',
+      badge: 'EDITOR',
       description:
-        'Export and restore full backups (including tags and handwriting ink) right from Settings. Encrypted backups use generated-only passphrases that can be regenerated and saved as a .txt file—exporting the passphrase unlocks Export Encrypted.',
+        'Streamlined frosted header with Back, Undo, Redo, More (⋮), and Save. Title & tags, Find, Reminder, Share, and note colors now live in the More menu, while a spacious row below the title shows your live word and letter count and quick Add tag button.',
     },
     {
-      icon: <ArrowUpDown className="w-5 h-5 text-[#5925DC] dark:text-[#C296FD]" />,
-      title: 'Rollable Sort Menu',
-      badge: 'ORGANIZE',
+      icon: <Search className="w-5 h-5 text-[#5925DC] dark:text-[#C296FD]" />,
+      title: 'In-Note Find & Search Highlighting',
+      badge: 'SEARCH',
       description:
-        'Sort notes from the header by Manual order, Last updated, Date created, Title (A–Z), or Card color while always keeping pinned notes prioritized at the top.',
+        'Search highlights matching text right on note cards across titles, bodies, checklist items, and tags. Open Find inside any note (or press Ctrl+F on Web) for a frosted bar with match counts, previous/next jumping, and wrap-around.',
     },
     {
-      icon: <RotateCcw className="w-5 h-5 text-[#5925DC] dark:text-[#C296FD]" />,
-      title: 'Undo Snackbar for Trash & Archive',
-      badge: 'SAFETY',
+      icon: <MoveHorizontal className="w-5 h-5 text-[#5925DC] dark:text-[#C296FD]" />,
+      title: 'Snappy Straight-Slide Navigation',
+      badge: 'MOTION',
       description:
-        'Archiving or moving notes to Trash now shows a quick Undo snackbar cleanly positioned above the navigation bar so accidental moves can be reversed instantly.',
+        'Holding and dragging the navigation pill now slides screens straight horizontally with a crisp, responsive ease-out transition instead of fading in and out.',
     },
     {
-      icon: <Wand2 className="w-5 h-5 text-[#5925DC] dark:text-[#C296FD]" />,
-      title: 'Smoother Views, Navbar Glow & Color PNGs',
+      icon: <Sparkles className="w-5 h-5 text-[#5925DC] dark:text-[#C296FD]" />,
+      title: 'Refined Frosted Glass & Tag Chips',
       badge: 'POLISH',
       description:
-        'Eliminated the first-switch lag between Grid and Column views, added a smooth moving glow effect across the navigation bar pill, and applied selected note card colors to exported PNG images.',
+        'Balanced light and dark frosted glass across headers, search bars, overlays, and popovers alongside smaller, cleaner matte tag filter chips—while continuing to respect Performance Mode.',
     },
   ];
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-5 bg-[#1E1A24]/65 dark:bg-black/80 backdrop-blur-md animate-fadeIn overflow-y-auto">
-      <div className="glass-floating w-full max-w-lg rounded-2xl sm:rounded-3xl bg-white/95 dark:bg-[#1B1524]/95 border border-[#EADBFC] dark:border-[#322742] shadow-[0_24px_60px_rgba(89,37,220,0.25)] dark:shadow-[0_24px_60px_rgba(0,0,0,0.85)] flex flex-col overflow-hidden max-h-[calc(100dvh-1.25rem)] sm:max-h-[88dvh] my-auto">
+      <div className="glass-floating w-full max-w-lg rounded-2xl sm:rounded-3xl bg-white/95 dark:bg-[#1B1524]/95 border border-[#EADBFC] dark:border-[#322742] shadow-[0_24px_60px_rgba(89,37,220,0.25)] dark:shadow-[0_24px_60px_rgba(0,0,0,0.85)] flex flex-col overflow-hidden max-h-[calc(100dvh-1.25rem)] sm:max-h-[92dvh] my-auto">
         {/* Header (Anchored, never compressed) */}
-        <div className="glass-panel px-4 sm:px-6 py-3 sm:py-3.5 border-b border-[#EADBFC] dark:border-[#322742] flex items-center justify-between gap-2.5 shrink-0">
+        <div className="px-4 sm:px-6 py-3 sm:py-3.5 border-b border-[#EADBFC] dark:border-[#322742] bg-white/80 dark:bg-[#1B1524]/80 flex items-center justify-between gap-2.5 shrink-0">
           <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
             <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-gradient-to-tr from-[#5925DC] to-[#9B51E0] text-white flex items-center justify-center shadow-sm shrink-0">
               <Sparkles className="w-4 h-4 sm:w-5 sm:h-5" />
             </div>
             <div className="min-w-0">
               <span className="block text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-[#5925DC] dark:text-[#C296FD]">
-                Major Update • v{currentVersion}
+                Latest Update • v{currentVersion}
               </span>
               <h2 className="font-bold text-sm sm:text-base md:text-lg text-[#1E1A24] dark:text-[#F7EEFC] mt-0.5 leading-tight truncate">
                 What&apos;s New in Aurora Notes
@@ -93,16 +92,16 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({
         </div>
 
         {/* Highlights List (Scrollable on small phones, min-h-0 allows shrinking) */}
-        <div className="p-3.5 sm:p-5 overflow-y-auto space-y-2.5 sm:space-y-3 flex-1 min-h-0 custom-scrollbar">
+        <div className="p-3.5 sm:p-4.5 overflow-y-auto space-y-2.5 flex-1 min-h-0 custom-scrollbar">
           <p className="text-[11.5px] sm:text-xs text-[#797487] dark:text-[#A39BAC] leading-relaxed">
-            Aurora Notes has been updated! Here is a quick overview of the new capabilities in this release (shown once after updating):
+            Here is a quick overview of what changed in this release:
           </p>
 
-          <div className="space-y-2.5">
+          <div className="space-y-2">
             {highlights.map((item) => (
               <div
                 key={item.title}
-                className="p-3 sm:p-3.5 rounded-xl sm:rounded-2xl bg-[#FAF8FB] dark:bg-[#120E17] border border-[#EADBFC] dark:border-[#322742] flex items-start gap-2.5 sm:gap-3 shadow-2xs"
+                className="p-3 rounded-xl sm:rounded-2xl bg-[#FAF8FB] dark:bg-[#120E17] border border-[#EADBFC] dark:border-[#322742] flex items-start gap-2.5 sm:gap-3 shadow-2xs"
               >
                 <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl bg-[#F4EBFF] dark:bg-[#2B1E3E] border border-[#EADBFC] dark:border-[#322742] flex items-center justify-center shrink-0 mt-0.5">
                   {item.icon}
@@ -112,7 +111,7 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({
                     <h3 className="text-xs sm:text-sm font-bold text-[#1E1A24] dark:text-[#F7EEFC] leading-snug">
                       {item.title}
                     </h3>
-                    <span className="text-[8.5px] sm:text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.2 rounded bg-[#F4EBFF] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD]">
+                    <span className="text-[8.5px] sm:text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-[#F4EBFF] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD]">
                       {item.badge}
                     </span>
                   </div>
@@ -126,7 +125,7 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({
         </div>
 
         {/* Footer (Always anchored and 100% visible, Got It button never cut off) */}
-        <div className="glass-panel px-4 sm:px-6 py-2.5 sm:py-3.5 border-t border-[#EADBFC] dark:border-[#322742] flex items-center justify-end shrink-0 bg-white/98 dark:bg-[#1B1524]/98">
+        <div className="px-4 sm:px-6 py-2.5 sm:py-3 border-t border-[#EADBFC] dark:border-[#322742] flex items-center justify-end shrink-0 bg-white/95 dark:bg-[#1B1524]/95">
           <button
             type="button"
             onClick={onClose}

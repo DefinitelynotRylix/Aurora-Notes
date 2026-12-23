@@ -135,6 +135,8 @@ fun AnimatedBottomPillBar(
     isHapticsEnabled: Boolean = true,
     selectionState: SelectionActionBarState = SelectionActionBarState(),
     swipeTabPositionProvider: () -> Float? = { null },
+    onPillScrubPositionChange: (Float?) -> Unit = {},
+    onPillScrubEnded: (Int) -> Unit = {},
     backdropState: AuroraBackdropState? = null,
     modifier: Modifier = Modifier
 ) {
@@ -169,6 +171,8 @@ fun AnimatedBottomPillBar(
                 trashCount = trashCount,
                 isHapticsEnabled = isHapticsEnabled,
                 swipeTabPositionProvider = swipeTabPositionProvider,
+                onPillScrubPositionChange = onPillScrubPositionChange,
+                onPillScrubEnded = onPillScrubEnded,
                 backdropState = backdropState,
                 modifier = Modifier.graphicsLayer {
                     val p = selectionProgressState.value
@@ -614,6 +618,8 @@ fun FloatingPillNavigationBar(
     trashCount: Int = 0,
     isHapticsEnabled: Boolean = true,
     swipeTabPositionProvider: () -> Float? = { null },
+    onPillScrubPositionChange: (Float?) -> Unit = {},
+    onPillScrubEnded: (Int) -> Unit = {},
     backdropState: AuroraBackdropState? = null,
     modifier: Modifier = Modifier
 ) {
@@ -622,6 +628,8 @@ fun FloatingPillNavigationBar(
     val density = LocalDensity.current
     val isDarkTheme = LocalAuroraDarkTheme.current
     val currentOnTabSelected by rememberUpdatedState(onTabSelected)
+    val currentOnPillScrubPositionChange by rememberUpdatedState(onPillScrubPositionChange)
+    val currentOnPillScrubEnded by rememberUpdatedState(onPillScrubEnded)
     val currentHapticsEnabled by rememberUpdatedState(isHapticsEnabled)
     val currentIsTransitionPending by rememberUpdatedState(isNavTransitionPending)
     val activeTargetTab = if (isNavTransitionPending) pendingTab else selectedTab
@@ -1071,11 +1079,6 @@ fun FloatingPillNavigationBar(
                             var currentX = startX
                             val initialTappedTab = (startX / tabWidthPx).toInt().coerceIn(0, items.size - 1)
 
-                            if (initialTappedTab != currentActiveTargetTab) {
-                                triggerNavbarHaptic(view, context, currentHapticsEnabled)
-                                currentOnTabSelected(initialTappedTab)
-                            }
-
                             var holdModeActive = false
                             var pointerReleased = false
 
@@ -1104,43 +1107,50 @@ fun FloatingPillNavigationBar(
 
                             if (holdModeActive && !pointerReleased) {
                                 isHoldingPill = true
-                                var lastLiveHoveredTab = initialTappedTab
+                                var lastLiveHoveredTab = currentActiveTargetTab
                                 dragTabPos = ((currentX / tabWidthPx) - 0.5f)
                                     .coerceIn(0f, (items.size - 1).toFloat())
+                                currentOnPillScrubPositionChange(dragTabPos)
                                 val initialHovered = dragTabPos.roundToInt().coerceIn(0, items.size - 1)
                                 if (initialHovered != lastLiveHoveredTab) {
                                     lastLiveHoveredTab = initialHovered
                                     triggerNavbarHaptic(view, context, currentHapticsEnabled)
-                                    currentOnTabSelected(initialHovered)
                                 }
 
-                                while (true) {
-                                    val event = awaitPointerEvent(PointerEventPass.Main)
-                                    val change = event.changes.firstOrNull { it.id == down.id }
-                                        ?: event.changes.firstOrNull()
-                                    if (change == null || !change.pressed) {
-                                        break
+                                try {
+                                    while (true) {
+                                        val event = awaitPointerEvent(PointerEventPass.Main)
+                                        val change = event.changes.firstOrNull { it.id == down.id }
+                                            ?: event.changes.firstOrNull()
+                                        if (change == null || !change.pressed) {
+                                            break
+                                        }
+                                        currentX = change.position.x
+                                        change.consume()
+                                        dragTabPos = ((currentX / tabWidthPx) - 0.5f)
+                                            .coerceIn(0f, (items.size - 1).toFloat())
+                                        currentOnPillScrubPositionChange(dragTabPos)
+                                        val liveHovered = dragTabPos.roundToInt().coerceIn(0, items.size - 1)
+                                        if (liveHovered != lastLiveHoveredTab) {
+                                            lastLiveHoveredTab = liveHovered
+                                            triggerNavbarHaptic(view, context, currentHapticsEnabled)
+                                        }
                                     }
-                                    currentX = change.position.x
-                                    change.consume()
-                                    dragTabPos = ((currentX / tabWidthPx) - 0.5f)
-                                        .coerceIn(0f, (items.size - 1).toFloat())
-                                    val liveHovered = dragTabPos.roundToInt().coerceIn(0, items.size - 1)
-                                    if (liveHovered != lastLiveHoveredTab) {
-                                        lastLiveHoveredTab = liveHovered
+                                } finally {
+                                    val landedTab = dragTabPos.roundToInt().coerceIn(0, items.size - 1)
+                                    isHoldingPill = false
+                                    if (landedTab != lastLiveHoveredTab) {
                                         triggerNavbarHaptic(view, context, currentHapticsEnabled)
-                                        currentOnTabSelected(liveHovered)
                                     }
-                                }
-
-                                val landedTab = dragTabPos.roundToInt().coerceIn(0, items.size - 1)
-                                isHoldingPill = false
-                                if (landedTab != lastLiveHoveredTab) {
-                                    triggerNavbarHaptic(view, context, currentHapticsEnabled)
-                                    currentOnTabSelected(landedTab)
+                                    currentOnPillScrubEnded(landedTab)
+                                    currentOnPillScrubPositionChange(null)
                                 }
                             } else {
                                 isHoldingPill = false
+                                if (pointerReleased && initialTappedTab != currentActiveTargetTab) {
+                                    triggerNavbarHaptic(view, context, currentHapticsEnabled)
+                                    currentOnTabSelected(initialTappedTab)
+                                }
                             }
                             } finally {
                                 isPillPressed = false

@@ -27,7 +27,7 @@ export const DueReminderBanner: React.FC<DueReminderBannerProps> = ({
       role="status"
       aria-live="polite"
       data-testid="due-reminder-banner"
-      className="fixed top-3 left-1/2 -translate-x-1/2 z-[65] w-[calc(100%-24px)] max-w-md rounded-2xl bg-white/95 dark:bg-[#1B1524]/95 backdrop-blur-md border border-[#D6BBFB] dark:border-[#4A3B60] shadow-[0_14px_38px_rgba(89,37,220,0.22)] p-3.5 space-y-2.5"
+      className="aurora-glass-overlay-tinted fixed top-3 left-1/2 -translate-x-1/2 z-[65] w-[calc(100%-24px)] max-w-md rounded-2xl p-3.5 space-y-2.5"
     >
       <div className="flex items-start justify-between gap-2">
         <button

@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { parseTextWithLinks, openUrlInDefaultBrowser } from '../utils/linkUtils';
 import { extractBoundedCardPreview, normalizeNoteCardColor } from '../utils/editorRules';
+import { splitTextBySearchQuery } from '../utils/searchHighlight';
 import {
   formatReminderShortLabel,
   getReminderStatus,
@@ -48,6 +49,7 @@ interface NoteCardProps {
   disableInternalLongPress?: boolean;
   isGridView: boolean;
   animateMovement: boolean;
+  searchQuery?: string;
 }
 
 const NoteCardInner: React.FC<NoteCardProps> = ({
@@ -69,7 +71,21 @@ const NoteCardInner: React.FC<NoteCardProps> = ({
   onToggleSelection,
   disableInternalLongPress = false,
   animateMovement,
+  searchQuery = '',
 }) => {
+  const renderHighlighted = (text: string) => {
+    const trimmed = searchQuery.trim();
+    if (!trimmed) return text;
+    return splitTextBySearchQuery(text, trimmed).map((seg, idx) =>
+      seg.isMatch ? (
+        <mark key={idx} className="aurora-search-mark">
+          {seg.text}
+        </mark>
+      ) : (
+        <React.Fragment key={idx}>{seg.text}</React.Fragment>
+      )
+    );
+  };
   const [showMenu, setShowMenu] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [pendingDeleteTag, setPendingDeleteTag] = useState<string | null>(null);
@@ -265,7 +281,7 @@ const NoteCardInner: React.FC<NoteCardProps> = ({
                 </span>
               )}
               <h2 className="font-semibold text-xs sm:text-[15px] leading-snug text-[#1E1A24] dark:text-[#F7EEFC] line-clamp-2">
-                {note.title || 'Untitled Note'}
+                {renderHighlighted(note.title || 'Untitled Note')}
               </h2>
             </div>
 
@@ -354,7 +370,7 @@ const NoteCardInner: React.FC<NoteCardProps> = ({
                       {showMenu && (
                         <div
                           data-note-menu-open="true"
-                          className="absolute right-0 top-7 z-20 w-44 bg-white/95 dark:bg-[#1B1524]/95 backdrop-blur-md rounded-xl border border-[#EADBFC] dark:border-[#322742] shadow-[0_12px_28px_rgba(89,37,220,0.14)] p-1 flex flex-col text-xs font-medium text-[#1E1A24] dark:text-[#F7EEFC]"
+                          className="aurora-glass-overlay-tinted absolute right-0 top-7 z-20 w-44 rounded-xl p-1 flex flex-col text-xs font-medium text-[#1E1A24] dark:text-[#F7EEFC]"
                           onClick={(e) => e.stopPropagation()}
                         >
                           {onEditDetails && (
@@ -494,10 +510,10 @@ const NoteCardInner: React.FC<NoteCardProps> = ({
                     }}
                     className="text-[#8B3DFF] dark:text-[#C296FD] underline decoration-[#8B3DFF] dark:decoration-[#C296FD] font-semibold cursor-pointer hover:opacity-85 break-all"
                   >
-                    {seg.text}
+                    {renderHighlighted(seg.text)}
                   </a>
                 ) : (
-                  <React.Fragment key={idx}>{seg.text}</React.Fragment>
+                  <React.Fragment key={idx}>{renderHighlighted(seg.text)}</React.Fragment>
                 )
               )}
             </p>
@@ -606,10 +622,10 @@ const NoteCardInner: React.FC<NoteCardProps> = ({
                           }}
                           className="text-[#8B3DFF] dark:text-[#C296FD] underline decoration-[#8B3DFF] dark:decoration-[#C296FD] font-semibold cursor-pointer"
                         >
-                          {seg.text}
+                          {renderHighlighted(seg.text)}
                         </a>
                       ) : (
-                        <React.Fragment key={idx}>{seg.text}</React.Fragment>
+                        <React.Fragment key={idx}>{renderHighlighted(seg.text)}</React.Fragment>
                       )
                     )}
                   </span>
@@ -640,7 +656,7 @@ const NoteCardInner: React.FC<NoteCardProps> = ({
                     isArchived ? 'cursor-default' : 'cursor-pointer hover:border-rose-400'
                   }`}
                 >
-                  #{tag}
+                  #{renderHighlighted(tag)}
                 </span>
               ))}
             </div>
@@ -821,6 +837,7 @@ export const NoteCard = React.memo(NoteCardInner, (prev, next) => {
     prev.onToggleCheckItem === next.onToggleCheckItem &&
     prev.onShare === next.onShare &&
     prev.onEditDetails === next.onEditDetails &&
-    prev.onDeleteTag === next.onDeleteTag
+    prev.onDeleteTag === next.onDeleteTag &&
+    (prev.searchQuery || '') === (next.searchQuery || '')
   );
 });

@@ -40,10 +40,10 @@
 /* Aurora Notes Liquid Glass Design Tokens & Classes */
 .glass-panel {
   background: var(--glass-bg);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(18px) saturate(135%);
+  -webkit-backdrop-filter: blur(18px) saturate(135%);
   border: 1px solid var(--card-border);
-  box-shadow: 0 12px 32px -4px rgba(89, 37, 220, 0.08), inset 0 1px 1px 0 rgba(255, 255, 255, 0.4);
+  box-shadow: 0 10px 28px -6px rgba(89, 37, 220, 0.08), inset 0 1px 1px 0 rgba(255, 255, 255, 0.52);
   transition: background-color 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
 }
 
@@ -489,6 +489,36 @@ html[data-performance-mode="true"] .aurora-icon-frosted-danger {
   stroke: currentColor !important;
   filter: none !important;
 }
+
+/* Search query highlighting on note cards & CSS Custom Highlight API for in-note Find */
+.aurora-search-mark {
+  background-color: rgba(253, 224, 71, 0.58);
+  color: #1E1A24;
+  border-radius: 3px;
+  padding: 0 1px;
+  font-weight: 600;
+}
+.dark .aurora-search-mark {
+  background-color: rgba(250, 204, 21, 0.34);
+  color: #FFFBEB;
+}
+::highlight(aurora-find-match) {
+  background-color: rgba(253, 224, 71, 0.52);
+  color: #1E1A24;
+}
+::highlight(aurora-find-current) {
+  background-color: rgba(124, 58, 237, 0.85);
+  color: #FFFFFF;
+}
+.dark ::highlight(aurora-find-match) {
+  background-color: rgba(250, 204, 21, 0.36);
+  color: #FFFBEB;
+}
+.dark ::highlight(aurora-find-current) {
+  background-color: rgba(157, 90, 245, 0.92);
+  color: #FFFFFF;
+}
+
 
 
 

@@ -42,14 +42,14 @@ export const LiquidHeader: React.FC<LiquidHeaderProps> = ({
         {/* Search Bar & Rollable Sort / View Switchers */}
         <div className="flex items-center gap-2 w-full">
           <div className="relative flex-1">
-            <Search className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#797487] dark:text-[#A39BAC] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#797487] dark:text-[#A39BAC] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none z-10" />
             <input
               type="text"
               aria-label="Search notes"
               placeholder={`Search ${noteCount} ${noteCount === 1 ? 'note' : 'notes'}...`}
               value={searchQuery}
               onChange={(e) => onSearchChange(e.target.value)}
-              className={`w-full pl-8 sm:pl-9 pr-7 sm:pr-8 bg-white/90 dark:bg-[#1B1524] border border-[#EADBFC] dark:border-[#322742] rounded-xl text-[#1E1A24] dark:text-[#F7EEFC] placeholder-[#797487] dark:placeholder-[#A39BAC] focus:outline-none focus:ring-2 focus:ring-[#5925DC]/20 dark:focus:ring-[#9D5AF5]/30 focus:border-[#5925DC] dark:focus:border-[#9D5AF5] transition-all shadow-xs ${
+              className={`aurora-glass-neutral w-full pl-8 sm:pl-9 pr-7 sm:pr-8 rounded-xl text-[#1E1A24] dark:text-[#F7EEFC] placeholder-[#797487] dark:placeholder-[#A39BAC] focus:outline-none focus:ring-2 focus:ring-[#5925DC]/25 dark:focus:ring-[#9D5AF5]/35 focus:border-[#5925DC] dark:focus:border-[#9D5AF5] transition-all ${
                 compactLandscape ? 'py-1 text-xs' : 'py-1.5 sm:py-2 text-xs sm:text-sm'
               }`}
             />
@@ -57,7 +57,7 @@ export const LiquidHeader: React.FC<LiquidHeaderProps> = ({
               <button
                 type="button"
                 onClick={() => onSearchChange('')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-[#797487] hover:text-[#1E1A24] dark:hover:text-[#F7EEFC] px-1"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 z-10 text-xs text-[#797487] hover:text-[#1E1A24] dark:hover:text-[#F7EEFC] px-1 cursor-pointer"
                 aria-label="Clear search query"
               >
                 ✕
