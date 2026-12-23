@@ -230,7 +230,7 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
     state.startTime = performance.now();
 
     const remaining = Math.min(3, Math.abs(clampedDest - state.startLeft));
-    const DURATION = Math.round(175 + remaining * 42);
+    const DURATION = Math.round(220 + remaining * 90);
 
     const tick = (now: number) => {
       const elapsed = Math.max(0, now - state.startTime);

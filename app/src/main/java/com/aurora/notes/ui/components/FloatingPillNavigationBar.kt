@@ -718,7 +718,7 @@ fun FloatingPillNavigationBar(
                         targetValue = target,
                         animationSpec = spring(
                             dampingRatio = 0.88f,
-                            stiffness = 420f
+                            stiffness = 290f
                         )
                     )
                 }
@@ -727,7 +727,7 @@ fun FloatingPillNavigationBar(
                         targetValue = target,
                         animationSpec = spring(
                             dampingRatio = 0.90f,
-                            stiffness = 315f
+                            stiffness = 215f
                         )
                     )
                 }

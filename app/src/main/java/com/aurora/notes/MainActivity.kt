@@ -1933,9 +1933,9 @@ private fun PreloadedTabViewport(
         tab3Mounted = true
     }
 
-    // Hold-and-drag calm per-menu straight horizontal slide driven by the floating navigation pill
-    val snappyPillSlideEasing = remember { CubicBezierEasing(0.30f, 0.70f, 0.30f, 1f) }
-    val pillHoldSlideEasing = remember { CubicBezierEasing(0.25f, 0.46f, 0.30f, 1f) }
+    // Hold-and-drag & button-tap calm straight horizontal slide driven by the floating navigation pill
+    val snappyPillSlideEasing = remember { CubicBezierEasing(0.26f, 0.62f, 0.42f, 1f) }
+    val pillHoldSlideEasing = remember { CubicBezierEasing(0.28f, 0.54f, 0.44f, 1f) }
     LaunchedEffect(Unit) {
         snapshotFlow {
             currentPillScrubPos()?.coerceIn(0f, 3f)?.roundToInt()?.coerceIn(0, 3)
@@ -1968,7 +1968,7 @@ private fun PreloadedTabViewport(
                 val targetFloat = hoveredTab.toFloat()
                 val dist = abs(targetFloat - pillScrubAnim.value)
                 if (dist > 0.003f) {
-                    val slideMs = (460f + dist.coerceAtMost(1.5f) * 130f).toInt().coerceIn(460, 655)
+                    val slideMs = (455f + dist.coerceAtMost(3f) * 135f).toInt().coerceIn(460, 880)
                     pillScrubJob = swipeScope.launch {
                         pillScrubAnim.animateTo(
                             targetValue = targetFloat,
@@ -1989,9 +1989,9 @@ private fun PreloadedTabViewport(
                 isPillScrubbing = false
                 pillScrubJob?.cancel()
                 pillScrubJob = swipeScope.launch {
-                    val remaining = abs(landedTab.toFloat() - pillScrubAnim.value).coerceIn(0f, 1.5f)
+                    val remaining = abs(landedTab.toFloat() - pillScrubAnim.value).coerceIn(0f, 3f)
                     if (remaining > 0.003f) {
-                        val settleMs = (330f + remaining.coerceAtMost(1f) * 170f).toInt().coerceIn(330, 500)
+                        val settleMs = (330f + remaining.coerceAtMost(3f) * 130f).toInt().coerceIn(330, 720)
                         pillScrubAnim.animateTo(
                             targetValue = landedTab.toFloat(),
                             animationSpec = tween(durationMillis = settleMs, easing = pillHoldSlideEasing)
@@ -2067,7 +2067,7 @@ private fun PreloadedTabViewport(
                     tabSlideJob = swipeScope.launch {
                         tabSlideAnim.snapTo(startPos)
                         isTabSliding = true
-                        val slideMs = (185f + dist * 45f).toInt().coerceIn(160, 325)
+                        val slideMs = (230f + dist * 95f).toInt().coerceIn(190, 520)
                         tabSlideAnim.animateTo(
                             targetValue = targetFloat,
                             animationSpec = tween(durationMillis = slideMs, easing = snappyPillSlideEasing)

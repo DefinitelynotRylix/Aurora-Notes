@@ -3589,16 +3589,17 @@ export function evaluateCubicBezier(
 }
 
 /**
- * Snappy per-menu duration for regular menu button tapping using the straight horizontal slide.
+ * Calmer, smooth per-menu duration for regular menu button tapping that scales noticeably
+ * for farther-apart menus (1 hop ~325ms, 2 hops ~420ms, 3 hops ~515ms).
  */
 export function computeTapMenuSlideDurationMs(distanceTabs: number): number {
   const dist = Math.max(0, Number.isFinite(distanceTabs) ? distanceTabs : 0);
-  return Math.min(325, Math.max(160, Math.round(185 + dist * 45)));
+  return Math.min(520, Math.max(190, Math.round(230 + dist * 95)));
 }
 
 /**
  * Computes continuous horizontal page position during a regular menu button tap,
- * matching Android's CubicBezierEasing(0.30f, 0.70f, 0.30f, 1f).
+ * matching Android's CubicBezierEasing(0.26f, 0.62f, 0.42f, 1f).
  */
 export function computeTapMenuSlidePosition(
   startPos: number,
@@ -3608,28 +3609,29 @@ export function computeTapMenuSlidePosition(
   const t = Math.max(0, Math.min(1, Number.isFinite(progress) ? progress : 0));
   if (t >= 1) return targetPos;
   if (t <= 0) return startPos;
-  const eased = evaluateCubicBezier(0.3, 0.7, 0.3, 1.0, t);
+  const eased = evaluateCubicBezier(0.26, 0.62, 0.42, 1.0, t);
   return startPos + (targetPos - startPos) * eased;
 }
 
 /**
- * Unhurried, silky per-menu slide duration while holding & scrubbing the floating navigation pill.
+ * Unhurried, silky per-menu slide duration while holding & scrubbing the floating navigation pill,
+ * scaling smoothly across farther-apart menus (1 hop ~590ms, 2 hops ~725ms, 3 hops ~860ms).
  */
 export function computePillHoldSlideDurationMs(distanceTabs: number): number {
-  const dist = Math.max(0, Math.min(1.5, Number.isFinite(distanceTabs) ? distanceTabs : 0));
-  return Math.min(655, Math.max(460, Math.round(460 + dist * 130)));
+  const dist = Math.max(0, Math.min(3, Number.isFinite(distanceTabs) ? distanceTabs : 0));
+  return Math.min(880, Math.max(460, Math.round(455 + dist * 135)));
 }
 
 /**
  * Matching release-settle duration when letting go after holding & sliding the navigation pill.
  */
 export function computePillHoldSettleDurationMs(remainingTabs: number): number {
-  const remaining = Math.max(0, Math.min(1, Number.isFinite(remainingTabs) ? remainingTabs : 0));
-  return Math.min(500, Math.max(330, Math.round(330 + remaining * 170)));
+  const remaining = Math.max(0, Math.min(3, Number.isFinite(remainingTabs) ? remainingTabs : 0));
+  return Math.min(720, Math.max(330, Math.round(330 + remaining * 130)));
 }
 
 /**
- * Calmer cubic-bezier curve (0.25, 0.46, 0.30, 1.0) so pill-hold menu slides feel smooth and unhurried.
+ * Calmer cubic-bezier curve (0.28, 0.54, 0.44, 1.0) so pill-hold menu slides feel smooth and unhurried.
  */
 export function computePillHoldSlidePosition(
   startPos: number,
@@ -3639,7 +3641,7 @@ export function computePillHoldSlidePosition(
   const t = Math.max(0, Math.min(1, Number.isFinite(progress) ? progress : 0));
   if (t >= 1) return targetPos;
   if (t <= 0) return startPos;
-  const eased = evaluateCubicBezier(0.25, 0.46, 0.3, 1.0, t);
+  const eased = evaluateCubicBezier(0.28, 0.54, 0.44, 1.0, t);
   return startPos + (targetPos - startPos) * eased;
 }
 

@@ -2017,35 +2017,42 @@ import {
 } from './editorRules';
 
 test('computeTapMenuSlideDurationMs and computeTapMenuSlidePosition smoothly drive straight horizontal menu slides on button tap', () => {
-  assert.equal(computeTapMenuSlideDurationMs(1), 230);
-  assert.equal(computeTapMenuSlideDurationMs(2), 275);
-  assert.equal(computeTapMenuSlideDurationMs(3), 320);
-  assert.equal(computeTapMenuSlideDurationMs(10), 325);
-  assert.equal(computeTapMenuSlideDurationMs(0), 185);
+  assert.equal(computeTapMenuSlideDurationMs(1), 325);
+  assert.equal(computeTapMenuSlideDurationMs(2), 420);
+  assert.equal(computeTapMenuSlideDurationMs(3), 515);
+  assert.equal(computeTapMenuSlideDurationMs(10), 520);
+  assert.equal(computeTapMenuSlideDurationMs(0), 230);
 
-  assert.equal(evaluateCubicBezier(0.3, 0.7, 0.3, 1, 0), 0);
-  assert.equal(evaluateCubicBezier(0.3, 0.7, 0.3, 1, 1), 1);
-  assert.ok(evaluateCubicBezier(0.3, 0.7, 0.3, 1, 0.5) > 0.7, 'snappy ease-out leads strongly before settling');
+  assert.equal(evaluateCubicBezier(0.26, 0.62, 0.42, 1, 0), 0);
+  assert.equal(evaluateCubicBezier(0.26, 0.62, 0.42, 1, 1), 1);
+  assert.ok(evaluateCubicBezier(0.26, 0.62, 0.42, 1, 0.5) > 0.7, 'balanced ease-out leads smoothly before settling');
 
   assert.equal(computeTapMenuSlidePosition(0, 3, 0), 0);
   assert.equal(computeTapMenuSlidePosition(0, 3, 1), 3);
   const midMulti = computeTapMenuSlidePosition(0, 3, 0.5);
-  assert.ok(midMulti > 2.0 && midMulti < 2.8, 'multi-tab tap sweeps through intermediate pages');
+  assert.ok(midMulti > 2.2 && midMulti < 2.75, 'multi-tab tap sweeps visibly through intermediate pages');
 
   const interruptedReverse = computeTapMenuSlidePosition(1.4, 0, 0.5);
   assert.ok(interruptedReverse > 0 && interruptedReverse < 0.7, 'retargeting mid-flight starts smoothly from current pos');
 });
 
-test('pill-hold menu-changing durations and curve are noticeably slower and calmer than regular button taps', () => {
+test('pill-hold menu-changing durations and curve scale up cleanly for farther menus and stay slower than button taps', () => {
   const tapSingle = computeTapMenuSlideDurationMs(1);
+  const tapFar = computeTapMenuSlideDurationMs(3);
   const holdSingle = computePillHoldSlideDurationMs(1);
-  const holdMax = computePillHoldSlideDurationMs(2);
-  const holdSettle = computePillHoldSettleDurationMs(1);
+  const holdTwo = computePillHoldSlideDurationMs(2);
+  const holdFar = computePillHoldSlideDurationMs(3);
+  const holdSettleOne = computePillHoldSettleDurationMs(1);
+  const holdSettleFar = computePillHoldSettleDurationMs(3);
 
   assert.equal(holdSingle, 590);
-  assert.equal(holdMax, 655);
-  assert.equal(holdSettle, 500);
-  assert.ok(holdSingle > tapSingle * 2, 'pill-hold transition should stay noticeably slower and more unhurried than button tap');
+  assert.equal(holdTwo, 725);
+  assert.equal(holdFar, 860);
+  assert.equal(holdSettleOne, 460);
+  assert.equal(holdSettleFar, 720);
+  assert.ok(tapFar > tapSingle, 'farther-apart taps take noticeably longer than single-hop taps');
+  assert.ok(holdFar > holdSingle, 'farther-apart pill-hold sweeps scale longer too');
+  assert.ok(holdSingle > tapSingle * 1.5, 'pill-hold transition stays slower and calmer than button tap');
 
   const tapMid = computeTapMenuSlidePosition(0, 1, 0.5);
   const holdMid = computePillHoldSlidePosition(0, 1, 0.5);
