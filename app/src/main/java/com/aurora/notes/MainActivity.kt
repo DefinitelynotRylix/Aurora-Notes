@@ -2033,13 +2033,13 @@ private fun PreloadedTabViewport(
                     launch {
                         tabAlphas[targetTab].animateTo(
                             targetValue = 1f,
-                            animationSpec = tween(durationMillis = 310, easing = smoothMenuEasing)
+                            animationSpec = tween(durationMillis = 225, easing = smoothMenuEasing)
                         )
                     }
                     launch {
                         tabOffsets[targetTab].animateTo(
                             targetValue = 0f,
-                            animationSpec = tween(durationMillis = 310, easing = smoothMenuEasing)
+                            animationSpec = tween(durationMillis = 225, easing = smoothMenuEasing)
                         )
                     }
                 }
@@ -2053,13 +2053,13 @@ private fun PreloadedTabViewport(
                             launch {
                                 tabAlphas[i].animateTo(
                                     targetValue = 0f,
-                                    animationSpec = tween(durationMillis = 240, easing = smoothMenuEasing)
+                                    animationSpec = tween(durationMillis = 175, easing = smoothMenuEasing)
                                 )
                             }
                             launch {
                                 tabOffsets[i].animateTo(
                                     targetValue = exitDir * 0.05f,
-                                    animationSpec = tween(durationMillis = 240, easing = smoothMenuEasing)
+                                    animationSpec = tween(durationMillis = 175, easing = smoothMenuEasing)
                                 )
                             }
                         }

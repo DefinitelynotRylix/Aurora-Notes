@@ -227,7 +227,7 @@ export default function App() {
     tabExitTimersRef.current[prevTab] = window.setTimeout(() => {
       setExitingTabs((prev) => prev.filter((t) => t !== prevTab));
       delete tabExitTimersRef.current[prevTab];
-    }, 290);
+    }, 210);
     setActiveTab(nextTab);
   };
 
@@ -814,7 +814,7 @@ export default function App() {
     const base =
       'w-full transition-[opacity,transform] will-change-[transform,opacity]';
     if (activeTab === tab) {
-      return `${base} relative duration-[310ms] ease-[cubic-bezier(0.25,0.46,0.45,0.94)] opacity-100 translate-x-0 scale-100 pointer-events-auto visible z-10`;
+      return `${base} relative duration-[225ms] ease-[cubic-bezier(0.25,0.46,0.45,0.94)] opacity-100 translate-x-0 scale-100 pointer-events-auto visible z-10`;
     }
     const idx = tabOrder.indexOf(tab);
     const offsetClass = idx < activeTabIndex ? '-translate-x-7' : 'translate-x-7';
@@ -825,7 +825,7 @@ export default function App() {
       ? EXIT_Z_CLASSES[Math.min(EXIT_Z_CLASSES.length - 1, Math.max(0, exitingOrder))]
       : 'z-0';
     const visibilityClass = isExiting ? `visible scale-[0.986] ${zClass}` : 'invisible scale-[0.982] z-0';
-    return `${base} duration-[240ms] ease-[cubic-bezier(0.25,0.46,0.45,0.94)] absolute top-4 left-3 right-3 sm:left-6 sm:right-6 max-h-[85vh] overflow-hidden opacity-0 ${offsetClass} pointer-events-none ${visibilityClass}`;
+    return `${base} duration-[175ms] ease-[cubic-bezier(0.25,0.46,0.45,0.94)] absolute top-4 left-3 right-3 sm:left-6 sm:right-6 max-h-[85vh] overflow-hidden opacity-0 ${offsetClass} pointer-events-none ${visibilityClass}`;
   };
 
   // Custom user tags - starts completely empty in the base app
