@@ -2339,16 +2339,21 @@ fun NoteEditorScreen(
             onDismissRequest = { showRenameTitleDialog = false },
             properties = DialogProperties(usePlatformDefaultWidth = false)
         ) {
+            val dialogBg = if (isAuroraDark) Color(0xFF1C1921) else Color(0xFFFFFFFF)
+            val dialogFieldBg = if (isAuroraDark) Color.White.copy(alpha = 0.06f) else Color(0xFF1E1A24).copy(alpha = 0.048f)
+            val dialogHairline = MaterialTheme.colorScheme.onSurface.copy(alpha = if (isAuroraDark) 0.09f else 0.08f)
+            val dialogMutedText = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.58f)
+
             Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.2.dp, editorChromeAccent.copy(alpha = 0.4f)),
-                tonalElevation = 8.dp,
-                shadowElevation = 0.dp,
+                shape = RoundedCornerShape(20.dp),
+                color = dialogBg,
+                border = BorderStroke(0.8.dp, dialogHairline),
+                tonalElevation = 0.dp,
+                shadowElevation = if (isAuroraDark) 16.dp else 10.dp,
                 modifier = Modifier
-                    .fillMaxWidth(0.92f)
+                    .fillMaxWidth(0.90f)
                     .widthIn(max = adaptive.dialogMaxWidth)
-                    .heightIn(max = (adaptive.screenHeightDp * 0.90f).dp)
+                    .heightIn(max = (adaptive.screenHeightDp * 0.88f).dp)
             ) {
                 Column(
                     modifier = Modifier
@@ -2358,138 +2363,264 @@ fun NoteEditorScreen(
                             horizontal = if (adaptive.isCompactHeightLandscape) 16.dp else 20.dp,
                             vertical = if (adaptive.isCompactHeightLandscape) 14.dp else 18.dp
                         ),
-                    verticalArrangement = Arrangement.spacedBy(if (adaptive.isCompactHeightLandscape) 8.dp else 10.dp)
+                    verticalArrangement = Arrangement.spacedBy(if (adaptive.isCompactHeightLandscape) 10.dp else 14.dp)
                 ) {
-                    Text(
-                        text = "Note Title & Tags",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 17.sp,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-
-                    OutlinedTextField(
-                        value = renameTitleInput,
-                        onValueChange = { renameTitleInput = it },
-                        label = { Text("Title") },
-                        placeholder = { Text("Handwritten Note") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    Text(
-                        text = "Tags (Tap to toggle • Long-press to delete)",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f)
-                    )
-
-                    val availableTags = remember(userTags, draftTags.toList(), createdLocalTags.toList()) {
-                        (userTags + draftTags + createdLocalTags)
-                            .map { it.trim().removePrefix("#").trim() }
-                            .filter { it.isNotBlank() && !it.equals("All", ignoreCase = true) }
-                            .distinctBy { it.lowercase() }
+                    // Clean Header (no decorative icon box or glow)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Title & tags",
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 16.5.sp,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { showRenameTitleDialog = false }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Close",
+                                tint = dialogMutedText,
+                                modifier = Modifier.size(17.dp)
+                            )
+                        }
                     }
 
-                    if (availableTags.isNotEmpty()) {
-                        Row(
+                    // Borderless Tonal Title Input
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = "Title",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = dialogMutedText
+                        )
+                        Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(dialogFieldBg)
+                                .padding(horizontal = 13.dp, vertical = 12.dp),
+                            contentAlignment = Alignment.CenterStart
                         ) {
-                            availableTags.forEach { tag ->
-                                val isAttached = draftTags.any { it.equals(tag, ignoreCase = true) }
-                                Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = if (isAttached) editorChromeAccent else editorChromeAccent.copy(alpha = 0.12f),
-                                    border = BorderStroke(1.dp, editorChromeAccent.copy(alpha = 0.4f)),
-                                    modifier = Modifier.combinedClickable(
-                                        onClick = {
-                                            if (isAttached) {
-                                                draftTags.removeAll { it.equals(tag, ignoreCase = true) }
-                                            } else {
-                                                draftTags.add(tag)
-                                            }
-                                        },
-                                        onLongClick = { pendingDeleteTag = tag }
-                                    )
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                            if (renameTitleInput.isEmpty()) {
+                                Text(
+                                    text = "Untitled note",
+                                    fontSize = 14.5.sp,
+                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.36f)
+                                )
+                            }
+                            BasicTextField(
+                                value = renameTitleInput,
+                                onValueChange = { renameTitleInput = it },
+                                singleLine = true,
+                                cursorBrush = SolidColor(editorChromeAccent),
+                                textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                    fontSize = 14.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                ),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
+
+                    // Calm Tags Section
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Tags",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = dialogMutedText
+                            )
+                            Text(
+                                text = "Hold to delete",
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.42f)
+                            )
+                        }
+
+                        val availableTags = remember(userTags, draftTags.toList(), createdLocalTags.toList()) {
+                            (userTags + draftTags + createdLocalTags)
+                                .map { it.trim().removePrefix("#").trim() }
+                                .filter { it.isNotBlank() && !it.equals("All", ignoreCase = true) }
+                                .distinctBy { it.lowercase() }
+                        }
+
+                        if (availableTags.isNotEmpty()) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                availableTags.forEach { tag ->
+                                    val isAttached = draftTags.any { it.equals(tag, ignoreCase = true) }
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(9.dp))
+                                            .background(
+                                                if (isAttached) {
+                                                    editorChromeAccent
+                                                } else {
+                                                    dialogFieldBg
+                                                }
+                                            )
+                                            .combinedClickable(
+                                                onClick = {
+                                                    if (isAttached) {
+                                                        draftTags.removeAll { it.equals(tag, ignoreCase = true) }
+                                                    } else {
+                                                        draftTags.add(tag)
+                                                    }
+                                                },
+                                                onLongClick = { pendingDeleteTag = tag }
+                                            )
+                                            .padding(horizontal = 11.dp, vertical = 7.dp)
                                     ) {
                                         Text(
-                                            text = "#$tag",
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = if (isAttached) Color.White else editorChromeAccent
+                                            text = tag,
+                                            fontSize = 12.5.sp,
+                                            fontWeight = if (isAttached) FontWeight.SemiBold else FontWeight.Medium,
+                                            color = if (isAttached) {
+                                                Color.White
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.82f)
+                                            }
                                         )
                                     }
                                 }
                             }
                         }
-                    }
 
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        OutlinedTextField(
-                            value = newTagInput,
-                            onValueChange = { newTagInput = it },
-                            placeholder = { Text("Create new tag...", fontSize = 12.sp) },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                            keyboardActions = KeyboardActions(onDone = { addNewTagToDraft() }),
-                            modifier = Modifier
-                                .weight(1f)
-                                .widthIn(min = 120.dp)
-                        )
-                        Button(
-                            onClick = addNewTagToDraft,
-                            colors = ButtonDefaults.buttonColors(containerColor = editorChromeAccent),
-                            shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                            modifier = Modifier
-                                .widthIn(min = 72.dp)
-                                .heightIn(min = 44.dp)
+                        // Compact Borderless Add-Tag Row
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text("Add", color = Color.White, fontWeight = FontWeight.Bold)
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(40.dp)
+                                    .clip(RoundedCornerShape(11.dp))
+                                    .background(dialogFieldBg)
+                                    .padding(horizontal = 12.dp),
+                                contentAlignment = Alignment.CenterStart
+                            ) {
+                                if (newTagInput.isEmpty()) {
+                                    Text(
+                                        text = "New tag",
+                                        fontSize = 13.5.sp,
+                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.36f)
+                                    )
+                                }
+                                BasicTextField(
+                                    value = newTagInput,
+                                    onValueChange = { newTagInput = it },
+                                    singleLine = true,
+                                    cursorBrush = SolidColor(editorChromeAccent),
+                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                                    keyboardActions = KeyboardActions(onDone = { addNewTagToDraft() }),
+                                    textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                        fontSize = 13.5.sp,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    ),
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                            val hasTagDraft = newTagInput.trim().isNotEmpty()
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .height(40.dp)
+                                    .clip(RoundedCornerShape(11.dp))
+                                    .background(
+                                        if (hasTagDraft) {
+                                            editorChromeAccent.copy(alpha = if (isAuroraDark) 0.22f else 0.14f)
+                                        } else {
+                                            dialogFieldBg
+                                        }
+                                    )
+                                    .clickable(enabled = hasTagDraft) { addNewTagToDraft() }
+                                    .padding(horizontal = 15.dp)
+                            ) {
+                                Text(
+                                    text = "Add",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (hasTagDraft) {
+                                        if (isAuroraDark) Color(0xFFD6B8FF) else editorChromeAccent
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f)
+                                    }
+                                )
+                            }
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(4.dp))
+                    HorizontalDivider(color = dialogHairline, thickness = 0.75.dp)
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.End,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        TextButton(onClick = { showRenameTitleDialog = false }) {
-                            Text("Cancel")
-                        }
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Button(
-                            onClick = {
-                                addNewTagToDraft()
-                                val clean = renameTitleInput.trim()
-                                if (clean != title) {
-                                    title = clean
-                                    markNoteDirty()
-                                }
-                                if (draftTags.toList() != tags.toList()) {
-                                    tags.clear()
-                                    tags.addAll(draftTags)
-                                    markNoteDirty()
-                                }
-                                showRenameTitleDialog = false
-                            },
-                            shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = editorChromeAccent)
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .height(38.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { showRenameTitleDialog = false }
+                                .padding(horizontal = 14.dp)
                         ) {
-                            Text("Save", color = Color.White, fontWeight = FontWeight.Bold)
+                            Text(
+                                text = "Cancel",
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = dialogMutedText
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .height(38.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(editorChromeAccent)
+                                .clickable {
+                                    addNewTagToDraft()
+                                    val clean = renameTitleInput.trim()
+                                    if (clean != title) {
+                                        title = clean
+                                        markNoteDirty()
+                                    }
+                                    if (draftTags.toList() != tags.toList()) {
+                                        tags.clear()
+                                        tags.addAll(draftTags)
+                                        markNoteDirty()
+                                    }
+                                    showRenameTitleDialog = false
+                                }
+                                .padding(horizontal = 18.dp)
+                        ) {
+                            Text(
+                                text = "Save",
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White
+                            )
                         }
                     }
                 }
@@ -2583,7 +2714,13 @@ fun NoteEditorScreen(
                         ) {
                             Row(
                                 modifier = Modifier
-                                    .weight(1f, fill = false)
+                                    .then(
+                                        if (isHandwritingMode && !isReadOnly) {
+                                            Modifier.weight(1f, fill = false)
+                                        } else {
+                                            Modifier
+                                        }
+                                    )
                                     .padding(end = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -2710,7 +2847,7 @@ fun NoteEditorScreen(
                                                     }
                                             ) {
                                                 Row(
-                                                    modifier = Modifier.padding(horizontal = 10.dp),
+                                                    modifier = Modifier.padding(horizontal = 9.dp),
                                                     verticalAlignment = Alignment.CenterVertically
                                                 ) {
                                                     Icon(
@@ -2743,7 +2880,7 @@ fun NoteEditorScreen(
                                                     }
                                             ) {
                                                 Row(
-                                                    modifier = Modifier.padding(horizontal = 10.dp),
+                                                    modifier = Modifier.padding(horizontal = 9.dp),
                                                     verticalAlignment = Alignment.CenterVertically
                                                 ) {
                                                     Icon(
@@ -2779,7 +2916,7 @@ fun NoteEditorScreen(
                                                     }
                                             ) {
                                                 Row(
-                                                    modifier = Modifier.padding(horizontal = 10.dp),
+                                                    modifier = Modifier.padding(horizontal = 9.dp),
                                                     verticalAlignment = Alignment.CenterVertically
                                                 ) {
                                                     Icon(
@@ -2813,7 +2950,7 @@ fun NoteEditorScreen(
                                                     }
                                             ) {
                                                 Row(
-                                                    modifier = Modifier.padding(horizontal = 10.dp),
+                                                    modifier = Modifier.padding(horizontal = 9.dp),
                                                     verticalAlignment = Alignment.CenterVertically
                                                 ) {
                                                     Icon(

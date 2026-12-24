@@ -688,6 +688,9 @@ fun FloatingPillNavigationBar(
         var wasHolding = false
         var lastTargetChangeMs = 0L
         var prevTargetFloat = activeTabState.value.toFloat()
+        var holdFollowJob: Job? = null
+        var holdCaughtUp = false
+        var latestHoldTarget = activeTabState.value.toFloat()
         snapshotFlow {
             val ext = swipeProviderState.value()?.coerceIn(0f, maxIdxFloat)
             val holding = isHoldingPill
@@ -696,47 +699,93 @@ fun FloatingPillNavigationBar(
         }.collect { (extPos, holding, target) ->
             if (!holding && extPos != null) {
                 wasHolding = false
+                holdCaughtUp = false
+                holdFollowJob?.cancel()
+                holdFollowJob = null
                 dropAnimJob?.cancel()
                 bodyAnimJob?.cancel()
                 dropAnim.snapTo(extPos)
                 bodyAnim.snapTo(extPos)
                 prevTargetFloat = extPos
             } else if (holding) {
+                val enteringHold = !wasHolding
                 wasHolding = true
-                val holdDist = maxOf(abs(target - dropAnim.value), abs(target - bodyAnim.value))
-                if (holdDist <= 0.002f && dropAnimJob?.isActive != true && bodyAnimJob?.isActive != true) {
-                    prevTargetFloat = target
-                    return@collect
-                }
-                val isFarHoldGlide = holdDist >= 0.45f
-                val dropStiffness = if (isFarHoldGlide) 220f else 520f
-                val dropDamping = if (isFarHoldGlide) 0.88f else 0.92f
-                val bodyStiffness = if (isFarHoldGlide) 165f else 400f
-                val bodyDamping = if (isFarHoldGlide) 0.90f else 0.94f
+                latestHoldTarget = target
                 prevTargetFloat = target
-                dropAnimJob?.cancel()
-                bodyAnimJob?.cancel()
-                dropAnimJob = launch {
-                    dropAnim.animateTo(
-                        targetValue = target,
-                        animationSpec = spring(
-                            dampingRatio = dropDamping,
-                            stiffness = dropStiffness
-                        )
-                    )
+                if (enteringHold) {
+                    holdCaughtUp = maxOf(abs(target - dropAnim.value), abs(target - bodyAnim.value)) < 0.12f
+                    dropAnimJob?.cancel()
+                    bodyAnimJob?.cancel()
                 }
-                bodyAnimJob = launch {
-                    bodyAnim.animateTo(
-                        targetValue = target,
-                        animationSpec = spring(
-                            dampingRatio = bodyDamping,
-                            stiffness = bodyStiffness
-                        )
-                    )
+                if (holdCaughtUp) {
+                    // Tight 1:1 finger tracking once the pill has caught up (zero lag!)
+                    dropAnim.snapTo(target)
+                    if (holdFollowJob?.isActive != true) {
+                        holdFollowJob = launch {
+                            var lastNanos = androidx.compose.runtime.withFrameNanos { it }
+                            while (true) {
+                                val nowNanos = androidx.compose.runtime.withFrameNanos { it }
+                                val dt = ((nowNanos - lastNanos) / 1_000_000_000f).coerceIn(0.001f, 0.05f)
+                                lastNanos = nowNanos
+                                val dest = latestHoldTarget
+                                dropAnim.snapTo(dest)
+                                val trailAlpha = 1f - kotlin.math.exp(-32f * dt)
+                                val nextBody = bodyAnim.value + (dest - bodyAnim.value) * trailAlpha
+                                if (abs(dest - nextBody) < 0.002f) {
+                                    bodyAnim.snapTo(dest)
+                                } else {
+                                    bodyAnim.snapTo(nextBody)
+                                }
+                            }
+                        }
+                    }
+                } else if (holdFollowJob?.isActive != true) {
+                    // Initial hold far from current pill: glide smoothly into the finger, then lock 1:1
+                    holdFollowJob = launch {
+                        var lastNanos = androidx.compose.runtime.withFrameNanos { it }
+                        while (true) {
+                            val nowNanos = androidx.compose.runtime.withFrameNanos { it }
+                            val dt = ((nowNanos - lastNanos) / 1_000_000_000f).coerceIn(0.001f, 0.05f)
+                            lastNanos = nowNanos
+                            val dest = latestHoldTarget
+                            if (!holdCaughtUp) {
+                                val dist = maxOf(abs(dest - dropAnim.value), abs(dest - bodyAnim.value))
+                                if (dist < 0.12f) {
+                                    holdCaughtUp = true
+                                    dropAnim.snapTo(dest)
+                                } else {
+                                    val leadAlpha = 1f - kotlin.math.exp(-19f * dt)
+                                    val trailAlpha = 1f - kotlin.math.exp(-14f * dt)
+                                    val nextDrop = dropAnim.value + (dest - dropAnim.value) * leadAlpha
+                                    var nextBody = bodyAnim.value + (dest - bodyAnim.value) * trailAlpha
+                                    val stretch = nextDrop - nextBody
+                                    if (abs(stretch) > 0.24f) {
+                                        nextBody = nextDrop - if (stretch > 0f) 0.24f else -0.24f
+                                    }
+                                    dropAnim.snapTo(nextDrop)
+                                    bodyAnim.snapTo(nextBody)
+                                }
+                            } else {
+                                dropAnim.snapTo(dest)
+                                val trailAlpha = 1f - kotlin.math.exp(-32f * dt)
+                                val nextBody = bodyAnim.value + (dest - bodyAnim.value) * trailAlpha
+                                if (abs(dest - nextBody) < 0.002f) {
+                                    bodyAnim.snapTo(dest)
+                                } else {
+                                    bodyAnim.snapTo(nextBody)
+                                }
+                            }
+                        }
+                    }
                 }
             } else {
                 val targetChanged = abs(target - prevTargetFloat) > 0.01f
                 val returningFromHold = wasHolding
+                if (returningFromHold) {
+                    holdCaughtUp = false
+                    holdFollowJob?.cancel()
+                    holdFollowJob = null
+                }
                 if (!targetChanged && !returningFromHold && (dropAnimJob?.isActive == true || bodyAnimJob?.isActive == true)) {
                     return@collect
                 }

@@ -186,10 +186,12 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
     targetPos: number;
     rafId: number;
     lastTime: number;
+    caughtUp: boolean;
   }>({
     targetPos: targetIndex,
     rafId: 0,
     lastTime: 0,
+    caughtUp: false,
   });
 
   const stopHoldGlide = () => {
@@ -197,12 +199,27 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
       cancelAnimationFrame(holdGlideRef.current.rafId);
       holdGlideRef.current.rafId = 0;
     }
+    holdGlideRef.current.caughtUp = false;
   };
 
   const glidePillToHoldPos = (nextTargetPos: number) => {
     const clampedTarget = Math.max(0, Math.min(items.length - 1, nextTargetPos));
     holdGlideRef.current.targetPos = clampedTarget;
     cancelAnimationFrame(animRef.current.rafId);
+
+    // If already caught up to the finger during a drag, update immediately for crisp 1:1 response
+    if (holdGlideRef.current.caughtUp) {
+      const state = animRef.current;
+      const destLeft = clampedTarget;
+      const destRight = clampedTarget + 1;
+      state.currentLeft = destLeft;
+      state.currentRight = destRight;
+      state.targetLeft = destLeft;
+      state.targetRight = destRight;
+      applyPillTransform(destLeft, destRight);
+      return;
+    }
+
     if (holdGlideRef.current.rafId) return;
 
     holdGlideRef.current.lastTime = performance.now();
@@ -215,9 +232,20 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
       const destRight = destLeft + 1;
       const movingRight = destLeft >= state.currentLeft;
       const dist = Math.max(Math.abs(destLeft - state.currentLeft), Math.abs(destRight - state.currentRight));
-      const isFar = dist >= 0.45;
-      const leadRate = isFar ? 11.5 : 20;
-      const trailRate = isFar ? 8.2 : 16;
+
+      if (dist < 0.12) {
+        holdGlideRef.current.caughtUp = true;
+        state.currentLeft = destLeft;
+        state.currentRight = destRight;
+        state.targetLeft = destLeft;
+        state.targetRight = destRight;
+        applyPillTransform(destLeft, destRight);
+        holdGlideRef.current.rafId = 0;
+        return;
+      }
+
+      const leadRate = 19;
+      const trailRate = 14;
       const leadAlpha = 1 - Math.exp(-leadRate * dt);
       const trailAlpha = 1 - Math.exp(-trailRate * dt);
 
@@ -235,18 +263,6 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
         if (nextRight - nextLeft > 1.24) {
           nextRight = nextLeft + 1.24;
         }
-      }
-
-      if (Math.abs(nextLeft - destLeft) < 0.002 && Math.abs(nextRight - destRight) < 0.002) {
-        nextLeft = destLeft;
-        nextRight = destRight;
-        state.currentLeft = nextLeft;
-        state.currentRight = nextRight;
-        state.targetLeft = destLeft;
-        state.targetRight = destRight;
-        applyPillTransform(nextLeft, nextRight);
-        holdGlideRef.current.rafId = 0;
-        return;
       }
 
       state.currentLeft = nextLeft;

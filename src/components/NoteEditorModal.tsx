@@ -4047,28 +4047,27 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
           onClick={() => setShowHandwritingDetailsModal(false)}
         >
           <div
-            className="w-full max-w-md max-h-[calc(100vh-24px)] overflow-y-auto rounded-2xl bg-white dark:bg-[#1B1524] border border-[var(--card-border)] shadow-2xl p-4 sm:p-5 space-y-3 sm:space-y-4"
+            className="w-full max-w-sm max-h-[calc(100vh-24px)] overflow-y-auto rounded-2xl bg-white dark:bg-[#1C1921] border border-black/[0.08] dark:border-white/[0.09] shadow-xl p-5 space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between pb-2 border-b border-[var(--card-border)]">
-              <h3 className="font-bold text-base text-[#1E1A24] dark:text-[#F7EEFC] flex items-center gap-2">
-                <Pencil className="w-4 h-4 text-[var(--accent-text)]" />
-                <span>Note Title &amp; Tags</span>
+            <div className="flex items-center justify-between">
+              <h3 className="font-semibold text-[16px] text-[#1E1A24] dark:text-[#F7EEFC]">
+                Title &amp; tags
               </h3>
               <button
                 type="button"
                 aria-label="Close Note Title and Tags"
                 onClick={() => setShowHandwritingDetailsModal(false)}
-                className="p-1 rounded-lg text-[#797487] hover:text-[#1E1A24] dark:text-[#A39BAC] dark:hover:text-white cursor-pointer"
+                className="w-7 h-7 rounded-lg flex items-center justify-center text-[#797487] hover:text-[#1E1A24] dark:text-[#A39BAC] dark:hover:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
               >
-                <X className="w-5 h-5" />
+                <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div>
+            <div className="space-y-1.5">
               <label
                 htmlFor="handwriting-details-title-input"
-                className="block text-[10.5px] font-bold tracking-wider uppercase text-[#797487] dark:text-[#A39BAC] mb-1.5"
+                className="block text-xs font-medium text-[#797487] dark:text-[#A39BAC]"
               >
                 Title
               </label>
@@ -4078,13 +4077,13 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
                 data-testid="handwriting-details-title-input"
                 value={detailsTitleInput}
                 onChange={(e) => setDetailsTitleInput(e.target.value)}
-                placeholder="Handwritten Note"
-                className="w-full text-sm px-3 py-2 rounded-xl bg-[#FAF8FB] dark:bg-[#120E17] border border-[var(--card-border)] text-[#1E1A24] dark:text-[#F7EEFC] focus:outline-none focus:border-[var(--primary-purple)]"
+                placeholder="Untitled note"
+                className="w-full text-sm font-medium px-3.5 py-2.5 rounded-xl bg-[#1E1A24]/[0.048] dark:bg-white/[0.06] border-0 text-[#1E1A24] dark:text-[#F7EEFC] placeholder:text-[#797487]/60 dark:placeholder:text-white/35 focus:outline-none focus:ring-0"
               />
             </div>
 
-            <div>
-              <label className="block text-[10.5px] font-bold tracking-wider uppercase text-[#797487] dark:text-[#A39BAC] mb-1.5">
+            <div className="space-y-2">
+              <label className="block text-xs font-medium text-[#797487] dark:text-[#A39BAC]">
                 Tags
               </label>
 
@@ -4102,14 +4101,14 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
 
                 if (combinedTags.length === 0) {
                   return (
-                    <p className="text-xs text-[#797487] dark:text-[#A39BAC] mb-2">
-                      No tags yet. Create your first tag below.
+                    <p className="text-xs text-[#797487]/75 dark:text-[#A39BAC]/70">
+                      No tags yet.
                     </p>
                   );
                 }
 
                 return (
-                  <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto mb-2.5">
+                  <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto">
                     {combinedTags.map((tag) => {
                       const isAttached = detailsTagsDraft.some(
                         (t) => t.toLowerCase() === tag.toLowerCase()
@@ -4122,15 +4121,13 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
                           onClick={() =>
                             setDetailsTagsDraft((prev) => toggleTagMembership(prev, tag))
                           }
-                          className={`px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer flex items-center gap-1 ${
+                          className={`px-3 py-1.5 rounded-[9px] text-[12.5px] transition-colors cursor-pointer ${
                             isAttached
-                              ? 'bg-[var(--primary-purple)] text-white border-[var(--primary-purple)] shadow-xs'
-                              : 'bg-[#FAF8FB] dark:bg-[#120E17] text-[var(--accent-text)] border-[var(--card-border)] hover:bg-[var(--badge-bg)]'
+                              ? 'bg-[var(--primary-purple)] text-white font-semibold'
+                              : 'bg-[#1E1A24]/[0.048] dark:bg-white/[0.065] text-[#1E1A24]/80 dark:text-white/80 font-medium hover:bg-[#1E1A24]/[0.08] dark:hover:bg-white/[0.1]'
                           }`}
                         >
-                          <Tag className="w-3 h-3" />
-                          <span>#{tag}</span>
-                          {isAttached && <Check className="w-3 h-3 stroke-[2.5]" />}
+                          {tag}
                         </button>
                       );
                     })}
@@ -4138,12 +4135,12 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
                 );
               })()}
 
-              <div className="flex gap-2">
+              <div className="flex gap-2 pt-0.5">
                 <input
                   type="text"
                   data-testid="handwriting-new-tag-input"
                   aria-label="New tag name"
-                  placeholder="Create new tag..."
+                  placeholder="New tag"
                   value={detailsNewTagInput}
                   onChange={(e) => setDetailsNewTagInput(e.target.value)}
                   onKeyDown={(e) => {
@@ -4166,11 +4163,12 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
                       }
                     }
                   }}
-                  className="flex-1 min-w-[120px] text-xs px-3 py-2 rounded-xl bg-[#FAF8FB] dark:bg-[#120E17] border border-[var(--card-border)] text-[#1E1A24] dark:text-[#F7EEFC] focus:outline-none focus:border-[var(--primary-purple)]"
+                  className="flex-1 min-w-0 h-10 text-[13.5px] px-3 rounded-[11px] bg-[#1E1A24]/[0.048] dark:bg-white/[0.06] border-0 text-[#1E1A24] dark:text-[#F7EEFC] placeholder:text-[#797487]/60 dark:placeholder:text-white/35 focus:outline-none focus:ring-0"
                 />
                 <button
                   type="button"
                   data-testid="handwriting-add-tag-btn"
+                  disabled={!detailsNewTagInput.trim()}
                   onClick={() => {
                     const res = addTagToNoteList(
                       detailsTagsDraft,
@@ -4188,19 +4186,22 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
                       setDetailsNewTagInput('');
                     }
                   }}
-                  className="shrink-0 min-w-[64px] px-3.5 py-2 rounded-xl bg-[var(--badge-bg)] text-[var(--accent-text)] text-xs font-bold border border-[var(--card-border)] hover:brightness-95 flex items-center justify-center gap-1 cursor-pointer active:scale-95"
+                  className={`shrink-0 h-10 px-4 rounded-[11px] text-[13px] font-semibold transition-colors ${
+                    detailsNewTagInput.trim()
+                      ? 'bg-[var(--primary-purple)]/15 dark:bg-[var(--primary-purple)]/25 text-[var(--accent-text)] cursor-pointer hover:bg-[var(--primary-purple)]/22'
+                      : 'bg-[#1E1A24]/[0.048] dark:bg-white/[0.06] text-[#797487]/50 dark:text-white/30 cursor-default'
+                  }`}
                 >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>Add</span>
+                  Add
                 </button>
               </div>
             </div>
 
-            <div className="flex items-center justify-end gap-2 pt-1">
+            <div className="flex items-center justify-end gap-1.5 pt-3 border-t border-black/[0.07] dark:border-white/[0.08]">
               <button
                 type="button"
                 onClick={() => setShowHandwritingDetailsModal(false)}
-                className="px-3.5 py-2 rounded-xl text-xs font-semibold text-[#484455] dark:text-[#A39BAC] border border-[var(--card-border)] cursor-pointer"
+                className="h-9 px-3.5 rounded-[10px] text-[13px] font-medium text-[#797487] dark:text-[#A39BAC] hover:bg-black/[0.04] dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
               >
                 Cancel
               </button>
@@ -4242,10 +4243,9 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
                   setDetailsNewTagInput('');
                   setShowHandwritingDetailsModal(false);
                 }}
-                className="px-4 py-2 rounded-xl text-xs font-bold text-white aurora-glass-accent shadow-xs flex items-center gap-1.5 active:scale-95 cursor-pointer"
+                className="h-9 px-4.5 rounded-[10px] text-[13px] font-semibold text-white bg-[var(--primary-purple)] hover:brightness-105 active:scale-95 transition-all cursor-pointer"
               >
-                <Check className="w-3.5 h-3.5 stroke-[2.5]" />
-                <span>Save</span>
+                Save
               </button>
             </div>
           </div>
