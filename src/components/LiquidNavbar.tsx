@@ -136,6 +136,7 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
         window.clearTimeout(gestureRef.current.holdTimer);
         gestureRef.current.holdTimer = null;
       }
+      stopHoldGlide();
       const wasHolding = gestureRef.current.holdModeActive;
       const lastPos = dragTabPosRef.current;
       gestureRef.current.pointerId = null;
@@ -181,7 +182,84 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
     holdModeActive: false,
     holdTimer: null,
   });
+  const holdGlideRef = useRef<{
+    targetPos: number;
+    rafId: number;
+    lastTime: number;
+  }>({
+    targetPos: targetIndex,
+    rafId: 0,
+    lastTime: 0,
+  });
 
+  const stopHoldGlide = () => {
+    if (holdGlideRef.current.rafId) {
+      cancelAnimationFrame(holdGlideRef.current.rafId);
+      holdGlideRef.current.rafId = 0;
+    }
+  };
+
+  const glidePillToHoldPos = (nextTargetPos: number) => {
+    const clampedTarget = Math.max(0, Math.min(items.length - 1, nextTargetPos));
+    holdGlideRef.current.targetPos = clampedTarget;
+    cancelAnimationFrame(animRef.current.rafId);
+    if (holdGlideRef.current.rafId) return;
+
+    holdGlideRef.current.lastTime = performance.now();
+    const step = (now: number) => {
+      const state = animRef.current;
+      const dt = Math.min(0.05, Math.max(0.001, (now - holdGlideRef.current.lastTime) / 1000));
+      holdGlideRef.current.lastTime = now;
+
+      const destLeft = holdGlideRef.current.targetPos;
+      const destRight = destLeft + 1;
+      const movingRight = destLeft >= state.currentLeft;
+      const dist = Math.max(Math.abs(destLeft - state.currentLeft), Math.abs(destRight - state.currentRight));
+      const isFar = dist >= 0.45;
+      const leadRate = isFar ? 11.5 : 20;
+      const trailRate = isFar ? 8.2 : 16;
+      const leadAlpha = 1 - Math.exp(-leadRate * dt);
+      const trailAlpha = 1 - Math.exp(-trailRate * dt);
+
+      let nextLeft = state.currentLeft;
+      let nextRight = state.currentRight;
+      if (movingRight) {
+        nextRight = state.currentRight + (destRight - state.currentRight) * leadAlpha;
+        nextLeft = state.currentLeft + (destLeft - state.currentLeft) * trailAlpha;
+        if (nextRight - nextLeft > 1.24) {
+          nextLeft = nextRight - 1.24;
+        }
+      } else {
+        nextLeft = state.currentLeft + (destLeft - state.currentLeft) * leadAlpha;
+        nextRight = state.currentRight + (destRight - state.currentRight) * trailAlpha;
+        if (nextRight - nextLeft > 1.24) {
+          nextRight = nextLeft + 1.24;
+        }
+      }
+
+      if (Math.abs(nextLeft - destLeft) < 0.002 && Math.abs(nextRight - destRight) < 0.002) {
+        nextLeft = destLeft;
+        nextRight = destRight;
+        state.currentLeft = nextLeft;
+        state.currentRight = nextRight;
+        state.targetLeft = destLeft;
+        state.targetRight = destRight;
+        applyPillTransform(nextLeft, nextRight);
+        holdGlideRef.current.rafId = 0;
+        return;
+      }
+
+      state.currentLeft = nextLeft;
+      state.currentRight = nextRight;
+      state.targetLeft = destLeft;
+      state.targetRight = destRight;
+      applyPillTransform(nextLeft, nextRight);
+      holdGlideRef.current.rafId = requestAnimationFrame(step);
+    };
+    holdGlideRef.current.rafId = requestAnimationFrame(step);
+  };
+
+  useEffect(() => () => stopHoldGlide(), []);
   // Directly updates GPU-composited transforms on the pill and moving purpleish glow layers
   // (0 React re-renders, 0 layout/paint during taps, hold-drags, or page swipes)
   const applyPillTransform = (leftSlot: number, rightSlot: number) => {
@@ -364,16 +442,13 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
     };
   }, [swipeSyncRef, isHoldingPill, items.length]);
 
-  // Sync immediately with finger when hold-drag begins (zero smoothing lag)
+  // Glide smoothly toward the held/dragged menu instead of teleporting under the finger
   useEffect(() => {
-    if (!isHoldingPill) return;
-    cancelAnimationFrame(animRef.current.rafId);
-    const pos = dragTabPosRef.current;
-    animRef.current.currentLeft = pos;
-    animRef.current.currentRight = pos + 1;
-    animRef.current.targetLeft = pos;
-    animRef.current.targetRight = pos + 1;
-    applyPillTransform(pos, pos + 1);
+    if (!isHoldingPill) {
+      stopHoldGlide();
+      return;
+    }
+    glidePillToHoldPos(dragTabPosRef.current);
   }, [isHoldingPill]);
 
   // Update glow intensity smoothly when pill hold or performance mode state toggles
@@ -422,12 +497,7 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
         const pos = computeDragPosFromClientX(gestureRef.current.currentX);
         const hovered = Math.min(items.length - 1, Math.max(0, Math.round(pos)));
         dragTabPosRef.current = pos;
-        cancelAnimationFrame(animRef.current.rafId);
-        animRef.current.currentLeft = pos;
-        animRef.current.currentRight = pos + 1;
-        animRef.current.targetLeft = pos;
-        animRef.current.targetRight = pos + 1;
-        applyPillTransform(pos, pos + 1);
+        glidePillToHoldPos(pos);
         setDragTabPos(hovered);
         setIsHoldingPill(true);
         if (hovered !== gestureRef.current.tappedIndex) {
@@ -465,12 +535,7 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
       const startDragPos = computeDragPosFromClientX(e.clientX);
       const hovered = Math.min(items.length - 1, Math.max(0, Math.round(startDragPos)));
       dragTabPosRef.current = startDragPos;
-      cancelAnimationFrame(animRef.current.rafId);
-      animRef.current.currentLeft = startDragPos;
-      animRef.current.currentRight = startDragPos + 1;
-      animRef.current.targetLeft = startDragPos;
-      animRef.current.targetRight = startDragPos + 1;
-      applyPillTransform(startDragPos, startDragPos + 1);
+      glidePillToHoldPos(startDragPos);
       setDragTabPos(hovered);
       setIsHoldingPill(true);
       if (hovered !== gestureRef.current.tappedIndex) {
@@ -487,12 +552,7 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
     if (gestureRef.current.holdModeActive) {
       const nextDragPos = computeDragPosFromClientX(e.clientX);
       dragTabPosRef.current = nextDragPos;
-      cancelAnimationFrame(animRef.current.rafId);
-      animRef.current.currentLeft = nextDragPos;
-      animRef.current.currentRight = nextDragPos + 1;
-      animRef.current.targetLeft = nextDragPos;
-      animRef.current.targetRight = nextDragPos + 1;
-      applyPillTransform(nextDragPos, nextDragPos + 1);
+      glidePillToHoldPos(nextDragPos);
       onPillScrub?.(nextDragPos);
 
       const hoveredIndex = Math.min(
@@ -519,6 +579,7 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
       gestureRef.current.holdTimer = null;
     }
 
+    stopHoldGlide();
     const wasHolding = gestureRef.current.holdModeActive;
     const tappedIndex = gestureRef.current.tappedIndex;
     const finalDragPos = computeDragPosFromClientX(e.clientX);
@@ -712,7 +773,7 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
                         onChangeTab(item.id);
                       }
                     }}
-                    className={`relative rounded-full flex items-center justify-center gap-1 font-semibold transition-colors duration-150 select-none focus:outline-none cursor-pointer w-full z-10 ${
+                    className={`relative min-w-0 overflow-hidden px-1 rounded-full flex items-center justify-center gap-1 font-semibold transition-colors duration-150 select-none focus:outline-none cursor-pointer w-full z-10 ${
                       compactLandscape ? 'py-1.5 text-[10px]' : 'py-2.5 text-xs'
                     } ${
                       isSelected
@@ -720,28 +781,37 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
                         : 'text-[#2B194D] dark:text-[#D8CFE8] hover:text-[var(--accent-text)]'
                     }`}
                   >
-                    <span className="relative z-10 flex items-center justify-center gap-1">
-                      <IconComponent
-                        className={`transition-transform duration-150 ${
-                          compactLandscape ? 'w-3.5 h-3.5' : 'w-4 h-4'
-                        } ${isSelected ? 'scale-105' : 'group-hover:scale-105'}`}
-                      />
-                      <span className={`font-semibold whitespace-nowrap ${compactLandscape ? 'text-[10px]' : 'text-[11px]'}`}>
+                    <span
+                      className={`relative z-10 flex items-center justify-center min-w-0 ${
+                        typeof item.badge === 'number' && item.badge > 0 ? 'gap-[7px]' : 'gap-1'
+                      }`}
+                    >
+                      <span className="relative inline-flex items-center justify-center shrink-0">
+                        <IconComponent
+                          className={`transition-transform duration-150 ${
+                            compactLandscape ? 'w-3.5 h-3.5' : 'w-[15px] h-[15px] sm:w-4 sm:h-4'
+                          } ${isSelected ? 'scale-105' : 'group-hover:scale-105'}`}
+                        />
+                        {typeof item.badge === 'number' && item.badge > 0 && (
+                          <span
+                            data-testid={`navbar-badge-${item.id}`}
+                            className={`absolute min-w-[13px] h-[13px] px-[2.5px] rounded-full flex items-center justify-center font-bold leading-none tabular-nums shadow-xs ${
+                              compactLandscape
+                                ? 'text-[7px] min-w-[11px] h-[11px] -top-[5px] -right-[5px]'
+                                : 'text-[7.5px] -top-[7px] -right-[6px]'
+                            } ${
+                              isSelected
+                                ? 'bg-white text-[#5925DC]'
+                                : 'bg-[var(--primary-purple)] text-white'
+                            }`}
+                          >
+                            {item.badge > 99 ? '99+' : item.badge}
+                          </span>
+                        )}
+                      </span>
+                      <span className={`font-semibold whitespace-nowrap ${compactLandscape ? 'text-[9.5px]' : 'text-[10.5px] sm:text-[11px]'}`}>
                         {item.label}
                       </span>
-                      {typeof item.badge === 'number' && item.badge > 0 && (
-                        <span
-                          className={`ml-0.5 px-1.5 py-0.2 rounded-full font-bold ${
-                            compactLandscape ? 'text-[8.5px]' : 'text-[9px]'
-                          } ${
-                            isSelected
-                              ? 'bg-white/30 text-white'
-                              : 'bg-[var(--badge-bg)] text-[var(--accent-text)]'
-                          }`}
-                        >
-                          {item.badge}
-                        </span>
-                      )}
                     </span>
                   </button>
                 );

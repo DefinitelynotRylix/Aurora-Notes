@@ -1439,27 +1439,27 @@ private fun WhatsNewDialog(
     val features = remember {
         listOf(
             WhatsNewFeatureItem(
-                title = "Cleaner Note Editor & Live Counter",
-                badge = "EDITOR",
-                description = "Streamlined frosted header with Back, Undo, Redo, More (⋮), and Save. Title & tags, Find, Reminder, Share, and note colors now live in the More menu, while a spacious row below the title shows your live word and letter count and quick Add tag button.",
-                icon = Icons.Default.MoreVert
+                title = "Checklist Completion Animation",
+                badge = "CHECKLIST",
+                description = "Marking a checklist item finished now plays a springy pop, a subtle expanding halo ring, and a checkmark that draws itself in on both note cards and inside the editor—automatically toning down in Performance Mode.",
+                icon = Icons.Default.CheckCircle
             ),
             WhatsNewFeatureItem(
-                title = "In-Note Find & Search Highlighting",
-                badge = "SEARCH",
-                description = "Search highlights matching text right on note cards across titles, bodies, checklist items, and tags. Open Find inside any note for a frosted bar with match counts, previous/next jumping, and wrap-around.",
-                icon = Icons.Default.Search
-            ),
-            WhatsNewFeatureItem(
-                title = "Snappy Straight-Slide Navigation",
+                title = "Smoother Navigation & Cleaner Badges",
                 badge = "MOTION",
-                description = "Holding and dragging the navigation pill now slides screens straight horizontally with a crisp, responsive ease-out transition instead of fading in and out.",
+                description = "Every menu tap, rapid switch, hand swipe, and pill hold now shares consistent, smooth gliding transitions. Tab count badges sit cleanly above each icon corner so they stay clear of neighboring buttons on smaller screens.",
                 icon = Icons.Default.OpenWith
             ),
             WhatsNewFeatureItem(
-                title = "Refined Frosted Glass & Tag Chips",
+                title = "Inline Search in Archived & Trashed Notes",
+                badge = "SEARCH",
+                description = "Opening search inside a read-only note now slides Restore and Delete aside and expands the search bar inline in the same top row. Archived and Trash views are also cleaner, with a single status line and links opening only when tapping directly on the link text.",
+                icon = Icons.Default.Search
+            ),
+            WhatsNewFeatureItem(
+                title = "3-State Save Button & Borderless Header",
                 badge = "POLISH",
-                description = "Balanced light and dark frosted glass across headers, search bars, overlays, and popovers alongside smaller, cleaner matte tag filter chips—while continuing to respect Performance Mode.",
+                description = "The Save button stays muted with no changes, turns purple when edits are ready to save, flashes green briefly when saved, and returns to muted. The top search bar, sort, and view mode controls now feature a cleaner borderless frosted look.",
                 icon = Icons.Default.AutoAwesome
             )
         )
@@ -2025,6 +2025,12 @@ private fun PreloadedTabViewport(
             if (!tab1Mounted) tab1Mounted = true
             if (!tab2Mounted) tab2Mounted = true
             if (!tab3Mounted) tab3Mounted = true
+            if (isDraggingTabs || isSettlingSwipe || swipeSettleJob?.isActive == true) {
+                if (targetTab == skipNextFlowSlideForTab) {
+                    skipNextFlowSlideForTab = -1
+                }
+                return@collectLatest
+            }
             if (isPillScrubbing || currentPillScrubPos() != null) {
                 skipNextFlowSlideForTab = -1
                 fromTab = targetTab
@@ -2036,6 +2042,9 @@ private fun PreloadedTabViewport(
             }
             if (targetTab == skipNextFlowSlideForTab) {
                 skipNextFlowSlideForTab = -1
+                if (isSettlingPillScrub) {
+                    return@collectLatest
+                }
                 pillScrubJob?.cancel()
                 swipeSettleJob?.cancel()
                 tabSlideJob?.cancel()
@@ -2340,14 +2349,11 @@ private fun PreloadedTabViewport(
                             }
 
                             val releasePos = liveDragPos.coerceIn(0f, 3f)
+                            val releaseLiveDragPos = liveDragPos
                             currentOnLiveSwipePos(releasePos)
-                            if (targetTab != selectedTabFlow.value) {
-                                skipNextFlowSlideForTab = targetTab
-                                currentOnSwipeToTab(targetTab)
-                            }
                             swipeSettleJob?.cancel()
                             swipeSettleJob = swipeScope.launch {
-                                swipeSettleAnim.snapTo(liveDragPos)
+                                swipeSettleAnim.snapTo(releaseLiveDragPos)
                                 isSettlingSwipe = true
                                 isDraggingTabs = false
                                 withFrameNanos { }
@@ -2371,6 +2377,10 @@ private fun PreloadedTabViewport(
                                 tabSlideAnim.snapTo(targetTab.toFloat())
                                 slideProgress.snapTo(1f)
                                 isSettlingSwipe = false
+                            }
+                            if (targetTab != selectedTabFlow.value) {
+                                skipNextFlowSlideForTab = targetTab
+                                currentOnSwipeToTab(targetTab)
                             }
                         } else if (isDraggingTabs) {
                             isDraggingTabs = false

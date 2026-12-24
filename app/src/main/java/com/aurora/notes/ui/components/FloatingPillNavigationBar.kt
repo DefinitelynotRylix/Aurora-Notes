@@ -703,11 +703,37 @@ fun FloatingPillNavigationBar(
                 prevTargetFloat = extPos
             } else if (holding) {
                 wasHolding = true
+                val holdDist = maxOf(abs(target - dropAnim.value), abs(target - bodyAnim.value))
+                if (holdDist <= 0.002f && dropAnimJob?.isActive != true && bodyAnimJob?.isActive != true) {
+                    prevTargetFloat = target
+                    return@collect
+                }
+                val isFarHoldGlide = holdDist >= 0.45f
+                val dropStiffness = if (isFarHoldGlide) 220f else 520f
+                val dropDamping = if (isFarHoldGlide) 0.88f else 0.92f
+                val bodyStiffness = if (isFarHoldGlide) 165f else 400f
+                val bodyDamping = if (isFarHoldGlide) 0.90f else 0.94f
+                prevTargetFloat = target
                 dropAnimJob?.cancel()
                 bodyAnimJob?.cancel()
-                dropAnim.snapTo(target)
-                bodyAnim.snapTo(target)
-                prevTargetFloat = target
+                dropAnimJob = launch {
+                    dropAnim.animateTo(
+                        targetValue = target,
+                        animationSpec = spring(
+                            dampingRatio = dropDamping,
+                            stiffness = dropStiffness
+                        )
+                    )
+                }
+                bodyAnimJob = launch {
+                    bodyAnim.animateTo(
+                        targetValue = target,
+                        animationSpec = spring(
+                            dampingRatio = bodyDamping,
+                            stiffness = bodyStiffness
+                        )
+                    )
+                }
             } else {
                 val targetChanged = abs(target - prevTargetFloat) > 0.01f
                 val returningFromHold = wasHolding
@@ -721,14 +747,11 @@ fun FloatingPillNavigationBar(
                 if (targetChanged) {
                     prevTargetFloat = target
                 }
-                dropAnimJob?.cancel()
-                bodyAnimJob?.cancel()
                 if (returningFromHold) {
                     wasHolding = false
-                    val releasePos = dragTabPos.coerceIn(0f, maxIdxFloat)
-                    dropAnim.snapTo(releasePos)
-                    bodyAnim.snapTo(releasePos)
                 }
+                dropAnimJob?.cancel()
+                bodyAnimJob?.cancel()
                 val dropStiffness = if (isFarHop) 175f else 265f
                 val dropDamping = if (isFarHop) 0.90f else 0.88f
                 val bodyStiffness = if (isFarHop) 130f else 200f
@@ -957,13 +980,8 @@ fun FloatingPillNavigationBar(
                         } else {
                             null
                         }
-                        val holdingPos = if (isHoldingPill) {
-                            dragTabPos.coerceIn(0f, (tabCountOuter - 1).toFloat())
-                        } else {
-                            null
-                        }
-                        val drawDropPos = holdingPos ?: clampedExternal ?: dropAnim.value
-                        val drawBodyPos = holdingPos ?: clampedExternal ?: bodyAnim.value
+                        val drawDropPos = clampedExternal ?: dropAnim.value
+                        val drawBodyPos = clampedExternal ?: bodyAnim.value
                         FluidDropPathBuilder.computeCapsuleBounds(
                             dropPos = drawDropPos,
                             bodyPos = drawBodyPos,
@@ -1209,7 +1227,7 @@ fun FloatingPillNavigationBar(
                             val tabWidthPx = (size.width / tabCount.coerceAtLeast(1)).coerceAtLeast(1f)
                             val restingVertInsetPx = (if (adaptive.isCompactHeightLandscape) 3.5.dp else 6.dp).toPx()
                             val restingHorizInsetPx = 2.dp.toPx()
-                            val holdHorizGrowPx = 2.5.dp.toPx()
+                            val holdHorizGrowPx = 0.dp.toPx()
                             val fillBrush = Brush.horizontalGradient(
                                 colors = when {
                                     isDynamicColors && isPerformanceMode -> listOf(
@@ -1294,13 +1312,8 @@ fun FloatingPillNavigationBar(
                                 } else {
                                     null
                                 }
-                                val holdingPos = if (isHoldingPill) {
-                                    dragTabPos.coerceIn(0f, (tabCount - 1).toFloat())
-                                } else {
-                                    null
-                                }
-                                val drawDropPos = holdingPos ?: clampedExternal ?: dropAnim.value
-                                val drawBodyPos = holdingPos ?: clampedExternal ?: bodyAnim.value
+                                val drawDropPos = clampedExternal ?: dropAnim.value
+                                val drawBodyPos = clampedExternal ?: bodyAnim.value
                                 FluidDropPathBuilder.computeCapsuleBounds(
                                     dropPos = drawDropPos,
                                     bodyPos = drawBodyPos,
@@ -1411,53 +1424,62 @@ fun FloatingPillNavigationBar(
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .fillMaxHeight(),
+                                .fillMaxHeight()
+                                .padding(horizontal = 2.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center,
-                                modifier = Modifier.padding(horizontal = 2.dp)
+                                horizontalArrangement = Arrangement.Center
                             ) {
-                                Icon(
-                                    imageVector = item.icon,
-                                    contentDescription = item.label,
-                                    tint = contentColor,
-                                    modifier = Modifier
-                                        .size(if (adaptive.isCompactHeightLandscape) 15.dp else 18.dp)
-                                        .graphicsLayer {
-                                            val s = iconScaleState.value
-                                            scaleX = s
-                                            scaleY = s
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = item.icon,
+                                        contentDescription = item.label,
+                                        tint = contentColor,
+                                        modifier = Modifier
+                                            .size(if (adaptive.isCompactHeightLandscape) 14.dp else 16.dp)
+                                            .graphicsLayer {
+                                                val s = iconScaleState.value
+                                                scaleX = s
+                                                scaleY = s
+                                            }
+                                    )
+                                    if (item.badge > 0) {
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = if (isSelected) Color.White else accentPrimary,
+                                            modifier = Modifier
+                                                .align(Alignment.TopEnd)
+                                                .offset(x = 5.dp, y = (-6).dp)
+                                                .defaultMinSize(minWidth = 13.dp, minHeight = 13.dp)
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 2.5.dp)) {
+                                                Text(
+                                                    text = if (item.badge > 99) "99+" else item.badge.toString(),
+                                                    color = if (isSelected) accentPrimary else Color.White,
+                                                    fontSize = 7.5.sp,
+                                                    lineHeight = 9.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 1,
+                                                    softWrap = false
+                                                )
+                                            }
                                         }
-                                )
-                                Spacer(modifier = Modifier.width(3.dp))
+                                    }
+                                }
+                                Spacer(modifier = Modifier.width(if (item.badge > 0) 7.dp else 4.dp))
                                 Text(
                                     text = item.label,
                                     color = contentColor,
                                     style = MaterialTheme.typography.labelSmall.copy(
                                         color = contentColor,
-                                        fontSize = if (adaptive.isCompactHeightLandscape) 9.5.sp else 11.sp,
+                                        fontSize = if (adaptive.isCompactHeightLandscape) 9.5.sp else 10.5.sp,
                                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold
                                     ),
                                     maxLines = 1,
                                     softWrap = false
                                 )
-                                if (item.badge > 0) {
-                                    Spacer(modifier = Modifier.width(3.dp))
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = if (isSelected) Color.White.copy(alpha = 0.30f) else accentPrimary.copy(alpha = 0.15f)
-                                    ) {
-                                        Text(
-                                            text = item.badge.toString(),
-                                            color = if (isSelected) Color.White else accentPrimary,
-                                            fontSize = 9.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
-                                        )
-                                    }
-                                }
                             }
                         }
                     }

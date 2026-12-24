@@ -25,7 +25,6 @@ import {
   ArchiveRestore,
   RotateCcw,
   Trash2,
-  Lock,
   Clock,
   Image as ImageIcon,
   Maximize2,
@@ -917,13 +916,35 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
   };
 
   const setCheckboxVisualAndDomState = useCallback(
-    (checkbox: HTMLInputElement, checked: boolean, textDiv?: HTMLElement | null) => {
+    (
+      checkbox: HTMLInputElement,
+      checked: boolean,
+      textDiv?: HTMLElement | null,
+      animateDirection?: 'check' | 'uncheck'
+    ) => {
       checkbox.checked = checked;
       checkbox.setAttribute('data-checked', checked ? 'true' : 'false');
       if (checked) {
         checkbox.setAttribute('checked', 'checked');
       } else {
         checkbox.removeAttribute('checked');
+      }
+      if (animateDirection) {
+        const prevTimerId = Number(checkbox.dataset.auroraAnimTimer || '0');
+        if (prevTimerId) {
+          window.clearTimeout(prevTimerId);
+        }
+        checkbox.classList.remove('aurora-just-checked', 'aurora-just-unchecked');
+        // Force reflow so rapid repeated toggles replay the keyframe cleanly
+        void checkbox.offsetWidth;
+        const animClass =
+          animateDirection === 'check' ? 'aurora-just-checked' : 'aurora-just-unchecked';
+        checkbox.classList.add(animClass);
+        const timerId = window.setTimeout(() => {
+          checkbox.classList.remove('aurora-just-checked', 'aurora-just-unchecked');
+          delete checkbox.dataset.auroraAnimTimer;
+        }, animateDirection === 'check' ? 460 : 260);
+        checkbox.dataset.auroraAnimTimer = String(timerId);
       }
       const parentLine = checkbox.closest('.aurora-checklist-line');
       const targetTextDiv =
@@ -940,6 +961,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
 
   const bindCheckboxBehavior = useCallback(
     (checkbox: HTMLInputElement, textDiv?: HTMLElement | null) => {
+      checkbox.classList.add('aurora-inline-checkbox');
       checkbox.setAttribute('contenteditable', 'false');
       checkbox.disabled = isReadOnly;
       const parentLine = checkbox.closest('.aurora-checklist-line');
@@ -2005,7 +2027,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
         checkbox.setAttribute('checked', 'checked');
       }
       checkbox.className =
-        'w-4 h-4 rounded accent-[#5925DC] dark:accent-[#9D5AF5] cursor-pointer shrink-0 border-[#EADBFC] dark:border-[#322742] select-none';
+        'aurora-inline-checkbox cursor-pointer shrink-0 select-none';
       checkbox.setAttribute('contenteditable', 'false');
       line.appendChild(checkbox);
       bindCheckboxBehavior(checkbox, textDiv);
@@ -3205,7 +3227,12 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
         if (!isReadOnly) {
           const wasChecked = checkboxEl.getAttribute('data-checked') === 'true';
           const nextChecked = !wasChecked;
-          setCheckboxVisualAndDomState(checkboxEl, nextChecked);
+          setCheckboxVisualAndDomState(
+            checkboxEl,
+            nextChecked,
+            undefined,
+            nextChecked ? 'check' : 'uncheck'
+          );
           markNoteDirty();
           syncBodyTextSnapshot();
           if (editorRef.current) {
@@ -3430,7 +3457,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
             : 'px-3 py-2 flex items-center justify-between gap-2 shrink-0 bg-white dark:bg-[#1B1524] note-editor-chrome-tinted min-h-[48px] transition-colors duration-200 relative z-30'
         }
       >
-        <div className="pointer-events-none flex items-center gap-1.5 min-w-0 flex-1 overflow-hidden">
+        <div className="pointer-events-none flex items-center gap-1.5 min-w-0 shrink-0">
           {/* Back Button */}
           <button
             type="button"
@@ -3442,20 +3469,8 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
             <ArrowLeft className="w-4 h-4" />
           </button>
 
-          {/* Quiet unboxed status label for Read-Only notes or Handwriting Title */}
-          {isReadOnly ? (
-            <div
-              data-testid="readonly-status-badge"
-              className={`pointer-events-auto flex items-center gap-1.5 pl-1.5 text-xs font-medium shrink-0 select-none ${
-                isTrashedReadOnly
-                  ? 'text-rose-600/90 dark:text-rose-400/90'
-                  : 'text-[#6B6578] dark:text-[#A39BAC]'
-              }`}
-            >
-              <Lock className="w-3 h-3 opacity-75" />
-              <span>{isTrashedReadOnly ? 'Trash' : 'Archived'}</span>
-            </div>
-          ) : isHandwritingMode ? (
+          {/* Handwriting title pill when editing handwritten notes (Read-only context appears once below the note stats) */}
+          {!isReadOnly && isHandwritingMode ? (
             <button
               type="button"
               onClick={() => {
@@ -3476,106 +3491,194 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
           ) : null}
         </div>
 
-        {/* Right side: Restore + Delete when archived/trashed, or calm Undo + Redo + More + Save when active */}
-        <div className="pointer-events-auto flex items-center gap-1.5 shrink-0">
+        {/* Right side: inline Search <-> Restore + Delete swap when archived/trashed, or calm Undo + Redo + More + Save when active */}
+        <div
+          className={`pointer-events-auto flex items-center gap-1.5 ${
+            isReadOnly ? 'flex-1 min-w-0 justify-end relative overflow-hidden h-8' : 'shrink-0'
+          }`}
+        >
           {isReadOnly ? (
-            isTrashedReadOnly ? (
-              <>
+            <>
+              {/* Action buttons slide out smoothly to the right when inline search opens */}
+              <div
+                aria-hidden={showFindBar && !isHandwritingMode}
+                className={`absolute right-0 top-0 bottom-0 flex items-center gap-1.5 transition-all duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                  showFindBar && !isHandwritingMode
+                    ? 'translate-x-full opacity-0 pointer-events-none'
+                    : 'translate-x-0 opacity-100 pointer-events-auto'
+                }`}
+              >
                 {!isHandwritingMode && (
                   <button
                     type="button"
                     data-testid="editor-find-btn"
-                    onClick={() => (showFindBar ? closeFindBar() : openFindBar())}
+                    tabIndex={showFindBar ? -1 : 0}
+                    onClick={() => openFindBar()}
                     aria-label="Find in note"
                     aria-pressed={showFindBar}
                     title="Find in note (Ctrl+F)"
-                    className={`w-7 h-7 sm:w-7.5 sm:h-7.5 rounded-lg flex items-center justify-center transition-all active:scale-95 cursor-pointer shrink-0 ${
-                      showFindBar
-                        ? 'aurora-glass-tinted text-[var(--accent-text)]'
-                        : 'aurora-glass-neutral text-[var(--accent-text)] hover:brightness-95'
-                    }`}
+                    className="w-8 h-8 rounded-lg flex items-center justify-center transition-all active:scale-95 cursor-pointer shrink-0 aurora-glass-neutral text-[#484455] dark:text-[#B8B0C4] hover:text-[var(--accent-text)]"
                   >
                     <Search className="w-3.5 h-3.5" />
                   </button>
                 )}
-                {onRestoreFromTrash && (
-                  <button
-                    type="button"
-                    data-testid="trash-viewer-restore-btn"
-                    onClick={() => {
-                      hasSavedRef.current = true;
-                      onRestoreFromTrash(note.id);
-                      onClose();
+                {isTrashedReadOnly ? (
+                  <>
+                    {onRestoreFromTrash && (
+                      <button
+                        type="button"
+                        data-testid="trash-viewer-restore-btn"
+                        tabIndex={showFindBar ? -1 : 0}
+                        onClick={() => {
+                          hasSavedRef.current = true;
+                          onRestoreFromTrash(note.id);
+                          onClose();
+                        }}
+                        className="h-8 px-2.5 rounded-lg bg-[#5925DC]/10 dark:bg-[#9D5AF5]/16 hover:bg-[#5925DC]/16 dark:hover:bg-[#9D5AF5]/24 text-[#5925DC] dark:text-[#D4B8FF] border border-[#5925DC]/20 dark:border-[#9D5AF5]/25 text-[11.5px] font-semibold flex items-center gap-1.5 transition-colors active:scale-95 cursor-pointer whitespace-nowrap shrink-0"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        <span>Restore</span>
+                      </button>
+                    )}
+                    {onPermanentDelete && (
+                      <button
+                        type="button"
+                        data-testid="trash-viewer-delete-btn"
+                        tabIndex={showFindBar ? -1 : 0}
+                        onClick={() => setConfirmPermanentDelete(true)}
+                        className="h-8 px-2.5 rounded-lg bg-rose-500/[0.08] dark:bg-rose-500/[0.12] hover:bg-rose-500/[0.14] dark:hover:bg-rose-500/[0.20] text-rose-600 dark:text-rose-400 border border-rose-500/20 dark:border-rose-500/25 text-[11.5px] font-semibold flex items-center gap-1.5 transition-colors active:scale-95 cursor-pointer whitespace-nowrap shrink-0"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Delete</span>
+                      </button>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    {onUnarchive && (
+                      <button
+                        type="button"
+                        data-testid="archive-viewer-restore-btn"
+                        tabIndex={showFindBar ? -1 : 0}
+                        onClick={() => {
+                          hasSavedRef.current = true;
+                          onUnarchive(note.id);
+                          onClose();
+                        }}
+                        className="h-8 px-2.5 rounded-lg bg-[#5925DC]/10 dark:bg-[#9D5AF5]/16 hover:bg-[#5925DC]/16 dark:hover:bg-[#9D5AF5]/24 text-[#5925DC] dark:text-[#D4B8FF] border border-[#5925DC]/20 dark:border-[#9D5AF5]/25 text-[11.5px] font-semibold flex items-center gap-1.5 transition-colors active:scale-95 cursor-pointer whitespace-nowrap shrink-0"
+                      >
+                        <ArchiveRestore className="w-3.5 h-3.5" />
+                        <span>Restore</span>
+                      </button>
+                    )}
+                    {onDelete && (
+                      <button
+                        type="button"
+                        data-testid="archive-viewer-delete-btn"
+                        tabIndex={showFindBar ? -1 : 0}
+                        onClick={() => {
+                          hasSavedRef.current = true;
+                          onDelete(note.id);
+                          onClose();
+                        }}
+                        className="h-8 px-2.5 rounded-lg bg-rose-500/[0.08] dark:bg-rose-500/[0.12] hover:bg-rose-500/[0.14] dark:hover:bg-rose-500/[0.20] text-rose-600 dark:text-rose-400 border border-rose-500/20 dark:border-rose-500/25 text-[11.5px] font-semibold flex items-center gap-1.5 transition-colors active:scale-95 cursor-pointer whitespace-nowrap shrink-0"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Delete</span>
+                      </button>
+                    )}
+                  </>
+                )}
+              </div>
+
+              {/* Inline search bar expands smoothly right in the same top bar area */}
+              {!isHandwritingMode && (
+                <div
+                  data-testid={showFindBar ? 'editor-find-bar' : undefined}
+                  aria-hidden={!showFindBar}
+                  className={`w-full h-8 px-2.5 rounded-lg aurora-glass-neutral aurora-glass-borderless flex items-center gap-1.5 origin-right transition-all duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                    showFindBar
+                      ? 'opacity-100 translate-x-0 scale-x-100 pointer-events-auto'
+                      : 'opacity-0 translate-x-4 scale-x-90 pointer-events-none'
+                  }`}
+                >
+                  <Search className="w-3.5 h-3.5 text-[var(--accent-text)] shrink-0" />
+                  <input
+                    ref={findInputRef}
+                    type="text"
+                    tabIndex={showFindBar ? 0 : -1}
+                    data-testid="editor-find-input"
+                    value={findQuery}
+                    onChange={(e) => {
+                      setFindQuery(e.target.value);
+                      setActiveFindIdx(0);
+                      shouldScrollFindRef.current = true;
                     }}
-                    className="h-8 px-2.5 rounded-lg bg-[#5925DC]/10 dark:bg-[#9D5AF5]/16 hover:bg-[#5925DC]/16 dark:hover:bg-[#9D5AF5]/24 text-[#5925DC] dark:text-[#D4B8FF] border border-[#5925DC]/20 dark:border-[#9D5AF5]/25 text-[11.5px] font-semibold flex items-center gap-1.5 transition-colors active:scale-95 cursor-pointer whitespace-nowrap shrink-0"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5" />
-                    <span>Restore</span>
-                  </button>
-                )}
-                {onPermanentDelete && (
-                  <button
-                    type="button"
-                    data-testid="trash-viewer-delete-btn"
-                    onClick={() => setConfirmPermanentDelete(true)}
-                    className="h-8 px-2.5 rounded-lg bg-rose-500/[0.08] dark:bg-rose-500/[0.12] hover:bg-rose-500/[0.14] dark:hover:bg-rose-500/[0.20] text-rose-600 dark:text-rose-400 border border-rose-500/20 dark:border-rose-500/25 text-[11.5px] font-semibold flex items-center gap-1.5 transition-colors active:scale-95 cursor-pointer whitespace-nowrap shrink-0"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    <span>Delete</span>
-                  </button>
-                )}
-              </>
-            ) : (
-              <>
-                {!isHandwritingMode && (
-                  <button
-                    type="button"
-                    data-testid="editor-find-btn"
-                    onClick={() => (showFindBar ? closeFindBar() : openFindBar())}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        stepFindMatch(e.shiftKey ? -1 : 1);
+                      } else if (e.key === 'Escape') {
+                        e.preventDefault();
+                        closeFindBar();
+                      }
+                    }}
+                    placeholder="Find in note..."
                     aria-label="Find in note"
-                    aria-pressed={showFindBar}
-                    title="Find in note (Ctrl+F)"
-                    className={`w-8 h-8 rounded-lg flex items-center justify-center transition-all active:scale-95 cursor-pointer shrink-0 ${
-                      showFindBar
-                        ? 'aurora-glass-tinted text-[var(--accent-text)]'
-                        : 'aurora-glass-neutral text-[#484455] dark:text-[#B8B0C4] hover:text-[var(--accent-text)]'
-                    }`}
-                  >
-                    <Search className="w-3.5 h-3.5" />
-                  </button>
-                )}
-                {onUnarchive && (
+                    className="flex-1 min-w-0 bg-transparent text-xs text-[#1E1A24] dark:text-[#F7EEFC] placeholder:text-[#797487] dark:placeholder:text-[#A39BAC] focus:outline-none"
+                  />
+                  {findQuery.trim().length > 0 && (
+                    <span
+                      data-testid="editor-find-count"
+                      className={`text-[10.5px] font-semibold tabular-nums px-1 shrink-0 ${
+                        findMatchCount === 0
+                          ? 'text-rose-500 dark:text-rose-400'
+                          : 'text-[var(--accent-text)]'
+                      }`}
+                    >
+                      {formatMatchCounter(activeFindIdx, findMatchCount)}
+                    </span>
+                  )}
                   <button
                     type="button"
-                    data-testid="archive-viewer-restore-btn"
-                    onClick={() => {
-                      hasSavedRef.current = true;
-                      onUnarchive(note.id);
-                      onClose();
-                    }}
-                    className="h-8 px-2.5 rounded-lg bg-[#5925DC]/10 dark:bg-[#9D5AF5]/16 hover:bg-[#5925DC]/16 dark:hover:bg-[#9D5AF5]/24 text-[#5925DC] dark:text-[#D4B8FF] border border-[#5925DC]/20 dark:border-[#9D5AF5]/25 text-[11.5px] font-semibold flex items-center gap-1.5 transition-colors active:scale-95 cursor-pointer whitespace-nowrap shrink-0"
+                    tabIndex={showFindBar ? 0 : -1}
+                    data-testid="editor-find-prev-btn"
+                    disabled={findMatchCount === 0}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => stepFindMatch(-1)}
+                    aria-label="Previous match"
+                    title="Previous match (Shift+Enter)"
+                    className="w-6 h-6 rounded-md flex items-center justify-center text-[var(--accent-text)] hover:bg-[var(--badge-bg)] disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer transition-colors shrink-0"
                   >
-                    <ArchiveRestore className="w-3.5 h-3.5" />
-                    <span>Restore</span>
+                    <ChevronUp className="w-3.5 h-3.5" />
                   </button>
-                )}
-                {onDelete && (
                   <button
                     type="button"
-                    data-testid="archive-viewer-delete-btn"
-                    onClick={() => {
-                      hasSavedRef.current = true;
-                      onDelete(note.id);
-                      onClose();
-                    }}
-                    className="h-8 px-2.5 rounded-lg bg-rose-500/[0.08] dark:bg-rose-500/[0.12] hover:bg-rose-500/[0.14] dark:hover:bg-rose-500/[0.20] text-rose-600 dark:text-rose-400 border border-rose-500/20 dark:border-rose-500/25 text-[11.5px] font-semibold flex items-center gap-1.5 transition-colors active:scale-95 cursor-pointer whitespace-nowrap shrink-0"
+                    tabIndex={showFindBar ? 0 : -1}
+                    data-testid="editor-find-next-btn"
+                    disabled={findMatchCount === 0}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => stepFindMatch(1)}
+                    aria-label="Next match"
+                    title="Next match (Enter)"
+                    className="w-6 h-6 rounded-md flex items-center justify-center text-[var(--accent-text)] hover:bg-[var(--badge-bg)] disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer transition-colors shrink-0"
                   >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    <span>Delete</span>
+                    <ChevronDown className="w-3.5 h-3.5" />
                   </button>
-                )}
-              </>
-            )
+                  <button
+                    type="button"
+                    tabIndex={showFindBar ? 0 : -1}
+                    data-testid="editor-find-close-btn"
+                    onClick={closeFindBar}
+                    aria-label="Close find bar"
+                    title="Close (Esc)"
+                    className="w-6 h-6 rounded-md flex items-center justify-center text-[#797487] dark:text-[#A39BAC] hover:text-[#1E1A24] dark:hover:text-[#F7EEFC] hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer transition-colors shrink-0"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
+            </>
           ) : (
             <>
               <button
@@ -3820,8 +3923,8 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
       </div>
       )}
 
-      {/* Frosted In-Note Find Bar */}
-      {showFindBar && !isHandwritingMode && !isFullscreenFocus && (
+      {/* Frosted In-Note Find Bar (editable notes only; read-only notes expand inline inside the top bar) */}
+      {showFindBar && !isHandwritingMode && !isFullscreenFocus && !isReadOnly && (
         <div
           data-testid="editor-find-bar"
           className="px-3 py-1.5 border-b border-[var(--card-border)]/80 shrink-0 z-20 flex items-center justify-center"

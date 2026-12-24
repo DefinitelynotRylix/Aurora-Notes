@@ -1,8 +1,7 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { Note } from '../types';
 import {
   Pin,
-  Check,
   MoreVertical,
   Trash2,
   Share2,
@@ -51,6 +50,70 @@ interface NoteCardProps {
   animateMovement: boolean;
   searchQuery?: string;
 }
+
+const AnimatedCardCheckbox: React.FC<{ checked: boolean }> = ({ checked }) => {
+  const prevCheckedRef = useRef(checked);
+  const [animState, setAnimState] = useState<'idle' | 'check' | 'uncheck'>('idle');
+  const [animKey, setAnimKey] = useState(0);
+
+  useEffect(() => {
+    const prev = prevCheckedRef.current;
+    prevCheckedRef.current = checked;
+    if (prev === checked) return;
+    setAnimState(checked ? 'check' : 'uncheck');
+    setAnimKey((k) => k + 1);
+    const timer = window.setTimeout(
+      () => setAnimState('idle'),
+      checked ? 460 : 250
+    );
+    return () => window.clearTimeout(timer);
+  }, [checked]);
+
+  return (
+    <div className="relative w-3.5 h-3.5 shrink-0 flex items-center justify-center">
+      {animState === 'check' && (
+        <span
+          key={`ring-${animKey}`}
+          aria-hidden="true"
+          className="absolute inset-[-2px] rounded-[7px] border-2 border-[var(--primary-purple)] pointer-events-none aurora-checkbox-ring-active"
+        />
+      )}
+      <div
+        key={`box-${animState}-${animKey}`}
+        className={`w-3.5 h-3.5 rounded-[5px] border flex items-center justify-center transition-colors duration-200 ${
+          checked
+            ? 'bg-[var(--primary-purple)] border-transparent text-white shadow-xs'
+            : 'border-[#CAC3D8] dark:border-[#4A3B60] bg-white dark:bg-[#1B1524]'
+        } ${
+          animState === 'check'
+            ? 'aurora-checkbox-pop-active'
+            : animState === 'uncheck'
+              ? 'aurora-checkbox-unpop-active'
+              : ''
+        }`}
+      >
+        {checked && (
+          <svg
+            viewBox="0 0 16 16"
+            className="w-2.5 h-2.5 overflow-visible"
+            fill="none"
+            aria-hidden="true"
+          >
+            <path
+              key={`check-${animKey}`}
+              d="M3.2 8.4L6.5 11.7L12.8 4.7"
+              stroke="currentColor"
+              strokeWidth="2.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className={animState === 'check' ? 'aurora-check-draw-active' : ''}
+            />
+          </svg>
+        )}
+      </div>
+    </div>
+  );
+};
 
 const NoteCardInner: React.FC<NoteCardProps> = ({
   note,
@@ -592,17 +655,9 @@ const NoteCardInner: React.FC<NoteCardProps> = ({
                       : 'cursor-pointer hover:bg-[#FAF8FB] dark:hover:bg-[#120E17]'
                   }`}
                 >
-                  <div
-                    className={`w-3.5 h-3.5 rounded-[5px] border flex items-center justify-center transition-colors ${
-                      item.completed
-                        ? 'bg-[var(--primary-purple)] border-transparent text-white shadow-xs'
-                        : 'border-[#CAC3D8] dark:border-[#4A3B60] bg-white dark:bg-[#1B1524]'
-                    }`}
-                  >
-                    {item.completed && <Check className="w-2.5 h-2.5 stroke-[2.5]" />}
-                  </div>
+                  <AnimatedCardCheckbox checked={item.completed} />
                   <span
-                    className={`truncate flex-1 transition-colors ${
+                    className={`truncate flex-1 transition-all duration-200 ${
                       item.completed
                         ? 'line-through text-[#797487] dark:text-[#7A7185] opacity-65'
                         : 'text-[#1E1A24] dark:text-[#F7EEFC]'

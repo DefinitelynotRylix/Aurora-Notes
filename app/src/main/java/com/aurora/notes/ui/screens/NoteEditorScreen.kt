@@ -64,9 +64,11 @@ import androidx.compose.material.icons.filled.Unarchive
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.animation.core.tween
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -118,6 +120,9 @@ import com.aurora.notes.model.NoteImage
 import com.aurora.notes.model.NoteType
 import com.aurora.notes.model.PageBackground
 import com.aurora.notes.model.StrokeTool
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
+import com.aurora.notes.ui.components.AuroraCheckboxPopBurst
 import com.aurora.notes.ui.components.FrostedGlassVariant
 import com.aurora.notes.ui.components.HandwritingCanvas
 import com.aurora.notes.ui.components.HandwritingToolState
@@ -1957,6 +1962,11 @@ fun NoteEditorScreen(
     var bodyTopInColumnPx by remember { mutableFloatStateOf(0f) }
     val density = LocalDensity.current
     val checkboxHitWidthPx = with(density) { 34.dp.toPx() }
+    val editorHaptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    var checkboxPopToken by remember { mutableIntStateOf(0) }
+    var checkboxPopCenterPx by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+    var checkboxPopSegIdx by remember { mutableIntStateOf(-1) }
+    val checkboxBurstHalfPx = with(density) { 9.dp.toPx() }
 
     // Scroll the editor container down with the cursor when typing or moving the caret,
     // without observing WindowInsets.ime on every keyboard animation frame (eliminates keyboard lag).
@@ -2557,9 +2567,9 @@ fun NoteEditorScreen(
                     },
                     border = null
                 ) {
-                    Box(
+                    Column(
                         modifier = Modifier.fillMaxWidth(),
-                        contentAlignment = Alignment.Center
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Row(
                             modifier = Modifier
@@ -2631,211 +2641,339 @@ fun NoteEditorScreen(
                                             )
                                         }
                                     }
-                                } else if (isReadOnly) {
-                                    val labelColor = if (isTrashedReadOnly) {
-                                        AuroraDangerRed.copy(alpha = 0.88f)
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.62f)
-                                    }
-                                    Row(
-                                        modifier = Modifier.padding(start = 4.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Icon(
-                                            Icons.Default.Lock,
-                                            contentDescription = null,
-                                            tint = labelColor.copy(alpha = 0.8f),
-                                            modifier = Modifier.size(12.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(5.dp))
-                                        Text(
-                                            text = if (isTrashedReadOnly) "Trash" else "Archived",
-                                            maxLines = 1,
-                                            style = MaterialTheme.typography.labelMedium.copy(
-                                                fontWeight = FontWeight.Medium,
-                                                fontSize = 12.sp,
-                                                color = labelColor
-                                            )
-                                        )
-                                    }
                                 } else {
-                                    // Text-note Edit/Tags and Word/Letter counter now live in the spacious metadata row below the title.
+                                    // Read-only Archived/Trash context is shown once in the metadata row below the note stats.
                                 }
                             }
 
+                    if (isReadOnly) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(32.dp)
+                                .padding(start = 6.dp)
+                                .clipToBounds(),
+                            contentAlignment = Alignment.CenterEnd
+                        ) {
+                            androidx.compose.animation.AnimatedVisibility(
+                                visible = !showFindBar || isHandwritingMode,
+                                enter = androidx.compose.animation.slideInHorizontally(
+                                    animationSpec = tween(durationMillis = 230)
+                                ) { it / 2 } + androidx.compose.animation.fadeIn(tween(180)),
+                                exit = androidx.compose.animation.slideOutHorizontally(
+                                    animationSpec = tween(durationMillis = 210)
+                                ) { it / 2 } + androidx.compose.animation.fadeOut(tween(150))
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    if (!isHandwritingMode) {
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier
+                                                .size(32.dp)
+                                                .frostedAuroraSurface(
+                                                    shape = RoundedCornerShape(9.dp),
+                                                    variant = FrostedGlassVariant.NEUTRAL,
+                                                    borderWidth = 0.dp,
+                                                    useBackdropBlur = false,
+                                                    enableGlow = false
+                                                )
+                                                .clickable {
+                                                    if (findQuery.isBlank()) {
+                                                        findQuery = initialSearchQuery
+                                                    }
+                                                    showFindBar = true
+                                                }
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Search,
+                                                contentDescription = "Find in note",
+                                                tint = editorChromeAccent,
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                        }
+                                    }
+                                    if (isTrashedReadOnly) {
+                                        val restoreFg = if (isDynamicColors) editorChromeAccent else if (isAuroraDark) Color(0xFFD4B8FF) else Color(0xFF5925DC)
+                                        if (onRestoreFromTrash != null) {
+                                            Surface(
+                                                shape = RoundedCornerShape(9.dp),
+                                                color = restoreFg.copy(alpha = if (isAuroraDark) 0.14f else 0.10f),
+                                                border = BorderStroke(0.8.dp, restoreFg.copy(alpha = if (isAuroraDark) 0.24f else 0.20f)),
+                                                modifier = Modifier
+                                                    .height(32.dp)
+                                                    .clickable {
+                                                        onRestoreFromTrash(note.id)
+                                                        onDiscardAndClose()
+                                                    }
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.padding(horizontal = 10.dp),
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.Restore,
+                                                        contentDescription = "Restore Note",
+                                                        tint = restoreFg,
+                                                        modifier = Modifier.size(14.dp)
+                                                    )
+                                                    Spacer(modifier = Modifier.width(5.dp))
+                                                    Text(
+                                                        text = "Restore",
+                                                        fontSize = 11.5.sp,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = restoreFg,
+                                                        maxLines = 1,
+                                                        softWrap = false
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        if (onDeletePermanently != null) {
+                                            Surface(
+                                                shape = RoundedCornerShape(9.dp),
+                                                color = AuroraDangerRed.copy(alpha = if (isAuroraDark) 0.12f else 0.08f),
+                                                border = BorderStroke(0.8.dp, AuroraDangerRed.copy(alpha = 0.24f)),
+                                                modifier = Modifier
+                                                    .height(32.dp)
+                                                    .clickable {
+                                                        showPermanentDeleteConfirm = true
+                                                    }
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.padding(horizontal = 10.dp),
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.DeleteForever,
+                                                        contentDescription = "Delete Forever",
+                                                        tint = if (isAuroraDark) Color(0xFFFB7185) else AuroraDangerRed,
+                                                        modifier = Modifier.size(14.dp)
+                                                    )
+                                                    Spacer(modifier = Modifier.width(5.dp))
+                                                    Text(
+                                                        text = "Delete",
+                                                        fontSize = 11.5.sp,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = if (isAuroraDark) Color(0xFFFB7185) else AuroraDangerRed,
+                                                        maxLines = 1,
+                                                        softWrap = false
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    } else {
+                                        val restoreFg = if (isDynamicColors) editorChromeAccent else if (isAuroraDark) Color(0xFFD4B8FF) else Color(0xFF5925DC)
+                                        if (onUnarchiveNote != null) {
+                                            Surface(
+                                                shape = RoundedCornerShape(9.dp),
+                                                color = restoreFg.copy(alpha = if (isAuroraDark) 0.14f else 0.10f),
+                                                border = BorderStroke(0.8.dp, restoreFg.copy(alpha = if (isAuroraDark) 0.24f else 0.20f)),
+                                                modifier = Modifier
+                                                    .height(32.dp)
+                                                    .clickable {
+                                                        onUnarchiveNote(note.id)
+                                                        onDiscardAndClose()
+                                                    }
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.padding(horizontal = 10.dp),
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.Unarchive,
+                                                        contentDescription = "Restore Note",
+                                                        tint = restoreFg,
+                                                        modifier = Modifier.size(14.dp)
+                                                    )
+                                                    Spacer(modifier = Modifier.width(5.dp))
+                                                    Text(
+                                                        text = "Restore",
+                                                        fontSize = 11.5.sp,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = restoreFg,
+                                                        maxLines = 1,
+                                                        softWrap = false
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        if (onDeleteNote != null) {
+                                            Surface(
+                                                shape = RoundedCornerShape(9.dp),
+                                                color = AuroraDangerRed.copy(alpha = if (isAuroraDark) 0.12f else 0.08f),
+                                                border = BorderStroke(0.8.dp, AuroraDangerRed.copy(alpha = 0.24f)),
+                                                modifier = Modifier
+                                                    .height(32.dp)
+                                                    .clickable {
+                                                        onDeleteNote(note.id)
+                                                        onDiscardAndClose()
+                                                    }
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.padding(horizontal = 10.dp),
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.Delete,
+                                                        contentDescription = "Delete Note",
+                                                        tint = if (isAuroraDark) Color(0xFFFB7185) else AuroraDangerRed,
+                                                        modifier = Modifier.size(14.dp)
+                                                    )
+                                                    Spacer(modifier = Modifier.width(5.dp))
+                                                    Text(
+                                                        text = "Delete",
+                                                        fontSize = 11.5.sp,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = if (isAuroraDark) Color(0xFFFB7185) else AuroraDangerRed,
+                                                        maxLines = 1,
+                                                        softWrap = false
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            if (!isHandwritingMode) {
+                                androidx.compose.animation.AnimatedVisibility(
+                                    visible = showFindBar,
+                                    enter = androidx.compose.animation.slideInHorizontally(
+                                        animationSpec = tween(durationMillis = 240)
+                                    ) { it / 3 } + androidx.compose.animation.expandHorizontally(
+                                        animationSpec = tween(durationMillis = 240),
+                                        expandFrom = Alignment.End
+                                    ) + androidx.compose.animation.fadeIn(tween(180)),
+                                    exit = androidx.compose.animation.slideOutHorizontally(
+                                        animationSpec = tween(durationMillis = 200)
+                                    ) { it / 3 } + androidx.compose.animation.shrinkHorizontally(
+                                        animationSpec = tween(durationMillis = 200),
+                                        shrinkTowards = Alignment.End
+                                    ) + androidx.compose.animation.fadeOut(tween(140))
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(32.dp)
+                                            .frostedAuroraSurface(
+                                                shape = RoundedCornerShape(9.dp),
+                                                variant = FrostedGlassVariant.NEUTRAL,
+                                                borderWidth = 0.dp,
+                                                useBackdropBlur = false,
+                                                enableGlow = false
+                                            )
+                                            .padding(start = 9.dp, end = 3.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Search,
+                                            contentDescription = null,
+                                            tint = editorChromeAccent,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Box(
+                                            modifier = Modifier.weight(1f),
+                                            contentAlignment = Alignment.CenterStart
+                                        ) {
+                                            if (findQuery.isEmpty()) {
+                                                Text(
+                                                    text = "Find in note...",
+                                                    fontSize = 12.sp,
+                                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
+                                                    maxLines = 1
+                                                )
+                                            }
+                                            BasicTextField(
+                                                value = findQuery,
+                                                onValueChange = {
+                                                    findQuery = it
+                                                    activeFindIdx = 0
+                                                },
+                                                singleLine = true,
+                                                cursorBrush = SolidColor(editorChromeAccent),
+                                                textStyle = MaterialTheme.typography.bodySmall.copy(
+                                                    fontSize = 12.5.sp,
+                                                    color = MaterialTheme.colorScheme.onSurface
+                                                ),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .focusRequester(findFocusRequester)
+                                            )
+                                        }
+                                        if (findQuery.isNotBlank()) {
+                                            Text(
+                                                text = SearchHighlightHelper.formatMatchCounter(
+                                                    activeFindIdx,
+                                                    findMatchRanges.size
+                                                ),
+                                                fontSize = 10.5.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = if (findMatchRanges.isEmpty()) AuroraDangerRed else editorChromeAccent,
+                                                maxLines = 1,
+                                                modifier = Modifier.padding(horizontal = 3.dp)
+                                            )
+                                        }
+                                        IconButton(
+                                            enabled = findMatchRanges.isNotEmpty(),
+                                            onClick = {
+                                                activeFindIdx = SearchHighlightHelper.stepMatchIndex(
+                                                    activeFindIdx,
+                                                    findMatchRanges.size,
+                                                    -1
+                                                )
+                                            },
+                                            modifier = Modifier.size(24.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.KeyboardArrowUp,
+                                                contentDescription = "Previous match",
+                                                tint = if (findMatchRanges.isNotEmpty()) editorChromeAccent else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f),
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                        IconButton(
+                                            enabled = findMatchRanges.isNotEmpty(),
+                                            onClick = {
+                                                activeFindIdx = SearchHighlightHelper.stepMatchIndex(
+                                                    activeFindIdx,
+                                                    findMatchRanges.size,
+                                                    1
+                                                )
+                                            },
+                                            modifier = Modifier.size(24.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.KeyboardArrowDown,
+                                                contentDescription = "Next match",
+                                                tint = if (findMatchRanges.isNotEmpty()) editorChromeAccent else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f),
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = { showFindBar = false },
+                                            modifier = Modifier.size(24.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Close,
+                                                contentDescription = "Close find bar",
+                                                tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    } else {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        if (isReadOnly) {
-                            if (!isHandwritingMode) {
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier
-                                        .size(28.dp)
-                                        .frostedAuroraSurface(
-                                            shape = RoundedCornerShape(8.dp),
-                                            variant = if (showFindBar) FrostedGlassVariant.TINTED else FrostedGlassVariant.NEUTRAL,
-                                            useBackdropBlur = false
-                                        )
-                                        .clickable {
-                                            if (!showFindBar && findQuery.isBlank()) {
-                                                findQuery = initialSearchQuery
-                                            }
-                                            showFindBar = !showFindBar
-                                        }
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Search,
-                                        contentDescription = "Find in note",
-                                        tint = editorChromeAccent,
-                                        modifier = Modifier.size(15.dp)
-                                    )
-                                }
-                            }
-                            if (isTrashedReadOnly) {
-                                val restoreFg = if (isDynamicColors) editorChromeAccent else if (isAuroraDark) Color(0xFFD4B8FF) else Color(0xFF5925DC)
-                                if (onRestoreFromTrash != null) {
-                                    Surface(
-                                        shape = RoundedCornerShape(9.dp),
-                                        color = restoreFg.copy(alpha = if (isAuroraDark) 0.14f else 0.10f),
-                                        border = BorderStroke(0.8.dp, restoreFg.copy(alpha = if (isAuroraDark) 0.24f else 0.20f)),
-                                        modifier = Modifier
-                                            .height(32.dp)
-                                            .clickable {
-                                                onRestoreFromTrash(note.id)
-                                                onDiscardAndClose()
-                                            }
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 10.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.Restore,
-                                                contentDescription = "Restore Note",
-                                                tint = restoreFg,
-                                                modifier = Modifier.size(14.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(5.dp))
-                                            Text(
-                                                text = "Restore",
-                                                fontSize = 11.5.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = restoreFg,
-                                                maxLines = 1,
-                                                softWrap = false
-                                            )
-                                        }
-                                    }
-                                }
-
-                                if (onDeletePermanently != null) {
-                                    Surface(
-                                        shape = RoundedCornerShape(9.dp),
-                                        color = AuroraDangerRed.copy(alpha = if (isAuroraDark) 0.12f else 0.08f),
-                                        border = BorderStroke(0.8.dp, AuroraDangerRed.copy(alpha = 0.24f)),
-                                        modifier = Modifier
-                                            .height(32.dp)
-                                            .clickable {
-                                                showPermanentDeleteConfirm = true
-                                            }
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 10.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.DeleteForever,
-                                                contentDescription = "Delete Forever",
-                                                tint = if (isAuroraDark) Color(0xFFFB7185) else AuroraDangerRed,
-                                                modifier = Modifier.size(14.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(5.dp))
-                                            Text(
-                                                text = "Delete",
-                                                fontSize = 11.5.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = if (isAuroraDark) Color(0xFFFB7185) else AuroraDangerRed,
-                                                maxLines = 1,
-                                                softWrap = false
-                                            )
-                                        }
-                                    }
-                                }
-                            } else {
-                                val restoreFg = if (isDynamicColors) editorChromeAccent else if (isAuroraDark) Color(0xFFD4B8FF) else Color(0xFF5925DC)
-                                if (onUnarchiveNote != null) {
-                                    Surface(
-                                        shape = RoundedCornerShape(9.dp),
-                                        color = restoreFg.copy(alpha = if (isAuroraDark) 0.14f else 0.10f),
-                                        border = BorderStroke(0.8.dp, restoreFg.copy(alpha = if (isAuroraDark) 0.24f else 0.20f)),
-                                        modifier = Modifier
-                                            .height(32.dp)
-                                            .clickable {
-                                                onUnarchiveNote(note.id)
-                                                onDiscardAndClose()
-                                            }
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 10.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.Unarchive,
-                                                contentDescription = "Restore Note",
-                                                tint = restoreFg,
-                                                modifier = Modifier.size(14.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(5.dp))
-                                            Text(
-                                                text = "Restore",
-                                                fontSize = 11.5.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = restoreFg,
-                                                maxLines = 1,
-                                                softWrap = false
-                                            )
-                                        }
-                                    }
-                                }
-
-                                if (onDeleteNote != null) {
-                                    Surface(
-                                        shape = RoundedCornerShape(9.dp),
-                                        color = AuroraDangerRed.copy(alpha = if (isAuroraDark) 0.12f else 0.08f),
-                                        border = BorderStroke(0.8.dp, AuroraDangerRed.copy(alpha = 0.24f)),
-                                        modifier = Modifier
-                                            .height(32.dp)
-                                            .clickable {
-                                                onDeleteNote(note.id)
-                                                onDiscardAndClose()
-                                            }
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 10.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.Delete,
-                                                contentDescription = "Delete Note",
-                                                tint = if (isAuroraDark) Color(0xFFFB7185) else AuroraDangerRed,
-                                                modifier = Modifier.size(14.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(5.dp))
-                                            Text(
-                                                text = "Delete",
-                                                fontSize = 11.5.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = if (isAuroraDark) Color(0xFFFB7185) else AuroraDangerRed,
-                                                maxLines = 1,
-                                                softWrap = false
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        } else {
                             // Undo Button (32dp frosted glass control)
                             val canUndo = if (isHandwritingMode) inkUndoStack.isNotEmpty() else undoStack.isNotEmpty()
                             Box(
@@ -3155,11 +3293,10 @@ fun NoteEditorScreen(
                                     )
                                 }
                             }
-                        }
                     }
                 }
                 }
-                if (showFindBar && !isHandwritingMode) {
+                if (showFindBar && !isHandwritingMode && !isReadOnly) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -3275,6 +3412,7 @@ fun NoteEditorScreen(
                             }
                         }
                     }
+                }
                 }
                 }
             }
@@ -4708,6 +4846,19 @@ fun NoteEditorScreen(
                                 ) {
                                     innerTextField()
                                 }
+                                if (checkboxPopToken > 0 && checkboxPopSegIdx == -1) {
+                                    AuroraCheckboxPopBurst(
+                                        triggerToken = checkboxPopToken,
+                                        accentColor = editorChromeAccent,
+                                        size = 18.dp,
+                                        modifier = Modifier.offset {
+                                            IntOffset(
+                                                (checkboxPopCenterPx.x - checkboxBurstHalfPx).roundToInt(),
+                                                (checkboxPopCenterPx.y - checkboxBurstHalfPx).roundToInt()
+                                            )
+                                        }
+                                    )
+                                }
                             }
                         },
                         modifier = Modifier
@@ -4728,6 +4879,19 @@ fun NoteEditorScreen(
                                         val toggledText = curText.substring(0, tappedLineStart) +
                                             replacementPrefix +
                                             curText.substring(tappedLineStart + 2)
+                                        if (!isCurrentlyChecked) {
+                                            val box = textLayoutResult?.let { layout ->
+                                                runCatching { layout.getBoundingBox(tappedLineStart.coerceIn(0, (curText.length - 1).coerceAtLeast(0))) }.getOrNull()
+                                            }
+                                            if (box != null) {
+                                                checkboxPopCenterPx = androidx.compose.ui.geometry.Offset(box.center.x, box.center.y)
+                                                checkboxPopSegIdx = -1
+                                                checkboxPopToken += 1
+                                            }
+                                            editorHaptic.performHapticFeedback(
+                                                androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove
+                                            )
+                                        }
                                         bodyValue = TextFieldValue(
                                             text = toggledText,
                                             selection = TextRange((tappedLineStart + parsed.totalPrefixLength).coerceAtMost(toggledText.length))
@@ -5036,6 +5200,19 @@ fun NoteEditorScreen(
                                         ) {
                                             innerTextField()
                                         }
+                                        if (checkboxPopToken > 0 && checkboxPopSegIdx == segIdx) {
+                                            AuroraCheckboxPopBurst(
+                                                triggerToken = checkboxPopToken,
+                                                accentColor = editorChromeAccent,
+                                                size = 18.dp,
+                                                modifier = Modifier.offset {
+                                                    IntOffset(
+                                                        (checkboxPopCenterPx.x - checkboxBurstHalfPx).roundToInt(),
+                                                        (checkboxPopCenterPx.y - checkboxBurstHalfPx).roundToInt()
+                                                    )
+                                                }
+                                            )
+                                        }
                                     }
                                 },
                                 modifier = Modifier
@@ -5081,6 +5258,19 @@ fun NoteEditorScreen(
                                                 val toggledSeg = curSegText.substring(0, tappedLineStart) +
                                                     replacementPrefix +
                                                     curSegText.substring(tappedLineStart + 2)
+                                                if (!isCurrentlyChecked) {
+                                                    val box = segLayoutResult?.let { layout ->
+                                                        runCatching { layout.getBoundingBox(tappedLineStart.coerceIn(0, (curSegText.length - 1).coerceAtLeast(0))) }.getOrNull()
+                                                    }
+                                                    if (box != null) {
+                                                        checkboxPopCenterPx = androidx.compose.ui.geometry.Offset(box.center.x, box.center.y)
+                                                        checkboxPopSegIdx = segIdx
+                                                        checkboxPopToken += 1
+                                                    }
+                                                    editorHaptic.performHapticFeedback(
+                                                        androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove
+                                                    )
+                                                }
                                                 val nextCursor = (tappedLineStart + parsed.totalPrefixLength).coerceAtMost(toggledSeg.length)
                                                 segFieldValue = TextFieldValue(
                                                     text = toggledSeg,

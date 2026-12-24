@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import {
-  SlidersHorizontal,
+  CheckCircle2,
   Search,
   MoveHorizontal,
   Sparkles,
@@ -33,32 +33,32 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({
 
   const highlights = [
     {
-      icon: <SlidersHorizontal className="w-5 h-5 text-[#5925DC] dark:text-[#C296FD]" />,
-      title: 'Cleaner Note Editor & Live Counter',
-      badge: 'EDITOR',
+      icon: <CheckCircle2 className="w-5 h-5 text-[#5925DC] dark:text-[#C296FD]" />,
+      title: 'Checklist Completion Animation',
+      badge: 'CHECKLIST',
       description:
-        'Streamlined frosted header with Back, Undo, Redo, More (⋮), and Save. Title & tags, Find, Reminder, Share, and note colors now live in the More menu, while a spacious row below the title shows your live word and letter count and quick Add tag button.',
-    },
-    {
-      icon: <Search className="w-5 h-5 text-[#5925DC] dark:text-[#C296FD]" />,
-      title: 'In-Note Find & Search Highlighting',
-      badge: 'SEARCH',
-      description:
-        'Search highlights matching text right on note cards across titles, bodies, checklist items, and tags. Open Find inside any note (or press Ctrl+F on Web) for a frosted bar with match counts, previous/next jumping, and wrap-around.',
+        'Marking a checklist item finished now plays a springy pop, a subtle expanding halo ring, and a checkmark that draws itself in on both note cards and inside the editor—automatically toning down in Performance Mode.',
     },
     {
       icon: <MoveHorizontal className="w-5 h-5 text-[#5925DC] dark:text-[#C296FD]" />,
-      title: 'Snappy Straight-Slide Navigation',
+      title: 'Smoother Navigation & Cleaner Badges',
       badge: 'MOTION',
       description:
-        'Holding and dragging the navigation pill now slides screens straight horizontally with a crisp, responsive ease-out transition instead of fading in and out.',
+        'Every menu tap, rapid switch, hand swipe, and pill hold now shares consistent, smooth gliding transitions. Tab count badges sit cleanly above each icon corner so they stay clear of neighboring buttons on smaller screens.',
+    },
+    {
+      icon: <Search className="w-5 h-5 text-[#5925DC] dark:text-[#C296FD]" />,
+      title: 'Inline Search in Archived & Trashed Notes',
+      badge: 'SEARCH',
+      description:
+        'Opening search inside a read-only note now slides Restore and Delete aside and expands the search bar inline in the same top row. Archived and Trash views are also cleaner, with a single status line and links opening only when tapping directly on the link text.',
     },
     {
       icon: <Sparkles className="w-5 h-5 text-[#5925DC] dark:text-[#C296FD]" />,
-      title: 'Refined Frosted Glass & Tag Chips',
+      title: '3-State Save Button & Borderless Header',
       badge: 'POLISH',
       description:
-        'Balanced light and dark frosted glass across headers, search bars, overlays, and popovers alongside smaller, cleaner matte tag filter chips—while continuing to respect Performance Mode.',
+        'The Save button stays muted with no changes, turns purple when edits are ready to save, flashes green briefly when saved, and returns to muted. The top search bar, sort, and view mode controls now feature a cleaner borderless frosted look.',
     },
   ];
 

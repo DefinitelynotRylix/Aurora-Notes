@@ -501,21 +501,16 @@ fun NoteCard(
                                     }
                                 }
                         ) {
+                            val checkAccent = MaterialTheme.colorScheme.primary
                             Box(
-                                modifier = Modifier.size(14.dp),
+                                modifier = Modifier.size(16.dp),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Checkbox(
+                                AuroraAnimatedCheckbox(
                                     checked = item.completed,
-                                    enabled = !note.isArchived,
-                                    onCheckedChange = { _ ->
-                                        if (isSelectionMode || note.isArchived) {
-                                            onClick()
-                                        } else {
-                                            onToggleCheckItem(item.id)
-                                        }
-                                    },
-                                    modifier = Modifier.size(14.dp)
+                                    accentColor = checkAccent,
+                                    size = 15.dp,
+                                    enabled = !note.isArchived
                                 )
                             }
                             Spacer(modifier = Modifier.width(6.dp))
@@ -527,12 +522,21 @@ fun NoteCard(
                                     matchTextColor = searchHighlightFg
                                 )
                             }
+                            val textColor by androidx.compose.animation.animateColorAsState(
+                                targetValue = if (item.completed) {
+                                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.42f)
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                },
+                                animationSpec = androidx.compose.animation.core.tween(durationMillis = 200),
+                                label = "checklist_text_color"
+                            )
                             Text(
                                 text = checklistAnnotated,
                                 style = MaterialTheme.typography.bodySmall.copy(
                                     fontSize = 11.sp,
                                     textDecoration = if (item.completed) TextDecoration.LineThrough else TextDecoration.None,
-                                    color = if (item.completed) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f) else MaterialTheme.colorScheme.onSurface
+                                    color = textColor
                                 ),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
