@@ -2009,6 +2009,7 @@ test('isFollowSystemColorsSupportedOnDevice and resolveFollowSystemColorsEnabled
 
 import {
   evaluateCubicBezier,
+  computeTapMenuTransitionTiming,
   computeTapMenuSlideDurationMs,
   computeTapMenuSlidePosition,
   computePillHoldSlideDurationMs,
@@ -2016,49 +2017,110 @@ import {
   computePillHoldSlidePosition,
 } from './editorRules';
 
-test('computeTapMenuSlideDurationMs and computeTapMenuSlidePosition smoothly drive straight horizontal menu slides on button tap', () => {
-  assert.equal(computeTapMenuSlideDurationMs(1), 325);
-  assert.equal(computeTapMenuSlideDurationMs(2), 420);
-  assert.equal(computeTapMenuSlideDurationMs(3), 515);
-  assert.equal(computeTapMenuSlideDurationMs(10), 520);
-  assert.equal(computeTapMenuSlideDurationMs(0), 230);
+test('computeTapMenuSlideDurationMs & computeTapMenuTransitionTiming keep single taps crisp, tone down adjacent spam taps, and slow far spam taps further', () => {
+  // Single taps (crisp speed)
+  assert.equal(computeTapMenuSlideDurationMs(1), 225);
+  assert.equal(computeTapMenuSlideDurationMs(2), 245);
+  assert.equal(computeTapMenuSlideDurationMs(3), 245);
+  assert.equal(computeTapMenuSlideDurationMs(0), 205);
 
-  assert.equal(evaluateCubicBezier(0.26, 0.62, 0.42, 1, 0), 0);
-  assert.equal(evaluateCubicBezier(0.26, 0.62, 0.42, 1, 1), 1);
-  assert.ok(evaluateCubicBezier(0.26, 0.62, 0.42, 1, 0.5) > 0.7, 'balanced ease-out leads smoothly before settling');
+  assert.equal(computeTapMenuSlideDurationMs(1, 'adjacent'), 360);
+  assert.equal(computeTapMenuSlideDurationMs(2, 'far'), 540);
+  assert.equal(computeTapMenuSlideDurationMs(3, 'far'), 680);
+
+  const firstFarTap = computeTapMenuTransitionTiming({
+    startPos: 0,
+    targetIndex: 3,
+    lastTappedIndex: null,
+    lastTapTimeMs: 0,
+    nowMs: 1000,
+    wasSlideInFlight: false,
+  });
+  assert.equal(firstFarTap.isFarSpamTap, false);
+  assert.equal(firstFarTap.isAdjacentSpamTap, false);
+  assert.equal(firstFarTap.spamTier, 'none');
+  assert.equal(firstFarTap.durationMs, 245);
+  assert.equal(firstFarTap.pillDurationMs, 220);
+
+  // Rapid consecutive tap on adjacent menu (1 hop away) gets toned-down slowdown
+  const rapidAdjacent = computeTapMenuTransitionTiming({
+    startPos: 0,
+    targetIndex: 1,
+    lastTappedIndex: 0,
+    lastTapTimeMs: 1000,
+    nowMs: 1180,
+    wasSlideInFlight: true,
+  });
+  assert.equal(rapidAdjacent.isSpamTap, true);
+  assert.equal(rapidAdjacent.isAdjacentSpamTap, true);
+  assert.equal(rapidAdjacent.isFarSpamTap, false);
+  assert.equal(rapidAdjacent.spamTier, 'adjacent');
+  assert.equal(rapidAdjacent.durationMs, 360);
+  assert.equal(rapidAdjacent.pillDurationMs, 360);
+
+  // Rapid spam tapping between far-apart buttons (2 hops and 3 hops) slows both screen and pill further
+  const spamTwoHops = computeTapMenuTransitionTiming({
+    startPos: 2,
+    targetIndex: 0,
+    lastTappedIndex: 2,
+    lastTapTimeMs: 1200,
+    nowMs: 1420,
+    wasSlideInFlight: false,
+  });
+  assert.equal(spamTwoHops.isFarSpamTap, true);
+  assert.equal(spamTwoHops.isAdjacentSpamTap, false);
+  assert.equal(spamTwoHops.spamTier, 'far');
+  assert.equal(spamTwoHops.durationMs, 540);
+  assert.equal(spamTwoHops.pillDurationMs, 540);
+  assert.ok(rapidAdjacent.durationMs > 225 && rapidAdjacent.durationMs < spamTwoHops.durationMs);
+
+  const spamThreeHops = computeTapMenuTransitionTiming({
+    startPos: 2.2,
+    targetIndex: 0,
+    lastTappedIndex: 3,
+    lastTapTimeMs: 1420,
+    nowMs: 1550,
+    wasSlideInFlight: true,
+  });
+  assert.equal(spamThreeHops.isFarSpamTap, true);
+  assert.equal(spamThreeHops.spamTier, 'far');
+  assert.equal(spamThreeHops.durationMs, 680);
+  assert.equal(spamThreeHops.pillDurationMs, 680);
+
+  // After pausing > 650ms with no active slide, returns to crisp single-tap speed
+  const restedFarTap = computeTapMenuTransitionTiming({
+    startPos: 0,
+    targetIndex: 3,
+    lastTappedIndex: 0,
+    lastTapTimeMs: 1550,
+    nowMs: 2450,
+    wasSlideInFlight: false,
+  });
+  assert.equal(restedFarTap.isFarSpamTap, false);
+  assert.equal(restedFarTap.isAdjacentSpamTap, false);
+  assert.equal(restedFarTap.spamTier, 'none');
+  assert.equal(restedFarTap.durationMs, 245);
+  assert.equal(restedFarTap.pillDurationMs, 220);
+
+  assert.equal(evaluateCubicBezier(0.26, 0.56, 0.28, 1, 0), 0);
+  assert.equal(evaluateCubicBezier(0.26, 0.56, 0.28, 1, 1), 1);
 
   assert.equal(computeTapMenuSlidePosition(0, 3, 0), 0);
   assert.equal(computeTapMenuSlidePosition(0, 3, 1), 3);
-  const midMulti = computeTapMenuSlidePosition(0, 3, 0.5);
-  assert.ok(midMulti > 2.2 && midMulti < 2.75, 'multi-tab tap sweeps visibly through intermediate pages');
-
-  const interruptedReverse = computeTapMenuSlidePosition(1.4, 0, 0.5);
-  assert.ok(interruptedReverse > 0 && interruptedReverse < 0.7, 'retargeting mid-flight starts smoothly from current pos');
+  const crispMid = computeTapMenuSlidePosition(0, 3, 0.5, 'none');
+  const adjSpamMid = computeTapMenuSlidePosition(0, 3, 0.5, 'adjacent');
+  const farSpamMid = computeTapMenuSlidePosition(0, 3, 0.5, 'far');
+  assert.ok(farSpamMid < adjSpamMid && adjSpamMid < crispMid, 'adjacent spam easing sits cleanly between crisp and far spam');
 });
 
-test('pill-hold menu-changing durations and curve scale up cleanly for farther menus and stay slower than button taps', () => {
-  const tapSingle = computeTapMenuSlideDurationMs(1);
-  const tapFar = computeTapMenuSlideDurationMs(3);
-  const holdSingle = computePillHoldSlideDurationMs(1);
-  const holdTwo = computePillHoldSlideDurationMs(2);
-  const holdFar = computePillHoldSlideDurationMs(3);
-  const holdSettleOne = computePillHoldSettleDurationMs(1);
-  const holdSettleFar = computePillHoldSettleDurationMs(3);
-
-  assert.equal(holdSingle, 590);
-  assert.equal(holdTwo, 725);
-  assert.equal(holdFar, 860);
-  assert.equal(holdSettleOne, 460);
-  assert.equal(holdSettleFar, 720);
-  assert.ok(tapFar > tapSingle, 'farther-apart taps take noticeably longer than single-hop taps');
-  assert.ok(holdFar > holdSingle, 'farther-apart pill-hold sweeps scale longer too');
-  assert.ok(holdSingle > tapSingle * 1.5, 'pill-hold transition stays slower and calmer than button tap');
-
-  const tapMid = computeTapMenuSlidePosition(0, 1, 0.5);
-  const holdMid = computePillHoldSlidePosition(0, 1, 0.5);
-  assert.ok(holdMid < tapMid, 'pill-hold easing glides more evenly instead of rushing early');
+test('pill-hold menu-changing durations and curve match reverted pre-last-change values', () => {
+  assert.equal(computePillHoldSlideDurationMs(1), 590);
+  assert.equal(computePillHoldSlideDurationMs(3), 658);
+  assert.equal(computePillHoldSettleDurationMs(1), 460);
+  assert.equal(computePillHoldSettleDurationMs(3), 525);
   assert.equal(computePillHoldSlidePosition(0, 1, 0), 0);
   assert.equal(computePillHoldSlidePosition(0, 1, 1), 1);
+  const holdMid = computePillHoldSlidePosition(0, 1, 0.5);
+  assert.ok(holdMid > 0.7 && holdMid < 0.9, 'pill-hold easing glides smoothly without rushing early');
 });
-
 

@@ -13,7 +13,12 @@ import {
   EyeOff,
   RotateCcw,
 } from 'lucide-react';
-import { computeNavbarGlowState, computeSyncedPillStep } from '../utils/editorRules';
+import {
+  TapMenuSpamTier,
+  computeNavbarGlowState,
+  computeSyncedPillStep,
+  evaluateCubicBezier,
+} from '../utils/editorRules';
 
 interface LiquidNavbarProps {
   activeTab: ActiveTab;
@@ -36,6 +41,12 @@ interface LiquidNavbarProps {
   onClearSelection?: () => void;
   swipeSyncRef?: React.MutableRefObject<((pos: number | null, releaseTargetIndex?: number) => void) | null>;
   onPillScrub?: (pos: number | null, releaseTargetIndex?: number) => void;
+  tapTimingRef?: React.MutableRefObject<{
+    targetIndex: number;
+    pillDurationMs: number;
+    spamTier: TapMenuSpamTier;
+    seq: number;
+  }>;
   compactLandscape?: boolean;
 }
 
@@ -77,6 +88,7 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
   onClearSelection,
   swipeSyncRef,
   onPillScrub,
+  tapTimingRef,
   compactLandscape = false,
 }) => {
   const isSelectionMode = selectedCount > 0;
@@ -106,10 +118,16 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
   const [swipeHighlightIndex, setSwipeHighlightIndex] = useState<number | null>(null);
   const externalSwipePosRef = useRef<number | null>(null);
   const dragTabPosRef = useRef<number>(targetIndex);
-  const suppressNextClickRef = useRef<boolean>(false);
+  const lastPointerUpHandledAtRef = useRef<number>(0);
+  const latestRequestedIndexRef = useRef<number>(targetIndex);
+  const lastAppliedTimingSeqRef = useRef<number>(0);
   const onPillScrubRef = useRef(onPillScrub);
   onPillScrubRef.current = onPillScrub;
   isPillHeldRef.current = isPillPressed || isHoldingPill;
+
+  useEffect(() => {
+    latestRequestedIndexRef.current = targetIndex;
+  }, [targetIndex]);
 
   useEffect(() => {
     if (!isPillPressed) return;
@@ -229,14 +247,43 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
     state.targetRight = clampedDest + 1;
     state.startTime = performance.now();
 
-    const remaining = Math.min(3, Math.abs(clampedDest - state.startLeft));
-    const DURATION = Math.round(220 + remaining * 90);
+    const timing = tapTimingRef?.current;
+    let DURATION = 220;
+    let spamTier: TapMenuSpamTier = 'none';
+    if (
+      timing &&
+      timing.targetIndex === clampedDest &&
+      timing.seq !== lastAppliedTimingSeqRef.current &&
+      timing.pillDurationMs > 0
+    ) {
+      lastAppliedTimingSeqRef.current = timing.seq;
+      DURATION = timing.pillDurationMs;
+      spamTier = timing.spamTier;
+    }
 
     const tick = (now: number) => {
       const elapsed = Math.max(0, now - state.startTime);
       const progress = Math.min(1, elapsed / DURATION);
-      const { leadPos, trailPos } = computeSyncedPillStep(state.startLeft, state.targetLeft, progress);
       const movingRight = state.targetLeft >= state.startLeft;
+
+      let leadPos: number;
+      let trailPos: number;
+      if (spamTier === 'far' || spamTier === 'adjacent') {
+        const delta = state.targetLeft - state.startLeft;
+        const x1 = spamTier === 'far' ? 0.28 : 0.27;
+        const y1 = spamTier === 'far' ? 0.54 : 0.55;
+        const x2 = spamTier === 'far' ? 0.44 : 0.36;
+        const trailDelay = spamTier === 'far' ? 0.05 : 0.04;
+        const leadEase = evaluateCubicBezier(x1, y1, x2, 1.0, progress);
+        const trailT = progress <= trailDelay ? 0 : (progress - trailDelay) / (1 - trailDelay);
+        const trailEase = evaluateCubicBezier(x1, y1, x2, 1.0, trailT);
+        leadPos = state.startLeft + delta * leadEase;
+        trailPos = state.startLeft + delta * trailEase;
+      } else {
+        const synced = computeSyncedPillStep(state.startLeft, state.targetLeft, progress);
+        leadPos = synced.leadPos;
+        trailPos = synced.trailPos;
+      }
 
       let nextLeft = state.currentLeft;
       let nextRight = state.currentRight;
@@ -401,7 +448,7 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
     gestureRef.current.currentX = e.clientX;
     const dx = Math.abs(e.clientX - gestureRef.current.startX);
 
-    if (!gestureRef.current.holdModeActive && dx > 6) {
+    if (!gestureRef.current.holdModeActive && dx > 14) {
       if (gestureRef.current.holdTimer !== null) {
         window.clearTimeout(gestureRef.current.holdTimer);
         gestureRef.current.holdTimer = null;
@@ -422,6 +469,7 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
         gestureRef.current.tappedIndex = hovered;
         triggerWebHaptic(isHapticsEnabled);
         if (!onPillScrub) {
+          latestRequestedIndexRef.current = hovered;
           onChangeTab(items[hovered].id);
         }
       }
@@ -448,6 +496,7 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
         setDragTabPos(hoveredIndex);
         triggerWebHaptic(isHapticsEnabled);
         if (!onPillScrub) {
+          latestRequestedIndexRef.current = hoveredIndex;
           onChangeTab(items[hoveredIndex].id);
         }
       }
@@ -469,16 +518,14 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
     gestureRef.current.holdModeActive = false;
     setIsHoldingPill(false);
 
-    suppressNextClickRef.current = true;
-    window.setTimeout(() => {
-      suppressNextClickRef.current = false;
-    }, 120);
+    lastPointerUpHandledAtRef.current = performance.now();
 
     if (wasHolding) {
       const landedIndex = Math.min(
         items.length - 1,
         Math.max(0, Math.round(finalDragPos))
       );
+      latestRequestedIndexRef.current = landedIndex;
       if (onPillScrub) {
         if (landedIndex !== tappedIndex) {
           triggerWebHaptic(isHapticsEnabled);
@@ -488,7 +535,8 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
         triggerWebHaptic(isHapticsEnabled);
         onChangeTab(items[landedIndex].id);
       }
-    } else if (tappedIndex !== targetIndex) {
+    } else if (tappedIndex !== latestRequestedIndexRef.current || tappedIndex !== targetIndex) {
+      latestRequestedIndexRef.current = tappedIndex;
       triggerWebHaptic(isHapticsEnabled);
       onChangeTab(items[tappedIndex].id);
     }
@@ -647,11 +695,11 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
                     aria-current={isSelected ? 'page' : undefined}
                     onClick={(e) => {
                       e.preventDefault();
-                      if (suppressNextClickRef.current) {
-                        suppressNextClickRef.current = false;
+                      if (performance.now() - lastPointerUpHandledAtRef.current < 45) {
                         return;
                       }
-                      if (idx !== targetIndex) {
+                      if (idx !== latestRequestedIndexRef.current || idx !== targetIndex) {
+                        latestRequestedIndexRef.current = idx;
                         triggerWebHaptic(isHapticsEnabled);
                         onChangeTab(item.id);
                       }

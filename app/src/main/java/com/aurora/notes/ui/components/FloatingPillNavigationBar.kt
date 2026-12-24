@@ -686,6 +686,8 @@ fun FloatingPillNavigationBar(
     LaunchedEffect(items.size) {
         val maxIdxFloat = (items.size - 1).coerceAtLeast(0).toFloat()
         var wasHolding = false
+        var lastTargetChangeMs = 0L
+        var prevTargetFloat = activeTabState.value.toFloat()
         snapshotFlow {
             val ext = swipeProviderState.value()?.coerceIn(0f, maxIdxFloat)
             val holding = isHoldingPill
@@ -698,27 +700,66 @@ fun FloatingPillNavigationBar(
                 bodyAnimJob?.cancel()
                 dropAnim.snapTo(extPos)
                 bodyAnim.snapTo(extPos)
+                prevTargetFloat = extPos
             } else if (holding) {
                 wasHolding = true
                 dropAnimJob?.cancel()
                 bodyAnimJob?.cancel()
                 dropAnim.snapTo(target)
                 bodyAnim.snapTo(target)
+                prevTargetFloat = target
             } else {
+                val targetChanged = abs(target - prevTargetFloat) > 0.01f
+                val returningFromHold = wasHolding
+                if (!targetChanged && !returningFromHold && (dropAnimJob?.isActive == true || bodyAnimJob?.isActive == true)) {
+                    return@collect
+                }
+                val wasRunning = dropAnim.isRunning || bodyAnim.isRunning
+                val nowMs = android.os.SystemClock.uptimeMillis()
+                val hopDist = abs(target - prevTargetFloat)
+                val currentDist = abs(target - dropAnim.value)
+                val effectiveFarDist = maxOf(hopDist, currentDist)
+                val isSpamTap = targetChanged && (wasRunning || (lastTargetChangeMs > 0L && (nowMs - lastTargetChangeMs) <= 650L))
+                val isFarSpamTap = isSpamTap && effectiveFarDist >= 1.5f
+                val isAdjacentSpamTap = isSpamTap && !isFarSpamTap
+                if (targetChanged) {
+                    lastTargetChangeMs = nowMs
+                    prevTargetFloat = target
+                }
                 dropAnimJob?.cancel()
                 bodyAnimJob?.cancel()
-                if (wasHolding) {
+                if (returningFromHold) {
                     wasHolding = false
                     val releasePos = dragTabPos.coerceIn(0f, maxIdxFloat)
                     dropAnim.snapTo(releasePos)
                     bodyAnim.snapTo(releasePos)
                 }
+                val dropStiffness = when {
+                    isFarSpamTap -> 175f
+                    isAdjacentSpamTap -> 285f
+                    else -> 420f
+                }
+                val dropDamping = when {
+                    isFarSpamTap -> 0.90f
+                    isAdjacentSpamTap -> 0.88f
+                    else -> 0.86f
+                }
+                val bodyStiffness = when {
+                    isFarSpamTap -> 130f
+                    isAdjacentSpamTap -> 215f
+                    else -> 315f
+                }
+                val bodyDamping = when {
+                    isFarSpamTap -> 0.92f
+                    isAdjacentSpamTap -> 0.90f
+                    else -> 0.88f
+                }
                 dropAnimJob = launch {
                     dropAnim.animateTo(
                         targetValue = target,
                         animationSpec = spring(
-                            dampingRatio = 0.88f,
-                            stiffness = 290f
+                            dampingRatio = dropDamping,
+                            stiffness = dropStiffness
                         )
                     )
                 }
@@ -726,8 +767,8 @@ fun FloatingPillNavigationBar(
                     bodyAnim.animateTo(
                         targetValue = target,
                         animationSpec = spring(
-                            dampingRatio = 0.90f,
-                            stiffness = 215f
+                            dampingRatio = bodyDamping,
+                            stiffness = bodyStiffness
                         )
                     )
                 }
@@ -1111,7 +1152,7 @@ fun FloatingPillNavigationBar(
                                         break
                                     }
                                     currentX = change.position.x
-                                    if (abs(currentX - startX) > touchSlopPx * 0.45f) {
+                                    if (abs(currentX - startX) > touchSlopPx * 0.9f) {
                                         holdModeActive = true
                                         change.consume()
                                         break
@@ -1161,6 +1202,9 @@ fun FloatingPillNavigationBar(
                                         triggerNavbarHaptic(view, context, currentHapticsEnabled)
                                     }
                                     currentOnPillScrubEnded(landedTab)
+                                    if (landedTab != currentActiveTargetTab) {
+                                        currentOnTabSelected(landedTab)
+                                    }
                                     currentOnPillScrubPositionChange(null)
                                 }
                             } else {

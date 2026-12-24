@@ -3588,50 +3588,157 @@ export function evaluateCubicBezier(
   return Math.max(0, Math.min(1, sampleY(u)));
 }
 
-/**
- * Calmer, smooth per-menu duration for regular menu button tapping that scales noticeably
- * for farther-apart menus (1 hop ~325ms, 2 hops ~420ms, 3 hops ~515ms).
- */
-export function computeTapMenuSlideDurationMs(distanceTabs: number): number {
-  const dist = Math.max(0, Number.isFinite(distanceTabs) ? distanceTabs : 0);
-  return Math.min(520, Math.max(190, Math.round(230 + dist * 95)));
+export const SPAM_TAP_WINDOW_MS = 650;
+
+export interface TapTransitionTimingInput {
+  startPos: number;
+  targetIndex: number;
+  lastTappedIndex: number | null;
+  lastTapTimeMs: number;
+  nowMs: number;
+  wasSlideInFlight: boolean;
+}
+
+export type TapMenuSpamTier = 'none' | 'adjacent' | 'far';
+
+export interface TapTransitionTimingResult {
+  distanceTabs: number;
+  isSpamTap: boolean;
+  isAdjacentSpamTap: boolean;
+  isFarSpamTap: boolean;
+  spamTier: TapMenuSpamTier;
+  durationMs: number;
+  pillDurationMs: number;
 }
 
 /**
- * Computes continuous horizontal page position during a regular menu button tap,
- * matching Android's CubicBezierEasing(0.26f, 0.62f, 0.42f, 1f).
+ * Computes menu & pill slide durations for button taps.
+ * Normal single taps remain crisp (~225-245ms).
+ * Rapid spam tapping between adjacent buttons slows down moderately (~360ms).
+ * Rapid spam tapping between far-apart buttons (>= 2 menus) slows down further (~540-680ms).
+ */
+export function computeTapMenuTransitionTiming(
+  input: TapTransitionTimingInput
+): TapTransitionTimingResult {
+  const startPos = Number.isFinite(input.startPos) ? input.startPos : 0;
+  const targetIndex = Number.isFinite(input.targetIndex) ? input.targetIndex : 0;
+  const distanceTabs = Math.max(0, Math.abs(targetIndex - startPos));
+  const tapHopDistance =
+    input.lastTappedIndex !== null && Number.isFinite(input.lastTappedIndex)
+      ? Math.abs(targetIndex - input.lastTappedIndex)
+      : distanceTabs;
+  const effectiveDistance = Math.min(3, Math.max(distanceTabs, tapHopDistance));
+
+  const elapsedMs =
+    input.lastTapTimeMs > 0 && Number.isFinite(input.nowMs) && input.nowMs >= input.lastTapTimeMs
+      ? input.nowMs - input.lastTapTimeMs
+      : Number.POSITIVE_INFINITY;
+  const isSpamTap = Boolean(input.wasSlideInFlight || elapsedMs <= SPAM_TAP_WINDOW_MS);
+  const isFarSpamTap = isSpamTap && effectiveDistance >= 1.5;
+  const isAdjacentSpamTap = isSpamTap && !isFarSpamTap;
+
+  if (isFarSpamTap) {
+    const slowMs = Math.min(720, Math.max(460, Math.round(260 + effectiveDistance * 140)));
+    return {
+      distanceTabs,
+      isSpamTap,
+      isAdjacentSpamTap: false,
+      isFarSpamTap: true,
+      spamTier: 'far',
+      durationMs: slowMs,
+      pillDurationMs: slowMs,
+    };
+  }
+
+  if (isAdjacentSpamTap) {
+    const adjSlowMs = Math.min(430, Math.max(330, Math.round(255 + effectiveDistance * 105)));
+    return {
+      distanceTabs,
+      isSpamTap,
+      isAdjacentSpamTap: true,
+      isFarSpamTap: false,
+      spamTier: 'adjacent',
+      durationMs: adjSlowMs,
+      pillDurationMs: adjSlowMs,
+    };
+  }
+
+  const crispMs = Math.min(255, Math.max(190, Math.round(205 + Math.min(2, distanceTabs) * 20)));
+  return {
+    distanceTabs,
+    isSpamTap,
+    isAdjacentSpamTap: false,
+    isFarSpamTap: false,
+    spamTier: 'none',
+    durationMs: crispMs,
+    pillDurationMs: 220,
+  };
+}
+
+/**
+ * Crisp per-menu duration for normal single button taps (~225-245ms),
+ * toning down moderately (~360ms) for adjacent spam taps and slower (~540-680ms) for far spam taps.
+ */
+export function computeTapMenuSlideDurationMs(
+  distanceTabs: number,
+  spamMode: boolean | TapMenuSpamTier = false
+): number {
+  const dist = Math.max(0, Number.isFinite(distanceTabs) ? distanceTabs : 0);
+  const tier: TapMenuSpamTier =
+    typeof spamMode === 'string' ? spamMode : spamMode ? 'far' : 'none';
+  if (tier === 'far' && dist >= 1.5) {
+    return Math.min(720, Math.max(460, Math.round(260 + Math.min(3, dist) * 140)));
+  }
+  if (tier === 'adjacent' || (tier === 'far' && dist < 1.5 && dist > 0)) {
+    return Math.min(430, Math.max(330, Math.round(255 + Math.min(1.5, dist) * 105)));
+  }
+  return Math.min(255, Math.max(190, Math.round(205 + Math.min(2, dist) * 20)));
+}
+
+/**
+ * Computes continuous horizontal page position during a menu button tap.
+ * Single taps use snappy CubicBezier(0.26, 0.56, 0.28, 1.0);
+ * adjacent spam taps use moderate CubicBezier(0.27, 0.55, 0.36, 1.0);
+ * far spam taps use calmer CubicBezier(0.28, 0.54, 0.44, 1.0).
  */
 export function computeTapMenuSlidePosition(
   startPos: number,
   targetPos: number,
-  progress: number
+  progress: number,
+  spamMode: boolean | TapMenuSpamTier = false
 ): number {
   const t = Math.max(0, Math.min(1, Number.isFinite(progress) ? progress : 0));
   if (t >= 1) return targetPos;
   if (t <= 0) return startPos;
-  const eased = evaluateCubicBezier(0.26, 0.62, 0.42, 1.0, t);
+  const tier: TapMenuSpamTier =
+    typeof spamMode === 'string' ? spamMode : spamMode ? 'far' : 'none';
+  const eased =
+    tier === 'far'
+      ? evaluateCubicBezier(0.28, 0.54, 0.44, 1.0, t)
+      : tier === 'adjacent'
+        ? evaluateCubicBezier(0.27, 0.55, 0.36, 1.0, t)
+        : evaluateCubicBezier(0.26, 0.56, 0.28, 1.0, t);
   return startPos + (targetPos - startPos) * eased;
 }
 
 /**
- * Unhurried, silky per-menu slide duration while holding & scrubbing the floating navigation pill,
- * scaling smoothly across farther-apart menus (1 hop ~590ms, 2 hops ~725ms, 3 hops ~860ms).
+ * Reverted pill-hold menu slide duration (460-660ms, capped at 1.5 tabs).
  */
 export function computePillHoldSlideDurationMs(distanceTabs: number): number {
-  const dist = Math.max(0, Math.min(3, Number.isFinite(distanceTabs) ? distanceTabs : 0));
-  return Math.min(880, Math.max(460, Math.round(455 + dist * 135)));
+  const dist = Math.max(0, Math.min(1.5, Number.isFinite(distanceTabs) ? distanceTabs : 0));
+  return Math.min(660, Math.max(460, Math.round(455 + dist * 135)));
 }
 
 /**
- * Matching release-settle duration when letting go after holding & sliding the navigation pill.
+ * Reverted release-settle duration when letting go after holding & sliding the navigation pill.
  */
 export function computePillHoldSettleDurationMs(remainingTabs: number): number {
-  const remaining = Math.max(0, Math.min(3, Number.isFinite(remainingTabs) ? remainingTabs : 0));
-  return Math.min(720, Math.max(330, Math.round(330 + remaining * 130)));
+  const remaining = Math.max(0, Math.min(1.5, Number.isFinite(remainingTabs) ? remainingTabs : 0));
+  return Math.min(525, Math.max(330, Math.round(330 + remaining * 130)));
 }
 
 /**
- * Calmer cubic-bezier curve (0.28, 0.54, 0.44, 1.0) so pill-hold menu slides feel smooth and unhurried.
+ * Reverted cubic-bezier curve (0.28, 0.54, 0.36, 1.0) for pill-hold menu slides.
  */
 export function computePillHoldSlidePosition(
   startPos: number,
@@ -3641,8 +3748,6 @@ export function computePillHoldSlidePosition(
   const t = Math.max(0, Math.min(1, Number.isFinite(progress) ? progress : 0));
   if (t >= 1) return targetPos;
   if (t <= 0) return startPos;
-  const eased = evaluateCubicBezier(0.28, 0.54, 0.44, 1.0, t);
+  const eased = evaluateCubicBezier(0.28, 0.54, 0.36, 1.0, t);
   return startPos + (targetPos - startPos) * eased;
 }
-
-
