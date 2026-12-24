@@ -137,7 +137,7 @@ export const HiddenSpaceView: React.FC<HiddenSpaceViewProps> = ({
       className="min-h-screen bg-[#FAF8FB] dark:bg-[#120E17] text-[#1E1A24] dark:text-[#F7EEFC] flex flex-col select-none pb-24"
     >
       {/* Bare-Minimal Header: Search Bar + View Mode Selector */}
-      <header className="sticky top-0 z-30 w-full backdrop-blur-xl bg-white/85 dark:bg-[#161020]/88 border-b border-[#EADBFC]/70 dark:border-[#322742] transition-colors">
+      <header className="sticky top-0 z-30 w-full backdrop-blur-xl bg-white/80 dark:bg-[#120E17]/84 border-b border-black/[0.06] dark:border-white/[0.07] transition-colors">
         <div
           className={`max-w-6xl mx-auto px-3 sm:px-6 flex items-center gap-2 sm:gap-3 ${
             compactLandscape ? 'py-2' : 'py-2.5 sm:py-3'
@@ -156,7 +156,7 @@ export const HiddenSpaceView: React.FC<HiddenSpaceViewProps> = ({
               placeholder="Search notes..."
               value={searchQuery}
               onChange={(e) => onSearchChange(e.target.value)}
-              className={`w-full pl-8 pr-7 rounded-lg bg-white/90 dark:bg-[#1B1524] border border-[#EADBFC] dark:border-[#322742] text-xs text-[#1E1A24] dark:text-[#F7EEFC] placeholder:text-[#797487]/65 dark:placeholder:text-[#A39BAC]/60 focus:outline-none focus:border-[#5925DC] dark:focus:border-[#9D5AF5] transition-all ${
+              className={`aurora-glass-neutral aurora-glass-borderless w-full pl-8 pr-7 rounded-[10px] border-0 text-xs text-[#1E1A24] dark:text-[#F7EEFC] placeholder:text-[#797487]/75 dark:placeholder:text-[#A39BAC]/65 focus:outline-none focus:ring-0 focus:border-0 transition-colors ${
                 compactLandscape ? 'h-7 text-[11.5px]' : 'h-8 text-xs'
               }`}
             />

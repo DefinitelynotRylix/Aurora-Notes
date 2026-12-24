@@ -2578,7 +2578,7 @@ export default function App() {
         });
         notification.onclick = () => {
           window.focus();
-          setActiveTab('notes');
+          handleSelectNavTab('notes');
           setActiveNote(note);
           notification.close();
         };
@@ -3933,7 +3933,7 @@ export default function App() {
           note={dueReminderNotes[0]}
           remainingCount={dueReminderNotes.length - 1}
           onOpenNote={(note) => {
-            setActiveTab('notes');
+            handleSelectNavTab('notes');
             setActiveNote(note);
           }}
           onComplete={handleCompleteReminder}

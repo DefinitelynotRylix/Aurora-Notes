@@ -816,9 +816,9 @@ fun NotesScreen(
                         )
                         if (!adaptive.isCompactHeightLandscape) {
                             Text(
-                                text = "Archived notes are read-only. Restore a note anytime to edit it again.",
+                                text = "Read-only archive",
                                 style = MaterialTheme.typography.bodySmall.copy(
-                                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
+                                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.56f),
                                     fontSize = 12.sp
                                 )
                             )
@@ -842,9 +842,11 @@ fun NotesScreen(
                             .weight(1f)
                             .height(if (adaptive.isCompactHeightLandscape) 32.dp else 36.dp)
                             .frostedAuroraSurface(
-                                shape = RoundedCornerShape(11.dp),
+                                shape = RoundedCornerShape(10.dp),
                                 variant = FrostedGlassVariant.NEUTRAL,
-                                useBackdropBlur = false
+                                borderWidth = 0.dp,
+                                useBackdropBlur = false,
+                                enableGlow = false
                             )
                     ) {
                         Row(
@@ -924,10 +926,10 @@ fun NotesScreen(
                     )
                 )
                 Text(
-                    text = "Archived notes are read-only. Restore a note anytime to edit it again.",
+                    text = "Read-only archive",
                     style = MaterialTheme.typography.bodySmall.copy(
-                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
-                        fontSize = 11.sp
+                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.56f),
+                        fontSize = 11.5.sp
                     )
                 )
                 Spacer(modifier = Modifier.height(10.dp))
@@ -943,9 +945,11 @@ fun NotesScreen(
                         .weight(1f)
                         .height(36.dp)
                         .frostedAuroraSurface(
-                            shape = RoundedCornerShape(11.dp),
+                            shape = RoundedCornerShape(10.dp),
                             variant = FrostedGlassVariant.NEUTRAL,
-                            useBackdropBlur = false
+                            borderWidth = 0.dp,
+                            useBackdropBlur = false,
+                            enableGlow = false
                         )
                 ) {
                     Row(

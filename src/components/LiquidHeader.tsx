@@ -32,7 +32,7 @@ export const LiquidHeader: React.FC<LiquidHeaderProps> = ({
   return (
     <header
       data-testid="liquid-header"
-      className={`sticky top-0 z-30 w-full glass-panel border-b border-[#EADBFC]/70 dark:border-[#322742]/70 transition-all ${
+      className={`sticky top-0 z-30 w-full glass-panel border-b border-black/[0.06] dark:border-white/[0.07] transition-all ${
         compactLandscape ? 'px-3 sm:px-4 py-1.5' : 'px-3.5 sm:px-5 py-2'
       }`}
     >
@@ -49,7 +49,7 @@ export const LiquidHeader: React.FC<LiquidHeaderProps> = ({
               placeholder={`Search ${noteCount} ${noteCount === 1 ? 'note' : 'notes'}...`}
               value={searchQuery}
               onChange={(e) => onSearchChange(e.target.value)}
-              className={`aurora-glass-neutral w-full pl-8 pr-6 rounded-lg text-[#1E1A24] dark:text-[#F7EEFC] placeholder-[#797487] dark:placeholder-[#A39BAC] focus:outline-none focus:ring-2 focus:ring-[var(--primary-purple)]/25 focus:border-[var(--primary-purple)] transition-all ${
+              className={`aurora-glass-neutral aurora-glass-borderless w-full pl-8 pr-6 rounded-[10px] border-0 text-[#1E1A24] dark:text-[#F7EEFC] placeholder-[#797487]/80 dark:placeholder-[#A39BAC]/70 focus:outline-none focus:ring-0 focus:border-0 transition-colors ${
                 compactLandscape ? 'h-7 text-[11.5px]' : 'h-8 text-xs'
               }`}
             />

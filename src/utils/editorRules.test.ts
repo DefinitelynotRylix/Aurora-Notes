@@ -2015,19 +2015,24 @@ import {
   computePillHoldSlideDurationMs,
   computePillHoldSettleDurationMs,
   computePillHoldSlidePosition,
+  SAVE_FEEDBACK_HOLD_MS,
+  getSaveButtonVisualState,
+  isPointStrictlyInsideRects,
 } from './editorRules';
 
-test('computeTapMenuSlideDurationMs & computeTapMenuTransitionTiming keep single taps crisp, tone down adjacent spam taps, and slow far spam taps further', () => {
-  // Single taps (crisp speed)
-  assert.equal(computeTapMenuSlideDurationMs(1), 225);
-  assert.equal(computeTapMenuSlideDurationMs(2), 245);
-  assert.equal(computeTapMenuSlideDurationMs(3), 245);
-  assert.equal(computeTapMenuSlideDurationMs(0), 205);
+test('computeTapMenuSlideDurationMs & computeTapMenuTransitionTiming apply the same unified distance-scaled animation to every button push', () => {
+  // Single taps and spam taps share identical durations scaled purely by distance
+  assert.equal(computeTapMenuSlideDurationMs(0), 0);
+  assert.equal(computeTapMenuSlideDurationMs(1), 380);
+  assert.equal(computeTapMenuSlideDurationMs(2), 530);
+  assert.equal(computeTapMenuSlideDurationMs(3), 680);
 
-  assert.equal(computeTapMenuSlideDurationMs(1, 'adjacent'), 360);
-  assert.equal(computeTapMenuSlideDurationMs(2, 'far'), 540);
+  assert.equal(computeTapMenuSlideDurationMs(1, 'adjacent'), 380);
+  assert.equal(computeTapMenuSlideDurationMs(2, 'far'), 530);
   assert.equal(computeTapMenuSlideDurationMs(3, 'far'), 680);
+  assert.equal(computeTapMenuSlideDurationMs(3, 'none'), 680);
 
+  // First single tap Notes -> Settings matches spam tap speed and keeps pill synchronized
   const firstFarTap = computeTapMenuTransitionTiming({
     startPos: 0,
     targetIndex: 3,
@@ -2036,14 +2041,25 @@ test('computeTapMenuSlideDurationMs & computeTapMenuTransitionTiming keep single
     nowMs: 1000,
     wasSlideInFlight: false,
   });
-  assert.equal(firstFarTap.isFarSpamTap, false);
-  assert.equal(firstFarTap.isAdjacentSpamTap, false);
-  assert.equal(firstFarTap.spamTier, 'none');
-  assert.equal(firstFarTap.durationMs, 245);
-  assert.equal(firstFarTap.pillDurationMs, 220);
+  assert.equal(firstFarTap.spamTier, 'far');
+  assert.equal(firstFarTap.durationMs, 680);
+  assert.equal(firstFarTap.pillDurationMs, 680);
 
-  // Rapid consecutive tap on adjacent menu (1 hop away) gets toned-down slowdown
-  const rapidAdjacent = computeTapMenuTransitionTiming({
+  // Rested single tap Settings -> Notes uses the exact same smooth animation
+  const restedReturnTap = computeTapMenuTransitionTiming({
+    startPos: 3,
+    targetIndex: 0,
+    lastTappedIndex: 3,
+    lastTapTimeMs: 1000,
+    nowMs: 5000,
+    wasSlideInFlight: false,
+  });
+  assert.equal(restedReturnTap.durationMs, firstFarTap.durationMs);
+  assert.equal(restedReturnTap.pillDurationMs, firstFarTap.pillDurationMs);
+  assert.equal(restedReturnTap.spamTier, 'far');
+
+  // Adjacent tap (1 hop) uses the toned-down unified glide (~380ms)
+  const adjacentTap = computeTapMenuTransitionTiming({
     startPos: 0,
     targetIndex: 1,
     lastTappedIndex: 0,
@@ -2051,66 +2067,64 @@ test('computeTapMenuSlideDurationMs & computeTapMenuTransitionTiming keep single
     nowMs: 1180,
     wasSlideInFlight: true,
   });
-  assert.equal(rapidAdjacent.isSpamTap, true);
-  assert.equal(rapidAdjacent.isAdjacentSpamTap, true);
-  assert.equal(rapidAdjacent.isFarSpamTap, false);
-  assert.equal(rapidAdjacent.spamTier, 'adjacent');
-  assert.equal(rapidAdjacent.durationMs, 360);
-  assert.equal(rapidAdjacent.pillDurationMs, 360);
+  assert.equal(adjacentTap.spamTier, 'adjacent');
+  assert.equal(adjacentTap.durationMs, 380);
+  assert.equal(adjacentTap.pillDurationMs, 380);
 
-  // Rapid spam tapping between far-apart buttons (2 hops and 3 hops) slows both screen and pill further
-  const spamTwoHops = computeTapMenuTransitionTiming({
+  // 2 hops uses 530ms symmetrically
+  const twoHops = computeTapMenuTransitionTiming({
     startPos: 2,
     targetIndex: 0,
     lastTappedIndex: 2,
     lastTapTimeMs: 1200,
-    nowMs: 1420,
+    nowMs: 3000,
     wasSlideInFlight: false,
   });
-  assert.equal(spamTwoHops.isFarSpamTap, true);
-  assert.equal(spamTwoHops.isAdjacentSpamTap, false);
-  assert.equal(spamTwoHops.spamTier, 'far');
-  assert.equal(spamTwoHops.durationMs, 540);
-  assert.equal(spamTwoHops.pillDurationMs, 540);
-  assert.ok(rapidAdjacent.durationMs > 225 && rapidAdjacent.durationMs < spamTwoHops.durationMs);
-
-  const spamThreeHops = computeTapMenuTransitionTiming({
-    startPos: 2.2,
-    targetIndex: 0,
-    lastTappedIndex: 3,
-    lastTapTimeMs: 1420,
-    nowMs: 1550,
-    wasSlideInFlight: true,
-  });
-  assert.equal(spamThreeHops.isFarSpamTap, true);
-  assert.equal(spamThreeHops.spamTier, 'far');
-  assert.equal(spamThreeHops.durationMs, 680);
-  assert.equal(spamThreeHops.pillDurationMs, 680);
-
-  // After pausing > 650ms with no active slide, returns to crisp single-tap speed
-  const restedFarTap = computeTapMenuTransitionTiming({
-    startPos: 0,
-    targetIndex: 3,
-    lastTappedIndex: 0,
-    lastTapTimeMs: 1550,
-    nowMs: 2450,
-    wasSlideInFlight: false,
-  });
-  assert.equal(restedFarTap.isFarSpamTap, false);
-  assert.equal(restedFarTap.isAdjacentSpamTap, false);
-  assert.equal(restedFarTap.spamTier, 'none');
-  assert.equal(restedFarTap.durationMs, 245);
-  assert.equal(restedFarTap.pillDurationMs, 220);
+  assert.equal(twoHops.spamTier, 'far');
+  assert.equal(twoHops.durationMs, 530);
+  assert.equal(twoHops.pillDurationMs, 530);
 
   assert.equal(evaluateCubicBezier(0.26, 0.56, 0.28, 1, 0), 0);
   assert.equal(evaluateCubicBezier(0.26, 0.56, 0.28, 1, 1), 1);
 
   assert.equal(computeTapMenuSlidePosition(0, 3, 0), 0);
   assert.equal(computeTapMenuSlidePosition(0, 3, 1), 3);
-  const crispMid = computeTapMenuSlidePosition(0, 3, 0.5, 'none');
-  const adjSpamMid = computeTapMenuSlidePosition(0, 3, 0.5, 'adjacent');
-  const farSpamMid = computeTapMenuSlidePosition(0, 3, 0.5, 'far');
-  assert.ok(farSpamMid < adjSpamMid && adjSpamMid < crispMid, 'adjacent spam easing sits cleanly between crisp and far spam');
+  assert.equal(
+    computeTapMenuSlidePosition(0, 3, 0.5, 'none'),
+    computeTapMenuSlidePosition(0, 3, 0.5, 'far'),
+    'single and spam taps use the exact same easing curve'
+  );
+  assert.ok(
+    computeTapMenuSlidePosition(0, 3, 0.5) > 0 && computeTapMenuSlidePosition(0, 3, 0.5) < 3,
+    'midpoint interpolates smoothly'
+  );
+});
+
+test('getSaveButtonVisualState transitions idle -> dirty -> saved -> idle cleanly', () => {
+  assert.equal(SAVE_FEEDBACK_HOLD_MS, 2600);
+  assert.equal(getSaveButtonVisualState({ hasUnsavedChanges: false, isRecentlySaved: false }), 'idle');
+  assert.equal(getSaveButtonVisualState({ hasUnsavedChanges: true, isRecentlySaved: false }), 'dirty');
+  assert.equal(getSaveButtonVisualState({ hasUnsavedChanges: false, isRecentlySaved: true }), 'saved');
+  // Editing during the saved confirmation hold immediately turns dirty (purple)
+  assert.equal(getSaveButtonVisualState({ hasUnsavedChanges: true, isRecentlySaved: true }), 'dirty');
+});
+
+test('isPointStrictlyInsideRects matches only rendered link text glyphs with zero padding', () => {
+  const wrappedRects = [
+    { left: 20, top: 100, right: 260, bottom: 120 },
+    { left: 20, top: 122, right: 70, bottom: 142 },
+  ];
+  assert.equal(isPointStrictlyInsideRects(120, 110, wrappedRects), true);
+  assert.equal(isPointStrictlyInsideRects(45, 132, wrappedRects), true);
+  // Boundary edges are inside, even 1px outside is rejected
+  assert.equal(isPointStrictlyInsideRects(19, 110, wrappedRects), false);
+  assert.equal(isPointStrictlyInsideRects(261, 110, wrappedRects), false);
+  assert.equal(isPointStrictlyInsideRects(71, 132, wrappedRects), false);
+  assert.equal(isPointStrictlyInsideRects(120, 121, wrappedRects), false);
+  assert.equal(isPointStrictlyInsideRects(120, 99, wrappedRects), false);
+  assert.equal(isPointStrictlyInsideRects(120, 110, []), false);
+  // Zero-width / degenerate rect never hits
+  assert.equal(isPointStrictlyInsideRects(10, 10, [{ left: 10, top: 10, right: 10, bottom: 20 }]), false);
 });
 
 test('pill-hold menu-changing durations and curve match reverted pre-last-change values', () => {

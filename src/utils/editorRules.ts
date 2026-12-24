@@ -3612,10 +3612,11 @@ export interface TapTransitionTimingResult {
 }
 
 /**
- * Computes menu & pill slide durations for button taps.
- * Normal single taps remain crisp (~225-245ms).
- * Rapid spam tapping between adjacent buttons slows down moderately (~360ms).
- * Rapid spam tapping between far-apart buttons (>= 2 menus) slows down further (~540-680ms).
+ * Unified smooth distance-scaled duration applied identically to EVERY menu
+ * button push (single tap, slow tap, rapid tap, or programmatic navigation).
+ * - 1 hop (adjacent): ~380ms
+ * - 2 hops: ~530ms
+ * - 3 hops (e.g. Notes <-> Settings): ~680ms
  */
 export function computeTapMenuTransitionTiming(
   input: TapTransitionTimingInput
@@ -3623,110 +3624,116 @@ export function computeTapMenuTransitionTiming(
   const startPos = Number.isFinite(input.startPos) ? input.startPos : 0;
   const targetIndex = Number.isFinite(input.targetIndex) ? input.targetIndex : 0;
   const distanceTabs = Math.max(0, Math.abs(targetIndex - startPos));
-  const tapHopDistance =
-    input.lastTappedIndex !== null && Number.isFinite(input.lastTappedIndex)
-      ? Math.abs(targetIndex - input.lastTappedIndex)
-      : distanceTabs;
-  const effectiveDistance = Math.min(3, Math.max(distanceTabs, tapHopDistance));
-
   const elapsedMs =
     input.lastTapTimeMs > 0 && Number.isFinite(input.nowMs) && input.nowMs >= input.lastTapTimeMs
       ? input.nowMs - input.lastTapTimeMs
       : Number.POSITIVE_INFINITY;
   const isSpamTap = Boolean(input.wasSlideInFlight || elapsedMs <= SPAM_TAP_WINDOW_MS);
-  const isFarSpamTap = isSpamTap && effectiveDistance >= 1.5;
-  const isAdjacentSpamTap = isSpamTap && !isFarSpamTap;
 
-  if (isFarSpamTap) {
-    const slowMs = Math.min(720, Math.max(460, Math.round(260 + effectiveDistance * 140)));
-    return {
-      distanceTabs,
-      isSpamTap,
-      isAdjacentSpamTap: false,
-      isFarSpamTap: true,
-      spamTier: 'far',
-      durationMs: slowMs,
-      pillDurationMs: slowMs,
-    };
-  }
+  const clampedDist = Math.min(3, distanceTabs);
+  const unifiedMs =
+    distanceTabs < 0.003
+      ? 0
+      : Math.min(680, Math.max(360, Math.round(230 + clampedDist * 150)));
+  const isFar = distanceTabs >= 1.5;
+  const spamTier: TapMenuSpamTier =
+    distanceTabs < 0.003 ? 'none' : isFar ? 'far' : 'adjacent';
 
-  if (isAdjacentSpamTap) {
-    const adjSlowMs = Math.min(430, Math.max(330, Math.round(255 + effectiveDistance * 105)));
-    return {
-      distanceTabs,
-      isSpamTap,
-      isAdjacentSpamTap: true,
-      isFarSpamTap: false,
-      spamTier: 'adjacent',
-      durationMs: adjSlowMs,
-      pillDurationMs: adjSlowMs,
-    };
-  }
-
-  const crispMs = Math.min(255, Math.max(190, Math.round(205 + Math.min(2, distanceTabs) * 20)));
   return {
     distanceTabs,
     isSpamTap,
-    isAdjacentSpamTap: false,
-    isFarSpamTap: false,
-    spamTier: 'none',
-    durationMs: crispMs,
-    pillDurationMs: 220,
+    isAdjacentSpamTap: isSpamTap && spamTier === 'adjacent',
+    isFarSpamTap: isSpamTap && spamTier === 'far',
+    spamTier,
+    durationMs: unifiedMs,
+    pillDurationMs: unifiedMs,
   };
 }
 
 /**
- * Crisp per-menu duration for normal single button taps (~225-245ms),
- * toning down moderately (~360ms) for adjacent spam taps and slower (~540-680ms) for far spam taps.
+ * Unified smooth duration for menu & pill button slides scaled strictly by distance.
+ * Ignores spamMode so single taps and rapid taps share identical pacing.
  */
 export function computeTapMenuSlideDurationMs(
   distanceTabs: number,
-  spamMode: boolean | TapMenuSpamTier = false
+  _spamMode: boolean | TapMenuSpamTier = false
 ): number {
   const dist = Math.max(0, Number.isFinite(distanceTabs) ? distanceTabs : 0);
-  const tier: TapMenuSpamTier =
-    typeof spamMode === 'string' ? spamMode : spamMode ? 'far' : 'none';
-  if (tier === 'far' && dist >= 1.5) {
-    return Math.min(720, Math.max(460, Math.round(260 + Math.min(3, dist) * 140)));
-  }
-  if (tier === 'adjacent' || (tier === 'far' && dist < 1.5 && dist > 0)) {
-    return Math.min(430, Math.max(330, Math.round(255 + Math.min(1.5, dist) * 105)));
-  }
-  return Math.min(255, Math.max(190, Math.round(205 + Math.min(2, dist) * 20)));
+  if (dist < 0.003) return 0;
+  return Math.min(680, Math.max(360, Math.round(230 + Math.min(3, dist) * 150)));
 }
 
 /**
- * Computes continuous horizontal page position during a menu button tap.
- * Single taps use snappy CubicBezier(0.26, 0.56, 0.28, 1.0);
- * adjacent spam taps use moderate CubicBezier(0.27, 0.55, 0.36, 1.0);
- * far spam taps use calmer CubicBezier(0.28, 0.54, 0.44, 1.0).
+ * Computes continuous horizontal page position during any menu button transition.
+ * Uses the same calm easing curves across single taps, rapid taps, and programmatic jumps.
  */
 export function computeTapMenuSlidePosition(
   startPos: number,
   targetPos: number,
   progress: number,
-  spamMode: boolean | TapMenuSpamTier = false
+  _spamMode: boolean | TapMenuSpamTier = false
 ): number {
   const t = Math.max(0, Math.min(1, Number.isFinite(progress) ? progress : 0));
   if (t >= 1) return targetPos;
   if (t <= 0) return startPos;
-  const tier: TapMenuSpamTier =
-    typeof spamMode === 'string' ? spamMode : spamMode ? 'far' : 'none';
-  const eased =
-    tier === 'far'
-      ? evaluateCubicBezier(0.28, 0.54, 0.44, 1.0, t)
-      : tier === 'adjacent'
-        ? evaluateCubicBezier(0.27, 0.55, 0.36, 1.0, t)
-        : evaluateCubicBezier(0.26, 0.56, 0.28, 1.0, t);
+  const isFar = Math.abs(targetPos - startPos) >= 1.5;
+  const eased = isFar
+    ? evaluateCubicBezier(0.28, 0.54, 0.44, 1.0, t)
+    : evaluateCubicBezier(0.27, 0.55, 0.36, 1.0, t);
   return startPos + (targetPos - startPos) * eased;
 }
 
 /**
- * Reverted pill-hold menu slide duration (460-660ms, capped at 1.5 tabs).
+ * Pill-hold menu slide duration (460-660ms, capped at 1.5 tabs).
  */
 export function computePillHoldSlideDurationMs(distanceTabs: number): number {
   const dist = Math.max(0, Math.min(1.5, Number.isFinite(distanceTabs) ? distanceTabs : 0));
   return Math.min(660, Math.max(460, Math.round(455 + dist * 135)));
+}
+
+export type SaveButtonVisualState = 'idle' | 'dirty' | 'saved';
+
+export const SAVE_FEEDBACK_HOLD_MS = 2600;
+
+/**
+ * Resolves the 3-state editor save checkmark lifecycle:
+ * - 'dirty' (purple): unsaved edits exist and can be saved
+ * - 'saved' (green): save just completed; holds briefly before reverting
+ * - 'idle' (muted grey): nothing to save
+ */
+export function getSaveButtonVisualState(params: {
+  hasUnsavedChanges: boolean;
+  isRecentlySaved: boolean;
+}): SaveButtonVisualState {
+  if (params.hasUnsavedChanges) return 'dirty';
+  if (params.isRecentlySaved) return 'saved';
+  return 'idle';
+}
+
+export interface LinkHitRect {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+/**
+ * Returns true ONLY when (x, y) falls strictly inside one of the rendered link text
+ * glyph rectangles (zero padding expansion).
+ */
+export function isPointStrictlyInsideRects(
+  x: number,
+  y: number,
+  rects: readonly LinkHitRect[]
+): boolean {
+  if (!Number.isFinite(x) || !Number.isFinite(y) || rects.length === 0) return false;
+  for (const r of rects) {
+    if (r.right <= r.left || r.bottom <= r.top) continue;
+    if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /**

@@ -714,16 +714,11 @@ fun FloatingPillNavigationBar(
                 if (!targetChanged && !returningFromHold && (dropAnimJob?.isActive == true || bodyAnimJob?.isActive == true)) {
                     return@collect
                 }
-                val wasRunning = dropAnim.isRunning || bodyAnim.isRunning
-                val nowMs = android.os.SystemClock.uptimeMillis()
                 val hopDist = abs(target - prevTargetFloat)
                 val currentDist = abs(target - dropAnim.value)
-                val effectiveFarDist = maxOf(hopDist, currentDist)
-                val isSpamTap = targetChanged && (wasRunning || (lastTargetChangeMs > 0L && (nowMs - lastTargetChangeMs) <= 650L))
-                val isFarSpamTap = isSpamTap && effectiveFarDist >= 1.5f
-                val isAdjacentSpamTap = isSpamTap && !isFarSpamTap
+                val effectiveDist = maxOf(hopDist, currentDist)
+                val isFarHop = effectiveDist >= 1.5f
                 if (targetChanged) {
-                    lastTargetChangeMs = nowMs
                     prevTargetFloat = target
                 }
                 dropAnimJob?.cancel()
@@ -734,26 +729,10 @@ fun FloatingPillNavigationBar(
                     dropAnim.snapTo(releasePos)
                     bodyAnim.snapTo(releasePos)
                 }
-                val dropStiffness = when {
-                    isFarSpamTap -> 175f
-                    isAdjacentSpamTap -> 285f
-                    else -> 420f
-                }
-                val dropDamping = when {
-                    isFarSpamTap -> 0.90f
-                    isAdjacentSpamTap -> 0.88f
-                    else -> 0.86f
-                }
-                val bodyStiffness = when {
-                    isFarSpamTap -> 130f
-                    isAdjacentSpamTap -> 215f
-                    else -> 315f
-                }
-                val bodyDamping = when {
-                    isFarSpamTap -> 0.92f
-                    isAdjacentSpamTap -> 0.90f
-                    else -> 0.88f
-                }
+                val dropStiffness = if (isFarHop) 175f else 265f
+                val dropDamping = if (isFarHop) 0.90f else 0.88f
+                val bodyStiffness = if (isFarHop) 130f else 200f
+                val bodyDamping = if (isFarHop) 0.92f else 0.90f
                 dropAnimJob = launch {
                     dropAnim.animateTo(
                         targetValue = target,

@@ -2084,27 +2084,14 @@ private fun PreloadedTabViewport(
                 toTab = targetTab
                 val dist = abs(targetFloat - startPos)
                 val nowMs = android.os.SystemClock.uptimeMillis()
-                val tapHopDist = abs(targetTab - lastTappedTab).toFloat()
-                val effectiveFarDist = maxOf(dist, tapHopDist).coerceIn(0f, 3f)
-                val isSpamTap = wasInFlight || (lastTapTimeMs > 0L && (nowMs - lastTapTimeMs) <= 650L)
-                val isFarSpamTap = isSpamTap && effectiveFarDist >= 1.5f
-                val isAdjacentSpamTap = isSpamTap && !isFarSpamTap
                 lastTapTimeMs = nowMs
                 lastTappedTab = targetTab
                 if (dist > 0.003f) {
                     tabSlideJob = swipeScope.launch {
                         tabSlideAnim.snapTo(startPos)
                         isTabSliding = true
-                        val slideMs = when {
-                            isFarSpamTap -> (260f + effectiveFarDist * 140f).toInt().coerceIn(460, 720)
-                            isAdjacentSpamTap -> (255f + effectiveFarDist * 105f).toInt().coerceIn(330, 430)
-                            else -> (205f + dist.coerceAtMost(2f) * 20f).toInt().coerceIn(190, 255)
-                        }
-                        val easing = when {
-                            isFarSpamTap -> farSpamSlideEasing
-                            isAdjacentSpamTap -> adjacentSpamSlideEasing
-                            else -> snappyPillSlideEasing
-                        }
+                        val slideMs = (230f + dist.coerceAtMost(3f) * 150f).toInt().coerceIn(360, 680)
+                        val easing = if (dist >= 1.5f) farSpamSlideEasing else adjacentSpamSlideEasing
                         tabSlideAnim.animateTo(
                             targetValue = targetFloat,
                             animationSpec = tween(durationMillis = slideMs, easing = easing)

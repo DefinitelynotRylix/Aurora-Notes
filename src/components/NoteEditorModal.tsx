@@ -82,6 +82,10 @@ import {
   NOTE_HIGHLIGHT_COLORS,
   normalizeHighlightColor,
   EditorHistoryState,
+  SaveButtonVisualState,
+  SAVE_FEEDBACK_HOLD_MS,
+  getSaveButtonVisualState,
+  isPointStrictlyInsideRects,
 } from '../utils/editorRules';
 import {
   applyStrokeReplacement,
@@ -348,16 +352,41 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
   );
   const [displayedUpdatedAt, setDisplayedUpdatedAt] = useState<number>(note.updatedAt || Date.now());
 
-  // Save indicator & anti-spam clean state for the top-bar Checkmark button
+  // Save indicator & 3-state checkmark lifecycle: idle (grey) -> dirty (purple) -> saved (green 2.6s) -> idle (grey)
   const [isSavedClean, setIsSavedClean] = useState(isExistingSavedNote);
   const [showSavedIndicator, setShowSavedIndicator] = useState(false);
+  const [isRecentlySaved, setIsRecentlySaved] = useState(false);
+  const savedResetTimerRef = useRef<number | null>(null);
   const hasUnsavedChangesRef = useRef(false);
 
+  const clearSavedResetTimer = useCallback(() => {
+    if (savedResetTimerRef.current !== null) {
+      window.clearTimeout(savedResetTimerRef.current);
+      savedResetTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (savedResetTimerRef.current !== null) {
+        window.clearTimeout(savedResetTimerRef.current);
+        savedResetTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  const saveButtonState: SaveButtonVisualState = getSaveButtonVisualState({
+    hasUnsavedChanges: !isSavedClean,
+    isRecentlySaved,
+  });
+
   const markNoteDirty = useCallback(() => {
+    clearSavedResetTimer();
     hasUnsavedChangesRef.current = true;
     setIsSavedClean(false);
+    setIsRecentlySaved(false);
     setShowSavedIndicator(false);
-  }, []);
+  }, [clearSavedResetTimer]);
 
   // Handwriting Mode toggle state (available on both phones and tablets, finger & stylus)
   const paintbrushState = getPaintbrushToggleState({
@@ -1013,10 +1042,12 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
       nextDepth
     );
     syncHistoryFlags();
+    clearSavedResetTimer();
     hasUnsavedChangesRef.current = false;
-    setIsSavedClean(isExistingSavedNote);
+    setIsSavedClean(true);
+    setIsRecentlySaved(false);
     setShowSavedIndicator(false);
-  }, [note.id, isReadOnly, bindCheckboxBehavior, isExistingSavedNote, syncHistoryFlags, syncBodyTextSnapshot]);
+  }, [note.id, isReadOnly, bindCheckboxBehavior, syncHistoryFlags, syncBodyTextSnapshot, clearSavedResetTimer]);
 
   const syncCursorLineStateRef = useRef<(syncToolbarButtonsOnLineMove?: boolean) => void>(() => {});
 
@@ -1093,10 +1124,14 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
         reminderAtRef.current === baselineReminderAtRef.current &&
         reminderRepeatRef.current === baselineReminderRepeatRef.current;
       hasUnsavedChangesRef.current = !matchesBaseline;
-      setIsSavedClean(matchesBaseline && isExistingSavedNote);
+      if (!matchesBaseline) {
+        clearSavedResetTimer();
+        setIsRecentlySaved(false);
+      }
+      setIsSavedClean(matchesBaseline);
       setShowSavedIndicator(false);
     },
-    [bindCheckboxBehavior, isExistingSavedNote, syncBodyTextSnapshot, restoreCaretBookmark]
+    [bindCheckboxBehavior, syncBodyTextSnapshot, restoreCaretBookmark, clearSavedResetTimer]
   );
 
   const handleUndo = useCallback(() => {
@@ -1725,7 +1760,13 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
     historyRef.current = breakEditorHistoryGroup(historyRef.current);
     hasUnsavedChangesRef.current = false;
     setIsSavedClean(true);
+    setIsRecentlySaved(true);
     setShowSavedIndicator(true);
+    clearSavedResetTimer();
+    savedResetTimerRef.current = window.setTimeout(() => {
+      savedResetTimerRef.current = null;
+      setIsRecentlySaved(false);
+    }, SAVE_FEEDBACK_HOLD_MS);
   };
 
   const handleAutoSaveAndCloseRef = useRef(handleAutoSaveAndClose);
@@ -3177,10 +3218,26 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
       if (anchor) {
         const href = anchor.getAttribute('href') || anchor.textContent || '';
         if (href) {
-          e.preventDefault();
-          e.stopPropagation();
-          openUrlInDefaultBrowser(href);
-          return;
+          let hitLinkText = false;
+          try {
+            const range = document.createRange();
+            range.selectNodeContents(anchor);
+            const rects = Array.from(range.getClientRects()).map((r) => ({
+              left: r.left,
+              top: r.top,
+              right: r.right,
+              bottom: r.bottom,
+            }));
+            hitLinkText = isPointStrictlyInsideRects(e.clientX, e.clientY, rects);
+          } catch {
+            hitLinkText = false;
+          }
+          if (hitLinkText) {
+            e.preventDefault();
+            e.stopPropagation();
+            openUrlInDefaultBrowser(href);
+            return;
+          }
         }
       }
     }
@@ -3385,18 +3442,18 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
             <ArrowLeft className="w-4 h-4" />
           </button>
 
-          {/* Current Status Badge (Read-Only) or Handwriting Title Pill */}
+          {/* Quiet unboxed status label for Read-Only notes or Handwriting Title */}
           {isReadOnly ? (
             <div
               data-testid="readonly-status-badge"
-              className={`pointer-events-auto flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border backdrop-blur-sm shadow-xs shrink-0 ${
+              className={`pointer-events-auto flex items-center gap-1.5 pl-1.5 text-xs font-medium shrink-0 select-none ${
                 isTrashedReadOnly
-                  ? 'bg-rose-50/95 dark:bg-rose-950/90 text-rose-600 dark:text-rose-400 border-rose-200 dark:border-rose-800'
-                  : 'bg-[var(--badge-bg)]/95 text-[var(--accent-text)] border-[var(--card-border)]'
+                  ? 'text-rose-600/90 dark:text-rose-400/90'
+                  : 'text-[#6B6578] dark:text-[#A39BAC]'
               }`}
             >
-              <Lock className="w-3 h-3" />
-              <span>{isTrashedReadOnly ? 'Trashed' : 'Archived'}</span>
+              <Lock className="w-3 h-3 opacity-75" />
+              <span>{isTrashedReadOnly ? 'Trash' : 'Archived'}</span>
             </div>
           ) : isHandwritingMode ? (
             <button
@@ -3450,9 +3507,9 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
                       onRestoreFromTrash(note.id);
                       onClose();
                     }}
-                    className="h-7.5 px-2.5 rounded-lg bg-[var(--primary-purple)] text-white text-[11px] font-bold shadow-xs flex items-center gap-1 transition-all active:scale-95 cursor-pointer whitespace-nowrap shrink-0"
+                    className="h-8 px-2.5 rounded-lg bg-[#5925DC]/10 dark:bg-[#9D5AF5]/16 hover:bg-[#5925DC]/16 dark:hover:bg-[#9D5AF5]/24 text-[#5925DC] dark:text-[#D4B8FF] border border-[#5925DC]/20 dark:border-[#9D5AF5]/25 text-[11.5px] font-semibold flex items-center gap-1.5 transition-colors active:scale-95 cursor-pointer whitespace-nowrap shrink-0"
                   >
-                    <RotateCcw className="w-3 h-3" />
+                    <RotateCcw className="w-3.5 h-3.5" />
                     <span>Restore</span>
                   </button>
                 )}
@@ -3461,9 +3518,9 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
                     type="button"
                     data-testid="trash-viewer-delete-btn"
                     onClick={() => setConfirmPermanentDelete(true)}
-                    className="h-7.5 px-2.5 rounded-lg bg-rose-600 text-white text-[11px] font-bold shadow-xs flex items-center gap-1 transition-all active:scale-95 cursor-pointer whitespace-nowrap shrink-0"
+                    className="h-8 px-2.5 rounded-lg bg-rose-500/[0.08] dark:bg-rose-500/[0.12] hover:bg-rose-500/[0.14] dark:hover:bg-rose-500/[0.20] text-rose-600 dark:text-rose-400 border border-rose-500/20 dark:border-rose-500/25 text-[11.5px] font-semibold flex items-center gap-1.5 transition-colors active:scale-95 cursor-pointer whitespace-nowrap shrink-0"
                   >
-                    <Trash2 className="w-3 h-3" />
+                    <Trash2 className="w-3.5 h-3.5" />
                     <span>Delete</span>
                   </button>
                 )}
@@ -3478,10 +3535,10 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
                     aria-label="Find in note"
                     aria-pressed={showFindBar}
                     title="Find in note (Ctrl+F)"
-                    className={`w-7 h-7 sm:w-7.5 sm:h-7.5 rounded-lg flex items-center justify-center transition-all active:scale-95 cursor-pointer shrink-0 ${
+                    className={`w-8 h-8 rounded-lg flex items-center justify-center transition-all active:scale-95 cursor-pointer shrink-0 ${
                       showFindBar
                         ? 'aurora-glass-tinted text-[var(--accent-text)]'
-                        : 'aurora-glass-neutral text-[var(--accent-text)] hover:brightness-95'
+                        : 'aurora-glass-neutral text-[#484455] dark:text-[#B8B0C4] hover:text-[var(--accent-text)]'
                     }`}
                   >
                     <Search className="w-3.5 h-3.5" />
@@ -3490,28 +3547,30 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
                 {onUnarchive && (
                   <button
                     type="button"
+                    data-testid="archive-viewer-restore-btn"
                     onClick={() => {
                       hasSavedRef.current = true;
                       onUnarchive(note.id);
                       onClose();
                     }}
-                    className="h-7.5 px-2.5 rounded-lg bg-[var(--primary-purple)] text-white text-[11px] font-bold shadow-xs flex items-center gap-1 transition-all active:scale-95 cursor-pointer whitespace-nowrap shrink-0"
+                    className="h-8 px-2.5 rounded-lg bg-[#5925DC]/10 dark:bg-[#9D5AF5]/16 hover:bg-[#5925DC]/16 dark:hover:bg-[#9D5AF5]/24 text-[#5925DC] dark:text-[#D4B8FF] border border-[#5925DC]/20 dark:border-[#9D5AF5]/25 text-[11.5px] font-semibold flex items-center gap-1.5 transition-colors active:scale-95 cursor-pointer whitespace-nowrap shrink-0"
                   >
-                    <ArchiveRestore className="w-3 h-3" />
+                    <ArchiveRestore className="w-3.5 h-3.5" />
                     <span>Restore</span>
                   </button>
                 )}
                 {onDelete && (
                   <button
                     type="button"
+                    data-testid="archive-viewer-delete-btn"
                     onClick={() => {
                       hasSavedRef.current = true;
                       onDelete(note.id);
                       onClose();
                     }}
-                    className="h-7.5 px-2.5 rounded-lg bg-rose-600 text-white text-[11px] font-bold shadow-xs flex items-center gap-1 transition-all active:scale-95 cursor-pointer whitespace-nowrap shrink-0"
+                    className="h-8 px-2.5 rounded-lg bg-rose-500/[0.08] dark:bg-rose-500/[0.12] hover:bg-rose-500/[0.14] dark:hover:bg-rose-500/[0.20] text-rose-600 dark:text-rose-400 border border-rose-500/20 dark:border-rose-500/25 text-[11.5px] font-semibold flex items-center gap-1.5 transition-colors active:scale-95 cursor-pointer whitespace-nowrap shrink-0"
                   >
-                    <Trash2 className="w-3 h-3" />
+                    <Trash2 className="w-3.5 h-3.5" />
                     <span>Delete</span>
                   </button>
                 )}
@@ -3733,16 +3792,25 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
 
               <button
                 type="button"
-                disabled={isSavedClean}
+                disabled={saveButtonState !== 'dirty'}
                 onClick={handleQuickSaveInEditor}
                 aria-label="Save note"
                 data-testid="editor-save-checkmark-btn"
+                data-save-state={saveButtonState}
                 className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors duration-200 shrink-0 ${
-                  isSavedClean
-                    ? 'bg-emerald-50/95 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-500/40 shadow-xs cursor-default'
-                    : 'aurora-glass-accent text-white active:scale-95 cursor-pointer'
+                  saveButtonState === 'dirty'
+                    ? 'aurora-glass-accent text-white active:scale-95 cursor-pointer'
+                    : saveButtonState === 'saved'
+                      ? 'bg-emerald-500/12 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/35 cursor-default'
+                      : 'bg-black/[0.04] dark:bg-white/[0.05] text-[#797487]/55 dark:text-[#A39BAC]/45 border border-black/[0.06] dark:border-white/[0.08] cursor-default'
                 }`}
-                title={isSavedClean ? 'Note saved' : 'Save note'}
+                title={
+                  saveButtonState === 'dirty'
+                    ? 'Save note'
+                    : saveButtonState === 'saved'
+                      ? 'Saved'
+                      : 'Nothing to save'
+                }
               >
                 <Check className="w-4 h-4 stroke-[2.5]" />
               </button>
@@ -4179,15 +4247,24 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
 
             <button
               type="button"
-              disabled={isSavedClean}
+              disabled={saveButtonState !== 'dirty'}
               onClick={handleQuickSaveInEditor}
               aria-label="Save note"
               data-testid="editor-save-checkmark-btn"
-              title={isSavedClean ? 'Note saved' : 'Save note'}
+              data-save-state={saveButtonState}
+              title={
+                saveButtonState === 'dirty'
+                  ? 'Save note'
+                  : saveButtonState === 'saved'
+                    ? 'Saved'
+                    : 'Nothing to save'
+              }
               className={`w-7.5 h-7.5 rounded-lg flex items-center justify-center transition-colors duration-200 shrink-0 ${
-                isSavedClean
-                  ? 'bg-emerald-50/95 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-500/40 shadow-xs cursor-default'
-                  : 'aurora-glass-accent text-white shadow-xs active:scale-95 cursor-pointer'
+                saveButtonState === 'dirty'
+                  ? 'aurora-glass-accent text-white shadow-xs active:scale-95 cursor-pointer'
+                  : saveButtonState === 'saved'
+                    ? 'bg-emerald-500/12 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/35 cursor-default'
+                    : 'bg-black/[0.04] dark:bg-white/[0.05] text-[#797487]/55 dark:text-[#A39BAC]/45 border border-black/[0.06] dark:border-white/[0.08] cursor-default'
               }`}
             >
               <Check className="w-4 h-4 stroke-[2.5]" />
@@ -4206,26 +4283,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
           </div>
         )}
 
-        {isReadOnly && !isHandwritingMode && (
-          <div
-            data-testid="readonly-banner"
-            className={`p-3 rounded-xl border text-xs font-medium ${
-              isTrashedReadOnly
-                ? 'bg-rose-50/80 dark:bg-rose-950/30 border-rose-200 dark:border-rose-800/70 text-rose-700 dark:text-rose-300'
-                : 'bg-[var(--badge-bg)]/70 border-[var(--card-border)] text-[var(--accent-text)]'
-            }`}
-          >
-            {isTrashedReadOnly ? (
-              <>
-                This note is in Trash and read-only. Tap <strong>Restore</strong> above to move it back to Notes and edit it, or <strong>Delete</strong> to permanently remove it.
-              </>
-            ) : (
-              <>
-                This archived note is read-only. Tap <strong>Restore</strong> above to edit it again, or <strong>Delete</strong> to move it to Trash.
-              </>
-            )}
-          </div>
-        )}
+        {/* Read-only context is shown subtly in the metadata line below the title */}
 
         {isHandwritingMode ? (
           <HandwritingCanvas
@@ -4247,6 +4305,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
             canUndo={inkUndoStack.length > 0}
             canRedo={inkRedoStack.length > 0}
             isSavedClean={isSavedClean}
+            saveButtonState={saveButtonState}
             showSavedIndicator={showSavedIndicator}
             onBackClick={handleAutoSaveAndClose}
             onTitleClick={() => {
@@ -4363,21 +4422,36 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
               className="w-full text-2xl sm:text-3xl font-bold text-[#1E1A24] dark:text-[#F7EEFC] placeholder-[#797487]/50 dark:placeholder-[#A39BAC]/50 border-none focus:outline-none focus:ring-0 bg-transparent tracking-tight py-1"
             />
 
-            {/* Spacious Metadata Row: Last Edited + Word & Letter Counter + Inline Tags Trigger */}
-            <div className="flex items-center justify-between gap-3 pb-2 border-b border-[var(--card-border)]/60 text-[11.5px] text-[#797487] dark:text-[#A39BAC] font-medium -mt-1 select-none">
-              <div className="flex flex-col sm:flex-row sm:items-center gap-y-0.5 sm:gap-x-2 min-w-0 flex-1">
+            {/* Spacious Metadata Row: Last Edited + Word & Letter Counter + Subtle Read-Only Label / Inline Tags */}
+            <div className="flex items-center justify-between gap-3 pb-2.5 border-b border-black/[0.08] dark:border-white/[0.09] text-[11.5px] text-[#797487] dark:text-[#A39BAC] font-medium -mt-1 select-none">
+              <div className="flex flex-wrap items-center gap-y-0.5 gap-x-2 min-w-0 flex-1">
                 <span className="inline-flex items-center gap-1 whitespace-nowrap">
                   <Clock className="w-3 h-3 opacity-65 shrink-0" />
                   <span>Edited {formattedLastEdited}</span>
                 </span>
-                <span aria-hidden="true" className="hidden sm:inline opacity-45">•</span>
+                <span aria-hidden="true" className="opacity-40">·</span>
                 <span
                   data-testid="note-word-letter-counter"
-                  className="tabular-nums text-[var(--accent-text)] font-semibold whitespace-nowrap"
+                  className="tabular-nums text-[#6B6578] dark:text-[#A39BAC] font-medium whitespace-nowrap"
                   title="Live word and letter counter"
                 >
                   {`${wordLetterStats.words} ${wordLetterStats.words === 1 ? 'word' : 'words'} · ${wordLetterStats.letters} ${wordLetterStats.letters === 1 ? 'letter' : 'letters'}`}
                 </span>
+                {isReadOnly && (
+                  <>
+                    <span aria-hidden="true" className="hidden sm:inline opacity-40">·</span>
+                    <span
+                      data-testid="readonly-metadata-label"
+                      className={`w-full sm:w-auto whitespace-nowrap ${
+                        isTrashedReadOnly
+                          ? 'text-rose-600/85 dark:text-rose-400/85'
+                          : 'text-[#797487] dark:text-[#968EA0]'
+                      }`}
+                    >
+                      {isTrashedReadOnly ? 'In Trash · Read-only' : 'Archived · Read-only'}
+                    </span>
+                  </>
+                )}
               </div>
 
               {!isReadOnly && (

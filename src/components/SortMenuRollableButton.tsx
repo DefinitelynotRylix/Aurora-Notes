@@ -96,7 +96,7 @@ export const SortMenuRollableButton: React.FC<SortMenuRollableButtonProps> = ({
         data-testid="sort-menu-trigger"
         data-sort-option={sortOption}
         title={`Sort notes (${currentMeta.label})`}
-        className={`relative rounded-lg inline-flex items-center justify-center transition-all cursor-pointer active:scale-95 ${
+        className={`aurora-glass-borderless relative rounded-[10px] border-0 focus:outline-none inline-flex items-center justify-center transition-all cursor-pointer active:scale-95 ${
           compact ? 'w-7 h-7' : 'w-8 h-8'
         } ${
           isOpen || isCustomSortActive

@@ -313,6 +313,64 @@ private fun Modifier.checkboxPrefixTapDetector(
 }
 
 /**
+ * Strictly detects taps landing directly inside rendered URL glyph bounding boxes
+ * (never on blank space, line endings, or adjacent padding). Ignores drags/scrolls.
+ */
+private fun Modifier.strictLinkTapDetector(
+    enabled: Boolean,
+    getLinks: () -> List<com.aurora.notes.util.DetectedUrlRange>,
+    getLayout: () -> TextLayoutResult?,
+    getTextLength: () -> Int,
+    baseOffset: Int = 0,
+    onOpenUrl: (String) -> Unit
+): Modifier = if (!enabled) {
+    this
+} else {
+    this.pointerInput(baseOffset) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            val layout = getLayout() ?: return@awaitEachGesture
+            val links = getLinks()
+            if (links.isEmpty()) return@awaitEachGesture
+            val hitLink = LinkHelper.findLinkAtStrictPosition(
+                position = down.position,
+                links = links,
+                layout = layout,
+                textLength = getTextLength(),
+                baseOffset = baseOffset
+            ) ?: return@awaitEachGesture
+
+            val slop = viewConfiguration.touchSlop
+            var movedPastSlop = false
+            while (true) {
+                val event = awaitPointerEvent(pass = PointerEventPass.Initial)
+                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                if ((change.position - down.position).getDistance() > slop) {
+                    movedPastSlop = true
+                    break
+                }
+                if (!change.pressed) {
+                    if (!movedPastSlop) {
+                        val upHit = LinkHelper.findLinkAtStrictPosition(
+                            position = change.position,
+                            links = getLinks(),
+                            layout = getLayout() ?: layout,
+                            textLength = getTextLength(),
+                            baseOffset = baseOffset
+                        )
+                        if (upHit != null && upHit.normalizedUrl == hitLink.normalizedUrl) {
+                            change.consume()
+                            onOpenUrl(hitLink.normalizedUrl)
+                        }
+                    }
+                    break
+                }
+            }
+        }
+    }
+}
+
+/**
  * Normalizes line prefixes and handles Enter key continuation when Bullet List and/or Checkbox
  * mode is active so pressing Enter NEVER deletes the bullet or checkbox and continues on every new line
  * until the user disables the button.
@@ -1328,10 +1386,17 @@ fun NoteEditorScreen(
 
     var displayedUpdatedAt by remember(note.id) { mutableLongStateOf(note.updatedAt) }
 
-    // Save indicator & anti-spam clean state for the top-bar Checkmark button
-    var isSavedClean by remember(note.id) { mutableStateOf(isExistingSavedNote) }
+    // Save indicator & 3-state checkmark lifecycle: idle (grey) -> dirty (purple) -> saved (green 2.6s) -> idle (grey)
+    var isSavedClean by remember(note.id) { mutableStateOf(true) }
     var showSavedIndicator by remember(note.id) { mutableStateOf(false) }
     var hasUnsavedModifications by remember(note.id) { mutableStateOf(false) }
+
+    LaunchedEffect(showSavedIndicator) {
+        if (showSavedIndicator) {
+            delay(2600L)
+            showSavedIndicator = false
+        }
+    }
 
     fun markNoteDirty() {
         hasUnsavedModifications = true
@@ -1580,7 +1645,7 @@ fun NoteEditorScreen(
             cardColorId == baselineCardColor &&
             isPinned == baselinePinned
         hasUnsavedModifications = !matchesBaseline
-        isSavedClean = matchesBaseline && isExistingSavedNote
+        isSavedClean = matchesBaseline
         showSavedIndicator = false
     }
 
@@ -2567,33 +2632,31 @@ fun NoteEditorScreen(
                                         }
                                     }
                                 } else if (isReadOnly) {
-                                    val badgeAccent = if (isTrashedReadOnly) AuroraDangerRed else editorChromeAccent
-                                    Surface(
-                                        shape = RoundedCornerShape(8.dp),
-                                        color = badgeAccent.copy(alpha = 0.12f),
-                                        border = BorderStroke(1.dp, badgeAccent.copy(alpha = 0.35f))
+                                    val labelColor = if (isTrashedReadOnly) {
+                                        AuroraDangerRed.copy(alpha = 0.88f)
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.62f)
+                                    }
+                                    Row(
+                                        modifier = Modifier.padding(start = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Icon(
-                                                Icons.Default.Lock,
-                                                contentDescription = null,
-                                                tint = badgeAccent,
-                                                modifier = Modifier.size(12.dp)
+                                        Icon(
+                                            Icons.Default.Lock,
+                                            contentDescription = null,
+                                            tint = labelColor.copy(alpha = 0.8f),
+                                            modifier = Modifier.size(12.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(5.dp))
+                                        Text(
+                                            text = if (isTrashedReadOnly) "Trash" else "Archived",
+                                            maxLines = 1,
+                                            style = MaterialTheme.typography.labelMedium.copy(
+                                                fontWeight = FontWeight.Medium,
+                                                fontSize = 12.sp,
+                                                color = labelColor
                                             )
-                                            Spacer(modifier = Modifier.width(4.dp))
-                                            Text(
-                                                text = if (isTrashedReadOnly) "Trashed" else "Archived",
-                                                maxLines = 1,
-                                                style = MaterialTheme.typography.labelSmall.copy(
-                                                    fontWeight = FontWeight.Bold,
-                                                    fontSize = 10.5.sp,
-                                                    color = badgeAccent
-                                                )
-                                            )
-                                        }
+                                        )
                                     }
                                 } else {
                                     // Text-note Edit/Tags and Word/Letter counter now live in the spacious metadata row below the title.
@@ -2631,33 +2694,35 @@ fun NoteEditorScreen(
                                 }
                             }
                             if (isTrashedReadOnly) {
+                                val restoreFg = if (isDynamicColors) editorChromeAccent else if (isAuroraDark) Color(0xFFD4B8FF) else Color(0xFF5925DC)
                                 if (onRestoreFromTrash != null) {
                                     Surface(
-                                        shape = RoundedCornerShape(8.dp),
-                                        color = editorChromeAccent,
+                                        shape = RoundedCornerShape(9.dp),
+                                        color = restoreFg.copy(alpha = if (isAuroraDark) 0.14f else 0.10f),
+                                        border = BorderStroke(0.8.dp, restoreFg.copy(alpha = if (isAuroraDark) 0.24f else 0.20f)),
                                         modifier = Modifier
-                                            .height(30.dp)
+                                            .height(32.dp)
                                             .clickable {
                                                 onRestoreFromTrash(note.id)
                                                 onDiscardAndClose()
                                             }
                                     ) {
                                         Row(
-                                            modifier = Modifier.padding(horizontal = 9.dp),
+                                            modifier = Modifier.padding(horizontal = 10.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Default.Restore,
                                                 contentDescription = "Restore Note",
-                                                tint = Color.White,
-                                                modifier = Modifier.size(13.dp)
+                                                tint = restoreFg,
+                                                modifier = Modifier.size(14.dp)
                                             )
-                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Spacer(modifier = Modifier.width(5.dp))
                                             Text(
                                                 text = "Restore",
-                                                fontSize = 11.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = Color.White,
+                                                fontSize = 11.5.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = restoreFg,
                                                 maxLines = 1,
                                                 softWrap = false
                                             )
@@ -2667,30 +2732,31 @@ fun NoteEditorScreen(
 
                                 if (onDeletePermanently != null) {
                                     Surface(
-                                        shape = RoundedCornerShape(8.dp),
-                                        color = AuroraDangerRed,
+                                        shape = RoundedCornerShape(9.dp),
+                                        color = AuroraDangerRed.copy(alpha = if (isAuroraDark) 0.12f else 0.08f),
+                                        border = BorderStroke(0.8.dp, AuroraDangerRed.copy(alpha = 0.24f)),
                                         modifier = Modifier
-                                            .height(30.dp)
+                                            .height(32.dp)
                                             .clickable {
                                                 showPermanentDeleteConfirm = true
                                             }
                                     ) {
                                         Row(
-                                            modifier = Modifier.padding(horizontal = 9.dp),
+                                            modifier = Modifier.padding(horizontal = 10.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Default.DeleteForever,
                                                 contentDescription = "Delete Forever",
-                                                tint = Color.White,
-                                                modifier = Modifier.size(13.dp)
+                                                tint = if (isAuroraDark) Color(0xFFFB7185) else AuroraDangerRed,
+                                                modifier = Modifier.size(14.dp)
                                             )
-                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Spacer(modifier = Modifier.width(5.dp))
                                             Text(
                                                 text = "Delete",
-                                                fontSize = 11.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = Color.White,
+                                                fontSize = 11.5.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = if (isAuroraDark) Color(0xFFFB7185) else AuroraDangerRed,
                                                 maxLines = 1,
                                                 softWrap = false
                                             )
@@ -2698,33 +2764,35 @@ fun NoteEditorScreen(
                                     }
                                 }
                             } else {
+                                val restoreFg = if (isDynamicColors) editorChromeAccent else if (isAuroraDark) Color(0xFFD4B8FF) else Color(0xFF5925DC)
                                 if (onUnarchiveNote != null) {
                                     Surface(
-                                        shape = RoundedCornerShape(8.dp),
-                                        color = editorChromeAccent,
+                                        shape = RoundedCornerShape(9.dp),
+                                        color = restoreFg.copy(alpha = if (isAuroraDark) 0.14f else 0.10f),
+                                        border = BorderStroke(0.8.dp, restoreFg.copy(alpha = if (isAuroraDark) 0.24f else 0.20f)),
                                         modifier = Modifier
-                                            .height(30.dp)
+                                            .height(32.dp)
                                             .clickable {
                                                 onUnarchiveNote(note.id)
                                                 onDiscardAndClose()
                                             }
                                     ) {
                                         Row(
-                                            modifier = Modifier.padding(horizontal = 9.dp),
+                                            modifier = Modifier.padding(horizontal = 10.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Default.Unarchive,
                                                 contentDescription = "Restore Note",
-                                                tint = Color.White,
-                                                modifier = Modifier.size(13.dp)
+                                                tint = restoreFg,
+                                                modifier = Modifier.size(14.dp)
                                             )
-                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Spacer(modifier = Modifier.width(5.dp))
                                             Text(
                                                 text = "Restore",
-                                                fontSize = 11.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = Color.White,
+                                                fontSize = 11.5.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = restoreFg,
                                                 maxLines = 1,
                                                 softWrap = false
                                             )
@@ -2734,31 +2802,32 @@ fun NoteEditorScreen(
 
                                 if (onDeleteNote != null) {
                                     Surface(
-                                        shape = RoundedCornerShape(8.dp),
-                                        color = AuroraDangerRed,
+                                        shape = RoundedCornerShape(9.dp),
+                                        color = AuroraDangerRed.copy(alpha = if (isAuroraDark) 0.12f else 0.08f),
+                                        border = BorderStroke(0.8.dp, AuroraDangerRed.copy(alpha = 0.24f)),
                                         modifier = Modifier
-                                            .height(30.dp)
+                                            .height(32.dp)
                                             .clickable {
                                                 onDeleteNote(note.id)
                                                 onDiscardAndClose()
                                             }
                                     ) {
                                         Row(
-                                            modifier = Modifier.padding(horizontal = 9.dp),
+                                            modifier = Modifier.padding(horizontal = 10.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Default.Delete,
                                                 contentDescription = "Delete Note",
-                                                tint = Color.White,
-                                                modifier = Modifier.size(13.dp)
+                                                tint = if (isAuroraDark) Color(0xFFFB7185) else AuroraDangerRed,
+                                                modifier = Modifier.size(14.dp)
                                             )
-                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Spacer(modifier = Modifier.width(5.dp))
                                             Text(
                                                 text = "Delete",
-                                                fontSize = 11.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = Color.White,
+                                                fontSize = 11.5.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = if (isAuroraDark) Color(0xFFFB7185) else AuroraDangerRed,
                                                 maxLines = 1,
                                                 softWrap = false
                                             )
@@ -3048,34 +3117,40 @@ fun NoteEditorScreen(
                                 }
                             }
 
-                            // Checkmark Icon Button: saves note in place without popup, closes keyboard, stays in editor,
-                            // and turns green after saving until the user changes something in the note.
+                            // 3-state Checkmark Icon Button:
+                            // grey/muted when idle (nothing to save), purple when dirty, green when saved (2.6s) then returns to grey.
+                            val isDirty = !isSavedClean
+                            val isJustSaved = isSavedClean && showSavedIndicator
                             Surface(
                                 shape = RoundedCornerShape(9.dp),
-                                color = if (isSavedClean) {
-                                    Color(0xFF10B981).copy(alpha = 0.14f)
-                                } else {
-                                    editorChromeAccent
+                                color = when {
+                                    isDirty -> editorChromeAccent
+                                    isJustSaved -> Color(0xFF10B981).copy(alpha = 0.14f)
+                                    else -> MaterialTheme.colorScheme.onSurface.copy(alpha = if (isAuroraDark) 0.055f else 0.045f)
                                 },
-                                border = if (isSavedClean) {
-                                    BorderStroke(1.dp, Color(0xFF10B981).copy(alpha = 0.45f))
-                                } else {
-                                    null
+                                border = when {
+                                    isDirty -> null
+                                    isJustSaved -> BorderStroke(1.dp, Color(0xFF10B981).copy(alpha = 0.38f))
+                                    else -> BorderStroke(0.8.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = if (isAuroraDark) 0.09f else 0.07f))
                                 },
-                                shadowElevation = if (isHandwritingMode) 3.dp else 0.dp,
+                                shadowElevation = if (isHandwritingMode && isDirty) 3.dp else 0.dp,
                                 modifier = Modifier
                                     .size(32.dp)
-                                    .clickable(enabled = !isSavedClean) { handleSaveStayInEditor() }
+                                    .clickable(enabled = isDirty) { handleSaveStayInEditor() }
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
                                         Icons.Default.Check,
-                                        contentDescription = if (isSavedClean) "Saved" else "Save Note",
+                                        contentDescription = when {
+                                            isDirty -> "Save Note"
+                                            isJustSaved -> "Saved"
+                                            else -> "Nothing to save"
+                                        },
                                         modifier = Modifier.size(17.dp),
-                                        tint = if (isSavedClean) {
-                                            Color(0xFF10B981)
-                                        } else {
-                                            Color.White
+                                        tint = when {
+                                            isDirty -> Color.White
+                                            isJustSaved -> Color(0xFF10B981)
+                                            else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.34f)
                                         }
                                     )
                                 }
@@ -4170,8 +4245,16 @@ fun NoteEditorScreen(
                                 ) {
                                     Icon(
                                         Icons.Default.Check,
-                                        contentDescription = if (isSavedClean) "Saved" else "Save",
-                                        tint = if (!isSavedClean) editorChromeAccent else Color(0xFF10B981),
+                                        contentDescription = when {
+                                            !isSavedClean -> "Save"
+                                            showSavedIndicator -> "Saved"
+                                            else -> "Nothing to save"
+                                        },
+                                        tint = when {
+                                            !isSavedClean -> editorChromeAccent
+                                            showSavedIndicator -> Color(0xFF10B981)
+                                            else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.34f)
+                                        },
                                         modifier = Modifier.size(16.dp)
                                     )
                                 }
@@ -4199,41 +4282,7 @@ fun NoteEditorScreen(
                     .verticalScroll(editorScrollState)
                     .padding(horizontal = if (adaptive.isTablet) 28.dp else 16.dp, vertical = if (adaptive.isTablet) 16.dp else 12.dp)
             ) {
-                if (isReadOnly) {
-                    val bannerAccent = if (isTrashedReadOnly) AuroraDangerRed else editorChromeAccent
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = bannerAccent.copy(alpha = 0.10f),
-                        border = BorderStroke(1.dp, bannerAccent.copy(alpha = 0.35f)),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 10.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Lock,
-                                contentDescription = null,
-                                tint = bannerAccent,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = if (isTrashedReadOnly) {
-                                    "This note is in Trash and read-only. Tap Restore above to move it back to Notes and edit it, or Delete to permanently remove it."
-                                } else {
-                                    "This note is archived and read-only. Tap Restore above to edit it, or Delete to move it to Trash."
-                                },
-                                style = MaterialTheme.typography.bodySmall.copy(
-                                    fontSize = 11.sp,
-                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f)
-                                )
-                            )
-                        }
-                    }
-                }
+                // Read-only context is presented quietly in the metadata line below the title.
 
                 // Note Title Input
                 BasicTextField(
@@ -4322,12 +4371,28 @@ fun NoteEditorScreen(
                             text = "${wordLetterStats.words} $wordLabel · ${wordLetterStats.letters} $letterLabel",
                             style = MaterialTheme.typography.bodySmall.copy(
                                 fontSize = 11.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = editorChromeAccent
+                                fontWeight = FontWeight.Normal,
+                                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.56f)
                             ),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                        if (isReadOnly) {
+                            Text(
+                                text = if (isTrashedReadOnly) "In Trash · Read-only" else "Archived · Read-only",
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Normal,
+                                    color = if (isTrashedReadOnly) {
+                                        AuroraDangerRed.copy(alpha = 0.8f)
+                                    } else {
+                                        MaterialTheme.colorScheme.onBackground.copy(alpha = 0.48f)
+                                    }
+                                ),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
 
                     if (!isReadOnly) {
@@ -4411,8 +4476,10 @@ fun NoteEditorScreen(
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 val itemLinks = remember(item.text) { LinkHelper.extractLinks(item.text) }
+                                var itemLayoutResult by remember(item.text) { mutableStateOf<TextLayoutResult?>(null) }
                                 Text(
                                     text = LinkHelper.buildLinkAnnotatedString(item.text),
+                                    onTextLayout = { itemLayoutResult = it },
                                     style = MaterialTheme.typography.bodyMedium.copy(
                                         fontSize = 14.sp,
                                         textDecoration = if (item.completed) TextDecoration.LineThrough else TextDecoration.None,
@@ -4424,15 +4491,15 @@ fun NoteEditorScreen(
                                     ),
                                     modifier = Modifier
                                         .weight(1f)
-                                        .let { mod ->
-                                            if (itemLinks.isNotEmpty()) {
-                                                mod.clickable {
-                                                    LinkHelper.openUrlInDefaultBrowser(context, itemLinks.first().normalizedUrl)
-                                                }
-                                            } else {
-                                                mod
+                                        .strictLinkTapDetector(
+                                            enabled = itemLinks.isNotEmpty(),
+                                            getLinks = { itemLinks },
+                                            getLayout = { itemLayoutResult },
+                                            getTextLength = { item.text.length },
+                                            onOpenUrl = { url ->
+                                                LinkHelper.openUrlInDefaultBrowser(context, url)
                                             }
-                                        }
+                                        )
                                 )
                                 if (!isReadOnly) {
                                     IconButton(
@@ -4467,49 +4534,7 @@ fun NoteEditorScreen(
                     }
                 }
 
-                // Interactive Clickable Purple Link Pills when URLs are present in the note
-                if (detectedBodyLinks.isNotEmpty()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
-                            .padding(bottom = 10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        detectedBodyLinks.distinctBy { it.normalizedUrl }.forEach { linkItem ->
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = LinkHelper.LinkPurpleColor.copy(alpha = 0.14f),
-                                border = BorderStroke(1.dp, LinkHelper.LinkPurpleColor.copy(alpha = 0.5f)),
-                                modifier = Modifier.clickable {
-                                    LinkHelper.openUrlInDefaultBrowser(context, linkItem.normalizedUrl)
-                                }
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Link,
-                                        contentDescription = "Open link in browser",
-                                        tint = LinkHelper.LinkPurpleColor,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(5.dp))
-                                    Text(
-                                        text = linkItem.rawText,
-                                        fontSize = 11.5.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        textDecoration = TextDecoration.Underline,
-                                        color = LinkHelper.LinkPurpleColor,
-                                        maxLines = 1
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
+                // Link preview pill row removed; inline links open strictly when tapping the URL text itself.
 
                 // Segmented Note Body + Dedicated Lossless Image Blocks:
                 // Users can only write ABOVE and UNDER an image (never behind or next to it).
@@ -4546,12 +4571,7 @@ fun NoteEditorScreen(
                                     return@BasicTextField
                                 }
 
-                                val clickedLink = detectedBodyLinks.firstOrNull { link ->
-                                    tappedOffset > link.start && tappedOffset < link.end
-                                }
-                                if (clickedLink != null) {
-                                    LinkHelper.openUrlInDefaultBrowser(context, clickedLink.normalizedUrl)
-                                }
+                                // Link clicks are handled strictly by glyph bounding-box hit testing in strictLinkTapDetector.
                             }
 
                             if (isReadOnly) {
@@ -4714,6 +4734,15 @@ fun NoteEditorScreen(
                                         )
                                         markNoteDirty()
                                     }
+                                }
+                            )
+                            .strictLinkTapDetector(
+                                enabled = detectedBodyLinks.isNotEmpty(),
+                                getLinks = { detectedBodyLinks },
+                                getLayout = { textLayoutResult },
+                                getTextLength = { bodyValue.text.length },
+                                onOpenUrl = { url ->
+                                    LinkHelper.openUrlInDefaultBrowser(context, url)
                                 }
                             )
                             .onGloballyPositioned { coords ->
@@ -5064,6 +5093,16 @@ fun NoteEditorScreen(
                                                 markNoteDirty()
                                                 rebuildBodyWithSegments(updatedList, segIdx, TextRange(nextCursor), forceHistoryEntry = true)
                                             }
+                                        }
+                                    )
+                                    .strictLinkTapDetector(
+                                        enabled = detectedBodyLinks.isNotEmpty(),
+                                        getLinks = { detectedBodyLinks },
+                                        getLayout = { segLayoutResult },
+                                        getTextLength = { segFieldValue.text.length },
+                                        baseOffset = segStartOffset,
+                                        onOpenUrl = { url ->
+                                            LinkHelper.openUrlInDefaultBrowser(context, url)
                                         }
                                     )
                             )

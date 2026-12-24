@@ -73,6 +73,7 @@ interface HandwritingCanvasProps {
   canUndo?: boolean;
   canRedo?: boolean;
   isSavedClean?: boolean;
+  saveButtonState?: 'idle' | 'dirty' | 'saved';
   showSavedIndicator?: boolean;
   onBackClick?: () => void;
   onTitleClick?: () => void;
@@ -505,6 +506,7 @@ export const HandwritingCanvas: React.FC<HandwritingCanvasProps> = ({
   canUndo = false,
   canRedo = false,
   isSavedClean = true,
+  saveButtonState,
   showSavedIndicator = false,
   onBackClick,
   onTitleClick,
@@ -2193,21 +2195,35 @@ export const HandwritingCanvas: React.FC<HandwritingCanvasProps> = ({
                   </svg>
                 </button>
 
-                <button
-                  type="button"
-                  disabled={isSavedClean}
-                  onClick={onSaveClick}
-                  aria-label="Save note"
-                  data-testid="editor-save-checkmark-btn"
-                  title={isSavedClean ? 'Note saved' : 'Save note'}
-                  className={`w-7.5 h-7.5 rounded-lg flex items-center justify-center transition-[background-color,border-color,color,transform] duration-200 shrink-0 ${
-                    isSavedClean
-                      ? 'bg-emerald-50/95 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-500/40 shadow-xs cursor-default'
-                      : 'bg-gradient-to-r from-[#5925DC] to-[#9B51E0] dark:from-[#9D5AF5] dark:to-[#C296FD] text-white shadow-xs active:scale-95 cursor-pointer'
-                  }`}
-                >
-                  <Check className="w-4 h-4 stroke-[2.5]" />
-                </button>
+                {(() => {
+                  const effectiveSaveState = saveButtonState ?? (isSavedClean ? 'idle' : 'dirty');
+                  return (
+                    <button
+                      type="button"
+                      disabled={effectiveSaveState !== 'dirty'}
+                      onClick={onSaveClick}
+                      aria-label="Save note"
+                      data-testid="editor-save-checkmark-btn"
+                      data-save-state={effectiveSaveState}
+                      title={
+                        effectiveSaveState === 'dirty'
+                          ? 'Save note'
+                          : effectiveSaveState === 'saved'
+                            ? 'Saved'
+                            : 'Nothing to save'
+                      }
+                      className={`w-7.5 h-7.5 rounded-lg flex items-center justify-center transition-[background-color,border-color,color,transform] duration-200 shrink-0 ${
+                        effectiveSaveState === 'dirty'
+                          ? 'aurora-glass-accent text-white shadow-xs active:scale-95 cursor-pointer'
+                          : effectiveSaveState === 'saved'
+                            ? 'bg-emerald-500/12 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/35 cursor-default'
+                            : 'bg-black/[0.04] dark:bg-white/[0.05] text-[#797487]/55 dark:text-[#A39BAC]/45 border border-black/[0.06] dark:border-white/[0.08] cursor-default'
+                      }`}
+                    >
+                      <Check className="w-4 h-4 stroke-[2.5]" />
+                    </button>
+                  );
+                })()}
               </div>
             </div>
 

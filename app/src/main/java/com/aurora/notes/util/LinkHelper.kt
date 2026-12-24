@@ -4,9 +4,11 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
@@ -113,6 +115,45 @@ object LinkHelper {
                 }
             }
         }
+    }
+
+    /**
+     * Returns the detected link ONLY when [position] lands strictly inside the rendered
+     * bounding box of one of that link's non-whitespace characters (zero expansion padding).
+     */
+    fun findLinkAtStrictPosition(
+        position: Offset,
+        links: List<DetectedUrlRange>,
+        layout: TextLayoutResult,
+        textLength: Int,
+        baseOffset: Int = 0
+    ): DetectedUrlRange? {
+        if (links.isEmpty() || textLength <= 0 || layout.lineCount == 0) return null
+        val layoutTextLen = layout.layoutInput.text.length
+        val maxIdx = minOf(textLength, layoutTextLen)
+        if (maxIdx <= 0) return null
+        val text = layout.layoutInput.text.text
+        for (link in links) {
+            val localStart = (link.start - baseOffset).coerceIn(0, maxIdx)
+            val localEnd = (link.end - baseOffset).coerceIn(0, maxIdx)
+            if (localStart >= localEnd) continue
+            for (i in localStart until localEnd) {
+                val ch = text[i]
+                if (ch.isWhitespace()) continue
+                val box = try {
+                    layout.getBoundingBox(i)
+                } catch (_: Exception) {
+                    continue
+                }
+                if (box.right > box.left && box.bottom > box.top &&
+                    position.x >= box.left && position.x <= box.right &&
+                    position.y >= box.top && position.y <= box.bottom
+                ) {
+                    return link
+                }
+            }
+        }
+        return null
     }
 
     /**

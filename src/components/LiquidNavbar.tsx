@@ -248,8 +248,9 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
     state.startTime = performance.now();
 
     const timing = tapTimingRef?.current;
-    let DURATION = 220;
-    let spamTier: TapMenuSpamTier = 'none';
+    const distTabs = Math.abs(clampedDest - state.startLeft);
+    let DURATION = distTabs < 0.003 ? 0 : Math.min(680, Math.max(360, Math.round(230 + Math.min(3, distTabs) * 150)));
+    let spamTier: TapMenuSpamTier = distTabs < 0.003 ? 'none' : distTabs >= 1.5 ? 'far' : 'adjacent';
     if (
       timing &&
       timing.targetIndex === clampedDest &&
@@ -259,6 +260,13 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
       lastAppliedTimingSeqRef.current = timing.seq;
       DURATION = timing.pillDurationMs;
       spamTier = timing.spamTier;
+    }
+
+    if (DURATION <= 0) {
+      state.currentLeft = clampedDest;
+      state.currentRight = clampedDest + 1;
+      applyPillTransform(clampedDest, clampedDest + 1);
+      return;
     }
 
     const tick = (now: number) => {

@@ -1697,21 +1697,39 @@ private fun BoxScope.HandwritingControlsOverlay(
                             }
                         }
 
+                        val isDirtySave = !isSavedClean
+                        val isJustSaved = isSavedClean && showSavedIndicator
                         Surface(
                             shape = RoundedCornerShape(8.dp),
-                            color = if (isSavedClean) floatingPillBg else AuroraRoyalViolet,
-                            border = if (isSavedClean) BorderStroke(1.dp, floatingPillBorder) else null,
+                            color = when {
+                                isDirtySave -> AuroraRoyalViolet
+                                isJustSaved -> Color(0xFF10B981).copy(alpha = 0.14f)
+                                else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f)
+                            },
+                            border = when {
+                                isDirtySave -> null
+                                isJustSaved -> BorderStroke(1.dp, Color(0xFF10B981).copy(alpha = 0.38f))
+                                else -> BorderStroke(0.8.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.09f))
+                            },
                             shadowElevation = 0.dp,
                             modifier = Modifier
                                 .size(28.dp)
-                                .clickable(enabled = !isSavedClean) { onSaveClick() }
+                                .clickable(enabled = isDirtySave) { onSaveClick() }
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     Icons.Default.Check,
-                                    contentDescription = if (isSavedClean) "Saved" else "Save Note",
+                                    contentDescription = when {
+                                        isDirtySave -> "Save Note"
+                                        isJustSaved -> "Saved"
+                                        else -> "Nothing to save"
+                                    },
                                     modifier = Modifier.size(15.dp),
-                                    tint = if (isSavedClean) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.42f) else Color.White
+                                    tint = when {
+                                        isDirtySave -> Color.White
+                                        isJustSaved -> Color(0xFF10B981)
+                                        else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.34f)
+                                    }
                                 )
                             }
                         }
