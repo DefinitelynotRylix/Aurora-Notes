@@ -2981,7 +2981,24 @@ export default function App() {
           sortOption={sortOption}
           onSelectSortOption={handleSelectSortOption}
           showSortMenu={activeTab === 'notes' || activeTab === 'archive'}
-          noteCount={activeNotes.length}
+          noteCount={
+            activeTab === 'trash'
+              ? trashedNotes.length
+              : activeTab === 'archive'
+                ? archivedNotes.length
+                : activeNotes.length
+          }
+          searchPlaceholder={
+            activeTab === 'trash'
+              ? trashedNotes.length === 0
+                ? 'Search trash...'
+                : `Search ${trashedNotes.length} trashed ${trashedNotes.length === 1 ? 'note' : 'notes'}...`
+              : activeTab === 'archive'
+                ? archivedNotes.length === 0
+                  ? 'Search archive...'
+                  : `Search ${archivedNotes.length} archived ${archivedNotes.length === 1 ? 'note' : 'notes'}...`
+                : undefined
+          }
           compactLandscape={layoutMode.isCompactHeightLandscape}
         />
       )}

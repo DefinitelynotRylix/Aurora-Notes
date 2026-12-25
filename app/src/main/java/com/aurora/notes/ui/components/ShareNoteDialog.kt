@@ -168,18 +168,24 @@ fun ShareNoteDialog(
 
     val adaptive = rememberAuroraAdaptiveLayout()
 
+    val dialogBg = if (isDarkTheme) Color(0xFF1C1921) else Color(0xFFFFFFFF)
+    val dialogWellBg = if (isDarkTheme) Color.White.copy(alpha = 0.055f) else Color(0xFF1E1A24).copy(alpha = 0.045f)
+    val dialogHairline = MaterialTheme.colorScheme.onSurface.copy(alpha = if (isDarkTheme) 0.09f else 0.08f)
+    val dialogMutedText = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.56f)
+    val segActiveBg = if (isDarkTheme) Color(0xFF2C2636) else Color(0xFFFFFFFF)
+
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.2.dp, accentColor.copy(alpha = 0.4f)),
-            tonalElevation = 10.dp,
-            shadowElevation = 20.dp,
+            shape = RoundedCornerShape(20.dp),
+            color = dialogBg,
+            border = BorderStroke(0.8.dp, dialogHairline),
+            tonalElevation = 0.dp,
+            shadowElevation = if (isDarkTheme) 18.dp else 12.dp,
             modifier = Modifier
-                .fillMaxWidth(0.94f)
+                .fillMaxWidth(0.92f)
                 .widthIn(max = adaptive.dialogMaxWidth)
                 .heightIn(max = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp * 0.90f))
         ) {
@@ -187,307 +193,344 @@ fun ShareNoteDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                .padding(if (adaptive.isCompactHeightLandscape) 16.dp else 20.dp)
+                    .padding(if (adaptive.isCompactHeightLandscape) 16.dp else 20.dp),
+                verticalArrangement = Arrangement.spacedBy(if (adaptive.isCompactHeightLandscape) 12.dp else 14.dp)
             ) {
-                // Header
+                // Clean Header
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
+                    Text(
+                        text = "Share note",
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 16.5.sp,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Box(
+                        contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .weight(1f)
-                            .padding(end = 8.dp)
+                            .size(30.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { onDismiss() }
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Share,
-                            contentDescription = null,
-                            tint = accentColor,
-                            modifier = Modifier.size(20.dp)
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Close",
+                            tint = dialogMutedText,
+                            modifier = Modifier.size(17.dp)
                         )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "Share & Export Note",
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 17.sp
-                            ),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = MaterialTheme.colorScheme.background,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
-                        modifier = Modifier.size(34.dp)
-                    ) {
-                        IconButton(
-                            onClick = onDismiss,
-                            modifier = Modifier.fillMaxSize()
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = "Close",
-                                tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f),
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
                     }
                 }
 
-                Spacer(modifier = Modifier.height(if (adaptive.isCompactHeightLandscape) 10.dp else 14.dp))
-
-                // Format Selector: Markdown (.md) vs Note Image (.png) — PNG only for HANDWRITING notes
-                Text(
-                    text = if (isPngOnlyHandwriting) "EXPORT FORMAT (.PNG)" else "EXPORT FORMAT",
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = accentColor
-                )
-
-                Spacer(modifier = Modifier.height(6.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    availableFormats.forEach { format ->
-                        val isSelected = effectiveFormat == format
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = if (isSelected) accentColor.copy(alpha = 0.14f) else MaterialTheme.colorScheme.background,
-                            border = BorderStroke(
-                                width = if (isSelected) 1.5.dp else 1.dp,
-                                color = if (isSelected) accentColor else MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
-                            ),
-                            modifier = Modifier
-                                .weight(1f)
-                                .clickable { selectedFormat = format }
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                // Segmented Format Switcher
+                if (!isPngOnlyHandwriting) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(dialogWellBg)
+                            .padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        availableFormats.forEach { format ->
+                            val isSelected = effectiveFormat == format
+                            val shortLabel = if (format == ShareNoteFormat.MARKDOWN) "Markdown" else "Image"
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (isSelected) segActiveBg else Color.Transparent,
+                                shadowElevation = if (isSelected && !isDarkTheme) 1.dp else 0.dp,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 38.dp)
+                                    .clickable { selectedFormat = format }
                             ) {
-                                Text(
-                                    text = format.label,
-                                    fontSize = 12.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (isSelected) accentColor else MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                if (isSelected) {
-                                    Spacer(modifier = Modifier.width(6.dp))
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                                ) {
                                     Icon(
-                                        imageVector = Icons.Default.CheckCircle,
+                                        imageVector = if (format == ShareNoteFormat.NOTE_IMAGE) {
+                                            Icons.Default.Image
+                                        } else {
+                                            Icons.Default.Description
+                                        },
                                         contentDescription = null,
-                                        tint = accentColor,
-                                        modifier = Modifier.size(16.dp)
+                                        tint = if (isSelected) MaterialTheme.colorScheme.onSurface else dialogMutedText,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = shortLabel,
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (isSelected) MaterialTheme.colorScheme.onSurface else dialogMutedText,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             }
                         }
                     }
+                } else {
+                    Text(
+                        text = "Handwritten notes export as PNG image",
+                        fontSize = 12.sp,
+                        color = dialogMutedText
+                    )
                 }
 
-                Spacer(modifier = Modifier.height(if (adaptive.isCompactHeightLandscape) 10.dp else 14.dp))
-
-                // File Name & Live Preview Box
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                // File Meta & Borderless Tonal Preview
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 2.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            imageVector = if (effectiveFormat == ShareNoteFormat.NOTE_IMAGE) {
-                                Icons.Default.Image
-                            } else {
-                                Icons.Default.Description
-                            },
-                            contentDescription = null,
-                            tint = accentColor,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = suggestedFileName,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f),
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = dialogMutedText,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
                         )
+                        if (effectiveFormat != ShareNoteFormat.NOTE_IMAGE) {
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "${formattedPreview.length} chars",
+                                fontSize = 11.sp,
+                                color = dialogMutedText.copy(alpha = 0.8f)
+                            )
+                        }
                     }
-                    if (effectiveFormat != ShareNoteFormat.NOTE_IMAGE) {
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "${formattedPreview.length} chars",
-                            fontSize = 10.sp,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
-                        )
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 120.dp, max = 220.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(dialogWellBg)
+                            .padding(12.dp)
+                            .verticalScroll(rememberScrollState())
+                    ) {
+                        if (effectiveFormat == ShareNoteFormat.NOTE_IMAGE && fullLengthNoteBitmap != null) {
+                            Image(
+                                bitmap = fullLengthNoteBitmap,
+                                contentDescription = "Note image preview",
+                                contentScale = ContentScale.FillWidth,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                            )
+                        } else if (effectiveFormat == ShareNoteFormat.NOTE_IMAGE) {
+                            Text(
+                                text = "Rendering preview...",
+                                fontSize = 12.sp,
+                                color = dialogMutedText,
+                                modifier = Modifier.align(Alignment.Center)
+                            )
+                        } else {
+                            Text(
+                                text = formattedPreview,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 11.5.sp,
+                                lineHeight = 16.sp,
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.86f)
+                            )
+                        }
                     }
                 }
-
-                Spacer(modifier = Modifier.height(6.dp))
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 120.dp, max = 220.dp)
-                        .background(
-                            color = MaterialTheme.colorScheme.background,
-                            shape = RoundedCornerShape(12.dp)
-                        )
-                        .padding(10.dp)
-                        .verticalScroll(rememberScrollState())
-                ) {
-                    if (effectiveFormat == ShareNoteFormat.NOTE_IMAGE && fullLengthNoteBitmap != null) {
-                        Image(
-                            bitmap = fullLengthNoteBitmap,
-                            contentDescription = "Note image preview",
-                            contentScale = ContentScale.FillWidth,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                        )
-                    } else {
-                        Text(
-                            text = formattedPreview,
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 11.sp,
-                            lineHeight = 15.sp,
-                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.85f)
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
 
                 // Action Buttons
                 if (effectiveFormat == ShareNoteFormat.NOTE_IMAGE) {
-                    // Primary action for Note Image: Save directly into Android Gallery
-                    Button(
-                        onClick = {
-                            if (NoteShareHelper.saveNoteImageToGallery(context, plainNotes, resolvedInkByNoteId, isDarkTheme)) {
-                                onDismiss()
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = dialogWellBg,
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 42.dp)
+                                .clickable {
+                                    NoteShareHelper.shareToAppsAndContacts(
+                                        context = context,
+                                        notes = plainNotes,
+                                        format = ShareNoteFormat.NOTE_IMAGE,
+                                        asFileAttachment = true,
+                                        inkByNoteId = resolvedInkByNoteId,
+                                        isDarkTheme = isDarkTheme
+                                    )
+                                    onDismiss()
+                                }
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Share,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "Share",
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
                             }
-                        },
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = accentColor),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Image,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "Save Note as Image to Android Gallery",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White
-                        )
-                    }
+                        }
 
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    OutlinedButton(
-                        onClick = {
-                            NoteShareHelper.shareToAppsAndContacts(
-                                context = context,
-                                notes = plainNotes,
-                                format = ShareNoteFormat.NOTE_IMAGE,
-                                asFileAttachment = true,
-                                inkByNoteId = resolvedInkByNoteId,
-                                isDarkTheme = isDarkTheme
+                        Button(
+                            onClick = {
+                                if (NoteShareHelper.saveNoteImageToGallery(context, plainNotes, resolvedInkByNoteId, isDarkTheme)) {
+                                    onDismiss()
+                                }
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = accentColor),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 42.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Image,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(15.dp)
                             )
-                            onDismiss()
-                        },
-                        shape = RoundedCornerShape(14.dp),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Share,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "Share Note Image to Apps & Contacts (PNG)",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Save image",
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White,
+                                maxLines = 1
+                            )
+                        }
                     }
                 } else {
-                    // 1. Share Markdown (.md) with embedded images
-                    Button(
-                        onClick = {
-                            NoteShareHelper.shareToAppsAndContacts(
-                                context = context,
-                                notes = plainNotes,
-                                format = effectiveFormat,
-                                asFileAttachment = true,
-                                inkByNoteId = resolvedInkByNoteId,
-                                isDarkTheme = isDarkTheme
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = {
+                                NoteShareHelper.shareToAppsAndContacts(
+                                    context = context,
+                                    notes = plainNotes,
+                                    format = effectiveFormat,
+                                    asFileAttachment = true,
+                                    inkByNoteId = resolvedInkByNoteId,
+                                    isDarkTheme = isDarkTheme
+                                )
+                                onDismiss()
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = accentColor),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 42.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Share,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(15.dp)
                             )
-                            onDismiss()
-                        },
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = accentColor),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Share,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "Share Note Markdown (.MD)",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White
-                        )
-                    }
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Share note",
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White
+                            )
+                        }
 
-                    Spacer(modifier = Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = dialogWellBg,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 40.dp)
+                                    .clickable { launchAndroidFolderFilePicker() }
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.FolderOpen,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "Save file",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
 
-                    // 2. Save to Preferred Folder inside Android File Picker
-                    OutlinedButton(
-                        onClick = { launchAndroidFolderFilePicker() },
-                        shape = RoundedCornerShape(14.dp),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.FolderOpen,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "Save Markdown to Folder (Android File Picker)",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = dialogWellBg,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 40.dp)
+                                    .clickable {
+                                        val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                                        clipboard?.setPrimaryClip(
+                                            android.content.ClipData.newPlainText(
+                                                primaryNote.title.ifBlank { "Aurora Note" },
+                                                formattedPreview
+                                            )
+                                        )
+                                        Toast.makeText(context, "Copied Markdown to clipboard", Toast.LENGTH_SHORT).show()
+                                    }
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Description,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "Copy",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }

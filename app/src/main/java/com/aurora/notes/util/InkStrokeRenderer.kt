@@ -171,11 +171,53 @@ object InkStrokeRenderer {
         pressure: Float,
         velocityNormPerSec: Float
     ): Float {
-        val safePressure = pressure.coerceIn(0.05f, 1.0f)
-        val pressureScale = 0.55f + safePressure * 0.85f
-        val safeVel = max(0f, velocityNormPerSec)
-        val velocityFactor = 1.0f - min(0.28f, safeVel * 0.14f)
-        return max(0.8f, baseWidthPx * pressureScale * velocityFactor)
+        val safeBase = if (baseWidthPx.isFinite() && baseWidthPx > 0f) baseWidthPx else 1f
+        val safePressure = (if (pressure.isFinite()) pressure else 0.5f).coerceIn(0.05f, 1.0f)
+        val pressureScale = 0.36f + Math.pow(safePressure.toDouble(), 0.85).toFloat() * 1.18f
+        val safeVel = max(0f, if (velocityNormPerSec.isFinite()) velocityNormPerSec else 0f)
+        // Smooth asymptotic velocity taper: ~1.12x slow -> ~0.85x normal -> ~0.46x fast flick
+        val velocityFactor = 0.46f + 0.66f / (1f + safeVel * 0.85f)
+        return max(0.65f, safeBase * pressureScale * velocityFactor)
+    }
+
+    /**
+     * Computes smoothed instantaneous velocities (normalized canvas-widths per second)
+     * using a minimum 4ms lookback window so coalesced events do not cause velocity spikes.
+     */
+    fun computeSmoothedPointVelocities(rawPoints: List<InkPoint>): FloatArray {
+        val n = rawPoints.size
+        if (n == 0) return FloatArray(0)
+        if (n == 1) return FloatArray(1) { 0f }
+
+        val velocities = FloatArray(n)
+        var smoothedVel = 0f
+
+        for (i in 1 until n) {
+            val curr = rawPoints[i]
+            var refIdx = i - 1
+            var dist = 0f
+            var dtSec = 0f
+            val minIdx = max(0, i - 6)
+            for (j in (i - 1) downTo minIdx) {
+                val pNext = rawPoints[j + 1]
+                val pPrev = rawPoints[j]
+                dist += hypot(pNext.x - pPrev.x, pNext.y - pPrev.y)
+                dtSec = (curr.t - pPrev.t) / 1000f
+                refIdx = j
+                if (dtSec >= 0.004f) break
+            }
+            val safeDt = max(0.004f, dtSec)
+            val instVel = if (dist.isFinite()) dist / safeDt else 0f
+            smoothedVel = if (i == 1 && refIdx == 0) {
+                instVel
+            } else {
+                smoothedVel * 0.62f + instVel * 0.38f
+            }
+            velocities[i] = smoothedVel
+        }
+
+        velocities[0] = min(velocities[1] * 0.65f, 1.5f)
+        return velocities
     }
 
     /**
@@ -201,18 +243,11 @@ object InkStrokeRenderer {
             )
         }
 
+        val velocities = computeSmoothedPointVelocities(rawPoints)
         val rawWidths = FloatArray(rawPoints.size)
         for (i in rawPoints.indices) {
-            val curr = rawPoints[i]
-            var vel = 0f
-            if (i > 0) {
-                val prev = rawPoints[i - 1]
-                val dtSec = max(0.001f, (curr.t - prev.t) / 1000f)
-                val dist = hypot(curr.x - prev.x, curr.y - prev.y)
-                vel = dist / dtSec
-            }
-            val targetW = computeDynamicStrokeWidthPx(baseWidthPx, curr.pressure, vel)
-            rawWidths[i] = if (i == 0) targetW else rawWidths[i - 1] * 0.45f + targetW * 0.55f
+            val targetW = computeDynamicStrokeWidthPx(baseWidthPx, rawPoints[i].pressure, velocities[i])
+            rawWidths[i] = if (i == 0) targetW else rawWidths[i - 1] * 0.38f + targetW * 0.62f
         }
 
         if (rawPoints.size == 2) {
@@ -329,7 +364,7 @@ object InkStrokeRenderer {
         strokePaint.color = colorArgb
         val minStepSq = minSegmentStepPx * minSegmentStepPx
 
-        fun quantizeBucket(wPx: Float): Float = (max(0.8f, wPx) * 2f).roundToInt() * 0.5f
+        fun quantizeBucket(wPx: Float): Float = (max(0.65f, wPx) * 5f).roundToInt() * 0.2f
 
         val first = unitSamples[0]
         var lastDrawnX = first.xPx * pixelsPerUnit + offsetXPx

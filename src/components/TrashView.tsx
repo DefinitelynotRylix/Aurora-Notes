@@ -2,15 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import { Note } from '../types';
-import {
-  Trash2,
-  RotateCcw,
-  AlertTriangle,
-  Search,
-  CheckCircle2,
-  Calendar,
-  X
-} from 'lucide-react';
+import { Trash2, RotateCcw, Check } from 'lucide-react';
 import { extractBoundedCardPreview } from '../utils/editorRules';
 
 interface TrashViewProps {
@@ -28,6 +20,12 @@ interface TrashViewProps {
 
 const getPlainTextPreview = (htmlOrText: string) =>
   extractBoundedCardPreview(htmlOrText, 220, 3);
+
+const formatDeletedTimestamp = (timestamp: number) =>
+  new Intl.DateTimeFormat('en-US', {
+    month: 'short',
+    day: 'numeric',
+  }).format(timestamp);
 
 export const TrashView: React.FC<TrashViewProps> = ({
   trashedNotes,
@@ -54,9 +52,10 @@ export const TrashView: React.FC<TrashViewProps> = ({
       return () => window.clearTimeout(t);
     }
   }, [isGridView, isActiveTab, effectiveGridView]);
+
   const [internalSearchQuery, setInternalSearchQuery] = useState('');
   const [confirmEmptyOpen, setConfirmEmptyOpen] = useState(false);
-  const [itemToDeleteConfirm, setItemToDeleteConfirm] = useState<string | null>(null);
+  const [itemToDeleteConfirm, setItemToDeleteConfirm] = useState<Note | null>(null);
 
   const query = externalSearchQuery !== undefined ? externalSearchQuery : internalSearchQuery;
   const setQuery = (q: string) => {
@@ -80,106 +79,63 @@ export const TrashView: React.FC<TrashViewProps> = ({
     });
   }, [trashedNotes, query]);
 
+  const itemCountLabel =
+    query.trim() && trashedNotes.length > 0
+      ? `${filteredNotes.length} of ${trashedNotes.length}`
+      : trashedNotes.length === 0
+        ? 'Empty'
+        : trashedNotes.length === 1
+          ? '1 item'
+          : `${trashedNotes.length} items`;
+
   return (
-    <div className={compactLandscape ? 'space-y-3 pb-16' : 'space-y-6 pb-28'}>
-      {/* Top Banner / Header */}
-      <div
-        className={`glass-panel border border-white/60 dark:border-white/10 shadow-sm ${
-          compactLandscape ? 'p-3.5 rounded-2xl' : 'p-5 sm:p-6 rounded-3xl'
-        }`}
-      >
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
-          <div className="flex items-center gap-2.5 sm:gap-3">
-            <div
-              className={`bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 flex items-center justify-center border border-rose-200 dark:border-rose-800 shrink-0 ${
-                compactLandscape ? 'w-9 h-9 rounded-xl' : 'w-11 h-11 rounded-2xl'
-              }`}
+    <div className={compactLandscape ? 'space-y-3 pb-16' : 'space-y-4 pb-28'}>
+      {/* Open single-row Trash header (search lives once in the top bar) */}
+      <div className="flex items-center justify-between gap-3 px-0.5 pt-0.5">
+        <div className="flex items-baseline gap-2 min-w-0">
+          <h2
+            className={`font-semibold tracking-tight text-[#1E1A24] dark:text-[#F5F1FA] whitespace-nowrap ${
+              compactLandscape ? 'text-base' : 'text-[19px]'
+            }`}
+          >
+            Trash
+          </h2>
+          <span className="text-xs font-medium text-[#797487] dark:text-[#9D95AB] tabular-nums whitespace-nowrap">
+            {itemCountLabel}
+          </span>
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0">
+          {query.trim() && (
+            <button
+              type="button"
+              onClick={() => setQuery('')}
+              className="px-2.5 py-1.5 rounded-lg text-xs font-medium text-[#797487] dark:text-[#A39BAC] hover:text-[#1E1A24] dark:hover:text-[#F5F1FA] hover:bg-black/[0.04] dark:hover:bg-white/[0.06] transition-colors cursor-pointer whitespace-nowrap"
             >
-              <Trash2 className={compactLandscape ? 'w-4 h-4' : 'w-5 h-5'} />
-            </div>
-            <div>
-              <h2
-                className={`font-bold text-[#1E1926] dark:text-[#F3EFF8] ${
-                  compactLandscape ? 'text-base' : 'text-xl'
-                }`}
-              >
-                Trash
-              </h2>
-              <p className="text-xs text-[#797487] dark:text-[#A39BAC]">
-                {trashedNotes.length === 1
-                  ? '1 item in trash'
-                  : `${trashedNotes.length} items in trash`}
-                {' • '}
-                Stored strictly in local device memory
-              </p>
-            </div>
-          </div>
+              Clear
+            </button>
+          )}
 
           {trashedNotes.length > 0 && (
             <button
               type="button"
+              data-testid="trash-empty-btn"
               onClick={(e) => {
                 e.stopPropagation();
                 setConfirmEmptyOpen(true);
               }}
-              className={`inline-flex items-center justify-center gap-1.5 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-900/50 text-rose-700 dark:text-rose-300 font-semibold border border-rose-200 dark:border-rose-800 transition-all cursor-pointer shadow-sm active:scale-95 shrink-0 ${
-                compactLandscape ? 'px-3 py-1.5 rounded-xl text-[11px]' : 'px-4 py-2.5 rounded-2xl text-xs'
+              className={`inline-flex items-center justify-center gap-1.5 rounded-xl bg-rose-500/[0.10] hover:bg-rose-500/[0.16] dark:bg-rose-400/[0.12] dark:hover:bg-rose-400/[0.18] text-rose-600 dark:text-rose-400 font-semibold transition-colors cursor-pointer active:scale-[0.97] whitespace-nowrap shrink-0 ${
+                compactLandscape ? 'h-8 px-3 text-[11.5px]' : 'h-8 px-3 text-xs'
               }`}
             >
-              <Trash2 className="w-3.5 h-3.5" />
-              <span>Empty Trash (Delete All)</span>
+              <Trash2 className="w-3.5 h-3.5 shrink-0" />
+              <span>Empty Trash</span>
             </button>
           )}
         </div>
-
-        {/* Search within trash whenever trashed notes exist */}
-        {trashedNotes.length > 0 && (
-          <div
-            className={`border-t border-[#EADBFC]/60 dark:border-[#322742]/60 ${
-              compactLandscape ? 'mt-2.5 pt-2.5' : 'mt-4 pt-4'
-            }`}
-          >
-            <div className="relative">
-              <Search className="w-4 h-4 text-[#797487] dark:text-[#A39BAC] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                type="text"
-                placeholder="Search trashed notes by title, content, category, or checklist..."
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                className={`w-full pl-10 pr-9 rounded-xl bg-white/80 dark:bg-[#1E1728]/80 border border-[#EADBFC] dark:border-[#322742] focus:outline-none focus:ring-2 focus:ring-[#9B51E0] text-[#1E1926] dark:text-[#F3EFF8] placeholder-[#797487] dark:placeholder-[#A39BAC] transition-all ${
-                  compactLandscape ? 'py-1.5 text-xs' : 'py-2 text-xs sm:text-sm'
-                }`}
-              />
-              {query && (
-                <button
-                  type="button"
-                  onClick={() => setQuery('')}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-[#797487] hover:text-[#1E1926] dark:hover:text-white p-1 rounded-md transition-colors"
-                  aria-label="Clear trash search query"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              )}
-            </div>
-            {query.trim() && (
-              <div className="mt-2 text-[11px] text-[#797487] dark:text-[#A39BAC] font-medium flex items-center justify-between">
-                <span>
-                  Found <strong>{filteredNotes.length}</strong> matching {filteredNotes.length === 1 ? 'note' : 'notes'} for "{query}"
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setQuery('')}
-                  className="text-[#5925DC] dark:text-[#C296FD] hover:underline"
-                >
-                  Clear search
-                </button>
-              </div>
-            )}
-          </div>
-        )}
       </div>
 
-      {/* Confirmation Modal for Empty Trash */}
+      {/* Confirmation Modal: Empty Trash */}
       {typeof document !== 'undefined' &&
         createPortal(
           <AnimatePresence>
@@ -189,8 +145,8 @@ export const TrashView: React.FC<TrashViewProps> = ({
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
-                transition={{ duration: 0.15 }}
-                className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
+                transition={{ duration: 0.14 }}
+                className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-[#14101A]/45 dark:bg-black/65 backdrop-blur-sm"
                 onClick={(e) => {
                   if (e.target === e.currentTarget) {
                     e.stopPropagation();
@@ -200,30 +156,33 @@ export const TrashView: React.FC<TrashViewProps> = ({
               >
                 <motion.div
                   key="confirm-empty-trash-card"
-                  initial={{ scale: 0.92, opacity: 0, y: 12 }}
+                  initial={{ scale: 0.96, opacity: 0, y: 8 }}
                   animate={{ scale: 1, opacity: 1, y: 0 }}
-                  exit={{ scale: 0.92, opacity: 0, y: 12 }}
-                  transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+                  exit={{ scale: 0.96, opacity: 0, y: 6 }}
+                  transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
                   onClick={(e) => e.stopPropagation()}
-                  className="p-6 rounded-3xl max-w-sm w-full border border-rose-200 dark:border-rose-900/60 shadow-2xl bg-white dark:bg-[#1B1524] text-center relative z-10"
+                  className="w-full max-w-[330px] rounded-[20px] bg-white dark:bg-[#1C1921] border border-black/[0.08] dark:border-white/[0.09] shadow-xl overflow-hidden"
                 >
-                  <div className="w-12 h-12 rounded-2xl bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 mx-auto mb-4 flex items-center justify-center border border-rose-300 dark:border-rose-800">
-                    <AlertTriangle className="w-6 h-6" />
+                  <div className="px-5 pt-5 pb-4">
+                    <h3 className="text-[16px] font-semibold text-[#1E1A24] dark:text-[#F5F1FA]">
+                      Empty trash?
+                    </h3>
+                    <p className="mt-1.5 text-[13px] leading-relaxed text-[#6E687B] dark:text-[#A39BAC]">
+                      {trashedNotes.length === 1
+                        ? 'This permanently deletes 1 note from this device.'
+                        : `This permanently deletes all ${trashedNotes.length} notes from this device.`}{' '}
+                      This cannot be undone.
+                    </p>
                   </div>
-                  <h3 className="text-base font-bold text-[#1E1926] dark:text-[#F3EFF8] mb-1">
-                    Permanently empty trash?
-                  </h3>
-                  <p className="text-xs text-[#797487] dark:text-[#A39BAC] mb-5 leading-relaxed">
-                    This will irreversibly delete all {trashedNotes.length} notes from your local device storage. This action cannot be undone.
-                  </p>
-                  <div className="flex gap-2">
+                  <div className="h-px bg-black/[0.07] dark:bg-white/[0.08]" />
+                  <div className="px-4 py-3 flex items-center justify-end gap-2">
                     <button
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
                         setConfirmEmptyOpen(false);
                       }}
-                      className="flex-1 py-2.5 rounded-xl border border-gray-200 dark:border-gray-700 text-xs font-semibold text-[#484455] dark:text-[#A39BAC] hover:bg-gray-100 dark:hover:bg-gray-800 transition cursor-pointer"
+                      className="h-9 px-3.5 rounded-xl text-[13px] font-medium text-[#5E586B] dark:text-[#B4ACC2] hover:bg-black/[0.04] dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
                     >
                       Cancel
                     </button>
@@ -234,9 +193,9 @@ export const TrashView: React.FC<TrashViewProps> = ({
                         onEmptyTrash();
                         setConfirmEmptyOpen(false);
                       }}
-                      className="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold shadow-md transition cursor-pointer"
+                      className="h-9 px-4 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-[13px] font-semibold transition-colors cursor-pointer active:scale-[0.98]"
                     >
-                      Yes, Empty All
+                      Empty Trash
                     </button>
                   </div>
                 </motion.div>
@@ -246,7 +205,7 @@ export const TrashView: React.FC<TrashViewProps> = ({
           document.body
         )}
 
-      {/* Confirmation Modal for Single Permanent Delete */}
+      {/* Confirmation Modal: Delete Single Note */}
       {typeof document !== 'undefined' &&
         createPortal(
           <AnimatePresence>
@@ -256,8 +215,8 @@ export const TrashView: React.FC<TrashViewProps> = ({
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
-                transition={{ duration: 0.15 }}
-                className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
+                transition={{ duration: 0.14 }}
+                className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-[#14101A]/45 dark:bg-black/65 backdrop-blur-sm"
                 onClick={(e) => {
                   if (e.target === e.currentTarget) {
                     e.stopPropagation();
@@ -268,30 +227,30 @@ export const TrashView: React.FC<TrashViewProps> = ({
                 <motion.div
                   key="confirm-single-delete-card"
                   data-testid="trash-confirm-delete-modal"
-                  initial={{ scale: 0.92, opacity: 0, y: 12 }}
+                  initial={{ scale: 0.96, opacity: 0, y: 8 }}
                   animate={{ scale: 1, opacity: 1, y: 0 }}
-                  exit={{ scale: 0.92, opacity: 0, y: 0 }}
-                  transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+                  exit={{ scale: 0.96, opacity: 0, y: 6 }}
+                  transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
                   onClick={(e) => e.stopPropagation()}
-                  className="p-6 rounded-3xl max-w-sm w-full border border-rose-200 dark:border-rose-900/60 shadow-2xl bg-white dark:bg-[#1B1524] text-center relative z-10"
+                  className="w-full max-w-[330px] rounded-[20px] bg-white dark:bg-[#1C1921] border border-black/[0.08] dark:border-white/[0.09] shadow-xl overflow-hidden"
                 >
-                  <div className="w-12 h-12 rounded-2xl bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 mx-auto mb-4 flex items-center justify-center border border-rose-300 dark:border-rose-800">
-                    <Trash2 className="w-6 h-6" />
+                  <div className="px-5 pt-5 pb-4">
+                    <h3 className="text-[16px] font-semibold text-[#1E1A24] dark:text-[#F5F1FA]">
+                      Delete permanently?
+                    </h3>
+                    <p className="mt-1.5 text-[13px] leading-relaxed text-[#6E687B] dark:text-[#A39BAC] break-words">
+                      &ldquo;{itemToDeleteConfirm.title || 'Untitled Note'}&rdquo; will be removed from this device and cannot be restored.
+                    </p>
                   </div>
-                  <h3 className="text-base font-bold text-[#1E1926] dark:text-[#F3EFF8] mb-1">
-                    Permanently delete note?
-                  </h3>
-                  <p className="text-xs text-[#797487] dark:text-[#A39BAC] mb-5 leading-relaxed">
-                    Are you sure you want to permanently delete this note from local storage? This action cannot be undone.
-                  </p>
-                  <div className="flex gap-2">
+                  <div className="h-px bg-black/[0.07] dark:bg-white/[0.08]" />
+                  <div className="px-4 py-3 flex items-center justify-end gap-2">
                     <button
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
                         setItemToDeleteConfirm(null);
                       }}
-                      className="flex-1 py-2.5 rounded-xl border border-gray-200 dark:border-gray-700 text-xs font-semibold text-[#484455] dark:text-[#A39BAC] hover:bg-gray-100 dark:hover:bg-gray-800 transition cursor-pointer"
+                      className="h-9 px-3.5 rounded-xl text-[13px] font-medium text-[#5E586B] dark:text-[#B4ACC2] hover:bg-black/[0.04] dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
                     >
                       Cancel
                     </button>
@@ -300,13 +259,13 @@ export const TrashView: React.FC<TrashViewProps> = ({
                       data-testid="trash-confirm-delete-yes-btn"
                       onClick={(e) => {
                         e.stopPropagation();
-                        const id = itemToDeleteConfirm;
+                        const id = itemToDeleteConfirm.id;
                         onPermanentDelete(id);
                         setItemToDeleteConfirm(null);
                       }}
-                      className="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold shadow-md transition cursor-pointer"
+                      className="h-9 px-4 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-[13px] font-semibold transition-colors cursor-pointer active:scale-[0.98]"
                     >
-                      Yes, Delete
+                      Delete
                     </button>
                   </div>
                 </motion.div>
@@ -316,36 +275,47 @@ export const TrashView: React.FC<TrashViewProps> = ({
           document.body
         )}
 
-      {/* Trashed Items List */}
+      {/* Trashed Items List / Empty State */}
       {filteredNotes.length === 0 ? (
-        <div className="glass-panel p-12 rounded-3xl text-center border border-white/60 dark:border-white/10">
-          <div className="w-16 h-16 rounded-full bg-[#F4EBFF] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD] mx-auto mb-4 flex items-center justify-center">
-            <Trash2 className="w-8 h-8 opacity-70" />
+        <div
+          className={`text-center flex flex-col items-center justify-center ${
+            compactLandscape ? 'py-10' : 'py-20'
+          }`}
+        >
+          <div className="w-12 h-12 rounded-2xl bg-black/[0.04] dark:bg-white/[0.05] text-[#797487] dark:text-[#9D95AB] flex items-center justify-center mb-3.5">
+            <Trash2 className="w-5 h-5 stroke-[1.7]" />
           </div>
-          <h3 className="text-base font-bold text-[#1E1926] dark:text-[#F3EFF8] mb-1">
-            {trashedNotes.length === 0 ? 'Trash is empty' : 'No matching notes found'}
+          <h3 className="text-[15px] font-semibold text-[#1E1A24] dark:text-[#F5F1FA] mb-1">
+            {trashedNotes.length === 0 ? 'Trash is empty' : 'No matching notes'}
           </h3>
-          <p className="text-xs text-[#797487] dark:text-[#A39BAC] max-w-sm mx-auto">
+          <p className="text-xs text-[#797487] dark:text-[#9D95AB] max-w-[260px] leading-relaxed">
             {trashedNotes.length === 0
-              ? 'When you delete a note from your vault, it moves here first so you can restore it or permanently wipe it.'
-              : 'Try clearing your search query to see all items in the trash.'}
+              ? 'Deleted notes appear here so you can restore them or remove them for good.'
+              : 'Try a different search term or clear the filter.'}
           </p>
+          {trashedNotes.length > 0 && query.trim() && (
+            <button
+              type="button"
+              onClick={() => setQuery('')}
+              className="mt-4 h-8 px-3.5 rounded-xl bg-black/[0.05] dark:bg-white/[0.07] hover:bg-black/[0.08] dark:hover:bg-white/[0.11] text-xs font-medium text-[#1E1A24] dark:text-[#F5F1FA] transition-colors cursor-pointer"
+            >
+              Clear search
+            </button>
+          )}
         </div>
       ) : (
         <div
-          className={`w-full grid gap-2.5 sm:gap-4 items-start ${
+          className={`w-full grid items-stretch ${
             effectiveGridView
-              ? 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4'
-              : 'grid-cols-1 max-w-3xl mx-auto'
+              ? 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-3.5'
+              : 'grid-cols-1 max-w-2xl mx-auto gap-2.5'
           }`}
         >
           {filteredNotes.map((note) => {
-            const formattedDate = new Intl.DateTimeFormat('en-US', {
-              month: 'short',
-              day: 'numeric',
-              hour: '2-digit',
-              minute: '2-digit',
-            }).format(note.deletedAt || note.updatedAt);
+            const deletedDate = formatDeletedTimestamp(note.deletedAt || note.updatedAt);
+            const previewText = note.content ? getPlainTextPreview(note.content) : '';
+            const hasChecklist = Boolean(note.checklist && note.checklist.length > 0);
+            const metaTags = note.tags && note.tags.length > 0 ? note.tags.slice(0, 2) : [];
 
             return (
               <div
@@ -360,103 +330,124 @@ export const TrashView: React.FC<TrashViewProps> = ({
                     onSelectNote?.(note);
                   }
                 }}
-                className={`w-full glass-card rounded-2xl sm:rounded-3xl p-4 sm:p-5 flex flex-col justify-between border border-[#EADBFC]/80 dark:border-[#322742]/80 bg-white/70 dark:bg-[#1A1423]/70 hover:border-[#D6BBFB] dark:hover:border-[#5925DC]/60 hover:shadow-md transition-colors cursor-pointer relative group ${
-                  !effectiveGridView ? 'col-span-full' : ''
-                }`}
+                className="w-full min-w-0 overflow-hidden rounded-2xl p-3.5 sm:p-4 flex flex-col justify-between bg-white dark:bg-[#1C1921] border border-black/[0.07] dark:border-white/[0.08] hover:border-black/[0.14] dark:hover:border-white/[0.16] transition-colors cursor-pointer text-left"
               >
-                <div>
-                  <div className="flex items-start justify-between gap-2 mb-2">
-                    <h4 className="font-bold text-sm sm:text-base text-[#1E1926] dark:text-[#F3EFF8] line-clamp-1">
-                      {note.title || 'Untitled Note'}
-                    </h4>
-                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-800 shrink-0">
-                      In Trash
-                    </span>
+                <div className="min-w-0">
+                  {/* Title: full card width, no competing "In Trash" pill */}
+                  <h4
+                    className={`font-semibold text-[#1E1A24] dark:text-[#F5F1FA] leading-snug break-words ${
+                      effectiveGridView
+                        ? 'text-[13.5px] sm:text-[14.5px] line-clamp-2'
+                        : 'text-[15px] line-clamp-1'
+                    }`}
+                  >
+                    {note.title || 'Untitled Note'}
+                  </h4>
+
+                  {/* Quiet unboxed metadata line */}
+                  <div className="mt-1 flex items-center gap-1.5 text-[11px] text-[#797487] dark:text-[#9D95AB] min-w-0 truncate tabular-nums">
+                    <span className="shrink-0">Deleted {deletedDate}</span>
+                    {metaTags.length > 0 && (
+                      <span className={effectiveGridView ? 'hidden sm:inline truncate' : 'inline truncate'}>
+                        <span aria-hidden="true" className="opacity-60 mr-1.5">
+                          ·
+                        </span>
+                        {metaTags.map((t) => `#${t}`).join(' ')}
+                      </span>
+                    )}
                   </div>
 
-                  {note.content && (
-                    <p className="text-xs text-[#484455] dark:text-[#A39BAC] line-clamp-3 mb-3 leading-relaxed">
-                      {getPlainTextPreview(note.content)}
+                  {/* Body preview */}
+                  {previewText && (
+                    <p
+                      className={`mt-2.5 text-[12px] text-[#565163] dark:text-[#ABA3BA] leading-relaxed break-words ${
+                        effectiveGridView ? 'line-clamp-3' : 'line-clamp-2'
+                      }`}
+                    >
+                      {previewText}
                     </p>
                   )}
 
-                  {/* Checklist preview if present */}
-                  {note.checklist && note.checklist.length > 0 && (
-                    <div className="mb-3 space-y-1">
-                      {note.checklist.slice(0, 2).map((item) => (
+                  {/* Checklist preview */}
+                  {hasChecklist && (
+                    <div className="mt-2.5 space-y-1">
+                      {note.checklist!.slice(0, 2).map((item) => (
                         <div
                           key={item.id}
-                          className="flex items-center gap-1.5 text-[11px] text-[#797487] dark:text-[#A39BAC]"
+                          className="flex items-center gap-1.5 text-[11.5px] text-[#6E687B] dark:text-[#A39BAC] min-w-0"
                         >
-                          <CheckCircle2
-                            className={`w-3 h-3 ${
-                              item.completed ? 'text-[#5925DC] dark:text-[#C296FD]' : 'opacity-40'
+                          <span
+                            className={`w-3.5 h-3.5 rounded-[4px] border shrink-0 flex items-center justify-center ${
+                              item.completed
+                                ? 'bg-[#5925DC]/15 border-[#5925DC]/40 text-[#5925DC] dark:bg-[#B48BFF]/20 dark:border-[#B48BFF]/40 dark:text-[#D2B6FF]'
+                                : 'border-black/[0.18] dark:border-white/[0.2]'
                             }`}
-                          />
-                          <span className={item.completed ? 'line-through opacity-70' : ''}>
+                          >
+                            {item.completed && <Check className="w-2.5 h-2.5 stroke-[2.6]" />}
+                          </span>
+                          <span
+                            className={`truncate ${
+                              item.completed ? 'line-through opacity-65' : ''
+                            }`}
+                          >
                             {item.text}
                           </span>
                         </div>
                       ))}
-                      {note.checklist.length > 2 && (
-                        <span className="text-[10px] text-[#797487] dark:text-[#A39BAC]">
-                          +{note.checklist.length - 2} more checklist items
-                        </span>
+                      {note.checklist!.length > 2 && (
+                        <p className="text-[11px] text-[#797487] dark:text-[#9D95AB]">
+                          +{note.checklist!.length - 2} more
+                        </p>
                       )}
-                    </div>
-                  )}
-
-                  {/* Tags */}
-                  {note.tags && note.tags.length > 0 && (
-                    <div className="flex flex-wrap gap-1 mb-3">
-                      {note.tags.map((t) => (
-                        <span
-                          key={t}
-                          className="text-[9px] font-medium px-1.5 py-0.5 rounded bg-[#FAF8FB] dark:bg-[#120E17] text-[#484455] dark:text-[#A39BAC] border border-[#EADBFC]/60 dark:border-[#322742]"
-                        >
-                          #{t}
-                        </span>
-                      ))}
                     </div>
                   )}
                 </div>
 
-                {/* Bottom Row: Actions & Meta */}
-                <div className="pt-3 border-t border-[#EADBFC]/60 dark:border-[#322742]/60 mt-2 flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1 text-[10px] text-[#797487] dark:text-[#A39BAC]">
-                    <Calendar className="w-3 h-3" />
-                    <span>Deleted {formattedDate}</span>
-                  </div>
+                {/* Balanced action row: fits cleanly inside narrow 2-column mobile cards */}
+                <div className="mt-3.5 pt-2.5 border-t border-black/[0.06] dark:border-white/[0.07] flex items-center gap-1.5 min-w-0">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onRestoreNote(note.id);
+                    }}
+                    className={`${
+                      effectiveGridView ? 'flex-1 min-w-0 justify-center' : 'px-3'
+                    } h-8 inline-flex items-center gap-1.5 rounded-lg bg-[#5925DC]/[0.09] hover:bg-[#5925DC]/[0.15] dark:bg-[#B48BFF]/[0.14] dark:hover:bg-[#B48BFF]/[0.22] text-[#4C1FC0] dark:text-[#D8C2FF] font-semibold text-[11.5px] transition-colors cursor-pointer active:scale-[0.97] whitespace-nowrap`}
+                    title="Restore note"
+                  >
+                    <RotateCcw className="w-3 h-3 shrink-0" />
+                    <span className="truncate">Restore</span>
+                  </button>
 
-                  <div className="flex items-center gap-1.5">
-                    {/* Restore Button */}
+                  {effectiveGridView ? (
                     <button
                       type="button"
+                      aria-label={`Delete ${note.title || 'Untitled Note'} permanently`}
                       onClick={(e) => {
                         e.stopPropagation();
-                        onRestoreNote(note.id);
+                        setItemToDeleteConfirm(note);
                       }}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#F4EBFF] hover:bg-[#EADBFC] dark:bg-[#2B1E3E] dark:hover:bg-[#3B2956] text-[#5925DC] dark:text-[#C296FD] font-semibold text-[11px] border border-[#EADBFC] dark:border-[#4B3766] transition cursor-pointer active:scale-95"
-                      title="Restore note to vault"
-                    >
-                      <RotateCcw className="w-3 h-3" />
-                      <span>Restore</span>
-                    </button>
-
-                    {/* Permanent Delete Button */}
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setItemToDeleteConfirm(note.id);
-                      }}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-900/50 text-rose-600 dark:text-rose-400 font-semibold text-[11px] border border-rose-200 dark:border-rose-800 transition cursor-pointer active:scale-95"
+                      className="w-8 h-8 shrink-0 inline-flex items-center justify-center rounded-lg bg-rose-500/[0.09] hover:bg-rose-500/[0.16] dark:bg-rose-400/[0.11] dark:hover:bg-rose-400/[0.19] text-rose-600 dark:text-rose-400 transition-colors cursor-pointer active:scale-[0.97]"
                       title="Delete permanently"
                     >
-                      <Trash2 className="w-3 h-3" />
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      aria-label={`Delete ${note.title || 'Untitled Note'} permanently`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setItemToDeleteConfirm(note);
+                      }}
+                      className="h-8 px-3 shrink-0 inline-flex items-center gap-1.5 rounded-lg bg-rose-500/[0.09] hover:bg-rose-500/[0.16] dark:bg-rose-400/[0.11] dark:hover:bg-rose-400/[0.19] text-rose-600 dark:text-rose-400 font-semibold text-[11.5px] transition-colors cursor-pointer active:scale-[0.97] whitespace-nowrap"
+                      title="Delete permanently"
+                    >
+                      <Trash2 className="w-3 h-3 shrink-0" />
                       <span>Delete</span>
                     </button>
-                  </div>
+                  )}
                 </div>
               </div>
             );

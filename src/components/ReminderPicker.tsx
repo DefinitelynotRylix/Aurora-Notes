@@ -1,8 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { Bell, Calendar, Clock, Repeat, Trash2, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import {
   REMINDER_REPEAT_OPTIONS,
+  ReminderPresetId,
   ReminderRepeat,
+  computeReminderPresetTime,
   normalizeReminderAt,
   normalizeReminderRepeat,
   parseDateTimeInputValues,
@@ -15,6 +17,12 @@ interface ReminderPickerProps {
   onSave: (reminderAt: number | null, reminderRepeat: ReminderRepeat) => void;
   onClose: () => void;
 }
+
+const QUICK_PRESETS: readonly { id: ReminderPresetId; label: string }[] = [
+  { id: 'later_today', label: 'Later' },
+  { id: 'tomorrow_morning', label: 'Tomorrow' },
+  { id: 'next_week', label: 'Next week' },
+] as const;
 
 function getDefaultReminderTimestamp(): number {
   const now = new Date();
@@ -33,6 +41,7 @@ export const ReminderPicker: React.FC<ReminderPickerProps> = ({
   const [dateValue, setDateValue] = useState(initialValues.date);
   const [timeValue, setTimeValue] = useState(initialValues.time);
   const [repeat, setRepeat] = useState<ReminderRepeat>(normalizeReminderRepeat(reminderRepeat));
+  const [activePreset, setActivePreset] = useState<ReminderPresetId | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
@@ -45,6 +54,15 @@ export const ReminderPicker: React.FC<ReminderPickerProps> = ({
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
   }, [onClose]);
+
+  const applyPreset = (preset: ReminderPresetId) => {
+    const nextTs = computeReminderPresetTime(preset);
+    const nextValues = toDateTimeInputValues(nextTs);
+    setDateValue(nextValues.date);
+    setTimeValue(nextValues.time);
+    setActivePreset(preset);
+    setErrorMsg(null);
+  };
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
@@ -59,7 +77,7 @@ export const ReminderPicker: React.FC<ReminderPickerProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/50 backdrop-blur-xs"
+      className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/55 backdrop-blur-xs"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
@@ -68,67 +86,84 @@ export const ReminderPicker: React.FC<ReminderPickerProps> = ({
       <form
         onSubmit={handleSave}
         onClick={(e) => e.stopPropagation()}
-        className="w-full sm:max-w-sm rounded-t-3xl sm:rounded-2xl bg-white dark:bg-[#1B1524] border border-[#EADBFC] dark:border-[#322742] shadow-[0_24px_60px_rgba(30,10,70,0.28)] p-5 space-y-4"
+        className="w-full sm:max-w-[360px] rounded-t-[24px] sm:rounded-[20px] bg-white dark:bg-[#1C1921] border border-[#1E1A24]/10 dark:border-white/10 shadow-[0_20px_50px_-12px_rgba(30,26,36,0.28)] dark:shadow-[0_24px_60px_-12px_rgba(0,0,0,0.72)] p-5 space-y-4"
       >
+        {/* Clean Header */}
         <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-[#1E1A24] dark:text-[#F7EEFC]">
-            <Bell className="w-4 h-4 text-[#5925DC] dark:text-[#C296FD]" />
-            <h3 className="text-sm font-bold tracking-tight">Set reminder</h3>
-          </div>
+          <h3 className="text-[16px] font-semibold text-[#1E1A24] dark:text-[#F5EFFB] tracking-tight">
+            Reminder
+          </h3>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close reminder picker"
-            className="min-w-[36px] min-h-[36px] rounded-xl flex items-center justify-center text-[#797487] dark:text-[#A39BAC] hover:bg-[#FAF8FB] dark:hover:bg-[#120E17] cursor-pointer"
+            className="w-8 h-8 rounded-lg flex items-center justify-center text-[#6E677D] dark:text-[#A196B4] hover:bg-[#1E1A24]/[0.06] dark:hover:bg-white/[0.08] hover:text-[#1E1A24] dark:hover:text-[#F5EFFB] transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Date & Time inputs */}
+        {/* 1-Tap Quick Presets */}
+        <div className="grid grid-cols-3 gap-1.5">
+          {QUICK_PRESETS.map((preset) => {
+            const isSelected = activePreset === preset.id;
+            return (
+              <button
+                key={preset.id}
+                type="button"
+                aria-pressed={isSelected}
+                onClick={() => applyPreset(preset.id)}
+                className={`min-h-[38px] px-2.5 rounded-[12px] text-[12px] font-semibold transition-all whitespace-nowrap cursor-pointer active:scale-[0.98] ${
+                  isSelected
+                    ? 'bg-[#5925DC]/12 dark:bg-[#7C4DFF]/22 text-[#5925DC] dark:text-[#D5BCFF]'
+                    : 'bg-[#1E1A24]/[0.045] hover:bg-[#1E1A24]/[0.08] dark:bg-white/[0.055] dark:hover:bg-white/[0.1] text-[#1E1A24]/85 dark:text-[#F5EFFB]/85'
+                }`}
+              >
+                {preset.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Date & Time Tonal Inputs */}
         <div className="grid grid-cols-2 gap-2.5">
-          <label className="flex flex-col gap-1 text-[11px] font-semibold text-[#484455] dark:text-[#A39BAC]">
-            <span className="flex items-center gap-1">
-              <Calendar className="w-3 h-3 text-[#5925DC] dark:text-[#C296FD]" />
-              Date
-            </span>
+          <label className="flex flex-col gap-1.5 text-[11.5px] font-medium text-[#6E677D] dark:text-[#A196B4]">
+            <span>Date</span>
             <input
               type="date"
               aria-label="Reminder date"
               value={dateValue}
               onChange={(e) => {
                 setDateValue(e.target.value);
+                setActivePreset(null);
                 setErrorMsg(null);
               }}
-              className="min-h-[42px] px-2.5 rounded-xl bg-[#FAF8FB] dark:bg-[#120E17] border border-[#EADBFC] dark:border-[#322742] text-xs font-medium text-[#1E1A24] dark:text-[#F7EEFC] [color-scheme:light] dark:[color-scheme:dark] focus:outline-none focus:ring-2 focus:ring-[#5925DC]/40 tabular-nums"
+              className="min-h-[42px] px-3 rounded-[12px] bg-[#1E1A24]/[0.045] dark:bg-white/[0.055] text-[12.5px] font-medium text-[#1E1A24] dark:text-[#F5EFFB] [color-scheme:light] dark:[color-scheme:dark] focus:outline-none focus:ring-2 focus:ring-[#5925DC]/35 dark:focus:ring-[#7C4DFF]/45 tabular-nums"
             />
           </label>
 
-          <label className="flex flex-col gap-1 text-[11px] font-semibold text-[#484455] dark:text-[#A39BAC]">
-            <span className="flex items-center gap-1">
-              <Clock className="w-3 h-3 text-[#5925DC] dark:text-[#C296FD]" />
-              Time
-            </span>
+          <label className="flex flex-col gap-1.5 text-[11.5px] font-medium text-[#6E677D] dark:text-[#A196B4]">
+            <span>Time</span>
             <input
               type="time"
               aria-label="Reminder time"
               value={timeValue}
               onChange={(e) => {
                 setTimeValue(e.target.value);
+                setActivePreset(null);
                 setErrorMsg(null);
               }}
-              className="min-h-[42px] px-2.5 rounded-xl bg-[#FAF8FB] dark:bg-[#120E17] border border-[#EADBFC] dark:border-[#322742] text-xs font-medium text-[#1E1A24] dark:text-[#F7EEFC] [color-scheme:light] dark:[color-scheme:dark] focus:outline-none focus:ring-2 focus:ring-[#5925DC]/40 tabular-nums"
+              className="min-h-[42px] px-3 rounded-[12px] bg-[#1E1A24]/[0.045] dark:bg-white/[0.055] text-[12.5px] font-medium text-[#1E1A24] dark:text-[#F5EFFB] [color-scheme:light] dark:[color-scheme:dark] focus:outline-none focus:ring-2 focus:ring-[#5925DC]/35 dark:focus:ring-[#7C4DFF]/45 tabular-nums"
             />
           </label>
         </div>
 
-        {/* Repeat selector */}
+        {/* Segmented Repeat Selector */}
         <div className="space-y-1.5">
-          <div className="flex items-center gap-1 text-[11px] font-semibold text-[#484455] dark:text-[#A39BAC]">
-            <Repeat className="w-3 h-3 text-[#5925DC] dark:text-[#C296FD]" />
-            <span>Repeat</span>
+          <div className="text-[11.5px] font-medium text-[#6E677D] dark:text-[#A196B4]">
+            Repeat
           </div>
-          <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-[#FAF8FB] dark:bg-[#120E17] border border-[#EADBFC] dark:border-[#322742]">
+          <div className="grid grid-cols-4 gap-1 p-1 rounded-[12px] bg-[#1E1A24]/[0.045] dark:bg-white/[0.055]">
             {REMINDER_REPEAT_OPTIONS.map((opt) => {
               const active = repeat === opt.id;
               return (
@@ -137,10 +172,10 @@ export const ReminderPicker: React.FC<ReminderPickerProps> = ({
                   type="button"
                   aria-pressed={active}
                   onClick={() => setRepeat(opt.id)}
-                  className={`min-h-[34px] px-2 rounded-lg text-[11px] font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                  className={`min-h-[34px] px-1.5 rounded-[9px] text-[11.5px] font-semibold transition-all whitespace-nowrap cursor-pointer ${
                     active
-                      ? 'bg-[#5925DC] dark:bg-[#9D5AF5] text-white shadow-xs'
-                      : 'text-[#484455] dark:text-[#A39BAC] hover:text-[#1E1A24] dark:hover:text-[#F7EEFC]'
+                      ? 'bg-white dark:bg-[#2C2636] text-[#1E1A24] dark:text-[#F5EFFB] shadow-xs'
+                      : 'text-[#6E677D] dark:text-[#A196B4] hover:text-[#1E1A24] dark:hover:text-[#F5EFFB]'
                   }`}
                 >
                   {opt.shortLabel}
@@ -151,11 +186,12 @@ export const ReminderPicker: React.FC<ReminderPickerProps> = ({
         </div>
 
         {errorMsg && (
-          <p role="alert" className="text-[11px] font-medium text-rose-600 dark:text-rose-400">
+          <p role="alert" className="text-[11.5px] font-medium text-rose-600 dark:text-rose-400">
             {errorMsg}
           </p>
         )}
 
+        {/* Clean Footer */}
         <div className="flex items-center justify-between gap-2 pt-1">
           {initialAt !== null ? (
             <button
@@ -164,10 +200,9 @@ export const ReminderPicker: React.FC<ReminderPickerProps> = ({
                 onSave(null, 'none');
                 onClose();
               }}
-              className="min-h-[42px] px-3 rounded-xl text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 flex items-center gap-1.5 cursor-pointer"
+              className="min-h-[40px] px-3 rounded-[10px] text-[12.5px] font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
             >
-              <Trash2 className="w-3.5 h-3.5" />
-              <span>Clear</span>
+              Clear
             </button>
           ) : (
             <span />
@@ -177,15 +212,15 @@ export const ReminderPicker: React.FC<ReminderPickerProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="min-h-[42px] px-3.5 rounded-xl text-xs font-semibold text-[#484455] dark:text-[#A39BAC] border border-[#EADBFC] dark:border-[#322742] hover:bg-[#FAF8FB] dark:hover:bg-[#120E17] cursor-pointer"
+              className="min-h-[40px] px-3.5 rounded-[10px] text-[12.5px] font-semibold text-[#6E677D] dark:text-[#A196B4] hover:bg-[#1E1A24]/[0.05] dark:hover:bg-white/[0.07] transition-colors cursor-pointer"
             >
               Cancel
             </button>
             <button
               type="submit"
-              className="min-h-[42px] px-4 rounded-xl text-xs font-semibold text-white bg-[#5925DC] dark:bg-[#9D5AF5] hover:opacity-95 shadow-sm cursor-pointer"
+              className="min-h-[40px] px-4 rounded-[12px] text-[12.5px] font-semibold text-white bg-[#5925DC] dark:bg-[#7C4DFF] hover:brightness-105 active:scale-[0.98] transition-all cursor-pointer"
             >
-              Save reminder
+              Save
             </button>
           </div>
         </div>

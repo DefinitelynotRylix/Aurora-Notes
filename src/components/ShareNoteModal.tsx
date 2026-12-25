@@ -775,106 +775,113 @@ export const ShareNoteModal: React.FC<ShareNoteModalProps> = ({ notes, onClose }
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-fade-in"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/55 backdrop-blur-xs animate-fade-in"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md max-h-[calc(100vh-24px)] overflow-y-auto rounded-3xl bg-white dark:bg-[#1B1524] border border-[#EADBFC] dark:border-[#322742] shadow-[0_24px_60px_rgba(0,0,0,0.4)] p-4 sm:p-5 space-y-3.5 sm:space-y-4"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Share note"
+        className="w-full max-w-md max-h-[calc(100vh-24px)] overflow-y-auto rounded-[20px] bg-white dark:bg-[#1C1921] border border-[#1E1A24]/10 dark:border-white/10 shadow-[0_20px_50px_-12px_rgba(30,26,36,0.28)] dark:shadow-[0_24px_60px_-12px_rgba(0,0,0,0.72)] p-5 space-y-4"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
         <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5 min-w-0 flex-1">
-            <div className="w-9 h-9 shrink-0 rounded-xl bg-[#F4EBFF] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD] flex items-center justify-center">
-              <Share2 className="w-4 h-4" />
-            </div>
-            <h3 className="text-sm sm:text-base font-bold text-[#1E1A24] dark:text-[#F7EEFC] truncate">
-              Share & Export Note
-            </h3>
-          </div>
-
+          <h3 className="text-[16px] font-semibold text-[#1E1A24] dark:text-[#F5EFFB] tracking-tight truncate">
+            Share note
+          </h3>
           <button
             type="button"
             data-testid="share-modal-close-btn"
             aria-label="Close share modal"
             onClick={onClose}
-            className="w-8 h-8 shrink-0 rounded-xl bg-[#FAF8FB] dark:bg-[#120E17] border border-[#EADBFC] dark:border-[#322742] text-[#797487] dark:text-[#A39BAC] hover:text-[#1E1A24] dark:hover:text-white flex items-center justify-center cursor-pointer"
+            className="w-8 h-8 shrink-0 rounded-lg text-[#6E677D] dark:text-[#A196B4] hover:bg-[#1E1A24]/[0.06] dark:hover:bg-white/[0.08] hover:text-[#1E1A24] dark:hover:text-[#F5EFFB] flex items-center justify-center transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Format Selection: Markdown (.md) vs Note Image (.png) */}
-        <div className="space-y-1.5">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-[#5925DC] dark:text-[#C296FD]">
-            {isPngOnlyNote ? 'Export Format (.PNG)' : 'Export Format'}
-          </span>
-          <div className={`grid gap-2.5 ${isPngOnlyNote ? 'grid-cols-1' : 'grid-cols-2'}`}>
+        {/* Segmented Format Switcher */}
+        {!isPngOnlyNote ? (
+          <div
+            role="radiogroup"
+            aria-label="Export format"
+            className="grid grid-cols-2 gap-1 p-1 rounded-[14px] bg-[#1E1A24]/[0.045] dark:bg-white/[0.055]"
+          >
             {allowedFormats.includes('md') && (
               <button
                 type="button"
+                role="radio"
+                aria-checked={format === 'md'}
                 data-testid="share-format-md"
                 onClick={() => setFormat('md')}
-                className={`p-3 rounded-2xl border text-left transition-all cursor-pointer flex items-center justify-between gap-2 ${
+                className={`min-h-[38px] px-3 rounded-[10px] text-[12.5px] font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                   format === 'md'
-                    ? 'bg-[#F4EBFF] dark:bg-[#2B1E3E] border-[#5925DC] dark:border-[#9D5AF5] text-[#5925DC] dark:text-[#C296FD]'
-                    : 'bg-[#FAF8FB] dark:bg-[#120E17] border-[#EADBFC] dark:border-[#322742] text-[#484455] dark:text-[#A39BAC]'
+                    ? 'bg-white dark:bg-[#2C2636] text-[#1E1A24] dark:text-[#F5EFFB] shadow-xs'
+                    : 'text-[#6E677D] dark:text-[#A196B4] hover:text-[#1E1A24] dark:hover:text-[#F5EFFB]'
                 }`}
               >
-                <span className="text-xs font-bold truncate">Markdown (.md)</span>
-                {format === 'md' && <Check className="w-4 h-4 shrink-0" />}
+                <FileText className="w-3.5 h-3.5 shrink-0" />
+                <span>Markdown</span>
               </button>
             )}
-
+            <button
+              type="button"
+              role="radio"
+              aria-checked={format === 'png'}
+              data-testid="share-format-png"
+              onClick={() => setFormat('png')}
+              className={`min-h-[38px] px-3 rounded-[10px] text-[12.5px] font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                format === 'png'
+                  ? 'bg-white dark:bg-[#2C2636] text-[#1E1A24] dark:text-[#F5EFFB] shadow-xs'
+                  : 'text-[#6E677D] dark:text-[#A196B4] hover:text-[#1E1A24] dark:hover:text-[#F5EFFB]'
+              }`}
+            >
+              <ImageIcon className="w-3.5 h-3.5 shrink-0" />
+              <span>Image</span>
+            </button>
+          </div>
+        ) : (
+          <div className="flex items-center justify-between gap-2 text-[12px] text-[#6E677D] dark:text-[#A196B4]">
+            <span>Handwritten notes export as PNG image</span>
             <button
               type="button"
               data-testid="share-format-png"
               onClick={() => setFormat('png')}
-              className={`p-3 rounded-2xl border text-left transition-all cursor-pointer flex items-center justify-between gap-2 ${
-                format === 'png'
-                  ? 'bg-[#F4EBFF] dark:bg-[#2B1E3E] border-[#5925DC] dark:border-[#9D5AF5] text-[#5925DC] dark:text-[#C296FD]'
-                  : 'bg-[#FAF8FB] dark:bg-[#120E17] border-[#EADBFC] dark:border-[#322742] text-[#484455] dark:text-[#A39BAC]'
-              }`}
-            >
-              <span className="text-xs font-bold truncate">Note Image (.png)</span>
-              {format === 'png' && <Check className="w-4 h-4 shrink-0" />}
-            </button>
+              className="hidden"
+              aria-hidden="true"
+            />
           </div>
-        </div>
+        )}
 
-        {/* File Preview */}
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between gap-2 text-xs">
-            <span className="font-semibold text-[#1E1A24] dark:text-[#F7EEFC] flex items-center gap-1.5 truncate min-w-0">
-              {format === 'png' ? (
-                <ImageIcon className="w-3.5 h-3.5 shrink-0 text-[#5925DC] dark:text-[#C296FD]" />
-              ) : (
-                <FileText className="w-3.5 h-3.5 shrink-0 text-[#5925DC] dark:text-[#C296FD]" />
-              )}
-              <span className="truncate">{suggestedFileName}</span>
+        {/* File Meta & Borderless Tonal Preview */}
+        <div className="space-y-2">
+          <div className="flex items-center justify-between gap-2 text-[11.5px] px-0.5">
+            <span className="font-medium text-[#6E677D] dark:text-[#A196B4] truncate min-w-0">
+              {suggestedFileName}
             </span>
             {format !== 'png' && (
-              <span className="text-[10px] text-[#797487] dark:text-[#A39BAC] shrink-0">
-                {`${formattedPreview.length} chars`}
+              <span className="text-[11px] text-[#6E677D]/80 dark:text-[#A196B4]/80 tabular-nums shrink-0">
+                {formattedPreview.length} chars
               </span>
             )}
           </div>
 
-          <div className="p-3 rounded-2xl bg-[#FAF8FB] dark:bg-[#120E17] border border-[#EADBFC] dark:border-[#322742] max-h-52 overflow-y-auto space-y-2.5">
+          <div className="p-3 rounded-[14px] bg-[#1E1A24]/[0.042] dark:bg-white/[0.05] max-h-52 overflow-y-auto">
             {format === 'png' ? (
               fullLengthImageDataUrl ? (
                 <img
                   src={fullLengthImageDataUrl}
                   alt="Note image preview"
-                  className="w-full rounded-xl border border-[#EADBFC] dark:border-[#322742] object-contain"
+                  className="w-full rounded-[10px] object-contain"
                 />
               ) : (
-                <div className="text-xs text-center py-6 text-[#797487] dark:text-[#A39BAC]">
-                  Rendering note image...
+                <div className="text-xs text-center py-8 text-[#6E677D] dark:text-[#A196B4]">
+                  Rendering preview...
                 </div>
               )
             ) : (
-              <pre className="text-[11px] font-mono text-[#484455] dark:text-[#A39BAC] whitespace-pre-wrap">
+              <pre className="text-[11.5px] leading-relaxed font-mono text-[#1E1A24]/85 dark:text-[#F5EFFB]/85 whitespace-pre-wrap">
                 {formattedPreview}
               </pre>
             )}
@@ -882,63 +889,67 @@ export const ShareNoteModal: React.FC<ShareNoteModalProps> = ({ notes, onClose }
         </div>
 
         {statusMessage && (
-          <div className="p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900 text-emerald-700 dark:text-emerald-300 text-xs font-medium text-center">
-            {statusMessage}
+          <div
+            role="status"
+            className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-[12px] bg-emerald-500/10 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[11.5px] font-medium text-center"
+          >
+            <Check className="w-3.5 h-3.5 shrink-0" />
+            <span>{statusMessage}</span>
           </div>
         )}
 
         {/* Action Buttons */}
         {format === 'png' ? (
-          <div className="space-y-2 pt-1">
+          <div className="grid grid-cols-2 gap-2 pt-0.5">
             <button
               type="button"
-              onClick={handleSaveNoteImageToGallery}
-              className="w-full py-2.5 px-4 rounded-2xl bg-gradient-to-r from-[#5925DC] to-[#9B51E0] dark:from-[#9D5AF5] dark:to-[#C296FD] text-white text-xs font-bold shadow-sm flex items-center justify-center gap-2 active:scale-95 transition-all cursor-pointer"
+              onClick={handleShareToAppsAndContacts}
+              className="min-h-[42px] px-4 rounded-[12px] bg-[#1E1A24]/[0.055] hover:bg-[#1E1A24]/[0.09] dark:bg-white/[0.07] dark:hover:bg-white/[0.11] text-[#1E1A24] dark:text-[#F5EFFB] text-[12.5px] font-semibold flex items-center justify-center gap-1.5 active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap"
             >
-              <Download className="w-4 h-4" />
-              <span>Save Note as Image to Android Gallery (.PNG)</span>
+              <Share2 className="w-3.5 h-3.5 shrink-0" />
+              <span>Share</span>
             </button>
 
             <button
               type="button"
-              onClick={handleShareToAppsAndContacts}
-              className="w-full py-2.5 px-3 rounded-2xl bg-[#F4EBFF] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD] border border-[#EADBFC] dark:border-[#322742] text-xs font-semibold flex items-center justify-center gap-1.5 active:scale-95 transition-all cursor-pointer"
+              onClick={handleSaveNoteImageToGallery}
+              className="min-h-[42px] px-4 rounded-[12px] bg-[#5925DC] dark:bg-[#7C4DFF] hover:brightness-105 text-white text-[12.5px] font-semibold flex items-center justify-center gap-1.5 active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap"
             >
-              <Share2 className="w-3.5 h-3.5" />
-              <span>Share Note Image to Apps & Contacts (PNG)</span>
+              <Download className="w-3.5 h-3.5 shrink-0" />
+              <span>Save image</span>
             </button>
           </div>
         ) : (
-          <div className="space-y-2 pt-1">
+          <div className="space-y-2 pt-0.5">
             <button
               type="button"
               onClick={handleShareToAppsAndContacts}
-              className="w-full py-2.5 px-4 rounded-2xl bg-gradient-to-r from-[#5925DC] to-[#9B51E0] dark:from-[#9D5AF5] dark:to-[#C296FD] text-white text-xs font-bold shadow-sm flex items-center justify-center gap-2 active:scale-95 transition-all cursor-pointer"
+              className="w-full min-h-[42px] px-4 rounded-[12px] bg-[#5925DC] dark:bg-[#7C4DFF] hover:brightness-105 text-white text-[12.5px] font-semibold flex items-center justify-center gap-1.5 active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap"
             >
-              <Share2 className="w-4 h-4" />
-              <span>Share Note Markdown (.MD)</span>
+              <Share2 className="w-3.5 h-3.5 shrink-0" />
+              <span>Share note</span>
             </button>
 
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
                 onClick={handleSaveToFolderPicker}
-                className="py-2.5 px-3 rounded-2xl bg-[#F4EBFF] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD] border border-[#EADBFC] dark:border-[#322742] text-xs font-semibold flex items-center justify-center gap-1.5 active:scale-95 transition-all cursor-pointer"
+                className="min-h-[40px] px-3 rounded-[12px] bg-[#1E1A24]/[0.055] hover:bg-[#1E1A24]/[0.09] dark:bg-white/[0.07] dark:hover:bg-white/[0.11] text-[#1E1A24] dark:text-[#F5EFFB] text-[12px] font-semibold flex items-center justify-center gap-1.5 active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap"
               >
-                <FolderOpen className="w-3.5 h-3.5" />
-                <span>Save to Folder</span>
+                <FolderOpen className="w-3.5 h-3.5 shrink-0" />
+                <span>Save file</span>
               </button>
 
               <button
                 type="button"
                 onClick={async () => {
                   await navigator.clipboard?.writeText(formattedExportMarkdown);
-                  setStatusMessage('Copied Markdown (.md) content to clipboard!');
+                  setStatusMessage('Copied Markdown to clipboard');
                 }}
-                className="py-2.5 px-3 rounded-2xl bg-[#FAF8FB] dark:bg-[#120E17] text-[#1E1A24] dark:text-[#F7EEFC] border border-[#EADBFC] dark:border-[#322742] text-xs font-semibold flex items-center justify-center gap-1.5 active:scale-95 transition-all cursor-pointer"
+                className="min-h-[40px] px-3 rounded-[12px] bg-[#1E1A24]/[0.055] hover:bg-[#1E1A24]/[0.09] dark:bg-white/[0.07] dark:hover:bg-white/[0.11] text-[#1E1A24] dark:text-[#F5EFFB] text-[12px] font-semibold flex items-center justify-center gap-1.5 active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap"
               >
-                <Copy className="w-3.5 h-3.5" />
-                <span>Copy Markdown</span>
+                <Copy className="w-3.5 h-3.5 shrink-0" />
+                <span>Copy</span>
               </button>
             </div>
           </div>

@@ -114,9 +114,10 @@ jobs:
           AURORA_KEYSTORE_PASS: ${{ secrets.AURORA_KEYSTORE_PASS || 'AuroraNotes2026!' }}
         run: ./gradlew assembleRelease --stacktrace
 
-      - name: Publish APK to GitHub Releases
+      - name: Generate SHA-256 Checksum & Optional GPG Signature
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          AURORA_GPG_PRIVATE_KEY: ${{ secrets.AURORA_GPG_PRIVATE_KEY }}
+          AURORA_GPG_PASSPHRASE: ${{ secrets.AURORA_GPG_PASSPHRASE }}
         run: |
           APK_DIR="app/build/outputs/apk/release"
           APK_PATH="$APK_DIR/Aurora Notes.apk"
@@ -127,6 +128,92 @@ jobs:
             fi
           fi
 
+          if [ ! -f "$APK_PATH" ]; then
+            echo "Error: Signed release APK not found in $APK_DIR"
+            ls -la "$APK_DIR" || true
+            exit 1
+          fi
+
+          # Always generate SHA-256 checksums for release integrity checks
+          (cd "$APK_DIR" && sha256sum "Aurora Notes.apk" > "SHA256SUMS.txt")
+          echo "Generated SHA256SUMS.txt:"
+          cat "$APK_DIR/SHA256SUMS.txt"
+
+          # Generate detached GPG signatures when AURORA_GPG_PRIVATE_KEY secret is configured
+          if [ -n "${AURORA_GPG_PRIVATE_KEY:-}" ]; then
+            TMP_GNUPG="$(mktemp -d)"
+            chmod 700 "$TMP_GNUPG"
+            trap 'rm -rf "$TMP_GNUPG"' EXIT
+
+            KEY_FILE="$TMP_GNUPG/signing-key.asc"
+            touch "$KEY_FILE"
+            chmod 600 "$KEY_FILE"
+            printf '%s\n' "$AURORA_GPG_PRIVATE_KEY" > "$KEY_FILE"
+
+            GNUPGHOME="$TMP_GNUPG" gpg --batch --yes --import "$KEY_FILE"
+            rm -f "$KEY_FILE"
+
+            GPG_FPR="$(GNUPGHOME="$TMP_GNUPG" gpg --batch --with-colons --list-secret-keys 2>/dev/null \
+              | awk -F: '$1 == "fpr" { print $10; exit }')"
+
+            if [ -z "$GPG_FPR" ]; then
+              echo "Error: Could not find a secret key fingerprint in AURORA_GPG_PRIVATE_KEY."
+              exit 1
+            fi
+
+            if [ -n "${AURORA_GPG_PASSPHRASE:-}" ]; then
+              PASS_FILE="$TMP_GNUPG/passphrase"
+              touch "$PASS_FILE"
+              chmod 600 "$PASS_FILE"
+              printf '%s' "$AURORA_GPG_PASSPHRASE" > "$PASS_FILE"
+
+              GNUPGHOME="$TMP_GNUPG" gpg --batch --yes --pinentry-mode loopback \
+                --passphrase-file "$PASS_FILE" \
+                --local-user "$GPG_FPR" \
+                --armor --detach-sign \
+                --output "$APK_DIR/Aurora Notes.apk.asc" "$APK_PATH"
+
+              GNUPGHOME="$TMP_GNUPG" gpg --batch --yes --pinentry-mode loopback \
+                --passphrase-file "$PASS_FILE" \
+                --local-user "$GPG_FPR" \
+                --armor --detach-sign \
+                --output "$APK_DIR/SHA256SUMS.txt.asc" "$APK_DIR/SHA256SUMS.txt"
+
+              rm -f "$PASS_FILE"
+            else
+              GNUPGHOME="$TMP_GNUPG" gpg --batch --yes \
+                --local-user "$GPG_FPR" \
+                --armor --detach-sign \
+                --output "$APK_DIR/Aurora Notes.apk.asc" "$APK_PATH"
+
+              GNUPGHOME="$TMP_GNUPG" gpg --batch --yes \
+                --local-user "$GPG_FPR" \
+                --armor --detach-sign \
+                --output "$APK_DIR/SHA256SUMS.txt.asc" "$APK_DIR/SHA256SUMS.txt"
+            fi
+
+            # Self-verify both detached signatures before publishing
+            GNUPGHOME="$TMP_GNUPG" gpg --batch --verify "$APK_DIR/Aurora Notes.apk.asc" "$APK_PATH"
+            GNUPGHOME="$TMP_GNUPG" gpg --batch --verify "$APK_DIR/SHA256SUMS.txt.asc" "$APK_DIR/SHA256SUMS.txt"
+
+            echo "AURORA_GPG_SIGNED=true" >> "$GITHUB_ENV"
+            echo "AURORA_GPG_FINGERPRINT=${GPG_FPR}" >> "$GITHUB_ENV"
+            echo "Signed release artifacts with GPG key fingerprint: ${GPG_FPR}"
+          else
+            echo "AURORA_GPG_SIGNED=false" >> "$GITHUB_ENV"
+            echo "Note: AURORA_GPG_PRIVATE_KEY secret is not configured; skipping detached GPG signature (SHA256SUMS.txt still published)."
+          fi
+
+      - name: Publish APK to GitHub Releases
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          APK_DIR="app/build/outputs/apk/release"
+          APK_PATH="$APK_DIR/Aurora Notes.apk"
+          CHECKSUM_PATH="$APK_DIR/SHA256SUMS.txt"
+          APK_SIG_PATH="$APK_DIR/Aurora Notes.apk.asc"
+          CHECKSUM_SIG_PATH="$APK_DIR/SHA256SUMS.txt.asc"
+
           VERSION_NAME="${AURORA_VERSION_NAME:-1.4.0}"
           VERSION_TAG="v${VERSION_NAME}"
 
@@ -136,11 +223,22 @@ jobs:
             exit 1
           fi
 
+          ASSETS=("$APK_PATH#Aurora Notes.apk")
+          if [ -f "$CHECKSUM_PATH" ]; then
+            ASSETS+=("$CHECKSUM_PATH#SHA256SUMS.txt")
+          fi
+          if [ -f "$APK_SIG_PATH" ]; then
+            ASSETS+=("$APK_SIG_PATH#Aurora Notes.apk.asc")
+          fi
+          if [ -f "$CHECKSUM_SIG_PATH" ]; then
+            ASSETS+=("$CHECKSUM_SIG_PATH#SHA256SUMS.txt.asc")
+          fi
+
           # 1. If triggered by creating/publishing a Release on GitHub UI
           if [ "${{ github.event_name }}" = "release" ]; then
             TARGET_TAG="${{ github.event.release.tag_name }}"
-            echo "Uploading Aurora Notes.apk to Release $TARGET_TAG..."
-            gh release upload "$TARGET_TAG" "$APK_PATH#Aurora Notes.apk" --clobber
+            echo "Uploading release assets to Release $TARGET_TAG..."
+            gh release upload "$TARGET_TAG" "${ASSETS[@]}" --clobber
             exit 0
           fi
 
@@ -148,11 +246,11 @@ jobs:
           if [[ "${{ github.ref }}" == refs/tags/* ]]; then
             TARGET_TAG="${GITHUB_REF#refs/tags/}"
             if gh release view "$TARGET_TAG" >/dev/null 2>&1; then
-              echo "Uploading Aurora Notes.apk to existing tag release $TARGET_TAG..."
-              gh release upload "$TARGET_TAG" "$APK_PATH#Aurora Notes.apk" --clobber
+              echo "Uploading release assets to existing tag release $TARGET_TAG..."
+              gh release upload "$TARGET_TAG" "${ASSETS[@]}" --clobber
             else
-              echo "Creating new GitHub Release $TARGET_TAG with Aurora Notes.apk..."
-              gh release create "$TARGET_TAG" "$APK_PATH#Aurora Notes.apk" \
+              echo "Creating new GitHub Release $TARGET_TAG with release assets..."
+              gh release create "$TARGET_TAG" "${ASSETS[@]}" \
                 --title "Aurora Notes $TARGET_TAG" \
                 --generate-notes
             fi
@@ -160,23 +258,50 @@ jobs:
           fi
 
           # 3. On push to main/master or manual workflow dispatch:
-          echo "Publishing GitHub Release $VERSION_TAG with Aurora Notes.apk..."
+          echo "Publishing GitHub Release $VERSION_TAG with release assets..."
           if gh release view "$VERSION_TAG" >/dev/null 2>&1; then
-            gh release upload "$VERSION_TAG" "$APK_PATH#Aurora Notes.apk" --clobber
+            gh release upload "$VERSION_TAG" "${ASSETS[@]}" --clobber
             gh release edit "$VERSION_TAG" --latest || true
           else
-            printf '%s\n' \
-              "Automated signed release build (#${{ github.run_number }}) of **Aurora Notes.apk** (${VERSION_TAG})." \
-              '' \
-              '### What'\''s New' \
-              '- **Local Backup & Restore + Save Passphrase**: Export and import full local backups (notes, tags, and handwriting ink) right from Settings as plain JSON or encrypted files. Encrypted backups use generated-only passphrases—save the generated passphrase .txt file first to unlock Export Encrypted, with Merge and Replace all restore modes.' \
-              '- **Rollable Sort Menu**: Sort notes from the header by Manual order, Last updated, Date created, Title (A–Z), or Card color while keeping pinned notes prioritized at the top.' \
-              '- **Undo Snackbar for Trash & Archive**: Archiving or trashing notes now displays a quick Undo snackbar above the navigation bar so accidental moves can be reversed instantly.' \
-              '- **Smoother Views, Moving Navbar Glow & Color PNGs**: Fixed the first-switch lag between Grid and Column views, added a smooth moving glow effect across the navigation pill, and applied selected note card colors to exported PNG images.' \
-              '- **Cleaner Settings Labels & Signed Builds**: Updated the Danger Zone roll-down labels to Manage Data and Erase Everything, resolved deprecated icon warnings, and kept persistent release signing for seamless in-app updates.' \
-              '' \
-              'If upgrading from an older debug build for the first time, uninstall the old debug build once before installing this signed release. All future release updates install seamlessly in-app.' > /tmp/release_notes.md
-            gh release create "$VERSION_TAG" "$APK_PATH#Aurora Notes.apk" \
+            {
+              printf '%s\n' \
+                "Automated signed release build (#${{ github.run_number }}) of **Aurora Notes.apk** (${VERSION_TAG})." \
+                '' \
+                '### What'\''s New' \
+                '- **Calm Formatting Toolbar & Editor Menu**: Redesigned the bottom formatting toolbar into a borderless single-row bar with matching Highlight and Alignment popovers, soft tonal active states, and even touch spacing sized for narrow phone screens with zero horizontal scrolling. Refreshed the editor options menu and Title & Tags dialog.' \
+                '- **Dynamic Handwriting Stroke Thickness**: Added pressure- and velocity-sensitive stroke width scaling in the handwriting canvas on both Web and Android so fast strokes taper naturally and firmer presses lay down fuller ink.' \
+                '- **Redesigned Share, Export & Reminder Dialogs**: Reworked the Share/Export sheet with cleaner Markdown and PNG previews and updated the Reminder picker to a calm single-elevation design tuned for light and dark themes.' \
+                '' \
+                '### Bug Fixes' \
+                '- **Toolbar 360px Fit**: Tightened mobile formatting toolbar button widths so all 10 controls (including handwriting mode) fit on a single row with zero horizontal overflow or clipping.' \
+                '- **Smooth Navigation Pill Swipe**: Removed lag when holding and swiping across the bottom navigation pill so it follows your finger responsively.' \
+                '- **Archived Note Delete Clipping & Trash Menu**: Fixed the clipped Delete button on archived notes and reworked the Trash menu layout.' \
+                '- **Settings Haptics & Reminder Build Fix**: Applied consistent haptic feedback across every Settings button when enabled and restored the missing background import in Android ReminderPickerDialog.' \
+                '' \
+                '### Security Fixes' \
+                '- **Vite Dependency Patch**: Upgraded Vite to `8.3.8`, clearing the flagged dev-server security advisory (zero advisories across 89 packages).' \
+                '- **Note HTML Sanitization**: Added automatic HTML cleanup before loading stored or imported notes into the editor, stripping executable tags, inline event handlers, SVG data URIs, and unsafe URL schemes while preserving checklists, formatting, links, and raster images.' \
+                '' \
+                '### Verify This Release' \
+                '```bash' \
+                'sha256sum -c SHA256SUMS.txt'
+              if [ "${AURORA_GPG_SIGNED:-false}" = "true" ]; then
+                printf '%s\n' \
+                  'gpg --verify "Aurora Notes.apk.asc" "Aurora Notes.apk"' \
+                  'gpg --verify "SHA256SUMS.txt.asc" "SHA256SUMS.txt"' \
+                  '```' \
+                  "GPG signing key fingerprint: \`${AURORA_GPG_FINGERPRINT}\`"
+              else
+                printf '%s\n' \
+                  '```' \
+                  'Detached GPG signing is ready—add the `AURORA_GPG_PRIVATE_KEY` (and optional `AURORA_GPG_PASSPHRASE`) repository secret to attach `.asc` signatures automatically to future releases.'
+              fi
+              printf '%s\n' \
+                '' \
+                '### Signed In-App Updates' \
+                'If upgrading from an older debug build for the first time, uninstall the old debug build once before installing this signed release. All future release updates install seamlessly in-app.'
+            } > /tmp/release_notes.md
+            gh release create "$VERSION_TAG" "${ASSETS[@]}" \
               --title "Aurora Notes $VERSION_TAG" \
               --notes-file /tmp/release_notes.md \
               --latest

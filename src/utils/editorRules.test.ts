@@ -2138,3 +2138,31 @@ test('pill-hold menu-changing durations and curve match reverted pre-last-change
   assert.ok(holdMid > 0.7 && holdMid < 0.9, 'pill-hold easing glides smoothly without rushing early');
 });
 
+import { sanitizeNoteHtml } from './editorRules';
+
+test('sanitizeNoteHtml strips scripts, event handlers, and unsafe URLs while preserving Aurora Notes markup', () => {
+  const dirty =
+    '<div class="aurora-checklist-line"><input type="checkbox" checked="true" onclick="alert(1)"><span class="aurora-checklist-text">Buy milk</span></div>' +
+    '<script>alert("xss")</script>' +
+    '<iframe src="https://evil.example"></iframe>' +
+    '<img src="data:image/png;base64,iVBORw0KGgo=" onerror="alert(2)">' +
+    '<a href="javascript:alert(3)">Bad</a>' +
+    '<a href="https://example.com" data-aurora-link="true">Good</a>' +
+    '<a href="data:text/html,<script>alert(4)</script>">DataHtml</a>' +
+    '<div style="text-align: center;">Centered</div>';
+
+  const clean = sanitizeNoteHtml(dirty);
+  assert.ok(!/<script/i.test(clean));
+  assert.ok(!/<iframe/i.test(clean));
+  assert.ok(!/onclick=/i.test(clean));
+  assert.ok(!/onerror=/i.test(clean));
+  assert.ok(!/javascript:/i.test(clean));
+  assert.ok(!/data:text\/html/i.test(clean));
+  assert.ok(clean.includes('<input type="checkbox" checked="true">'));
+  assert.ok(clean.includes('Buy milk'));
+  assert.ok(clean.includes('data:image/png;base64,iVBORw0KGgo='));
+  assert.ok(clean.includes('href="https://example.com"'));
+  assert.ok(clean.includes('style="text-align: center;"'));
+});
+
+

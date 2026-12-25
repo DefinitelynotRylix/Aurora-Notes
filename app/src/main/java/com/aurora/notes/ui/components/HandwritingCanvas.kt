@@ -841,7 +841,7 @@ fun HandwritingCanvas(
                                                         x = hxNorm,
                                                         y = hyNorm,
                                                         t = max(0f, (event.getHistoricalEventTime(h) - activeStrokeStartMs).toFloat()),
-                                                        pressure = event.getHistoricalPressure(pIdx, h).coerceIn(0.05f, 1f),
+                                                        pressure = event.getHistoricalPressure(pIdx, h).let { p -> if (p.isFinite() && p > 0f) p.coerceIn(0.05f, 1f) else 0.5f },
                                                         tilt = event.getHistoricalAxisValue(MotionEvent.AXIS_TILT, pIdx, h),
                                                         orientation = event.getHistoricalAxisValue(MotionEvent.AXIS_ORIENTATION, pIdx, h)
                                                     )
@@ -1277,7 +1277,7 @@ private fun HandwritingInkPaperCanvas(
                         staticCache.renderedEntries.add(stroke.id to stroke.points)
                         staticCache.renderedIdSet.add(stroke.id)
                         val bounds = getCachedBounds(stroke)
-                        val padNorm = max(0.02f, (stroke.baseWidthPx * widthScaleMul) / pixelsPerUnit)
+                        val padNorm = max(0.02f, (stroke.baseWidthPx * widthScaleMul * 1.8f) / pixelsPerUnit)
                         if (!InkStrokeRenderer.isStrokeBoundsVisible(bounds, viewMinX, viewMinY, viewMaxX, viewMaxY, padNorm)) {
                             continue
                         }
@@ -1353,7 +1353,7 @@ private fun HandwritingInkPaperCanvas(
                         center = Offset(s.xPx + offsetXPx, s.yPx + offsetYPx)
                     )
                 } else if (samples.size >= 2) {
-                    fun qWidth(w: Float): Float = (max(0.8f, w) * 2f).roundToInt() * 0.5f
+                    fun qWidth(w: Float): Float = (max(0.65f, w) * 5f).roundToInt() * 0.2f
                     var lastX = samples[0].xPx + offsetXPx
                     var lastY = samples[0].yPx + offsetYPx
                     var bucketW = qWidth((samples[0].widthPx + samples[1].widthPx) * 0.5f)
@@ -2617,7 +2617,7 @@ private fun extractRawInkPoint(
         x = event.getX(pointerIndex) / safePixels + panXNorm,
         y = event.getY(pointerIndex) / safePixels + panYNorm,
         t = max(0f, (event.eventTime - strokeStartMs).toFloat()),
-        pressure = event.getPressure(pointerIndex).coerceIn(0.05f, 1f),
+        pressure = event.getPressure(pointerIndex).let { p -> if (p.isFinite() && p > 0f) p.coerceIn(0.05f, 1f) else 0.5f },
         tilt = event.getAxisValue(MotionEvent.AXIS_TILT, pointerIndex),
         orientation = event.getAxisValue(MotionEvent.AXIS_ORIENTATION, pointerIndex)
     )

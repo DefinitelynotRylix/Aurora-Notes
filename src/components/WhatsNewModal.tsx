@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import {
-  CheckCircle2,
-  Search,
-  MoveHorizontal,
+  Type,
+  Brush,
+  Share2,
   Sparkles,
   Check,
   X,
@@ -33,32 +33,32 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({
 
   const highlights = [
     {
-      icon: <CheckCircle2 className="w-5 h-5 text-[#5925DC] dark:text-[#C296FD]" />,
-      title: 'Checklist Completion Animation',
-      badge: 'CHECKLIST',
+      icon: <Type className="w-5 h-5 text-[#5925DC] dark:text-[#C296FD]" />,
+      title: 'Calm Formatting Toolbar & Editor Menu',
+      badge: 'EDITOR',
       description:
-        'Marking a checklist item finished now plays a springy pop, a subtle expanding halo ring, and a checkmark that draws itself in on both note cards and inside the editor—automatically toning down in Performance Mode.',
+        'The bottom formatting bar is now a borderless single-row toolbar with matching Highlight and Alignment popovers, soft active states, and even touch spacing that fits 360px phone screens without horizontal scrolling. The editor options menu and Title & Tags dialog were also refreshed.',
     },
     {
-      icon: <MoveHorizontal className="w-5 h-5 text-[#5925DC] dark:text-[#C296FD]" />,
-      title: 'Smoother Navigation & Cleaner Badges',
-      badge: 'MOTION',
+      icon: <Brush className="w-5 h-5 text-[#5925DC] dark:text-[#C296FD]" />,
+      title: 'Dynamic Handwriting Stroke Thickness',
+      badge: 'INK',
       description:
-        'Every menu tap, rapid switch, hand swipe, and pill hold now shares consistent, smooth gliding transitions. Tab count badges sit cleanly above each icon corner so they stay clear of neighboring buttons on smaller screens.',
+        'Handwriting strokes now respond dynamically to touch pressure and drawing velocity on both Web and Android, tapering naturally on fast sweeps and laying down fuller ink with firmer pressure.',
     },
     {
-      icon: <Search className="w-5 h-5 text-[#5925DC] dark:text-[#C296FD]" />,
-      title: 'Inline Search in Archived & Trashed Notes',
-      badge: 'SEARCH',
+      icon: <Share2 className="w-5 h-5 text-[#5925DC] dark:text-[#C296FD]" />,
+      title: 'Redesigned Share, Export & Reminder Dialogs',
+      badge: 'DIALOGS',
       description:
-        'Opening search inside a read-only note now slides Restore and Delete aside and expands the search bar inline in the same top row. Archived and Trash views are also cleaner, with a single status line and links opening only when tapping directly on the link text.',
+        'Share or export notes with a cleaner Markdown and PNG preview flow, and schedule reminders in a calm, single-elevation picker tuned for both light and dark themes.',
     },
     {
       icon: <Sparkles className="w-5 h-5 text-[#5925DC] dark:text-[#C296FD]" />,
-      title: '3-State Save Button & Borderless Header',
-      badge: 'POLISH',
+      title: 'Bug Fixes, Security Hardening & Verification',
+      badge: 'FIXES',
       description:
-        'The Save button stays muted with no changes, turns purple when edits are ready to save, flashes green briefly when saved, and returns to muted. The top search bar, sort, and view mode controls now feature a cleaner borderless frosted look.',
+        'Modernized Trash, eliminated pill-swipe lag, fixed archived Delete clipping, and added haptics across Settings. Security fixes upgrade Vite to 8.3.8, automatically sanitize loaded note HTML against unsafe scripts or links, and add SHA-256 checksums with optional GPG signing for releases.',
     },
   ];
 

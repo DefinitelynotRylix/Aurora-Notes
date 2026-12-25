@@ -3758,3 +3758,55 @@ export function computePillHoldSlidePosition(
   const eased = evaluateCubicBezier(0.28, 0.54, 0.36, 1.0, t);
   return startPos + (targetPos - startPos) * eased;
 }
+
+/**
+ * Strips executable markup, inline event handlers, and unsafe URL schemes from stored or
+ * imported note HTML while preserving Aurora Notes formatting, checklists, links, and images.
+ */
+export function sanitizeNoteHtml(rawHtml: string): string {
+  if (!rawHtml) return '';
+  let clean = rawHtml;
+  // Remove dangerous elements along with their inner content.
+  clean = clean.replace(
+    /<\s*(script|iframe|object|embed|applet|style|noscript|template|svg|math)\b[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi,
+    ''
+  );
+  // Remove remaining self-closing or unclosed dangerous tags.
+  clean = clean.replace(
+    /<\s*\/?\s*(script|iframe|object|embed|applet|style|form|button|meta|link|base|svg|math)\b[^>]*>/gi,
+    ''
+  );
+  // Keep only checkbox inputs (regardless of attribute order) so checklists survive intact.
+  clean = clean.replace(/<\s*input\b[^>]*>/gi, (tag) =>
+    /\btype\s*=\s*(?:"checkbox"|'checkbox'|checkbox(?:\s|\/|>))/i.test(tag) ? tag : ''
+  );
+  // Strip inline event handler attributes (on*=...).
+  clean = clean.replace(
+    /\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+)/gi,
+    ''
+  );
+  // Neutralize srcdoc attributes on any surviving element.
+  clean = clean.replace(
+    /\s+srcdoc\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+)/gi,
+    ''
+  );
+  // Neutralize javascript:, vbscript:, and non-raster data: URLs on href/src/xlink:href.
+  clean = clean.replace(
+    /\s+(href|src|xlink:href|formaction|action)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/gi,
+    (match, attr: string, dq?: string, sq?: string, uq?: string) => {
+      const value = (dq ?? sq ?? uq ?? '').trim();
+      const normalized = value.replace(/[\u0000-\u0020\u007f-\u009f]/g, '').toLowerCase();
+      if (
+        normalized.startsWith('javascript:') ||
+        normalized.startsWith('vbscript:') ||
+        (normalized.startsWith('data:') &&
+          (!normalized.startsWith('data:image/') || normalized.startsWith('data:image/svg')))
+      ) {
+        return '';
+      }
+      return match;
+    }
+  );
+  return clean;
+}
+

@@ -1419,6 +1419,7 @@ fun NoteEditorScreen(
     var activeSizeMode by remember { mutableStateOf(TextSizeMode.SMALL) }
     var activeHighlight by remember { mutableStateOf<NoteHighlightColor?>(null) }
     var showHighlightPopover by remember { mutableStateOf(false) }
+    var showAlignPopover by remember { mutableStateOf(false) }
     var cardColorId by remember(note.id) { mutableStateOf(note.cardColor) }
     var showEditorMoreMenu by remember { mutableStateOf(false) }
     val activeCardColorToken = remember(cardColorId) { NoteCardColor.fromId(cardColorId) }
@@ -3222,168 +3223,391 @@ fun NoteEditorScreen(
                                     }
                                 }
 
+                                val menuBg = if (isAuroraDark) Color(0xFF1C1921) else Color(0xFFFFFFFF)
+                                val menuTileBg = if (isAuroraDark) Color.White.copy(alpha = 0.055f) else Color(0xFF1E1A24).copy(alpha = 0.045f)
+                                val menuHairline = MaterialTheme.colorScheme.onSurface.copy(alpha = if (isAuroraDark) 0.09f else 0.08f)
+                                val menuMutedText = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.56f)
+                                val activeFindTileBg = if (isAuroraDark) Color(0xFF8B5CF6).copy(alpha = 0.20f) else AuroraRoyalViolet.copy(alpha = 0.11f)
+                                val overdueTileBg = AuroraDangerRed.copy(alpha = if (isAuroraDark) 0.16f else 0.10f)
+
                                 DropdownMenu(
                                     expanded = showEditorMoreMenu,
-                                    onDismissRequest = { showEditorMoreMenu = false }
+                                    onDismissRequest = { showEditorMoreMenu = false },
+                                    offset = androidx.compose.ui.unit.DpOffset(0.dp, 6.dp),
+                                    shape = RoundedCornerShape(20.dp),
+                                    containerColor = menuBg,
+                                    tonalElevation = 0.dp,
+                                    shadowElevation = if (isAuroraDark) 18.dp else 12.dp,
+                                    border = BorderStroke(0.8.dp, menuHairline),
+                                    modifier = Modifier.width(284.dp)
                                 ) {
-                                    DropdownMenuItem(
-                                        leadingIcon = {
-                                            Icon(
-                                                imageVector = Icons.Default.Edit,
-                                                contentDescription = null,
-                                                tint = editorChromeAccent,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        },
-                                        text = {
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.CenterVertically
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 12.dp, vertical = 4.dp)
+                                    ) {
+                                        // Row 1: Title & tags + (Find in note OR Reminder)
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            // Title & tags tile
+                                            Column(
+                                                verticalArrangement = Arrangement.SpaceBetween,
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .heightIn(min = 68.dp)
+                                                    .clip(RoundedCornerShape(14.dp))
+                                                    .background(menuTileBg)
+                                                    .clickable {
+                                                        showEditorMoreMenu = false
+                                                        renameTitleInput = title
+                                                        showRenameTitleDialog = true
+                                                    }
+                                                    .padding(horizontal = 12.dp, vertical = 11.dp)
                                             ) {
-                                                Text("Title & tags", fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                                                if (tags.isNotEmpty()) {
-                                                    Spacer(modifier = Modifier.width(12.dp))
-                                                    Text(
-                                                        text = "#${tags.first().take(10)}",
-                                                        fontSize = 11.sp,
-                                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
-                                                    )
-                                                }
-                                            }
-                                        },
-                                        onClick = {
-                                            showEditorMoreMenu = false
-                                            renameTitleInput = title
-                                            showRenameTitleDialog = true
-                                        }
-                                    )
-
-                                    if (!isHandwritingMode) {
-                                        DropdownMenuItem(
-                                            leadingIcon = {
                                                 Icon(
-                                                    imageVector = Icons.Default.Search,
+                                                    imageVector = Icons.Default.Edit,
                                                     contentDescription = null,
                                                     tint = editorChromeAccent,
-                                                    modifier = Modifier.size(18.dp)
+                                                    modifier = Modifier.size(17.dp)
                                                 )
-                                            },
-                                            text = {
-                                                Text(
-                                                    text = if (showFindBar) "Hide find" else "Find in note",
-                                                    fontSize = 13.sp,
-                                                    fontWeight = FontWeight.Medium
-                                                )
-                                            },
-                                            onClick = {
-                                                showEditorMoreMenu = false
-                                                if (!showFindBar && findQuery.isBlank()) {
-                                                    findQuery = initialSearchQuery
-                                                }
-                                                showFindBar = !showFindBar
-                                            }
-                                        )
-                                    }
-
-                                    DropdownMenuItem(
-                                        leadingIcon = {
-                                            Icon(
-                                                imageVector = if (reminderStatus == ReminderStatus.OVERDUE) {
-                                                    Icons.Default.NotificationsActive
-                                                } else {
-                                                    Icons.Default.Notifications
-                                                },
-                                                contentDescription = null,
-                                                tint = reminderTint,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        },
-                                        text = {
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Text("Reminder", fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                                                if (reminderAt != null) {
-                                                    Spacer(modifier = Modifier.width(12.dp))
+                                                Column(modifier = Modifier.padding(top = 8.dp)) {
                                                     Text(
-                                                        text = ReminderHelper.formatShortLabel(reminderAt!!),
-                                                        fontSize = 11.sp,
+                                                        text = "Title & tags",
+                                                        fontSize = 12.5.sp,
                                                         fontWeight = FontWeight.SemiBold,
-                                                        color = reminderTint
+                                                        color = MaterialTheme.colorScheme.onSurface,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                    Text(
+                                                        text = if (tags.isNotEmpty()) {
+                                                            val suffix = if (tags.size > 1) " +${tags.size - 1}" else ""
+                                                            "#${tags.first().take(12)}$suffix"
+                                                        } else {
+                                                            "Name & tags"
+                                                        },
+                                                        fontSize = 11.sp,
+                                                        color = menuMutedText,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
                                                     )
                                                 }
                                             }
-                                        },
-                                        onClick = {
-                                            showEditorMoreMenu = false
-                                            showReminderDialog = true
+
+                                            if (!isHandwritingMode) {
+                                                // Find in note tile
+                                                Column(
+                                                    verticalArrangement = Arrangement.SpaceBetween,
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .heightIn(min = 68.dp)
+                                                        .clip(RoundedCornerShape(14.dp))
+                                                        .background(if (showFindBar) activeFindTileBg else menuTileBg)
+                                                        .clickable {
+                                                            showEditorMoreMenu = false
+                                                            if (!showFindBar && findQuery.isBlank()) {
+                                                                findQuery = initialSearchQuery
+                                                            }
+                                                            showFindBar = !showFindBar
+                                                        }
+                                                        .padding(horizontal = 12.dp, vertical = 11.dp)
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.Search,
+                                                        contentDescription = null,
+                                                        tint = editorChromeAccent,
+                                                        modifier = Modifier.size(17.dp)
+                                                    )
+                                                    Column(modifier = Modifier.padding(top = 8.dp)) {
+                                                        Text(
+                                                            text = if (showFindBar) "Hide find" else "Find in note",
+                                                            fontSize = 12.5.sp,
+                                                            fontWeight = FontWeight.SemiBold,
+                                                            color = if (showFindBar) editorChromeAccent else MaterialTheme.colorScheme.onSurface,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                        Text(
+                                                            text = if (showFindBar) "Close search" else "Search text",
+                                                            fontSize = 11.sp,
+                                                            color = menuMutedText,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                    }
+                                                }
+                                            } else {
+                                                // Handwriting mode places Reminder next to Title & tags
+                                                Column(
+                                                    verticalArrangement = Arrangement.SpaceBetween,
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .heightIn(min = 68.dp)
+                                                        .clip(RoundedCornerShape(14.dp))
+                                                        .background(if (reminderStatus == ReminderStatus.OVERDUE) overdueTileBg else menuTileBg)
+                                                        .clickable {
+                                                            showEditorMoreMenu = false
+                                                            showReminderDialog = true
+                                                        }
+                                                        .padding(horizontal = 12.dp, vertical = 11.dp)
+                                                ) {
+                                                    Icon(
+                                                        imageVector = if (reminderStatus == ReminderStatus.OVERDUE) {
+                                                            Icons.Default.NotificationsActive
+                                                        } else {
+                                                            Icons.Default.Notifications
+                                                        },
+                                                        contentDescription = null,
+                                                        tint = reminderTint,
+                                                        modifier = Modifier.size(17.dp)
+                                                    )
+                                                    Column(modifier = Modifier.padding(top = 8.dp)) {
+                                                        Text(
+                                                            text = "Reminder",
+                                                            fontSize = 12.5.sp,
+                                                            fontWeight = FontWeight.SemiBold,
+                                                            color = MaterialTheme.colorScheme.onSurface,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                        Text(
+                                                            text = if (reminderAt != null) {
+                                                                ReminderHelper.formatShortLabel(reminderAt!!)
+                                                            } else {
+                                                                "Set alert"
+                                                            },
+                                                            fontSize = 11.sp,
+                                                            fontWeight = if (reminderAt != null) FontWeight.Medium else FontWeight.Normal,
+                                                            color = if (reminderAt != null) reminderTint else menuMutedText,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                    }
+                                                }
+                                            }
                                         }
-                                    )
 
-                                    DropdownMenuItem(
-                                        leadingIcon = {
-                                            Icon(
-                                                imageVector = Icons.Default.Share,
-                                                contentDescription = null,
-                                                tint = editorChromeAccent,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        },
-                                        text = {
-                                            Text("Share or export", fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                                        },
-                                        onClick = {
-                                            showEditorMoreMenu = false
-                                            showShareDialog = true
+                                        Spacer(modifier = Modifier.height(8.dp))
+
+                                        if (!isHandwritingMode) {
+                                            // Row 2: Reminder + Share
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                Column(
+                                                    verticalArrangement = Arrangement.SpaceBetween,
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .heightIn(min = 68.dp)
+                                                        .clip(RoundedCornerShape(14.dp))
+                                                        .background(if (reminderStatus == ReminderStatus.OVERDUE) overdueTileBg else menuTileBg)
+                                                        .clickable {
+                                                            showEditorMoreMenu = false
+                                                            showReminderDialog = true
+                                                        }
+                                                        .padding(horizontal = 12.dp, vertical = 11.dp)
+                                                ) {
+                                                    Icon(
+                                                        imageVector = if (reminderStatus == ReminderStatus.OVERDUE) {
+                                                            Icons.Default.NotificationsActive
+                                                        } else {
+                                                            Icons.Default.Notifications
+                                                        },
+                                                        contentDescription = null,
+                                                        tint = reminderTint,
+                                                        modifier = Modifier.size(17.dp)
+                                                    )
+                                                    Column(modifier = Modifier.padding(top = 8.dp)) {
+                                                        Text(
+                                                            text = "Reminder",
+                                                            fontSize = 12.5.sp,
+                                                            fontWeight = FontWeight.SemiBold,
+                                                            color = MaterialTheme.colorScheme.onSurface,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                        Text(
+                                                            text = if (reminderAt != null) {
+                                                                ReminderHelper.formatShortLabel(reminderAt!!)
+                                                            } else {
+                                                                "Set alert"
+                                                            },
+                                                            fontSize = 11.sp,
+                                                            fontWeight = if (reminderAt != null) FontWeight.Medium else FontWeight.Normal,
+                                                            color = if (reminderAt != null) reminderTint else menuMutedText,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                    }
+                                                }
+
+                                                Column(
+                                                    verticalArrangement = Arrangement.SpaceBetween,
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .heightIn(min = 68.dp)
+                                                        .clip(RoundedCornerShape(14.dp))
+                                                        .background(menuTileBg)
+                                                        .clickable {
+                                                            showEditorMoreMenu = false
+                                                            showShareDialog = true
+                                                        }
+                                                        .padding(horizontal = 12.dp, vertical = 11.dp)
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.Share,
+                                                        contentDescription = null,
+                                                        tint = editorChromeAccent,
+                                                        modifier = Modifier.size(17.dp)
+                                                    )
+                                                    Column(modifier = Modifier.padding(top = 8.dp)) {
+                                                        Text(
+                                                            text = "Share",
+                                                            fontSize = 12.5.sp,
+                                                            fontWeight = FontWeight.SemiBold,
+                                                            color = MaterialTheme.colorScheme.onSurface,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                        Text(
+                                                            text = "Export or send",
+                                                            fontSize = 11.sp,
+                                                            color = menuMutedText,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        } else {
+                                            // Handwriting mode: full-width compact Share row
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .heightIn(min = 44.dp)
+                                                    .clip(RoundedCornerShape(14.dp))
+                                                    .background(menuTileBg)
+                                                    .clickable {
+                                                        showEditorMoreMenu = false
+                                                        showShareDialog = true
+                                                    }
+                                                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                                            ) {
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.Share,
+                                                        contentDescription = null,
+                                                        tint = editorChromeAccent,
+                                                        modifier = Modifier.size(17.dp)
+                                                    )
+                                                    Text(
+                                                        text = "Share",
+                                                        fontSize = 12.5.sp,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = MaterialTheme.colorScheme.onSurface
+                                                    )
+                                                }
+                                                Text(
+                                                    text = "Export or send",
+                                                    fontSize = 11.sp,
+                                                    color = menuMutedText
+                                                )
+                                            }
                                         }
-                                    )
 
-                                    HorizontalDivider(
-                                        modifier = Modifier.padding(vertical = 4.dp),
-                                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
-                                    )
-
-                                    Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
-                                        Text(
-                                            text = "NOTE COLOR",
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
-                                            modifier = Modifier.padding(bottom = 8.dp)
+                                        HorizontalDivider(
+                                            modifier = Modifier.padding(vertical = 12.dp),
+                                            thickness = 0.8.dp,
+                                            color = menuHairline
                                         )
+
+                                        // Note Color Section
                                         Row(
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 2.dp)
+                                                .padding(bottom = 10.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = "Note color",
+                                                fontSize = 11.5.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                color = menuMutedText
+                                            )
+                                            Text(
+                                                text = activeCardColorToken.label,
+                                                fontSize = 11.5.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f)
+                                            )
+                                        }
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(bottom = 4.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             NoteCardColor.entries.forEach { option ->
                                                 val isSelected = activeCardColorToken == option
                                                 Box(
+                                                    contentAlignment = Alignment.Center,
                                                     modifier = Modifier
-                                                        .size(26.dp)
+                                                        .size(32.dp)
                                                         .clip(CircleShape)
-                                                        .background(option.swatchColor(isAuroraDark))
-                                                        .border(
-                                                            width = if (isSelected) 2.dp else 1.dp,
-                                                            color = if (isSelected) AuroraRoyalViolet else option.cardBorder(isAuroraDark),
-                                                            shape = CircleShape
+                                                        .then(
+                                                            if (isSelected) {
+                                                                Modifier.border(
+                                                                    width = 1.8.dp,
+                                                                    color = editorChromeAccent,
+                                                                    shape = CircleShape
+                                                                )
+                                                            } else {
+                                                                Modifier
+                                                            }
                                                         )
                                                         .clickable {
                                                             cardColorId = option.id
                                                             showEditorMoreMenu = false
                                                             markNoteDirty()
-                                                        },
-                                                    contentAlignment = Alignment.Center
+                                                        }
                                                 ) {
-                                                    if (isSelected) {
-                                                        Icon(
-                                                            imageVector = Icons.Default.Check,
-                                                            contentDescription = option.label,
-                                                            tint = if (isAuroraDark) Color.White else AuroraRoyalViolet,
-                                                            modifier = Modifier.size(13.dp)
-                                                        )
+                                                    Box(
+                                                        contentAlignment = Alignment.Center,
+                                                        modifier = Modifier
+                                                            .size(if (isSelected) 24.dp else 28.dp)
+                                                            .clip(CircleShape)
+                                                            .background(option.swatchColor(isAuroraDark))
+                                                            .then(
+                                                                if (!isSelected) {
+                                                                    Modifier.border(
+                                                                        width = 1.dp,
+                                                                        color = option.cardBorder(isAuroraDark),
+                                                                        shape = CircleShape
+                                                                    )
+                                                                } else {
+                                                                    Modifier
+                                                                }
+                                                            )
+                                                    ) {
+                                                        if (isSelected) {
+                                                            Icon(
+                                                                imageVector = Icons.Default.Check,
+                                                                contentDescription = option.label,
+                                                                tint = if (isAuroraDark) Color.White else AuroraRoyalViolet,
+                                                                modifier = Modifier.size(13.dp)
+                                                            )
+                                                        }
                                                     }
                                                 }
                                             }
@@ -3557,632 +3781,658 @@ fun NoteEditorScreen(
         },
         bottomBar = {
             if (!isReadOnly && !isHandwritingMode && !isFullscreenFocus) {
+                val barBg = if (activeCardColorToken != NoteCardColor.DEFAULT) {
+                    activeCardColorToken.editorChrome(isAuroraDark)
+                } else if (isAuroraDark) {
+                    Color(0xFF1C1921)
+                } else {
+                    Color(0xFFFFFFFF)
+                }
+                val barHairline = if (activeCardColorToken != NoteCardColor.DEFAULT) {
+                    activeCardColorToken.cardBorder(isAuroraDark)
+                } else {
+                    MaterialTheme.colorScheme.onSurface.copy(alpha = if (isAuroraDark) 0.09f else 0.08f)
+                }
+                val barIconTint = MaterialTheme.colorScheme.onSurface.copy(alpha = if (isAuroraDark) 0.86f else 0.80f)
+                val barDividerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = if (isAuroraDark) 0.11f else 0.10f)
+                val popoverBg = if (isAuroraDark) Color(0xFF1C1921) else Color(0xFFFFFFFF)
+                val popoverBorder = BorderStroke(
+                    0.8.dp,
+                    MaterialTheme.colorScheme.onSurface.copy(alpha = if (isAuroraDark) 0.10f else 0.09f)
+                )
+                val activeBgAlpha = if (isAuroraDark) 0.22f else 0.12f
+
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
                         .navigationBarsPadding()
                         .imePadding(),
-                    color = activeCardColorToken.editorChrome(isAuroraDark),
-                    tonalElevation = 8.dp,
-                    border = BorderStroke(
-                        1.dp,
-                        if (activeCardColorToken != NoteCardColor.DEFAULT) {
-                            activeCardColorToken.cardBorder(isAuroraDark)
-                        } else {
-                            MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
-                        }
-                    )
+                    color = barBg,
+                    tonalElevation = 0.dp,
+                    shadowElevation = if (isAuroraDark) 0.dp else 4.dp
                 ) {
-                    Box(
-                        modifier = Modifier.fillMaxWidth(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .widthIn(max = adaptive.editorMaxWidth)
-                            .horizontalScroll(rememberScrollState())
-                            .padding(
-                                horizontal = if (adaptive.isTablet) 20.dp else 6.dp,
-                                vertical = if (adaptive.isCompactHeightLandscape) 4.dp else 6.dp
-                            ),
-                        horizontalArrangement = Arrangement.spacedBy(if (adaptive.isTablet) 8.dp else 5.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        // Narrower Bold Toggle Button
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = if (isBoldActive) editorChromeAccent.copy(alpha = 0.15f) else Color.Transparent,
-                            border = BorderStroke(
-                                1.dp,
-                                if (isBoldActive) editorChromeAccent else MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
-                            ),
-                            modifier = Modifier
-                                .height(34.dp)
-                                .width(32.dp)
-                                .clickable {
-                                    val nextBold = !isBoldActive
-                                    isBoldActive = nextBold
-                                    if (!bodyValue.selection.collapsed) {
-                                        recordHistoryBeforeEdit(forceNew = true)
-                                        val s = bodyValue.selection.min.coerceIn(0, bodyValue.text.length)
-                                        val e = bodyValue.selection.max.coerceIn(0, bodyValue.text.length)
-                                        charSpans = applyStyleToSelectionRange(
-                                            oldSpans = charSpans,
-                                            rangeStart = s,
-                                            rangeEnd = e,
-                                            targetSizeMode = activeSizeMode,
-                                            targetBold = nextBold,
-                                            targetItalic = isItalicActive,
-                                            targetHighlight = activeHighlight?.id
-                                        )
-                                    }
-                                    markNoteDirty()
-                                }
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        HorizontalDivider(thickness = 0.8.dp, color = barHairline)
+                        Box(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    Icons.Default.FormatBold,
-                                    contentDescription = "Bold",
-                                    tint = if (isBoldActive) editorChromeAccent else MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                        }
-
-                        // Narrower Italic Toggle Button
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = if (isItalicActive) editorChromeAccent.copy(alpha = 0.15f) else Color.Transparent,
-                            border = BorderStroke(
-                                1.dp,
-                                if (isItalicActive) editorChromeAccent else MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
-                            ),
-                            modifier = Modifier
-                                .height(34.dp)
-                                .width(32.dp)
-                                .clickable {
-                                    val nextItalic = !isItalicActive
-                                    isItalicActive = nextItalic
-                                    if (!bodyValue.selection.collapsed) {
-                                        recordHistoryBeforeEdit(forceNew = true)
-                                        val s = bodyValue.selection.min.coerceIn(0, bodyValue.text.length)
-                                        val e = bodyValue.selection.max.coerceIn(0, bodyValue.text.length)
-                                        charSpans = applyStyleToSelectionRange(
-                                            oldSpans = charSpans,
-                                            rangeStart = s,
-                                            rangeEnd = e,
-                                            targetSizeMode = activeSizeMode,
-                                            targetBold = isBoldActive,
-                                            targetItalic = nextItalic,
-                                            targetHighlight = activeHighlight?.id
-                                        )
-                                    }
-                                    markNoteDirty()
-                                }
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    Icons.Default.FormatItalic,
-                                    contentDescription = "Italic",
-                                    tint = if (isItalicActive) editorChromeAccent else MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                        }
-
-                        // Compact H2 and H1 Text Size Buttons:
-                        // Default is Small (neither H2 nor H1 is enabled by default).
-                        Row(
-                            modifier = Modifier
-                                .background(
-                                    MaterialTheme.colorScheme.background,
-                                    shape = RoundedCornerShape(10.dp)
-                                )
-                                .padding(2.dp),
-                            horizontalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            TextSizeButton(
-                                label = "H2",
-                                selected = activeSizeMode == TextSizeMode.MEDIUM,
-                                onClick = {
-                                    val nextMode = if (activeSizeMode == TextSizeMode.MEDIUM) {
-                                        TextSizeMode.SMALL
-                                    } else {
-                                        TextSizeMode.MEDIUM
-                                    }
-                                    activeSizeMode = nextMode
-                                    if (!bodyValue.selection.collapsed) {
-                                        recordHistoryBeforeEdit(forceNew = true)
-                                        val s = bodyValue.selection.min.coerceIn(0, bodyValue.text.length)
-                                        val e = bodyValue.selection.max.coerceIn(0, bodyValue.text.length)
-                                        charSpans = applyStyleToSelectionRange(
-                                            oldSpans = charSpans,
-                                            rangeStart = s,
-                                            rangeEnd = e,
-                                            targetSizeMode = nextMode,
-                                            targetBold = isBoldActive,
-                                            targetItalic = isItalicActive,
-                                            targetHighlight = activeHighlight?.id
-                                        )
-                                    }
-                                    markNoteDirty()
-                                }
-                            )
-                            TextSizeButton(
-                                label = "H1",
-                                selected = activeSizeMode == TextSizeMode.LARGE,
-                                onClick = {
-                                    val nextMode = if (activeSizeMode == TextSizeMode.LARGE) {
-                                        TextSizeMode.SMALL
-                                    } else {
-                                        TextSizeMode.LARGE
-                                    }
-                                    activeSizeMode = nextMode
-                                    if (!bodyValue.selection.collapsed) {
-                                        recordHistoryBeforeEdit(forceNew = true)
-                                        val s = bodyValue.selection.min.coerceIn(0, bodyValue.text.length)
-                                        val e = bodyValue.selection.max.coerceIn(0, bodyValue.text.length)
-                                        charSpans = applyStyleToSelectionRange(
-                                            oldSpans = charSpans,
-                                            rangeStart = s,
-                                            rangeEnd = e,
-                                            targetSizeMode = nextMode,
-                                            targetBold = isBoldActive,
-                                            targetItalic = isItalicActive,
-                                            targetHighlight = activeHighlight?.id
-                                        )
-                                    }
-                                    markNoteDirty()
-                                }
-                            )
-                        }
-
-                        // Text Highlight Popover Button (5 soft colors + Clear)
-                        Box {
-                            val isHighlightHighlighted = showHighlightPopover || activeHighlight != null
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = if (isHighlightHighlighted) editorChromeAccent.copy(alpha = 0.15f) else Color.Transparent,
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (isHighlightHighlighted) editorChromeAccent else MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
-                                ),
+                            Row(
                                 modifier = Modifier
-                                    .height(34.dp)
-                                    .width(34.dp)
-                                    .clickable { showHighlightPopover = !showHighlightPopover }
+                                    .fillMaxWidth()
+                                    .widthIn(max = 520.dp)
+                                    .padding(
+                                        horizontal = if (adaptive.isTablet) 16.dp else 6.dp,
+                                        vertical = if (adaptive.isCompactHeightLandscape) 4.dp else 6.dp
+                                    ),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.Center
+                                // Bold
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .size(width = 32.dp, height = 38.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(if (isBoldActive) editorChromeAccent.copy(alpha = activeBgAlpha) else Color.Transparent)
+                                        .clickable {
+                                            val nextBold = !isBoldActive
+                                            isBoldActive = nextBold
+                                            if (!bodyValue.selection.collapsed) {
+                                                recordHistoryBeforeEdit(forceNew = true)
+                                                val s = bodyValue.selection.min.coerceIn(0, bodyValue.text.length)
+                                                val e = bodyValue.selection.max.coerceIn(0, bodyValue.text.length)
+                                                charSpans = applyStyleToSelectionRange(
+                                                    oldSpans = charSpans,
+                                                    rangeStart = s,
+                                                    rangeEnd = e,
+                                                    targetSizeMode = activeSizeMode,
+                                                    targetBold = nextBold,
+                                                    targetItalic = isItalicActive,
+                                                    targetHighlight = activeHighlight?.id
+                                                )
+                                            }
+                                            markNoteDirty()
+                                        }
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Default.Highlight,
-                                        contentDescription = "Highlight Text",
-                                        tint = if (isHighlightHighlighted) editorChromeAccent else MaterialTheme.colorScheme.onSurface,
-                                        modifier = Modifier.size(15.dp)
-                                    )
-                                    Spacer(modifier = Modifier.height(1.dp))
-                                    Box(
-                                        modifier = Modifier
-                                            .width(14.dp)
-                                            .height(3.dp)
-                                            .clip(RoundedCornerShape(2.dp))
-                                            .background(
-                                                activeHighlight?.swatch
-                                                    ?: MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
-                                            )
+                                        Icons.Default.FormatBold,
+                                        contentDescription = "Bold",
+                                        tint = if (isBoldActive) editorChromeAccent else barIconTint,
+                                        modifier = Modifier.size(18.dp)
                                     )
                                 }
-                            }
 
-                            DropdownMenu(
-                                expanded = showHighlightPopover,
-                                onDismissRequest = { showHighlightPopover = false }
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    NoteHighlightColor.entries.forEach { option ->
-                                        val isOptionSelected = activeHighlight == option
-                                        Box(
-                                            modifier = Modifier
-                                                .size(26.dp)
-                                                .clip(CircleShape)
-                                                .background(option.swatch)
-                                                .border(
-                                                    width = if (isOptionSelected) 2.dp else 1.dp,
-                                                    color = if (isOptionSelected) AuroraRoyalViolet else Color.Black.copy(alpha = 0.16f),
-                                                    shape = CircleShape
+                                // Italic
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .size(width = 32.dp, height = 38.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(if (isItalicActive) editorChromeAccent.copy(alpha = activeBgAlpha) else Color.Transparent)
+                                        .clickable {
+                                            val nextItalic = !isItalicActive
+                                            isItalicActive = nextItalic
+                                            if (!bodyValue.selection.collapsed) {
+                                                recordHistoryBeforeEdit(forceNew = true)
+                                                val s = bodyValue.selection.min.coerceIn(0, bodyValue.text.length)
+                                                val e = bodyValue.selection.max.coerceIn(0, bodyValue.text.length)
+                                                charSpans = applyStyleToSelectionRange(
+                                                    oldSpans = charSpans,
+                                                    rangeStart = s,
+                                                    rangeEnd = e,
+                                                    targetSizeMode = activeSizeMode,
+                                                    targetBold = isBoldActive,
+                                                    targetItalic = nextItalic,
+                                                    targetHighlight = activeHighlight?.id
                                                 )
-                                                .clickable {
-                                                    activeHighlight = option
-                                                    showHighlightPopover = false
-                                                    if (!bodyValue.selection.collapsed) {
-                                                        recordHistoryBeforeEdit(forceNew = true)
-                                                        val s = bodyValue.selection.min.coerceIn(0, bodyValue.text.length)
-                                                        val e = bodyValue.selection.max.coerceIn(0, bodyValue.text.length)
-                                                        charSpans = applyStyleToSelectionRange(
-                                                            oldSpans = charSpans,
-                                                            rangeStart = s,
-                                                            rangeEnd = e,
-                                                            targetSizeMode = activeSizeMode,
-                                                            targetBold = isBoldActive,
-                                                            targetItalic = isItalicActive,
-                                                            targetHighlight = option.id
+                                            }
+                                            markNoteDirty()
+                                        }
+                                ) {
+                                    Icon(
+                                        Icons.Default.FormatItalic,
+                                        contentDescription = "Italic",
+                                        tint = if (isItalicActive) editorChromeAccent else barIconTint,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+
+                                // H2
+                                TextSizeButton(
+                                    label = "H2",
+                                    selected = activeSizeMode == TextSizeMode.MEDIUM,
+                                    onClick = {
+                                        val nextMode = if (activeSizeMode == TextSizeMode.MEDIUM) {
+                                            TextSizeMode.SMALL
+                                        } else {
+                                            TextSizeMode.MEDIUM
+                                        }
+                                        activeSizeMode = nextMode
+                                        if (!bodyValue.selection.collapsed) {
+                                            recordHistoryBeforeEdit(forceNew = true)
+                                            val s = bodyValue.selection.min.coerceIn(0, bodyValue.text.length)
+                                            val e = bodyValue.selection.max.coerceIn(0, bodyValue.text.length)
+                                            charSpans = applyStyleToSelectionRange(
+                                                oldSpans = charSpans,
+                                                rangeStart = s,
+                                                rangeEnd = e,
+                                                targetSizeMode = nextMode,
+                                                targetBold = isBoldActive,
+                                                targetItalic = isItalicActive,
+                                                targetHighlight = activeHighlight?.id
+                                            )
+                                        }
+                                        markNoteDirty()
+                                    }
+                                )
+
+                                // H1
+                                TextSizeButton(
+                                    label = "H1",
+                                    selected = activeSizeMode == TextSizeMode.LARGE,
+                                    onClick = {
+                                        val nextMode = if (activeSizeMode == TextSizeMode.LARGE) {
+                                            TextSizeMode.SMALL
+                                        } else {
+                                            TextSizeMode.LARGE
+                                        }
+                                        activeSizeMode = nextMode
+                                        if (!bodyValue.selection.collapsed) {
+                                            recordHistoryBeforeEdit(forceNew = true)
+                                            val s = bodyValue.selection.min.coerceIn(0, bodyValue.text.length)
+                                            val e = bodyValue.selection.max.coerceIn(0, bodyValue.text.length)
+                                            charSpans = applyStyleToSelectionRange(
+                                                oldSpans = charSpans,
+                                                rangeStart = s,
+                                                rangeEnd = e,
+                                                targetSizeMode = nextMode,
+                                                targetBold = isBoldActive,
+                                                targetItalic = isItalicActive,
+                                                targetHighlight = activeHighlight?.id
+                                            )
+                                        }
+                                        markNoteDirty()
+                                    }
+                                )
+
+                                // Highlight Popover Trigger
+                                Box {
+                                    val isHighlightHighlighted = showHighlightPopover || activeHighlight != null
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .size(width = 32.dp, height = 38.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(if (isHighlightHighlighted) editorChromeAccent.copy(alpha = activeBgAlpha) else Color.Transparent)
+                                            .clickable {
+                                                showAlignPopover = false
+                                                showHighlightPopover = !showHighlightPopover
+                                            }
+                                    ) {
+                                        Column(
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Highlight,
+                                                contentDescription = "Highlight Text",
+                                                tint = if (isHighlightHighlighted) editorChromeAccent else barIconTint,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Spacer(modifier = Modifier.height(2.dp))
+                                            Box(
+                                                modifier = Modifier
+                                                    .width(14.dp)
+                                                    .height(3.dp)
+                                                    .clip(RoundedCornerShape(2.dp))
+                                                    .background(
+                                                        activeHighlight?.swatch
+                                                            ?: MaterialTheme.colorScheme.onSurface.copy(alpha = 0.22f)
+                                                    )
+                                            )
+                                        }
+                                    }
+
+                                    DropdownMenu(
+                                        expanded = showHighlightPopover,
+                                        onDismissRequest = { showHighlightPopover = false },
+                                        shape = RoundedCornerShape(16.dp),
+                                        containerColor = popoverBg,
+                                        tonalElevation = 0.dp,
+                                        shadowElevation = if (isAuroraDark) 14.dp else 10.dp,
+                                        border = popoverBorder
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            NoteHighlightColor.entries.forEach { option ->
+                                                val isOptionSelected = activeHighlight == option
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(28.dp)
+                                                        .clip(CircleShape)
+                                                        .background(option.swatch)
+                                                        .border(
+                                                            width = if (isOptionSelected) 2.dp else 1.dp,
+                                                            color = if (isOptionSelected) editorChromeAccent else Color.Black.copy(alpha = 0.14f),
+                                                            shape = CircleShape
+                                                        )
+                                                        .clickable {
+                                                            activeHighlight = option
+                                                            showHighlightPopover = false
+                                                            if (!bodyValue.selection.collapsed) {
+                                                                recordHistoryBeforeEdit(forceNew = true)
+                                                                val s = bodyValue.selection.min.coerceIn(0, bodyValue.text.length)
+                                                                val e = bodyValue.selection.max.coerceIn(0, bodyValue.text.length)
+                                                                charSpans = applyStyleToSelectionRange(
+                                                                    oldSpans = charSpans,
+                                                                    rangeStart = s,
+                                                                    rangeEnd = e,
+                                                                    targetSizeMode = activeSizeMode,
+                                                                    targetBold = isBoldActive,
+                                                                    targetItalic = isItalicActive,
+                                                                    targetHighlight = option.id
+                                                                )
+                                                            }
+                                                            markNoteDirty()
+                                                        },
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    if (isOptionSelected) {
+                                                        Icon(
+                                                            imageVector = Icons.Default.Check,
+                                                            contentDescription = option.label,
+                                                            tint = Color(0xFF1E1A24),
+                                                            modifier = Modifier.size(14.dp)
                                                         )
                                                     }
-                                                    markNoteDirty()
-                                                },
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            if (isOptionSelected) {
+                                                }
+                                            }
+
+                                            Box(
+                                                modifier = Modifier
+                                                    .width(0.8.dp)
+                                                    .height(18.dp)
+                                                    .background(barDividerColor)
+                                            )
+
+                                            Row(
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .clickable {
+                                                        activeHighlight = null
+                                                        showHighlightPopover = false
+                                                        if (!bodyValue.selection.collapsed) {
+                                                            recordHistoryBeforeEdit(forceNew = true)
+                                                            val s = bodyValue.selection.min.coerceIn(0, bodyValue.text.length)
+                                                            val e = bodyValue.selection.max.coerceIn(0, bodyValue.text.length)
+                                                            charSpans = applyStyleToSelectionRange(
+                                                                oldSpans = charSpans,
+                                                                rangeStart = s,
+                                                                rangeEnd = e,
+                                                                targetSizeMode = activeSizeMode,
+                                                                targetBold = isBoldActive,
+                                                                targetItalic = isItalicActive,
+                                                                targetHighlight = null
+                                                            )
+                                                        }
+                                                        markNoteDirty()
+                                                    }
+                                                    .padding(horizontal = 8.dp, vertical = 5.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                            ) {
                                                 Icon(
-                                                    imageVector = Icons.Default.Check,
-                                                    contentDescription = option.label,
-                                                    tint = Color(0xFF1E1A24),
-                                                    modifier = Modifier.size(13.dp)
+                                                    imageVector = Icons.Default.FormatColorReset,
+                                                    contentDescription = "Clear highlight",
+                                                    tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f),
+                                                    modifier = Modifier.size(15.dp)
+                                                )
+                                                Text(
+                                                    text = "Clear",
+                                                    fontSize = 11.5.sp,
+                                                    fontWeight = FontWeight.Medium,
+                                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f)
                                                 )
                                             }
                                         }
                                     }
+                                }
 
+                                // Subtle Divider
+                                Box(
+                                    modifier = Modifier
+                                        .width(0.8.dp)
+                                        .height(18.dp)
+                                        .background(barDividerColor)
+                                )
+
+                                // Compact Align Popover Trigger
+                                fun applyLineAlignment(targetAlign: NoteTextAlign) {
+                                    recordHistoryBeforeEdit(forceNew = true)
+                                    activeTextAlign = targetAlign
+                                    val fullText = bodyValue.text
+                                    val selStart = bodyValue.selection.min.coerceIn(0, fullText.length)
+                                    val selEndRaw = bodyValue.selection.max.coerceIn(0, fullText.length)
+                                    val selEnd = if (selEndRaw > selStart && selEndRaw > 0 && fullText[selEndRaw - 1] == '\n') {
+                                        selEndRaw - 1
+                                    } else {
+                                        selEndRaw
+                                    }
+                                    val startLine = getLineIndexAtOffset(fullText, selStart)
+                                    val endLine = maxOf(startLine, getLineIndexAtOffset(fullText, selEnd))
+                                    val updatedAlignments = HashMap(lineAlignments)
+                                    for (lineIdx in startLine..endLine) {
+                                        if (targetAlign == NoteTextAlign.LEFT) {
+                                            updatedAlignments.remove(lineIdx)
+                                        } else {
+                                            updatedAlignments[lineIdx] = targetAlign
+                                        }
+                                    }
+                                    lineAlignments = updatedAlignments
+                                    requestActiveEditorFocus()
+                                    markNoteDirty()
+                                }
+
+                                Box {
+                                    val isAlignHighlighted = showAlignPopover || activeTextAlign != NoteTextAlign.LEFT
+                                    val currentAlignIcon = when (activeTextAlign) {
+                                        NoteTextAlign.CENTER -> Icons.Default.FormatAlignCenter
+                                        NoteTextAlign.RIGHT -> Icons.AutoMirrored.Filled.FormatAlignRight
+                                        NoteTextAlign.LEFT -> Icons.AutoMirrored.Filled.FormatAlignLeft
+                                    }
                                     Box(
+                                        contentAlignment = Alignment.Center,
                                         modifier = Modifier
-                                            .width(1.dp)
-                                            .height(18.dp)
-                                            .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
-                                    )
-
-                                    Row(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(8.dp))
+                                            .size(width = 32.dp, height = 38.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(if (isAlignHighlighted) editorChromeAccent.copy(alpha = activeBgAlpha) else Color.Transparent)
                                             .clickable {
-                                                activeHighlight = null
                                                 showHighlightPopover = false
-                                                if (!bodyValue.selection.collapsed) {
-                                                    recordHistoryBeforeEdit(forceNew = true)
-                                                    val s = bodyValue.selection.min.coerceIn(0, bodyValue.text.length)
-                                                    val e = bodyValue.selection.max.coerceIn(0, bodyValue.text.length)
-                                                    charSpans = applyStyleToSelectionRange(
-                                                        oldSpans = charSpans,
-                                                        rangeStart = s,
-                                                        rangeEnd = e,
-                                                        targetSizeMode = activeSizeMode,
-                                                        targetBold = isBoldActive,
-                                                        targetItalic = isItalicActive,
-                                                        targetHighlight = null
-                                                    )
-                                                }
-                                                markNoteDirty()
+                                                showAlignPopover = !showAlignPopover
                                             }
-                                            .padding(horizontal = 6.dp, vertical = 4.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(3.dp)
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Default.FormatColorReset,
-                                            contentDescription = "Clear highlight",
-                                            tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f),
-                                            modifier = Modifier.size(15.dp)
-                                        )
-                                        Text(
-                                            text = "Clear",
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f)
+                                            imageVector = currentAlignIcon,
+                                            contentDescription = "Text alignment",
+                                            tint = if (isAlignHighlighted) editorChromeAccent else barIconTint,
+                                            modifier = Modifier.size(17.dp)
                                         )
                                     }
-                                }
-                            }
-                        }
 
-                        // Text Alignment Buttons (Left, Center, Right)
-                        fun applyLineAlignment(targetAlign: NoteTextAlign) {
-                            recordHistoryBeforeEdit(forceNew = true)
-                            activeTextAlign = targetAlign
-                            val fullText = bodyValue.text
-                            val selStart = bodyValue.selection.min.coerceIn(0, fullText.length)
-                            val selEndRaw = bodyValue.selection.max.coerceIn(0, fullText.length)
-                            val selEnd = if (selEndRaw > selStart && selEndRaw > 0 && fullText[selEndRaw - 1] == '\n') {
-                                selEndRaw - 1
-                            } else {
-                                selEndRaw
-                            }
-                            val startLine = getLineIndexAtOffset(fullText, selStart)
-                            val endLine = maxOf(startLine, getLineIndexAtOffset(fullText, selEnd))
-                            val updatedAlignments = HashMap(lineAlignments)
-                            for (lineIdx in startLine..endLine) {
-                                if (targetAlign == NoteTextAlign.LEFT) {
-                                    updatedAlignments.remove(lineIdx)
-                                } else {
-                                    updatedAlignments[lineIdx] = targetAlign
+                                    DropdownMenu(
+                                        expanded = showAlignPopover,
+                                        onDismissRequest = { showAlignPopover = false },
+                                        shape = RoundedCornerShape(16.dp),
+                                        containerColor = popoverBg,
+                                        tonalElevation = 0.dp,
+                                        shadowElevation = if (isAuroraDark) 14.dp else 10.dp,
+                                        border = popoverBorder
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            listOf(
+                                                Triple(NoteTextAlign.LEFT, Icons.AutoMirrored.Filled.FormatAlignLeft, "Left"),
+                                                Triple(NoteTextAlign.CENTER, Icons.Default.FormatAlignCenter, "Center"),
+                                                Triple(NoteTextAlign.RIGHT, Icons.AutoMirrored.Filled.FormatAlignRight, "Right")
+                                            ).forEach { (alignOption, iconVec, label) ->
+                                                val isAlignSelected = activeTextAlign == alignOption
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                                    modifier = Modifier
+                                                        .clip(RoundedCornerShape(10.dp))
+                                                        .background(
+                                                            if (isAlignSelected) editorChromeAccent.copy(alpha = activeBgAlpha) else Color.Transparent
+                                                        )
+                                                        .clickable {
+                                                            applyLineAlignment(alignOption)
+                                                            showAlignPopover = false
+                                                        }
+                                                        .padding(horizontal = 10.dp, vertical = 8.dp)
+                                                ) {
+                                                    Icon(
+                                                        imageVector = iconVec,
+                                                        contentDescription = "Align $label",
+                                                        tint = if (isAlignSelected) editorChromeAccent else barIconTint,
+                                                        modifier = Modifier.size(16.dp)
+                                                    )
+                                                    Text(
+                                                        text = label,
+                                                        fontSize = 12.sp,
+                                                        fontWeight = FontWeight.Medium,
+                                                        color = if (isAlignSelected) editorChromeAccent else barIconTint
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
-                            }
-                            lineAlignments = updatedAlignments
-                            requestActiveEditorFocus()
-                            markNoteDirty()
-                        }
 
-                        Row(
-                            modifier = Modifier
-                                .background(
-                                    MaterialTheme.colorScheme.background,
-                                    shape = RoundedCornerShape(10.dp)
-                                )
-                                .padding(2.dp),
-                            horizontalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            listOf(
-                                Triple(NoteTextAlign.LEFT, Icons.AutoMirrored.Filled.FormatAlignLeft, "Align Left"),
-                                Triple(NoteTextAlign.CENTER, Icons.Default.FormatAlignCenter, "Align Center"),
-                                Triple(NoteTextAlign.RIGHT, Icons.AutoMirrored.Filled.FormatAlignRight, "Align Right")
-                            ).forEach { (alignOption, iconVec, desc) ->
-                                val isAlignSelected = activeTextAlign == alignOption
-                                Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = if (isAlignSelected) editorChromeAccent.copy(alpha = 0.16f) else Color.Transparent,
-                                    border = if (isAlignSelected) BorderStroke(1.dp, editorChromeAccent) else null,
+                                // Subtle Divider
+                                Box(
                                     modifier = Modifier
-                                        .height(30.dp)
-                                        .width(30.dp)
-                                        .clickable { applyLineAlignment(alignOption) }
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = iconVec,
-                                            contentDescription = desc,
-                                            tint = if (isAlignSelected) editorChromeAccent else MaterialTheme.colorScheme.onSurface,
-                                            modifier = Modifier.size(16.dp)
+                                        .width(0.8.dp)
+                                        .height(18.dp)
+                                        .background(barDividerColor)
+                                )
+
+                                // Current cursor line metadata for Bullet & Checkbox (-1 rule + coexistence)
+                                val activeCursor = bodyValue.selection.start.coerceIn(0, bodyValue.text.length)
+                                val activeLineStart = findLineStart(bodyValue.text, activeCursor)
+                                val activeLineParsed = getParsedLineAt(bodyValue.text, activeLineStart)
+                                val isBulletHighlighted = isBulletModeActive || activeLineParsed.hasBullet
+                                val isCheckboxHighlighted = isCheckboxModeActive || activeLineParsed.hasCheckbox
+
+                                fun applyLineFormatToggle(toggleBullet: Boolean, toggleCheckbox: Boolean) {
+                                    recordHistoryBeforeEdit(forceNew = true)
+                                    if (noteImages.isNotEmpty()) {
+                                        val markerRegex = Regex("\\n?\\[\\[AURORA_IMG:([^\\]]+)\\]\\]\\n?")
+                                        val matches = markerRegex.findAll(bodyValue.text).toList()
+                                        val segList = ArrayList<String>()
+                                        var lastIdx = 0
+                                        for (m in matches) {
+                                            segList.add(bodyValue.text.substring(lastIdx, m.range.first))
+                                            lastIdx = m.range.last + 1
+                                        }
+                                        segList.add(bodyValue.text.substring(lastIdx))
+                                        while (segList.size <= noteImages.size) {
+                                            segList.add("")
+                                        }
+
+                                        val targetSegIdx = activeSegIndex.coerceIn(0, segList.lastIndex)
+                                        var segOffsetStart = 0
+                                        for (i in 0 until targetSegIdx) {
+                                            segOffsetStart += segList[i].length + "\n[[AURORA_IMG:${noteImages[i].id}]]\n".length
+                                        }
+                                        val segText = segList[targetSegIdx]
+                                        val localCursor = (bodyValue.selection.start - segOffsetStart).coerceIn(0, segText.length)
+                                        val lineStart = findLineStart(segText, localCursor)
+                                        val lineEnd = findLineEnd(segText, lineStart)
+                                        val parsed = getParsedLineAt(segText, lineStart)
+
+                                        val nextBulletState = if (toggleBullet) !parsed.hasBullet else parsed.hasBullet
+                                        val nextCheckboxState = if (toggleCheckbox) !parsed.hasCheckbox else parsed.hasCheckbox
+                                        isBulletModeActive = nextBulletState
+                                        isCheckboxModeActive = nextCheckboxState
+
+                                        val newPrefix = (if (nextCheckboxState) {
+                                            if (parsed.hasCheckbox) parsed.checkboxPrefix else UNCHECKED_BOX_PREFIX
+                                        } else "") + (if (nextBulletState) BULLET_LINE_PREFIX else "")
+
+                                        val rebuiltLine = newPrefix + parsed.cleanBody
+                                        val newSegText = segText.substring(0, lineStart) + rebuiltLine + segText.substring(lineEnd)
+                                        val offsetInBody = (localCursor - (lineStart + parsed.totalPrefixLength)).coerceIn(0, parsed.cleanBody.length)
+                                        val targetInBody = if (localCursor >= lineEnd - 1) parsed.cleanBody.length else offsetInBody
+                                        val newLocalCursor = (lineStart + newPrefix.length + targetInBody).coerceIn(0, newSegText.length)
+
+                                        segList[targetSegIdx] = newSegText
+                                        val sb = StringBuilder()
+                                        var newGlobalCursor = 0
+                                        for (i in segList.indices) {
+                                            if (i == targetSegIdx) {
+                                                newGlobalCursor = sb.length + newLocalCursor
+                                            }
+                                            sb.append(segList[i])
+                                            if (i < noteImages.size) {
+                                                sb.append("\n[[AURORA_IMG:${noteImages[i].id}]]\n")
+                                            }
+                                        }
+                                        val fullNewText = sb.toString()
+                                        val clampedGlobal = clampSelectionToMinusOneRule(
+                                            fullNewText,
+                                            TextRange(newGlobalCursor.coerceIn(0, fullNewText.length))
                                         )
-                                    }
-                                }
-                            }
-                        }
+                                        pendingToolbarCursorOverride = clampedGlobal.start
+                                        pendingToolbarTimestamp = System.currentTimeMillis()
+                                        charSpans = applyTextEditToSpans(
+                                            oldText = bodyValue.text,
+                                            newText = fullNewText,
+                                            oldSpans = charSpans,
+                                            activeSizeMode = TextSizeMode.SMALL,
+                                            isBoldActive = false,
+                                            isItalicActive = false
+                                        )
+                                        bodyValue = TextFieldValue(
+                                            text = fullNewText,
+                                            selection = clampedGlobal,
+                                            composition = null
+                                        )
+                                        requestActiveEditorFocus()
+                                        markNoteDirty()
+                                    } else {
+                                        val text = bodyValue.text
+                                        val cursor = bodyValue.selection.start.coerceIn(0, text.length)
+                                        val lineStart = findLineStart(text, cursor)
+                                        val lineEnd = findLineEnd(text, lineStart)
+                                        val parsed = getParsedLineAt(text, lineStart)
 
-                        // Current cursor line metadata for Bullet & Checkbox (-1 rule + coexistence)
-                        val activeCursor = bodyValue.selection.start.coerceIn(0, bodyValue.text.length)
-                        val activeLineStart = findLineStart(bodyValue.text, activeCursor)
-                        val activeLineParsed = getParsedLineAt(bodyValue.text, activeLineStart)
-                        val isBulletHighlighted = isBulletModeActive || activeLineParsed.hasBullet
-                        val isCheckboxHighlighted = isCheckboxModeActive || activeLineParsed.hasCheckbox
+                                        val nextBulletState = if (toggleBullet) !parsed.hasBullet else parsed.hasBullet
+                                        val nextCheckboxState = if (toggleCheckbox) !parsed.hasCheckbox else parsed.hasCheckbox
+                                        isBulletModeActive = nextBulletState
+                                        isCheckboxModeActive = nextCheckboxState
 
-                        fun applyLineFormatToggle(toggleBullet: Boolean, toggleCheckbox: Boolean) {
-                            recordHistoryBeforeEdit(forceNew = true)
-                            if (noteImages.isNotEmpty()) {
-                                val markerRegex = Regex("\\n?\\[\\[AURORA_IMG:([^\\]]+)\\]\\]\\n?")
-                                val matches = markerRegex.findAll(bodyValue.text).toList()
-                                val segList = ArrayList<String>()
-                                var lastIdx = 0
-                                for (m in matches) {
-                                    segList.add(bodyValue.text.substring(lastIdx, m.range.first))
-                                    lastIdx = m.range.last + 1
-                                }
-                                segList.add(bodyValue.text.substring(lastIdx))
-                                while (segList.size <= noteImages.size) {
-                                    segList.add("")
-                                }
+                                        val newPrefix = (if (nextCheckboxState) {
+                                            if (parsed.hasCheckbox) parsed.checkboxPrefix else UNCHECKED_BOX_PREFIX
+                                        } else "") + (if (nextBulletState) BULLET_LINE_PREFIX else "")
 
-                                val targetSegIdx = activeSegIndex.coerceIn(0, segList.lastIndex)
-                                var segOffsetStart = 0
-                                for (i in 0 until targetSegIdx) {
-                                    segOffsetStart += segList[i].length + "\n[[AURORA_IMG:${noteImages[i].id}]]\n".length
-                                }
-                                val segText = segList[targetSegIdx]
-                                val localCursor = (bodyValue.selection.start - segOffsetStart).coerceIn(0, segText.length)
-                                val lineStart = findLineStart(segText, localCursor)
-                                val lineEnd = findLineEnd(segText, lineStart)
-                                val parsed = getParsedLineAt(segText, lineStart)
+                                        val rebuiltLine = newPrefix + parsed.cleanBody
+                                        val newText = text.substring(0, lineStart) + rebuiltLine + text.substring(lineEnd)
+                                        val offsetInBody = (cursor - (lineStart + parsed.totalPrefixLength)).coerceIn(0, parsed.cleanBody.length)
+                                        val targetInBody = if (cursor >= lineEnd - 1) parsed.cleanBody.length else offsetInBody
+                                        val newCursor = (lineStart + newPrefix.length + targetInBody).coerceIn(0, newText.length)
+                                        val clampedSel = clampSelectionToMinusOneRule(newText, TextRange(newCursor))
 
-                                val nextBulletState = if (toggleBullet) !parsed.hasBullet else parsed.hasBullet
-                                val nextCheckboxState = if (toggleCheckbox) !parsed.hasCheckbox else parsed.hasCheckbox
-                                isBulletModeActive = nextBulletState
-                                isCheckboxModeActive = nextCheckboxState
+                                        pendingToolbarCursorOverride = clampedSel.start
+                                        pendingToolbarTimestamp = System.currentTimeMillis()
 
-                                val newPrefix = (if (nextCheckboxState) {
-                                    if (parsed.hasCheckbox) parsed.checkboxPrefix else UNCHECKED_BOX_PREFIX
-                                } else "") + (if (nextBulletState) BULLET_LINE_PREFIX else "")
-
-                                val rebuiltLine = newPrefix + parsed.cleanBody
-                                val newSegText = segText.substring(0, lineStart) + rebuiltLine + segText.substring(lineEnd)
-                                val offsetInBody = (localCursor - (lineStart + parsed.totalPrefixLength)).coerceIn(0, parsed.cleanBody.length)
-                                val targetInBody = if (localCursor >= lineEnd - 1) parsed.cleanBody.length else offsetInBody
-                                val newLocalCursor = (lineStart + newPrefix.length + targetInBody).coerceIn(0, newSegText.length)
-
-                                segList[targetSegIdx] = newSegText
-                                val sb = StringBuilder()
-                                var newGlobalCursor = 0
-                                for (i in segList.indices) {
-                                    if (i == targetSegIdx) {
-                                        newGlobalCursor = sb.length + newLocalCursor
-                                    }
-                                    sb.append(segList[i])
-                                    if (i < noteImages.size) {
-                                        sb.append("\n[[AURORA_IMG:${noteImages[i].id}]]\n")
-                                    }
-                                }
-                                val fullNewText = sb.toString()
-                                val clampedGlobal = clampSelectionToMinusOneRule(
-                                    fullNewText,
-                                    TextRange(newGlobalCursor.coerceIn(0, fullNewText.length))
-                                )
-                                pendingToolbarCursorOverride = clampedGlobal.start
-                                pendingToolbarTimestamp = System.currentTimeMillis()
-                                charSpans = applyTextEditToSpans(
-                                    oldText = bodyValue.text,
-                                    newText = fullNewText,
-                                    oldSpans = charSpans,
-                                    activeSizeMode = TextSizeMode.SMALL,
-                                    isBoldActive = false,
-                                    isItalicActive = false
-                                )
-                                bodyValue = TextFieldValue(
-                                    text = fullNewText,
-                                    selection = clampedGlobal,
-                                    composition = null
-                                )
-                                requestActiveEditorFocus()
-                                markNoteDirty()
-                            } else {
-                                val text = bodyValue.text
-                                val cursor = bodyValue.selection.start.coerceIn(0, text.length)
-                                val lineStart = findLineStart(text, cursor)
-                                val lineEnd = findLineEnd(text, lineStart)
-                                val parsed = getParsedLineAt(text, lineStart)
-
-                                val nextBulletState = if (toggleBullet) !parsed.hasBullet else parsed.hasBullet
-                                val nextCheckboxState = if (toggleCheckbox) !parsed.hasCheckbox else parsed.hasCheckbox
-                                isBulletModeActive = nextBulletState
-                                isCheckboxModeActive = nextCheckboxState
-
-                                val newPrefix = (if (nextCheckboxState) {
-                                    if (parsed.hasCheckbox) parsed.checkboxPrefix else UNCHECKED_BOX_PREFIX
-                                } else "") + (if (nextBulletState) BULLET_LINE_PREFIX else "")
-
-                                val rebuiltLine = newPrefix + parsed.cleanBody
-                                val newText = text.substring(0, lineStart) + rebuiltLine + text.substring(lineEnd)
-                                val offsetInBody = (cursor - (lineStart + parsed.totalPrefixLength)).coerceIn(0, parsed.cleanBody.length)
-                                val targetInBody = if (cursor >= lineEnd - 1) parsed.cleanBody.length else offsetInBody
-                                val newCursor = (lineStart + newPrefix.length + targetInBody).coerceIn(0, newText.length)
-                                val clampedSel = clampSelectionToMinusOneRule(newText, TextRange(newCursor))
-
-                                pendingToolbarCursorOverride = clampedSel.start
-                                pendingToolbarTimestamp = System.currentTimeMillis()
-
-                                charSpans = applyTextEditToSpans(
-                                    oldText = text,
-                                    newText = newText,
-                                    oldSpans = charSpans,
-                                    activeSizeMode = TextSizeMode.SMALL,
-                                    isBoldActive = false,
-                                    isItalicActive = false
-                                )
-                                bodyValue = TextFieldValue(
-                                    text = newText,
-                                    selection = clampedSel,
-                                    composition = null
-                                )
-                                requestActiveEditorFocus()
-                                markNoteDirty()
-                            }
-                        }
-
-                        // Toggle Bullet List (Active / Inactive state; continues on Enter until disabled)
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = if (isBulletHighlighted) editorChromeAccent.copy(alpha = 0.15f) else Color.Transparent,
-                            border = BorderStroke(
-                                1.dp,
-                                if (isBulletHighlighted) editorChromeAccent else MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
-                            ),
-                            modifier = Modifier
-                                .height(34.dp)
-                                .width(36.dp)
-                                .clickable {
-                                    applyLineFormatToggle(toggleBullet = true, toggleCheckbox = false)
-                                }
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    Icons.AutoMirrored.Filled.FormatListBulleted,
-                                    contentDescription = "Bullet List",
-                                    tint = if (isBulletHighlighted) editorChromeAccent else MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                        }
-
-                        // Toggle Checkbox (Active / Inactive state; coexists with Bullet List on the same line and can always be disabled)
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = if (isCheckboxHighlighted) editorChromeAccent.copy(alpha = 0.15f) else Color.Transparent,
-                            border = BorderStroke(
-                                1.dp,
-                                if (isCheckboxHighlighted) editorChromeAccent else MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
-                            ),
-                            modifier = Modifier
-                                .height(34.dp)
-                                .width(36.dp)
-                                .clickable {
-                                    applyLineFormatToggle(toggleBullet = false, toggleCheckbox = true)
-                                }
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    Icons.Default.CheckBox,
-                                    contentDescription = "Toggle Line Checkbox",
-                                    tint = if (isCheckboxHighlighted) editorChromeAccent else MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                        }
-
-                        // Insert Image Button (Gallery Icon -> Opens Native Android File Picker)
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = Color.Transparent,
-                            border = BorderStroke(
-                                1.dp,
-                                MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
-                            ),
-                            modifier = Modifier
-                                .height(34.dp)
-                                .width(36.dp)
-                                .clickable {
-                                    imagePickerLauncher.launch("image/*")
-                                }
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    Icons.Default.Image,
-                                    contentDescription = "Insert Image",
-                                    tint = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                        }
-
-                        // One-way Handwriting Paintbrush Toggle: only shown on blank unlocked notes
-                        if (!isMethodLocked && title.isEmpty() && bodyValue.text.isEmpty() && checklistItems.isEmpty() && noteImages.isEmpty()) {
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = editorChromeAccent.copy(alpha = 0.14f),
-                                border = BorderStroke(1.dp, editorChromeAccent.copy(alpha = 0.75f)),
-                                modifier = Modifier
-                                    .height(34.dp)
-                                    .clickable {
-                                        inkToolState.selectedTool = StrokeTool.PEN
-                                        currentNoteType = NoteType.HANDWRITING
-                                        isMethodLocked = true
-                                        focusManager.clearFocus(force = true)
-                                        keyboardController?.hide()
+                                        charSpans = applyTextEditToSpans(
+                                            oldText = text,
+                                            newText = newText,
+                                            oldSpans = charSpans,
+                                            activeSizeMode = TextSizeMode.SMALL,
+                                            isBoldActive = false,
+                                            isItalicActive = false
+                                        )
+                                        bodyValue = TextFieldValue(
+                                            text = newText,
+                                            selection = clampedSel,
+                                            composition = null
+                                        )
+                                        requestActiveEditorFocus()
                                         markNoteDirty()
                                     }
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                    modifier = Modifier.padding(horizontal = 10.dp)
+                                }
+
+                                // Bullet List
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .size(width = 32.dp, height = 38.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(if (isBulletHighlighted) editorChromeAccent.copy(alpha = activeBgAlpha) else Color.Transparent)
+                                        .clickable {
+                                            applyLineFormatToggle(toggleBullet = true, toggleCheckbox = false)
+                                        }
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Default.Brush,
-                                        contentDescription = "Switch to Handwriting Mode",
-                                        tint = editorChromeAccent,
-                                        modifier = Modifier.size(16.dp)
+                                        Icons.AutoMirrored.Filled.FormatListBulleted,
+                                        contentDescription = "Bullet List",
+                                        tint = if (isBulletHighlighted) editorChromeAccent else barIconTint,
+                                        modifier = Modifier.size(18.dp)
                                     )
-                                    Text(
-                                        text = "Ink",
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = editorChromeAccent
+                                }
+
+                                // Checklist
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .size(width = 32.dp, height = 38.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(if (isCheckboxHighlighted) editorChromeAccent.copy(alpha = activeBgAlpha) else Color.Transparent)
+                                        .clickable {
+                                            applyLineFormatToggle(toggleBullet = false, toggleCheckbox = true)
+                                        }
+                                ) {
+                                    Icon(
+                                        Icons.Default.CheckBox,
+                                        contentDescription = "Toggle Line Checkbox",
+                                        tint = if (isCheckboxHighlighted) editorChromeAccent else barIconTint,
+                                        modifier = Modifier.size(17.dp)
                                     )
+                                }
+
+                                // Insert Image
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .size(width = 32.dp, height = 38.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable {
+                                            imagePickerLauncher.launch("image/*")
+                                        }
+                                ) {
+                                    Icon(
+                                        Icons.Default.Image,
+                                        contentDescription = "Insert Image",
+                                        tint = barIconTint,
+                                        modifier = Modifier.size(17.dp)
+                                    )
+                                }
+
+                                // One-way Handwriting Paintbrush Toggle (blank unlocked notes only)
+                                if (!isMethodLocked && title.isEmpty() && bodyValue.text.isEmpty() && checklistItems.isEmpty() && noteImages.isEmpty()) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .size(width = 32.dp, height = 38.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(editorChromeAccent.copy(alpha = activeBgAlpha))
+                                            .clickable {
+                                                inkToolState.selectedTool = StrokeTool.PEN
+                                                currentNoteType = NoteType.HANDWRITING
+                                                isMethodLocked = true
+                                                focusManager.clearFocus(force = true)
+                                                keyboardController?.hide()
+                                                markNoteDirty()
+                                            }
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Brush,
+                                            contentDescription = "Switch to Handwriting Mode",
+                                            tint = editorChromeAccent,
+                                            modifier = Modifier.size(17.dp)
+                                        )
+                                    }
                                 }
                             }
                         }
-                    }
                     }
                 }
             }
@@ -5720,19 +5970,22 @@ private fun TextSizeButton(
     selected: Boolean,
     onClick: () -> Unit
 ) {
+    val isDark = LocalAuroraDarkTheme.current
     val accent = if (LocalAuroraDynamicColors.current) MaterialTheme.colorScheme.primary else AuroraRoyalViolet
-    Surface(
-        shape = RoundedCornerShape(8.dp),
-        color = if (selected) accent.copy(alpha = 0.16f) else Color.Transparent,
-        border = if (selected) BorderStroke(1.dp, accent) else null,
-        modifier = Modifier.clickable { onClick() }
+    val idleTint = MaterialTheme.colorScheme.onSurface.copy(alpha = if (isDark) 0.86f else 0.80f)
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(width = 32.dp, height = 38.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (selected) accent.copy(alpha = if (isDark) 0.22f else 0.12f) else Color.Transparent)
+            .clickable { onClick() }
     ) {
         Text(
             text = label,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Bold,
-            color = if (selected) accent else MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+            fontSize = 12.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+            color = if (selected) accent else idleTint
         )
     }
 }

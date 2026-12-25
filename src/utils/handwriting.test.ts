@@ -10,6 +10,7 @@ import {
   clipPolylineOutsideCircle,
   computeDynamicStrokeWidthPx,
   computeInkPointsBounds,
+  computeSmoothedPointVelocities,
   decodeBase64ToUint8Array,
   decodeInkPointsBlob,
   encodeInkPointsBlob,
@@ -633,6 +634,56 @@ test('computeInkPointsBounds, isStrokeBoundsVisible, and quantizeStrokeWidthPx s
     boundsLookup: () => ({ minX: 2.0, minY: 2.0, maxX: 2.2, maxY: 2.2 }),
   });
   assert.deepEqual(eraseRes, { removedIds: [], addedStrokes: [] });
+});
+
+test('dynamic stroke width scales smoothly across touch pressure and drawing velocity', () => {
+  const base = 6.0;
+
+  // Monotonic pressure response with mid-pressure anchored near base width
+  const light = computeDynamicStrokeWidthPx(base, 0.1, 0.5);
+  const mid = computeDynamicStrokeWidthPx(base, 0.5, 0.3);
+  const heavy = computeDynamicStrokeWidthPx(base, 1.0, 0.5);
+  assert.ok(light < mid && mid < heavy, `Expected light(${light}) < mid(${mid}) < heavy(${heavy})`);
+  assert.ok(Math.abs(mid - base) < 0.35, `Expected mid-pressure(${mid}) close to base(${base})`);
+  assert.ok(heavy / light > 2.4, 'Pressure range should be clearly expressive');
+
+  // Monotonic velocity taper even at constant pressure (finger / mouse)
+  const slow = computeDynamicStrokeWidthPx(base, 0.5, 0.05);
+  const normal = computeDynamicStrokeWidthPx(base, 0.5, 0.6);
+  const fast = computeDynamicStrokeWidthPx(base, 0.5, 3.0);
+  const veryFast = computeDynamicStrokeWidthPx(base, 0.5, 12.0);
+  assert.ok(slow > normal && normal > fast && fast > veryFast);
+  assert.ok(slow / fast > 1.5, 'Velocity taper should be noticeable at constant pressure');
+  assert.ok(veryFast >= 0.65, 'Very fast flicks must stay above minimum visible hairline floor');
+
+  // Non-finite inputs fall back safely without NaN
+  const fallback = computeDynamicStrokeWidthPx(base, Number.NaN, Number.NaN);
+  assert.ok(Number.isFinite(fallback) && fallback > 0.65);
+
+  // Coalesced 0ms timestamp collisions do not spike velocity wildly
+  const coalesced: InkPoint[] = [
+    { x: 0.1, y: 0.5, t: 0, pressure: 0.5 },
+    { x: 0.12, y: 0.5, t: 10, pressure: 0.5 },
+    { x: 0.14, y: 0.5, t: 10, pressure: 0.5 }, // 0ms delta
+    { x: 0.16, y: 0.5, t: 20, pressure: 0.5 },
+    { x: 0.36, y: 0.5, t: 40, pressure: 0.5 }, // brisk flick
+    { x: 0.58, y: 0.5, t: 60, pressure: 0.5 },
+  ];
+  const vels = computeSmoothedPointVelocities(coalesced);
+  assert.equal(vels.length, coalesced.length);
+  assert.ok(vels.every((v) => Number.isFinite(v) && v >= 0));
+  assert.ok(vels[2] < 5.0, `Coalesced 0ms delta spiked velocity to ${vels[2]}`);
+  assert.ok(vels[5] > vels[1] * 2.0, 'Fast flick segment should report higher velocity than slow start');
+
+  // Constant-pressure stroke still tapers dynamically from slow start to fast tail
+  const samples = buildCatmullRomRenderSamples(coalesced, 800, 8.0, 2);
+  const startWidth = samples[0].widthPx;
+  const endWidth = samples[samples.length - 1].widthPx;
+  assert.ok(startWidth > endWidth, `Expected slow start(${startWidth}) > fast tail(${endWidth})`);
+
+  // Default fine quantization preserves smooth intermediate steps
+  assert.ok(Math.abs(quantizeStrokeWidthPx(4.06) - 4.05) < 1e-9);
+  assert.ok(Math.abs(quantizeStrokeWidthPx(4.21) - 4.2) < 1e-9);
 });
 
 

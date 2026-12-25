@@ -431,20 +431,63 @@ export function decodeBase64ToUint8Array(b64: string): Uint8Array {
 }
 
 /**
- * Computes stroke width at render time from raw stylus pressure + instantaneous velocity.
- * Heavier pressure widens the nib; fast flicks taper naturally.
+ * Computes stroke width at render time from raw stylus/touch pressure + instantaneous velocity.
+ * - Pressure uses a responsive power curve (delicate hairlines on light touch, rich swell on firm press).
+ * - Velocity uses a smooth asymptotic taper so slow strokes bloom slightly and fast flicks thin cleanly.
  */
 export function computeDynamicStrokeWidthPx(
   baseWidthPx: number,
   pressure: number,
   velocityNormPerSec: number
 ): number {
+  const safeBase = Number.isFinite(baseWidthPx) && baseWidthPx > 0 ? baseWidthPx : 1;
   const safePressure = Math.max(0.05, Math.min(1.0, Number.isFinite(pressure) ? pressure : 0.5));
-  const pressureScale = 0.55 + safePressure * 0.85; // ~0.59x .. 1.40x
+  const pressureScale = 0.36 + Math.pow(safePressure, 0.85) * 1.18; // ~0.45x (0.05) .. 1.01x (0.5) .. 1.54x (1.0)
   const safeVel = Math.max(0, Number.isFinite(velocityNormPerSec) ? velocityNormPerSec : 0);
-  // Subtle velocity taper: fast strokes thin up to ~28%
-  const velocityFactor = 1.0 - Math.min(0.28, safeVel * 0.14);
-  return Math.max(0.8, baseWidthPx * pressureScale * velocityFactor);
+  // Smooth asymptotic velocity taper: ~1.12x slow -> ~0.85x normal -> ~0.46x fast flick
+  const velocityFactor = 0.46 + 0.66 / (1 + safeVel * 0.85);
+  return Math.max(0.65, safeBase * pressureScale * velocityFactor);
+}
+
+/**
+ * Computes smoothed instantaneous velocities (normalized canvas-widths per second)
+ * using a minimum time lookback so coalesced 0-1ms events never create velocity spikes.
+ */
+export function computeSmoothedPointVelocities(
+  rawPoints: ReadonlyArray<InkPoint>
+): number[] {
+  const n = rawPoints.length;
+  if (n === 0) return [];
+  if (n === 1) return [0];
+
+  const velocities = new Array<number>(n).fill(0);
+  let smoothedVel = 0;
+
+  for (let i = 1; i < n; i++) {
+    const curr = rawPoints[i];
+    // Look back up to a few points until dt >= 4ms for stable velocity under high-rate coalesced input
+    let refIdx = i - 1;
+    let dist = 0;
+    let dtSec = 0;
+    for (let j = i - 1; j >= Math.max(0, i - 6); j--) {
+      const pNext = rawPoints[j + 1];
+      const pPrev = rawPoints[j];
+      dist += Math.hypot(pNext.x - pPrev.x, pNext.y - pPrev.y);
+      dtSec = (curr.t - pPrev.t) / 1000;
+      refIdx = j;
+      if (dtSec >= 0.004) break;
+    }
+    const safeDt = Math.max(0.004, dtSec);
+    const instVel = Number.isFinite(dist) ? dist / safeDt : 0;
+    smoothedVel = i === 1 && refIdx === 0
+      ? instVel
+      : smoothedVel * 0.62 + instVel * 0.38;
+    velocities[i] = smoothedVel;
+  }
+
+  // Seed starting point slightly below first segment velocity to prevent an artificial thick bulb on fast strokes
+  velocities[0] = Math.min(velocities[1] * 0.65, 1.5);
+  return velocities;
 }
 
 export interface SmoothedInkSample {
@@ -493,7 +536,7 @@ export function isStrokeBoundsVisible(
   );
 }
 
-export function quantizeStrokeWidthPx(widthPx: number, stepPx = 0.5): number {
+export function quantizeStrokeWidthPx(widthPx: number, stepPx = 0.15): number {
   const safe = Math.max(0.65, Number.isFinite(widthPx) ? widthPx : 1);
   return Math.round(safe / stepPx) * stepPx;
 }
@@ -521,20 +564,17 @@ export function buildCatmullRomRenderSamples(
     ];
   }
 
-  // First compute per-point smoothed widths using pressure + segment velocity
+  // First compute per-point smoothed widths using pressure + spike-rejected EMA velocity
+  const velocities = computeSmoothedPointVelocities(rawPoints);
   const rawWidths: number[] = [];
   for (let i = 0; i < rawPoints.length; i++) {
-    const curr = rawPoints[i];
-    let vel = 0;
-    if (i > 0) {
-      const prev = rawPoints[i - 1];
-      const dtSec = Math.max(0.001, (curr.t - prev.t) / 1000);
-      const dist = Math.hypot(curr.x - prev.x, curr.y - prev.y);
-      vel = dist / dtSec;
-    }
-    const targetW = computeDynamicStrokeWidthPx(baseWidthPx, curr.pressure, vel);
+    const targetW = computeDynamicStrokeWidthPx(
+      baseWidthPx,
+      rawPoints[i].pressure,
+      velocities[i]
+    );
     const smoothedW =
-      i === 0 ? targetW : rawWidths[i - 1] * 0.45 + targetW * 0.55;
+      i === 0 ? targetW : rawWidths[i - 1] * 0.38 + targetW * 0.62;
     rawWidths.push(smoothedW);
   }
 

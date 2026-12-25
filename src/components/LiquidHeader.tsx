@@ -14,6 +14,7 @@ interface LiquidHeaderProps {
   onSelectSortOption?: (option: NoteSortOption) => void;
   showSortMenu?: boolean;
   noteCount: number;
+  searchPlaceholder?: string;
   compactLandscape?: boolean;
 }
 
@@ -27,6 +28,7 @@ export const LiquidHeader: React.FC<LiquidHeaderProps> = ({
   onSelectSortOption,
   showSortMenu = false,
   noteCount,
+  searchPlaceholder,
   compactLandscape = false,
 }) => {
   return (
@@ -45,8 +47,8 @@ export const LiquidHeader: React.FC<LiquidHeaderProps> = ({
             <Search className="w-3.5 h-3.5 text-[#797487] dark:text-[#A39BAC] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none z-10" />
             <input
               type="text"
-              aria-label="Search notes"
-              placeholder={`Search ${noteCount} ${noteCount === 1 ? 'note' : 'notes'}...`}
+              aria-label={searchPlaceholder || 'Search notes'}
+              placeholder={searchPlaceholder || `Search ${noteCount} ${noteCount === 1 ? 'note' : 'notes'}...`}
               value={searchQuery}
               onChange={(e) => onSearchChange(e.target.value)}
               className={`aurora-glass-neutral aurora-glass-borderless w-full pl-8 pr-6 rounded-[10px] border-0 text-[#1E1A24] dark:text-[#F7EEFC] placeholder-[#797487]/80 dark:placeholder-[#A39BAC]/70 focus:outline-none focus:ring-0 focus:border-0 transition-colors ${

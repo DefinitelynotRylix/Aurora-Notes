@@ -249,7 +249,7 @@ function drawDecodedStroke(
 
     const bucketWidth = quantizeStrokeWidthPx(
       Math.max(0.65, (lastWidth + s.widthPx) * 0.5),
-      0.5
+      0.15
     );
     if (!pathOpen || Math.abs(bucketWidth - activeWidth) > 0.01) {
       if (pathOpen) {
@@ -360,7 +360,7 @@ export function renderInkPageToCanvasContext(params: {
     if (pending && entry.points.length < pending.points.length) {
       continue;
     }
-    const padNorm = Math.max(0.015, stroke.baseWidthPx / pixelsPerUnit);
+    const padNorm = Math.max(0.02, (stroke.baseWidthPx * 1.8) / pixelsPerUnit);
     if (
       !isStrokeBoundsVisible(
         entry.bounds,

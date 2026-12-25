@@ -136,8 +136,20 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     { id: 'dark', label: 'Dark', icon: Moon },
   ];
 
+  const triggerSettingsHaptic = (durationMs = 25) => {
+    if (!isHapticsEnabled) return;
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      try {
+        navigator.vibrate(durationMs);
+      } catch {
+        // Ignore vibrate errors on restricted contexts
+      }
+    }
+  };
+
   const handleScanForUpdates = async () => {
     if (isScanningUpdate || isPullingUpdate) return;
+    triggerSettingsHaptic();
     const storedRepo = (localStorage.getItem('aurora-github-repo-slug-v1') || DEFAULT_GITHUB_REPO)
       .trim()
       .replace(/^https?:\/\/github\.com\//i, '')
@@ -268,6 +280,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   };
 
   const handleToggleNativeLock = async () => {
+    triggerSettingsHaptic();
     setLockStatusMsg(null);
     setIsLockChecking(true);
 
@@ -350,7 +363,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               <button
                 key={opt.id}
                 type="button"
-                onClick={() => onSelectTheme(opt.id)}
+                onClick={() => {
+                  triggerSettingsHaptic();
+                  onSelectTheme(opt.id);
+                }}
                 className={`py-2.5 px-2.5 rounded-xl flex items-center justify-center gap-1.5 text-xs transition-all cursor-pointer active:scale-[0.98] ${
                   isSelected
                     ? 'aurora-glass-tinted text-[#5925DC] dark:text-[#DFC5FF] font-bold'
@@ -381,7 +397,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               aria-checked={isFollowSystemColorsEnabled}
               aria-label="Toggle follow system colors"
               data-testid="settings-dynamic-colors-toggle"
-              onClick={() => onToggleFollowSystemColors?.(!isFollowSystemColorsEnabled)}
+              onClick={() => {
+                triggerSettingsHaptic();
+                onToggleFollowSystemColors?.(!isFollowSystemColorsEnabled);
+              }}
               className={`relative w-[52px] h-[30px] rounded-full transition-all duration-200 cursor-pointer shrink-0 p-1 flex items-center ${
                 isFollowSystemColorsEnabled ? 'aurora-glass-accent' : 'aurora-glass-neutral'
               }`}
@@ -457,7 +476,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               aria-checked={isPerformanceModeEnabled}
               aria-label="Toggle performance mode"
               data-testid="settings-performance-mode-toggle"
-              onClick={() => onTogglePerformanceMode?.(!isPerformanceModeEnabled)}
+              onClick={() => {
+                triggerSettingsHaptic();
+                onTogglePerformanceMode?.(!isPerformanceModeEnabled);
+              }}
               className={`relative w-[52px] h-[30px] rounded-full transition-all duration-200 cursor-pointer shrink-0 p-1 flex items-center ${
                 isPerformanceModeEnabled ? 'aurora-glass-accent' : 'aurora-glass-neutral'
               }`}
@@ -588,6 +610,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 <a
                   href={updateStatus.apkUrl}
                   download="Aurora Notes.apk"
+                  onClick={() => triggerSettingsHaptic()}
                   className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--primary-purple)] text-white text-[11px] font-bold hover:brightness-95 transition-all"
                 >
                   <Download className="w-3 h-3" />
@@ -612,6 +635,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             disabled={(allNotes?.length ?? 0) === 0}
             onClick={() => {
               if ((allNotes?.length ?? 0) === 0) return;
+              triggerSettingsHaptic();
               setBackupStatusMsg(null);
               setShowExportBackupModal(true);
             }}
@@ -639,6 +663,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             type="button"
             data-testid="settings-import-backup-btn"
             onClick={() => {
+              triggerSettingsHaptic();
               setBackupStatusMsg(null);
               setShowImportBackupModal(true);
             }}
@@ -684,7 +709,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             <button
               type="button"
               data-testid="settings-open-tour-btn"
-              onClick={onOpenWelcomeTour}
+              onClick={() => {
+                triggerSettingsHaptic();
+                onOpenWelcomeTour();
+              }}
               className="w-full py-2.5 px-1 flex items-center justify-between gap-3 text-left hover:bg-[#F4EBFF]/40 dark:hover:bg-[#1F182A]/70 transition-colors cursor-pointer"
             >
               <div className="flex items-center gap-3 min-w-0">
@@ -706,7 +734,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             <button
               type="button"
               data-testid="settings-open-whats-new-btn"
-              onClick={onOpenWhatsNew}
+              onClick={() => {
+                triggerSettingsHaptic();
+                onOpenWhatsNew();
+              }}
               className="w-full py-2.5 px-1 flex items-center justify-between gap-3 text-left hover:bg-[#F4EBFF]/40 dark:hover:bg-[#1F182A]/70 transition-colors cursor-pointer"
             >
               <div className="flex items-center gap-3 min-w-0">
@@ -728,6 +759,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             href="https://t.me/GithubAuroraNotes"
             target="_blank"
             rel="noopener noreferrer"
+            onClick={() => triggerSettingsHaptic()}
             className="w-full py-2.5 px-1 flex items-center justify-between gap-3 text-left hover:bg-[#F4EBFF]/40 dark:hover:bg-[#1F182A]/70 transition-colors cursor-pointer"
           >
             <div className="flex items-center gap-3 min-w-0">
@@ -758,6 +790,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             data-testid="danger-zone-roll-toggle"
             aria-expanded={isDangerZoneExpanded}
             onClick={() => {
+              triggerSettingsHaptic(20);
               setIsDangerZoneExpanded((prev) => {
                 const next = !prev;
                 if (!next) setShowWipeConfirm(false);
@@ -809,7 +842,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                       <button
                         type="button"
                         data-testid="settings-wipe-btn"
-                        onClick={() => setShowWipeConfirm(true)}
+                        onClick={() => {
+                          triggerSettingsHaptic(28);
+                          setShowWipeConfirm(true);
+                        }}
                         className="px-3 py-1.5 rounded-xl bg-rose-600 text-white text-[11px] font-bold shadow-xs cursor-pointer active:scale-95 shrink-0"
                       >
                         Wipe
@@ -828,6 +864,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                           data-testid="settings-verify-wipe-btn"
                           disabled={isLockChecking}
                           onClick={async () => {
+                            triggerSettingsHaptic(28);
                             setIsLockChecking(true);
                             setLockStatusMsg(null);
                             const authResult = isNativeLockEnabled()
@@ -854,7 +891,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                         </button>
                         <button
                           type="button"
-                          onClick={() => setShowWipeConfirm(false)}
+                          onClick={() => {
+                            triggerSettingsHaptic();
+                            setShowWipeConfirm(false);
+                          }}
                           className="px-3 py-1.5 rounded-xl bg-white dark:bg-[#271F35] text-[#484455] dark:text-[#DCD4EB] text-[11px] font-semibold border border-[#D6C6EC] dark:border-[#4A3B63] cursor-pointer"
                         >
                           Cancel
@@ -876,11 +916,13 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         customCategories={customCategories}
         hiddenCategories={hiddenCategories}
         onExportComplete={(msg) => setBackupStatusMsg(msg)}
+        onHaptic={triggerSettingsHaptic}
       />
 
       <ImportBackupModal
         isOpen={showImportBackupModal}
         onClose={() => setShowImportBackupModal(false)}
+        onHaptic={triggerSettingsHaptic}
         onImportPayload={(payload, mode) => {
           if (onImportBackup) {
             const summary = onImportBackup(payload, mode);

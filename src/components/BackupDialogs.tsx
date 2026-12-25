@@ -42,6 +42,7 @@ interface ExportBackupModalProps {
   customCategories: string[];
   hiddenCategories?: string[];
   onExportComplete?: (message: string) => void;
+  onHaptic?: (durationMs?: number) => void;
 }
 
 export const ExportBackupModal: React.FC<ExportBackupModalProps> = ({
@@ -51,6 +52,7 @@ export const ExportBackupModal: React.FC<ExportBackupModalProps> = ({
   customCategories,
   hiddenCategories = [],
   onExportComplete,
+  onHaptic,
 }) => {
   const [encryptBackup, setEncryptBackup] = useState(true);
   const [generatedPassphrase, setGeneratedPassphrase] = useState('');
@@ -76,6 +78,7 @@ export const ExportBackupModal: React.FC<ExportBackupModalProps> = ({
   }, [isOpen]);
 
   const handleRegenerate = () => {
+    onHaptic?.();
     const next = generateRecommendedPassphrase();
     setGeneratedPassphrase(next);
     setExportedPassphrase(null);
@@ -84,6 +87,7 @@ export const ExportBackupModal: React.FC<ExportBackupModalProps> = ({
 
   const handleSavePassphrase = () => {
     if (!hasNotes || !generatedPassphrase) return;
+    onHaptic?.();
     setError(null);
     try {
       const now = new Date();
@@ -99,12 +103,14 @@ export const ExportBackupModal: React.FC<ExportBackupModalProps> = ({
 
   const handleClose = () => {
     if (isExporting) return;
+    onHaptic?.();
     setError(null);
     setExportedPassphrase(null);
     onClose();
   };
 
   const handleExport = async () => {
+    onHaptic?.();
     setError(null);
     if (!hasNotes) {
       setError('No notes available to export.');
@@ -212,6 +218,7 @@ export const ExportBackupModal: React.FC<ExportBackupModalProps> = ({
                   aria-checked={encryptBackup}
                   data-testid="export-mode-encrypted"
                   onClick={() => {
+                    onHaptic?.();
                     setEncryptBackup(true);
                     setError(null);
                   }}
@@ -231,6 +238,7 @@ export const ExportBackupModal: React.FC<ExportBackupModalProps> = ({
                   aria-checked={!encryptBackup}
                   data-testid="export-mode-plain"
                   onClick={() => {
+                    onHaptic?.();
                     setEncryptBackup(false);
                     setError(null);
                   }}
@@ -408,12 +416,14 @@ interface ImportBackupModalProps {
   isOpen: boolean;
   onClose: () => void;
   onImportPayload: (payload: BackupPayload<Note>, mode: BackupImportMode) => void;
+  onHaptic?: (durationMs?: number) => void;
 }
 
 export const ImportBackupModal: React.FC<ImportBackupModalProps> = ({
   isOpen,
   onClose,
   onImportPayload,
+  onHaptic,
 }) => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [selectedFileName, setSelectedFileName] = useState<string | null>(null);
@@ -440,6 +450,7 @@ export const ImportBackupModal: React.FC<ImportBackupModalProps> = ({
 
   const handleClose = () => {
     if (isDecrypting) return;
+    onHaptic?.();
     resetState();
     onClose();
   };
@@ -472,6 +483,7 @@ export const ImportBackupModal: React.FC<ImportBackupModalProps> = ({
 
   const handleUnlock = async () => {
     if (!envelope || !envelope.encrypted) return;
+    onHaptic?.();
     setError(null);
     setIsDecrypting(true);
     try {
@@ -488,6 +500,7 @@ export const ImportBackupModal: React.FC<ImportBackupModalProps> = ({
 
   const handleConfirmImport = () => {
     if (!unlockedPayload) return;
+    onHaptic?.();
     onImportPayload(unlockedPayload, importMode);
     resetState();
     onClose();
@@ -564,7 +577,10 @@ export const ImportBackupModal: React.FC<ImportBackupModalProps> = ({
 
               <button
                 type="button"
-                onClick={() => fileInputRef.current?.click()}
+                onClick={() => {
+                  onHaptic?.();
+                  fileInputRef.current?.click();
+                }}
                 className="w-full px-3.5 py-3 rounded-xl border border-dashed border-[#C7B3E8] dark:border-[#4A3B63] bg-[#FAF8FB] dark:bg-[#140F1C] hover:bg-[#F4EBFF]/60 dark:hover:bg-[#241B33] flex items-center gap-3 text-left transition-colors cursor-pointer"
               >
                 <FileJson className="w-5 h-5 text-[#5925DC] dark:text-[#C296FD] shrink-0" />
@@ -604,7 +620,10 @@ export const ImportBackupModal: React.FC<ImportBackupModalProps> = ({
                     <button
                       type="button"
                       aria-label={showPassphrase ? 'Hide passphrase' : 'Show passphrase'}
-                      onClick={() => setShowPassphrase((v) => !v)}
+                      onClick={() => {
+                        onHaptic?.();
+                        setShowPassphrase((v) => !v);
+                      }}
                       className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#797487] hover:text-[#1E1A24] dark:hover:text-[#F7EEFC] cursor-pointer"
                     >
                       {showPassphrase ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -644,7 +663,10 @@ export const ImportBackupModal: React.FC<ImportBackupModalProps> = ({
                         role="radio"
                         aria-checked={importMode === 'merge'}
                         data-testid="import-mode-merge"
-                        onClick={() => setImportMode('merge')}
+                        onClick={() => {
+                          onHaptic?.();
+                          setImportMode('merge');
+                        }}
                         className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
                           importMode === 'merge'
                             ? 'bg-[#F4EBFF] dark:bg-[#2B1E3E] border-[#5925DC] dark:border-[#9D5AF5]'
@@ -664,7 +686,10 @@ export const ImportBackupModal: React.FC<ImportBackupModalProps> = ({
                         role="radio"
                         aria-checked={importMode === 'replace'}
                         data-testid="import-mode-replace"
-                        onClick={() => setImportMode('replace')}
+                        onClick={() => {
+                          onHaptic?.();
+                          setImportMode('replace');
+                        }}
                         className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
                           importMode === 'replace'
                             ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-500 dark:border-rose-400'

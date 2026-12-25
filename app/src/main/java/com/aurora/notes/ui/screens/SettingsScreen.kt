@@ -129,6 +129,15 @@ fun SettingsScreen(
     val view = LocalView.current
     val coroutineScope = rememberCoroutineScope()
 
+    fun triggerSettingsHaptic(durationMs: Long = 22L) {
+        HapticHelper.triggerHaptic(
+            view = view,
+            context = context,
+            enabled = isHapticsEnabled,
+            durationMs = durationMs
+        )
+    }
+
     var isDangerZoneExpanded by remember { mutableStateOf(false) }
     var showWipeConfirmDialog by remember { mutableStateOf(false) }
 
@@ -463,6 +472,7 @@ fun SettingsScreen(
                                 modifier = Modifier
                                     .weight(1f)
                                     .clickable {
+                                        triggerSettingsHaptic()
                                         encryptBackupExport = true
                                         exportErrorMsg = null
                                     }
@@ -499,6 +509,7 @@ fun SettingsScreen(
                                 modifier = Modifier
                                     .weight(1f)
                                     .clickable {
+                                        triggerSettingsHaptic()
                                         encryptBackupExport = false
                                         exportErrorMsg = null
                                     }
@@ -570,6 +581,7 @@ fun SettingsScreen(
 
                                 OutlinedButton(
                                     onClick = {
+                                        triggerSettingsHaptic()
                                         recommendedExportPassphrase = BackupManager.generateRecommendedPassphrase()
                                         exportedPassphraseValue = null
                                         exportErrorMsg = null
@@ -638,6 +650,7 @@ fun SettingsScreen(
                                     enabled = hasExportableNotes,
                                     onClick = {
                                         if (!hasExportableNotes) return@OutlinedButton
+                                        triggerSettingsHaptic()
                                         val backupName = BackupManager.buildFilename(encrypted = true)
                                         val passFileName = BackupManager.buildPassphraseFilename()
                                         pendingSavePassphraseValue = recommendedExportPassphrase
@@ -733,6 +746,7 @@ fun SettingsScreen(
                     enabled = !isExportBusy && hasExportableNotes && onExportBackupJson != null && (!encryptBackupExport || canExport),
                     colors = ButtonDefaults.buttonColors(containerColor = primaryAccent),
                     onClick = {
+                        triggerSettingsHaptic()
                         if (!hasExportableNotes) {
                             exportErrorMsg = "No notes available to export."
                             return@Button
@@ -776,6 +790,7 @@ fun SettingsScreen(
                 TextButton(
                     enabled = !isExportBusy,
                     onClick = {
+                        triggerSettingsHaptic()
                         showExportBackupDialog = false
                         exportErrorMsg = null
                         exportedPassphraseValue = null
@@ -824,7 +839,10 @@ fun SettingsScreen(
                             singleLine = true,
                             visualTransformation = if (showImportPassphrase) VisualTransformation.None else PasswordVisualTransformation(),
                             trailingIcon = {
-                                IconButton(onClick = { showImportPassphrase = !showImportPassphrase }) {
+                                IconButton(onClick = {
+                                    triggerSettingsHaptic()
+                                    showImportPassphrase = !showImportPassphrase
+                                }) {
                                     Icon(
                                         imageVector = if (showImportPassphrase) Icons.Default.VisibilityOff else Icons.Default.Visibility,
                                         contentDescription = if (showImportPassphrase) "Hide passphrase" else "Show passphrase"
@@ -844,7 +862,10 @@ fun SettingsScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             OutlinedButton(
-                                onClick = { importMode = BackupImportMode.MERGE },
+                                onClick = {
+                                    triggerSettingsHaptic()
+                                    importMode = BackupImportMode.MERGE
+                                },
                                 modifier = Modifier.weight(1f),
                                 shape = RoundedCornerShape(10.dp),
                                 colors = ButtonDefaults.outlinedButtonColors(
@@ -858,7 +879,10 @@ fun SettingsScreen(
                                 Text("Merge", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             }
                             OutlinedButton(
-                                onClick = { importMode = BackupImportMode.REPLACE },
+                                onClick = {
+                                    triggerSettingsHaptic()
+                                    importMode = BackupImportMode.REPLACE
+                                },
                                 modifier = Modifier.weight(1f),
                                 shape = RoundedCornerShape(10.dp),
                                 colors = ButtonDefaults.outlinedButtonColors(
@@ -899,6 +923,7 @@ fun SettingsScreen(
                             enabled = !isDecryptBusy,
                             colors = ButtonDefaults.buttonColors(containerColor = primaryAccent),
                             onClick = {
+                                triggerSettingsHaptic()
                                 isDecryptBusy = true
                                 importErrorMsg = null
                                 coroutineScope.launch(Dispatchers.IO) {
@@ -924,6 +949,7 @@ fun SettingsScreen(
                                 containerColor = if (importMode == BackupImportMode.REPLACE) AuroraDangerRed else primaryAccent
                             ),
                             onClick = {
+                                triggerSettingsHaptic()
                                 val importer = onImportBackupPayload ?: return@Button
                                 showImportBackupDialog = false
                                 importer(ready, importMode) { summary ->
@@ -949,6 +975,7 @@ fun SettingsScreen(
                 TextButton(
                     enabled = !isDecryptBusy,
                     onClick = {
+                        triggerSettingsHaptic()
                         showImportBackupDialog = false
                         importErrorMsg = null
                     }
@@ -986,6 +1013,7 @@ fun SettingsScreen(
             confirmButton = {
                 Button(
                     onClick = {
+                        triggerSettingsHaptic(28L)
                         showWipeConfirmDialog = false
                         onTriggerBiometricAuth(
                             {
@@ -1019,7 +1047,10 @@ fun SettingsScreen(
                 }
             },
             dismissButton = {
-                OutlinedButton(onClick = { showWipeConfirmDialog = false }) {
+                OutlinedButton(onClick = {
+                    triggerSettingsHaptic()
+                    showWipeConfirmDialog = false
+                }) {
                     Text("Cancel")
                 }
             }
@@ -1121,7 +1152,10 @@ fun SettingsScreen(
                                     variant = if (isSelected) FrostedGlassVariant.TINTED else FrostedGlassVariant.NEUTRAL,
                                     borderWidth = if (isSelected) 1.dp else 0.85.dp
                                 )
-                                .clickable { onSelectThemeMode(option.id) },
+                                .clickable {
+                                    triggerSettingsHaptic()
+                                    onSelectThemeMode(option.id)
+                                },
                             contentAlignment = Alignment.Center
                         ) {
                             Row(
@@ -1188,7 +1222,10 @@ fun SettingsScreen(
                         }
                         FrostedAuroraSwitch(
                             checked = isFollowSystemColorsEnabled,
-                            onCheckedChange = onSetFollowSystemColors,
+                            onCheckedChange = { enabled ->
+                                triggerSettingsHaptic()
+                                onSetFollowSystemColors(enabled)
+                            },
                             enabled = true
                         )
                     }
@@ -1312,6 +1349,7 @@ fun SettingsScreen(
                     FrostedAuroraSwitch(
                         checked = isBiometricEnabled,
                         onCheckedChange = { targetState ->
+                            triggerSettingsHaptic()
                             if (targetState) {
                                 onTriggerBiometricAuth(
                                     {
@@ -1413,7 +1451,10 @@ fun SettingsScreen(
                                         variant = FrostedGlassVariant.NEUTRAL,
                                         borderWidth = 0.85.dp
                                     )
-                                    .clickable(enabled = checkEnabled) { scanAndAutoPullUpdate() }
+                                    .clickable(enabled = checkEnabled) {
+                                        triggerSettingsHaptic()
+                                        scanAndAutoPullUpdate()
+                                    }
                                     .padding(horizontal = 13.dp, vertical = 7.dp),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -1506,7 +1547,10 @@ fun SettingsScreen(
                                         Spacer(modifier = Modifier.height(6.dp))
                                         if (readyApk != null && readyApk.exists()) {
                                             Button(
-                                                onClick = { startApkInstall(readyApk) },
+                                                onClick = {
+                                                    triggerSettingsHaptic()
+                                                    startApkInstall(readyApk)
+                                                },
                                                 shape = RoundedCornerShape(8.dp),
                                                 colors = ButtonDefaults.buttonColors(containerColor = primaryAccent),
                                                 modifier = Modifier.fillMaxWidth()
@@ -1515,7 +1559,10 @@ fun SettingsScreen(
                                             }
                                         } else {
                                             Button(
-                                                onClick = { triggerPullAndSelfUpdate(res) },
+                                                onClick = {
+                                                    triggerSettingsHaptic()
+                                                    triggerPullAndSelfUpdate(res)
+                                                },
                                                 shape = RoundedCornerShape(8.dp),
                                                 colors = ButtonDefaults.buttonColors(containerColor = primaryAccent),
                                                 modifier = Modifier.fillMaxWidth()
@@ -1581,6 +1628,7 @@ fun SettingsScreen(
                         .fillMaxWidth()
                         .alpha(if (hasExportableNotes) 1f else 0.5f)
                         .clickable(enabled = hasExportableNotes) {
+                            triggerSettingsHaptic()
                             backupStatusMsg = null
                             exportErrorMsg = null
                             encryptBackupExport = true
@@ -1632,6 +1680,7 @@ fun SettingsScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable {
+                            triggerSettingsHaptic()
                             backupStatusMsg = null
                             importDocLauncher.launch(arrayOf("application/json", "*/*"))
                         }
@@ -1703,7 +1752,10 @@ fun SettingsScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable(onClick = onOpenWelcomeTour)
+                        .clickable {
+                            triggerSettingsHaptic()
+                            onOpenWelcomeTour()
+                        }
                         .padding(horizontal = 4.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
@@ -1743,7 +1795,10 @@ fun SettingsScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable(onClick = onOpenWhatsNew)
+                        .clickable {
+                            triggerSettingsHaptic()
+                            onOpenWhatsNew()
+                        }
                         .padding(horizontal = 4.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
@@ -1784,6 +1839,7 @@ fun SettingsScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable {
+                            triggerSettingsHaptic()
                             try {
                                 val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/GithubAuroraNotes"))
                                 context.startActivity(intent)
@@ -1937,7 +1993,10 @@ fun SettingsScreen(
                             }
 
                             Button(
-                                onClick = { showWipeConfirmDialog = true },
+                                onClick = {
+                                    triggerSettingsHaptic(28L)
+                                    showWipeConfirmDialog = true
+                                },
                                 shape = RoundedCornerShape(10.dp),
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = AuroraDangerRed)

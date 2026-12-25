@@ -85,6 +85,7 @@ import {
   SAVE_FEEDBACK_HOLD_MS,
   getSaveButtonVisualState,
   isPointStrictlyInsideRects,
+  sanitizeNoteHtml,
 } from '../utils/editorRules';
 import {
   applyStrokeReplacement,
@@ -312,26 +313,28 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
   const [showReminderPicker, setShowReminderPicker] = useState(false);
   const [activeHighlightColor, setActiveHighlightColor] = useState<NoteHighlightColor | null>(null);
   const [showHighlightPopover, setShowHighlightPopover] = useState(false);
+  const [showAlignPopover, setShowAlignPopover] = useState(false);
   const highlightPopoverRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (!showHighlightPopover && !showMoreMenu) return;
+    if (!showHighlightPopover && !showAlignPopover && !showMoreMenu) return;
     const handleOutside = (e: PointerEvent) => {
       const target = e.target as Node;
       if (showMoreMenu && moreMenuRef.current && !moreMenuRef.current.contains(target)) {
         setShowMoreMenu(false);
       }
       if (
-        showHighlightPopover &&
+        (showHighlightPopover || showAlignPopover) &&
         highlightPopoverRef.current &&
         !highlightPopoverRef.current.contains(target)
       ) {
         setShowHighlightPopover(false);
+        setShowAlignPopover(false);
       }
     };
     document.addEventListener('pointerdown', handleOutside);
     return () => document.removeEventListener('pointerdown', handleOutside);
-  }, [showHighlightPopover, showMoreMenu]);
+  }, [showHighlightPopover, showAlignPopover, showMoreMenu]);
 
   // Explicit active/inactive toggle states for Checkbox and Bullet List
   const [isCurrentLineChecklist, setIsCurrentLineChecklist] = useState(false);
@@ -993,7 +996,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
     let initialHtml = note.content || '';
     let initialPlainText = '';
     if (editorRef.current) {
-      editorRef.current.innerHTML = initialHtml;
+      editorRef.current.innerHTML = sanitizeNoteHtml(initialHtml);
       // Strip legacy vertical margin class from plain lines and re-sync alignment styles
       let firstDetectedAlign: NoteTextAlign = 'left';
       let foundFirstAlign = false;
@@ -1079,7 +1082,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
       setActiveImagePopover(null);
       lastActiveLineRef.current = null;
       if (editorRef.current) {
-        editorRef.current.innerHTML = snapshot.contentHtml;
+        editorRef.current.innerHTML = sanitizeNoteHtml(snapshot.contentHtml);
         Array.from(editorRef.current.children).forEach((child) => {
           if (child instanceof HTMLElement && !child.classList.contains('aurora-image-block')) {
             const lineAlign = normalizeNoteTextAlign(
@@ -1462,7 +1465,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
     if (!isHandwritingMode && editorRef.current) {
       const targetHtml = latestBodyHtmlRef.current;
       if (editorRef.current.innerHTML !== targetHtml) {
-        editorRef.current.innerHTML = targetHtml;
+        editorRef.current.innerHTML = sanitizeNoteHtml(targetHtml);
         const checkboxes = editorRef.current.querySelectorAll('input[type="checkbox"]');
         checkboxes.forEach((cb) => {
           bindCheckboxBehavior(cb as HTMLInputElement);
@@ -3756,111 +3759,184 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
                 </button>
 
                 {showMoreMenu && (
-                  <div
+                  <motion.div
                     data-testid="editor-more-menu"
                     role="menu"
                     aria-label="Note options"
-                    className="absolute right-0 top-full mt-2 z-50 w-60 p-1.5 rounded-2xl aurora-glass-overlay-tinted flex flex-col gap-0.5"
+                    initial={{ opacity: 0, scale: 0.96, y: -4 }}
+                    animate={{ opacity: 1, scale: 1, y: 0 }}
+                    transition={{ duration: 0.14, ease: [0.16, 1, 0.3, 1] }}
+                    className="absolute right-0 top-full mt-2 z-50 w-[284px] max-w-[calc(100vw-24px)] p-3 rounded-[20px] origin-top-right bg-white/95 dark:bg-[#1C1921]/95 backdrop-blur-xl border border-[#1E1A24]/10 dark:border-white/10 shadow-[0_14px_36px_-10px_rgba(30,26,36,0.22)] dark:shadow-[0_18px_44px_-10px_rgba(0,0,0,0.65)]"
                   >
-                    <button
-                      type="button"
-                      role="menuitem"
-                      data-testid="editor-more-details-btn"
-                      onClick={() => {
-                        setShowMoreMenu(false);
-                        setDetailsTitleInput(title);
-                        setDetailsTagsDraft(tags);
-                        setDetailsNewTagInput('');
-                        setShowHandwritingDetailsModal(true);
-                      }}
-                      className="w-full px-2.5 py-2 rounded-xl text-xs font-medium text-[#1E1A24] dark:text-[#F7EEFC] hover:bg-[#5925DC]/8 dark:hover:bg-white/8 flex items-center justify-between gap-2 transition-colors cursor-pointer"
-                    >
-                      <span className="flex items-center gap-2.5">
-                        <Pencil className="w-3.5 h-3.5 text-[var(--accent-text)] shrink-0" />
-                        <span>Title &amp; tags</span>
-                      </span>
-                      {tags.length > 0 && (
-                        <span className="text-[10.5px] font-semibold text-[#797487] dark:text-[#A39BAC] truncate max-w-[82px]">
-                          #{tags[0]}{tags.length > 1 ? ` +${tags.length - 1}` : ''}
-                        </span>
-                      )}
-                    </button>
-
-                    {!isHandwritingMode && (
+                    {/* Quick Action Grid */}
+                    <div className="grid grid-cols-2 gap-2">
                       <button
                         type="button"
                         role="menuitem"
-                        data-testid="editor-find-btn"
+                        data-testid="editor-more-details-btn"
                         onClick={() => {
                           setShowMoreMenu(false);
-                          if (showFindBar) {
-                            closeFindBar();
-                          } else {
-                            openFindBar();
-                          }
+                          setDetailsTitleInput(title);
+                          setDetailsTagsDraft(tags);
+                          setDetailsNewTagInput('');
+                          setShowHandwritingDetailsModal(true);
                         }}
-                        className="w-full px-2.5 py-2 rounded-xl text-xs font-medium text-[#1E1A24] dark:text-[#F7EEFC] hover:bg-[#5925DC]/8 dark:hover:bg-white/8 flex items-center justify-between gap-2 transition-colors cursor-pointer"
+                        className="group min-h-[68px] p-3 rounded-[14px] text-left bg-[#1E1A24]/[0.045] hover:bg-[#1E1A24]/[0.08] dark:bg-white/[0.055] dark:hover:bg-white/[0.1] active:scale-[0.98] transition-all duration-150 flex flex-col justify-between cursor-pointer"
                       >
-                        <span className="flex items-center gap-2.5">
-                          <Search className="w-3.5 h-3.5 text-[var(--accent-text)] shrink-0" />
-                          <span>{showFindBar ? 'Hide find' : 'Find in note'}</span>
+                        <Pencil className="w-4 h-4 text-[var(--accent-text)] shrink-0" />
+                        <div className="mt-2.5 min-w-0">
+                          <div className="text-[12.5px] font-semibold text-[#1E1A24] dark:text-[#F5EFFB] leading-tight truncate">
+                            Title &amp; tags
+                          </div>
+                          <div className="text-[11px] text-[#6E677D] dark:text-[#A196B4] leading-tight truncate mt-0.5">
+                            {tags.length > 0
+                              ? `#${tags[0]}${tags.length > 1 ? ` +${tags.length - 1}` : ''}`
+                              : 'Name & tags'}
+                          </div>
+                        </div>
+                      </button>
+
+                      {!isHandwritingMode && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          data-testid="editor-find-btn"
+                          onClick={() => {
+                            setShowMoreMenu(false);
+                            if (showFindBar) {
+                              closeFindBar();
+                            } else {
+                              openFindBar();
+                            }
+                          }}
+                          className={`group min-h-[68px] p-3 rounded-[14px] text-left active:scale-[0.98] transition-all duration-150 flex flex-col justify-between cursor-pointer ${
+                            showFindBar
+                              ? 'bg-[#5925DC]/12 hover:bg-[#5925DC]/16 dark:bg-[#8B5CF6]/20 dark:hover:bg-[#8B5CF6]/26'
+                              : 'bg-[#1E1A24]/[0.045] hover:bg-[#1E1A24]/[0.08] dark:bg-white/[0.055] dark:hover:bg-white/[0.1]'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <Search className="w-4 h-4 text-[var(--accent-text)] shrink-0" />
+                            <span className="text-[10px] font-medium text-[#797487] dark:text-[#9E93B0] tabular-nums whitespace-nowrap">
+                              Ctrl+F
+                            </span>
+                          </div>
+                          <div className="mt-2.5 min-w-0">
+                            <div
+                              className={`text-[12.5px] font-semibold leading-tight truncate ${
+                                showFindBar
+                                  ? 'text-[var(--accent-text)]'
+                                  : 'text-[#1E1A24] dark:text-[#F5EFFB]'
+                              }`}
+                            >
+                              {showFindBar ? 'Hide find' : 'Find in note'}
+                            </div>
+                            <div className="text-[11px] text-[#6E677D] dark:text-[#A196B4] leading-tight truncate mt-0.5">
+                              {showFindBar ? 'Close search' : 'Search text'}
+                            </div>
+                          </div>
+                        </button>
+                      )}
+
+                      <button
+                        type="button"
+                        role="menuitem"
+                        data-testid="editor-reminder-btn"
+                        onClick={() => {
+                          setShowMoreMenu(false);
+                          setShowReminderPicker(true);
+                        }}
+                        className={`group min-h-[68px] p-3 rounded-[14px] text-left active:scale-[0.98] transition-all duration-150 flex flex-col justify-between cursor-pointer ${
+                          reminderAt !== null && getReminderStatus(reminderAt) === 'overdue'
+                            ? 'bg-rose-500/10 hover:bg-rose-500/15 dark:bg-rose-500/16 dark:hover:bg-rose-500/22'
+                            : 'bg-[#1E1A24]/[0.045] hover:bg-[#1E1A24]/[0.08] dark:bg-white/[0.055] dark:hover:bg-white/[0.1]'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          {reminderAt !== null && getReminderStatus(reminderAt) === 'overdue' ? (
+                            <BellRing className="w-4 h-4 text-rose-500 dark:text-rose-400 shrink-0" />
+                          ) : (
+                            <Bell className="w-4 h-4 text-[var(--accent-text)] shrink-0" />
+                          )}
+                        </div>
+                        <div className="mt-2.5 min-w-0">
+                          <div className="text-[12.5px] font-semibold text-[#1E1A24] dark:text-[#F5EFFB] leading-tight truncate">
+                            Reminder
+                          </div>
+                          <div
+                            className={`text-[11px] leading-tight truncate mt-0.5 ${
+                              reminderAt !== null && getReminderStatus(reminderAt) === 'overdue'
+                                ? 'text-rose-600 dark:text-rose-400 font-medium'
+                                : reminderAt !== null
+                                  ? 'text-[var(--accent-text)] font-medium'
+                                  : 'text-[#6E677D] dark:text-[#A196B4]'
+                            }`}
+                          >
+                            {reminderAt !== null ? formatReminderShortLabel(reminderAt) : 'Set alert'}
+                          </div>
+                        </div>
+                      </button>
+
+                      {!isHandwritingMode && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          data-testid="editor-share-btn"
+                          aria-label="Share or export"
+                          onClick={() => {
+                            setShowMoreMenu(false);
+                            setShowShareModal(true);
+                          }}
+                          className="group min-h-[68px] p-3 rounded-[14px] text-left bg-[#1E1A24]/[0.045] hover:bg-[#1E1A24]/[0.08] dark:bg-white/[0.055] dark:hover:bg-white/[0.1] active:scale-[0.98] transition-all duration-150 flex flex-col justify-between cursor-pointer"
+                        >
+                          <Share2 className="w-4 h-4 text-[var(--accent-text)] shrink-0" />
+                          <div className="mt-2.5 min-w-0">
+                            <div className="text-[12.5px] font-semibold text-[#1E1A24] dark:text-[#F5EFFB] leading-tight truncate">
+                              Share
+                            </div>
+                            <div className="text-[11px] text-[#6E677D] dark:text-[#A196B4] leading-tight truncate mt-0.5">
+                              Export or send
+                            </div>
+                          </div>
+                        </button>
+                      )}
+                    </div>
+
+                    {isHandwritingMode && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        data-testid="editor-share-btn"
+                        aria-label="Share or export"
+                        onClick={() => {
+                          setShowMoreMenu(false);
+                          setShowShareModal(true);
+                        }}
+                        className="mt-2 w-full min-h-[44px] px-3 py-2.5 rounded-[14px] bg-[#1E1A24]/[0.045] hover:bg-[#1E1A24]/[0.08] dark:bg-white/[0.055] dark:hover:bg-white/[0.1] active:scale-[0.99] transition-all duration-150 flex items-center justify-between gap-2 cursor-pointer"
+                      >
+                        <span className="flex items-center gap-2.5 min-w-0">
+                          <Share2 className="w-4 h-4 text-[var(--accent-text)] shrink-0" />
+                          <span className="text-[12.5px] font-semibold text-[#1E1A24] dark:text-[#F5EFFB] truncate">
+                            Share
+                          </span>
                         </span>
-                        <span className="text-[10px] font-medium text-[#797487] dark:text-[#A39BAC]">
-                          Ctrl+F
+                        <span className="text-[11px] text-[#6E677D] dark:text-[#A196B4] whitespace-nowrap shrink-0">
+                          Export or send
                         </span>
                       </button>
                     )}
 
-                    <button
-                      type="button"
-                      role="menuitem"
-                      data-testid="editor-reminder-btn"
-                      onClick={() => {
-                        setShowMoreMenu(false);
-                        setShowReminderPicker(true);
-                      }}
-                      className="w-full px-2.5 py-2 rounded-xl text-xs font-medium text-[#1E1A24] dark:text-[#F7EEFC] hover:bg-[#5925DC]/8 dark:hover:bg-white/8 flex items-center justify-between gap-2 transition-colors cursor-pointer"
-                    >
-                      <span className="flex items-center gap-2.5">
-                        {reminderAt !== null && getReminderStatus(reminderAt) === 'overdue' ? (
-                          <BellRing className="w-3.5 h-3.5 text-rose-500 shrink-0" />
-                        ) : (
-                          <Bell className="w-3.5 h-3.5 text-[var(--accent-text)] shrink-0" />
-                        )}
-                        <span>Reminder</span>
-                      </span>
-                      {reminderAt !== null && (
-                        <span
-                          className={`text-[10.5px] font-semibold truncate max-w-[96px] ${
-                            getReminderStatus(reminderAt) === 'overdue'
-                              ? 'text-rose-500 dark:text-rose-400'
-                              : 'text-[var(--accent-text)]'
-                          }`}
-                        >
-                          {formatReminderShortLabel(reminderAt)}
+                    <div className="my-3 h-px bg-[#1E1A24]/[0.08] dark:bg-white/[0.08]" />
+
+                    {/* Note Color Strip */}
+                    <div className="px-0.5">
+                      <div className="flex items-center justify-between gap-2 mb-2.5">
+                        <span className="text-[11.5px] font-medium text-[#6E677D] dark:text-[#A196B4]">
+                          Note color
                         </span>
-                      )}
-                    </button>
-
-                    <button
-                      type="button"
-                      role="menuitem"
-                      data-testid="editor-share-btn"
-                      onClick={() => {
-                        setShowMoreMenu(false);
-                        setShowShareModal(true);
-                      }}
-                      className="w-full px-2.5 py-2 rounded-xl text-xs font-medium text-[#1E1A24] dark:text-[#F7EEFC] hover:bg-[#5925DC]/8 dark:hover:bg-white/8 flex items-center gap-2.5 transition-colors cursor-pointer"
-                    >
-                      <Share2 className="w-3.5 h-3.5 text-[var(--accent-text)] shrink-0" />
-                      <span>Share or export</span>
-                    </button>
-
-                    <div className="my-1 border-t border-[var(--card-border)]/70" />
-
-                    <div className="px-2.5 pt-1 pb-1.5">
-                      <div className="text-[10px] font-semibold uppercase tracking-wider text-[#797487] dark:text-[#A39BAC] mb-2">
-                        Note color
+                        <span className="text-[11.5px] font-semibold text-[#1E1A24]/80 dark:text-[#F5EFFB]/80">
+                          {NOTE_CARD_COLORS.find((c) => c.id === cardColor)?.label ?? 'Default'}
+                        </span>
                       </div>
                       <div className="flex items-center justify-between gap-1.5">
                         {NOTE_CARD_COLORS.map((option) => {
@@ -3877,19 +3953,23 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
                                 handleSelectCardColor(option.id);
                                 setShowMoreMenu(false);
                               }}
-                              className={`w-6 h-6 rounded-full border-2 flex items-center justify-center transition-transform cursor-pointer hover:scale-110 active:scale-95 ${
+                              className={`w-7 h-7 rounded-full border flex items-center justify-center transition-transform duration-150 cursor-pointer hover:scale-110 active:scale-95 ${
                                 option.swatchClass
-                              } ${isActive ? 'ring-2 ring-[var(--primary-purple)] ring-offset-1 ring-offset-white dark:ring-offset-[#1B1524]' : ''}`}
+                              } ${
+                                isActive
+                                  ? 'ring-2 ring-[var(--primary-purple)] ring-offset-2 ring-offset-white dark:ring-offset-[#1C1921] border-transparent'
+                                  : ''
+                              }`}
                             >
                               {isActive && (
-                                <Check className="w-3 h-3 text-[var(--accent-text)] dark:text-[#F7EEFC] stroke-[2.75]" />
+                                <Check className="w-3.5 h-3.5 text-[var(--accent-text)] dark:text-white stroke-[2.75]" />
                               )}
                             </button>
                           );
                         })}
                       </div>
                     </div>
-                  </div>
+                  </motion.div>
                 )}
               </div>
 
@@ -4901,14 +4981,14 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
       {!isReadOnly && !isFullscreenFocus && !isHandwritingMode && (
       <div
         ref={highlightPopoverRef}
-        className="sticky bottom-0 z-30 shrink-0 max-w-3xl mx-auto w-full relative"
+        className="sticky bottom-0 z-30 shrink-0 w-full relative"
       >
         {showHighlightPopover && (
           <div
             data-testid="editor-highlight-popover"
             role="menu"
             aria-label="Choose text highlight color"
-            className="absolute bottom-full mb-2 left-3 z-50 px-2.5 py-2 rounded-2xl aurora-glass-overlay-tinted flex items-center gap-2"
+            className="absolute bottom-full mb-2.5 left-1/2 -translate-x-1/2 z-50 px-2.5 py-2 rounded-2xl bg-white dark:bg-[#1C1921] border border-[#1E1A24]/10 dark:border-white/10 shadow-[0_12px_32px_rgba(18,14,23,0.16)] dark:shadow-[0_14px_36px_rgba(0,0,0,0.48)] flex items-center gap-2"
           >
             {NOTE_HIGHLIGHT_COLORS.map((option) => {
               const isActive = activeHighlightColor === option.id;
@@ -4922,9 +5002,9 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
                   title={option.label}
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => handleSelectHighlight(option.id)}
-                  className={`w-7 h-7 rounded-full border-2 flex items-center justify-center transition-transform cursor-pointer hover:scale-110 active:scale-95 ${
+                  className={`w-7 h-7 rounded-full flex items-center justify-center transition-transform cursor-pointer hover:scale-110 active:scale-95 ${
                     option.swatchClass
-                  } ${isActive ? 'ring-2 ring-[var(--primary-purple)] ring-offset-1 ring-offset-white dark:ring-offset-[#1B1524]' : ''}`}
+                  } ${isActive ? 'ring-2 ring-[var(--primary-purple)] ring-offset-2 ring-offset-white dark:ring-offset-[#1C1921]' : 'ring-1 ring-black/10 dark:ring-white/15'}`}
                 >
                   {isActive && (
                     <Check className="w-3.5 h-3.5 text-[#1E1A24] stroke-[2.75]" />
@@ -4932,7 +5012,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
                 </button>
               );
             })}
-            <div className="w-px h-5 bg-[var(--card-border)]" />
+            <div className="w-px h-5 bg-[#1E1A24]/10 dark:bg-white/10" />
             <button
               type="button"
               data-testid="highlight-clear-btn"
@@ -4940,54 +5020,61 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
               title="Clear highlight"
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => handleSelectHighlight(null)}
-              className="h-7 px-2 rounded-lg text-[11px] font-semibold text-[#484455] dark:text-[#D8CFE8] hover:bg-[var(--badge-bg)] hover:text-[var(--accent-text)] flex items-center gap-1 cursor-pointer transition-colors"
+              className="h-7 px-2.5 rounded-lg text-[11.5px] font-medium text-[#5A5468] dark:text-[#C5BCD6] hover:bg-[#1E1A24]/[0.05] dark:hover:bg-white/[0.07] flex items-center gap-1 cursor-pointer transition-colors"
             >
               <Eraser className="w-3.5 h-3.5" />
               <span>Clear</span>
             </button>
           </div>
         )}
+
+        {showAlignPopover && (
+          <div
+            data-testid="editor-align-popover"
+            role="menu"
+            aria-label="Text alignment"
+            className="absolute bottom-full mb-2.5 left-1/2 -translate-x-1/2 z-50 p-1 rounded-2xl bg-white dark:bg-[#1C1921] border border-[#1E1A24]/10 dark:border-white/10 shadow-[0_12px_32px_rgba(18,14,23,0.16)] dark:shadow-[0_14px_36px_rgba(0,0,0,0.48)] flex items-center gap-0.5"
+          >
+            {(
+              [
+                { mode: 'left' as const, label: 'Left', aria: 'Align left', tid: 'align-left-btn', Icon: AlignLeft },
+                { mode: 'center' as const, label: 'Center', aria: 'Align center', tid: 'align-center-btn', Icon: AlignCenter },
+                { mode: 'right' as const, label: 'Right', aria: 'Align right', tid: 'align-right-btn', Icon: AlignRight },
+              ] as const
+            ).map(({ mode, label, aria, tid, Icon }) => {
+              const isSelected = textAlignMode === mode;
+              return (
+                <button
+                  key={mode}
+                  type="button"
+                  data-testid={tid}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => {
+                    handleSelectAlign(mode);
+                    setShowAlignPopover(false);
+                  }}
+                  aria-label={aria}
+                  aria-pressed={isSelected}
+                  className={`h-9 px-3 rounded-xl flex items-center gap-1.5 text-[12px] font-medium transition-colors cursor-pointer ${
+                    isSelected
+                      ? 'bg-[var(--badge-bg)] text-[var(--accent-text)]'
+                      : 'text-[#5A5468] dark:text-[#C5BCD6] hover:bg-[#1E1A24]/[0.05] dark:hover:bg-white/[0.07]'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                  <span>{label}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
       <div
         data-card-color={cardColor !== 'default' ? cardColor : undefined}
-        className="p-2 sm:p-3 bg-white/95 dark:bg-[#1B1524]/95 note-editor-chrome-tinted backdrop-blur-md border-t border-[var(--card-border)] flex items-center justify-between gap-1 overflow-x-auto custom-scrollbar shadow-lg w-full transition-colors duration-200"
+        data-testid="editor-formatting-toolbar"
+        className="w-full bg-white/95 dark:bg-[#1C1921]/95 note-editor-chrome-tinted backdrop-blur-md border-t border-[#1E1A24]/[0.08] dark:border-white/[0.09] transition-colors duration-200"
       >
-        {isHandwritingMode ? (
-          <div className="pointer-events-auto flex items-center gap-2">
-            {paintbrushState.visible &&
-              (note.noteType !== 'HANDWRITING' &&
-              !(inkStrokes.some((s) => !s.isErased) &&
-                !(latestBodyHtmlRef.current || '')
-                  .replace(/<[^>]*>/g, '')
-                  .replace(/&nbsp;/g, ' ')
-                  .replace(/\u200B/g, '')
-                  .trim()) ? (
-                <button
-                  type="button"
-                  data-testid="handwriting-paintbrush-btn"
-                  data-stylus-state="active"
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={handleTogglePaintbrush}
-                  aria-label="Switch back to regular editor"
-                  aria-pressed={true}
-                  className="h-8 px-2.5 rounded-xl border bg-white/95 dark:bg-[#1B1524]/95 backdrop-blur-sm text-[var(--accent-text)] border-[var(--primary-purple)]/60 shadow-sm flex items-center gap-1.5 text-[11px] font-bold transition-all cursor-pointer active:scale-95 shrink-0"
-                  title="Switch back to text editor"
-                >
-                  <Keyboard className="w-3.5 h-3.5" />
-                  <span>Text Editor</span>
-                </button>
-              ) : (
-                <span
-                  data-testid="handwriting-ink-locked-pill"
-                  className="h-7.5 px-2.5 rounded-xl bg-white/92 dark:bg-[#1B1524]/92 backdrop-blur-sm text-[var(--accent-text)] border border-[var(--card-border)] shadow-sm flex items-center gap-1 text-[10.5px] font-bold shrink-0 select-none"
-                >
-                  <Paintbrush className="w-3 h-3" />
-                  <span>Ink Only</span>
-                </span>
-              ))}
-          </div>
-        ) : (
-        <div className="flex items-center justify-between w-full gap-1.5">
-        <div className="flex items-center gap-1.5">
+        <div className="max-w-lg mx-auto px-1.5 sm:px-4 py-1.5 flex items-center justify-between sm:justify-center gap-0.5 sm:gap-1.5">
           {/* Bold */}
           <button
             type="button"
@@ -4995,14 +5082,14 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
             onClick={handleBoldClick}
             aria-label="Make text thick and bold"
             aria-pressed={isBoldActive}
-            className={`w-8.5 h-9 rounded-xl border flex items-center justify-center transition-all cursor-pointer active:scale-95 shrink-0 ${
+            className={`flex-1 min-w-0 max-w-[38px] h-[38px] sm:flex-none sm:w-[38px] sm:h-[38px] rounded-[10px] flex items-center justify-center transition-colors cursor-pointer active:scale-95 ${
               isBoldActive
-                ? 'bg-[var(--badge-bg)] text-[var(--accent-text)] border-[var(--primary-purple)] shadow-xs'
-                : 'bg-[#FAF8FB] dark:bg-[#120E17] hover:bg-[var(--badge-bg)] text-[#1E1A24] dark:text-[#F7EEFC] hover:text-[var(--accent-text)] border-[var(--card-border)]'
+                ? 'bg-[var(--badge-bg)] text-[var(--accent-text)]'
+                : 'text-[#3F3A4A] dark:text-[#DDD6EB] hover:bg-[#1E1A24]/[0.05] dark:hover:bg-white/[0.07]'
             }`}
-            title={isBoldActive ? 'Disable Bold' : 'Thick / Bold'}
+            title={isBoldActive ? 'Disable Bold' : 'Bold'}
           >
-            <Bold className="w-3.5 h-3.5 stroke-[2.5]" />
+            <Bold className="w-[16px] h-[16px] stroke-[2.4]" />
           </button>
 
           {/* Italic */}
@@ -5012,198 +5099,173 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
             onClick={handleItalicClick}
             aria-label="Make text italic"
             aria-pressed={isItalicActive}
-            className={`w-8.5 h-9 rounded-xl border flex items-center justify-center transition-all cursor-pointer active:scale-95 shrink-0 ${
+            className={`flex-1 min-w-0 max-w-[38px] h-[38px] sm:flex-none sm:w-[38px] sm:h-[38px] rounded-[10px] flex items-center justify-center transition-colors cursor-pointer active:scale-95 ${
               isItalicActive
-                ? 'bg-[var(--badge-bg)] text-[var(--accent-text)] border-[var(--primary-purple)] shadow-xs'
-                : 'bg-[#FAF8FB] dark:bg-[#120E17] hover:bg-[var(--badge-bg)] text-[#1E1A24] dark:text-[#F7EEFC] hover:text-[var(--accent-text)] border-[var(--card-border)]'
+                ? 'bg-[var(--badge-bg)] text-[var(--accent-text)]'
+                : 'text-[#3F3A4A] dark:text-[#DDD6EB] hover:bg-[#1E1A24]/[0.05] dark:hover:bg-white/[0.07]'
             }`}
             title={isItalicActive ? 'Disable Italic' : 'Italic'}
           >
-            <Italic className="w-3.5 h-3.5 stroke-[2.2]" />
+            <Italic className="w-[16px] h-[16px] stroke-[2.1]" />
           </button>
 
-          {/* Compact H2 and H1 Text Size Buttons */}
-          <div className="flex items-center p-0.5 rounded-xl bg-[#FAF8FB] dark:bg-[#120E17] border border-[var(--card-border)]">
-            <button
-              type="button"
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => handleSelectSize('medium')}
-              aria-label="Toggle H2 text size"
-              className={`h-8 px-2.5 rounded-lg text-xs transition-all cursor-pointer flex items-center justify-center ${
-                textSizeMode === 'medium'
-                  ? 'bg-[var(--badge-bg)] text-[var(--accent-text)] shadow-xs font-bold border border-[var(--primary-purple)]/55'
-                  : 'text-[#484455] dark:text-[#A39BAC] font-semibold hover:text-[#1E1A24] dark:hover:text-white'
-              }`}
-              title="H2 Heading"
-            >
-              <span>H2</span>
-            </button>
+          {/* H2 */}
+          <button
+            type="button"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => handleSelectSize('medium')}
+            aria-label="Toggle H2 text size"
+            aria-pressed={textSizeMode === 'medium'}
+            className={`flex-1 min-w-0 max-w-[38px] h-[38px] sm:flex-none sm:w-[38px] sm:h-[38px] rounded-[10px] text-[12px] tracking-tight transition-colors cursor-pointer flex items-center justify-center active:scale-95 ${
+              textSizeMode === 'medium'
+                ? 'bg-[var(--badge-bg)] text-[var(--accent-text)] font-bold'
+                : 'text-[#3F3A4A] dark:text-[#DDD6EB] font-semibold hover:bg-[#1E1A24]/[0.05] dark:hover:bg-white/[0.07]'
+            }`}
+            title="H2 Heading"
+          >
+            <span>H2</span>
+          </button>
 
-            <button
-              type="button"
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => handleSelectSize('large')}
-              aria-label="Toggle H1 text size"
-              className={`h-8 px-2.5 rounded-lg text-xs transition-all cursor-pointer flex items-center justify-center ${
-                textSizeMode === 'large'
-                  ? 'bg-[var(--badge-bg)] text-[var(--accent-text)] shadow-xs font-bold border border-[var(--primary-purple)]/55'
-                  : 'text-[#484455] dark:text-[#A39BAC] font-semibold hover:text-[#1E1A24] dark:hover:text-white'
-              }`}
-              title="H1 Heading"
-            >
-              <span>H1</span>
-            </button>
-          </div>
+          {/* H1 */}
+          <button
+            type="button"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => handleSelectSize('large')}
+            aria-label="Toggle H1 text size"
+            aria-pressed={textSizeMode === 'large'}
+            className={`flex-1 min-w-0 max-w-[38px] h-[38px] sm:flex-none sm:w-[38px] sm:h-[38px] rounded-[10px] text-[12px] tracking-tight transition-colors cursor-pointer flex items-center justify-center active:scale-95 ${
+              textSizeMode === 'large'
+                ? 'bg-[var(--badge-bg)] text-[var(--accent-text)] font-bold'
+                : 'text-[#3F3A4A] dark:text-[#DDD6EB] font-semibold hover:bg-[#1E1A24]/[0.05] dark:hover:bg-white/[0.07]'
+            }`}
+            title="H1 Heading"
+          >
+            <span>H1</span>
+          </button>
 
           {/* Text Highlight Button */}
           <button
             type="button"
             data-testid="highlight-toolbar-btn"
             onMouseDown={(e) => e.preventDefault()}
-            onClick={() => setShowHighlightPopover((prev) => !prev)}
+            onClick={() => {
+              setShowAlignPopover(false);
+              setShowHighlightPopover((prev) => !prev);
+            }}
             aria-label="Text highlight color"
             aria-expanded={showHighlightPopover}
-            className={`w-8.5 h-9 rounded-xl border flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer active:scale-95 shrink-0 ${
+            className={`flex-1 min-w-0 max-w-[38px] h-[38px] sm:flex-none sm:w-[38px] sm:h-[38px] rounded-[10px] flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer active:scale-95 ${
               showHighlightPopover || activeHighlightColor !== null
-                ? 'bg-[var(--badge-bg)] text-[var(--accent-text)] border-[var(--primary-purple)] shadow-xs'
-                : 'bg-[#FAF8FB] dark:bg-[#120E17] hover:bg-[var(--badge-bg)] text-[#1E1A24] dark:text-[#F7EEFC] hover:text-[var(--accent-text)] border-[var(--card-border)]'
+                ? 'bg-[var(--badge-bg)] text-[var(--accent-text)]'
+                : 'text-[#3F3A4A] dark:text-[#DDD6EB] hover:bg-[#1E1A24]/[0.05] dark:hover:bg-white/[0.07]'
             }`}
             title="Highlight text"
           >
-            <Highlighter className="w-3.5 h-3.5" />
+            <Highlighter className="w-[15px] h-[15px]" />
             <span
-              className={`w-3.5 h-1 rounded-full ${
+              className={`w-3.5 h-[3px] rounded-full ${
                 activeHighlightColor
                   ? NOTE_HIGHLIGHT_COLORS.find((c) => c.id === activeHighlightColor)?.swatchClass.split(' ')[0] || 'bg-[#FDE047]'
-                  : 'bg-[var(--card-border)]'
+                  : 'bg-[#1E1A24]/20 dark:bg-white/25'
               }`}
             />
           </button>
 
-          {/* Text Alignment (Left, Center, Right) */}
-          <div
-            className="flex items-center p-0.5 rounded-xl bg-[#FAF8FB] dark:bg-[#120E17] border border-[var(--card-border)] shrink-0"
-            role="group"
-            aria-label="Text alignment"
-          >
-            <button
-              type="button"
-              data-testid="align-left-btn"
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => handleSelectAlign('left')}
-              aria-label="Align left"
-              aria-pressed={textAlignMode === 'left'}
-              className={`h-8 w-8 rounded-lg transition-all cursor-pointer flex items-center justify-center ${
-                textAlignMode === 'left'
-                  ? 'bg-[var(--badge-bg)] text-[var(--accent-text)] shadow-xs border border-[var(--primary-purple)]/55'
-                  : 'text-[#484455] dark:text-[#A39BAC] hover:text-[#1E1A24] dark:hover:text-white'
-              }`}
-              title="Align Left"
-            >
-              <AlignLeft className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              data-testid="align-center-btn"
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => handleSelectAlign('center')}
-              aria-label="Align center"
-              aria-pressed={textAlignMode === 'center'}
-              className={`h-8 w-8 rounded-lg transition-all cursor-pointer flex items-center justify-center ${
-                textAlignMode === 'center'
-                  ? 'bg-[var(--badge-bg)] text-[var(--accent-text)] shadow-xs border border-[var(--primary-purple)]/55'
-                  : 'text-[#484455] dark:text-[#A39BAC] hover:text-[#1E1A24] dark:hover:text-white'
-              }`}
-              title="Align Center"
-            >
-              <AlignCenter className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              data-testid="align-right-btn"
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => handleSelectAlign('right')}
-              aria-label="Align right"
-              aria-pressed={textAlignMode === 'right'}
-              className={`h-8 w-8 rounded-lg transition-all cursor-pointer flex items-center justify-center ${
-                textAlignMode === 'right'
-                  ? 'bg-[var(--badge-bg)] text-[var(--accent-text)] shadow-xs border border-[var(--primary-purple)]/55'
-                  : 'text-[#484455] dark:text-[#A39BAC] hover:text-[#1E1A24] dark:hover:text-white'
-              }`}
-              title="Align Right"
-            >
-              <AlignRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
+          {/* Subtle divider */}
+          <div className="w-px h-4.5 bg-[#1E1A24]/10 dark:bg-white/10 mx-0.5 shrink-0" aria-hidden="true" />
 
-          {/* Bullet List (Active / Inactive toggle state; continues on Enter until disabled) */}
+          {/* Compact Text Alignment Trigger */}
+          <button
+            type="button"
+            data-testid="align-toolbar-btn"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => {
+              setShowHighlightPopover(false);
+              setShowAlignPopover((prev) => !prev);
+            }}
+            aria-label="Text alignment"
+            aria-expanded={showAlignPopover}
+            className={`flex-1 min-w-0 max-w-[38px] h-[38px] sm:flex-none sm:w-[38px] sm:h-[38px] rounded-[10px] flex items-center justify-center transition-colors cursor-pointer active:scale-95 ${
+              showAlignPopover || textAlignMode !== 'left'
+                ? 'bg-[var(--badge-bg)] text-[var(--accent-text)]'
+                : 'text-[#3F3A4A] dark:text-[#DDD6EB] hover:bg-[#1E1A24]/[0.05] dark:hover:bg-white/[0.07]'
+            }`}
+            title="Text alignment"
+          >
+            {textAlignMode === 'center' ? (
+              <AlignCenter className="w-[16px] h-[16px]" />
+            ) : textAlignMode === 'right' ? (
+              <AlignRight className="w-[16px] h-[16px]" />
+            ) : (
+              <AlignLeft className="w-[16px] h-[16px]" />
+            )}
+          </button>
+
+          {/* Subtle divider */}
+          <div className="w-px h-4.5 bg-[#1E1A24]/10 dark:bg-white/10 mx-0.5 shrink-0" aria-hidden="true" />
+
+          {/* Bullet List */}
           <button
             type="button"
             onMouseDown={(e) => e.preventDefault()}
             onClick={handleOutlineClick}
             aria-label="Toggle bullet list"
             aria-pressed={isBulletModeActive}
-            className={`w-9 h-9 rounded-xl border flex items-center justify-center transition-all cursor-pointer active:scale-95 shrink-0 ${
+            className={`flex-1 min-w-0 max-w-[38px] h-[38px] sm:flex-none sm:w-[38px] sm:h-[38px] rounded-[10px] flex items-center justify-center transition-colors cursor-pointer active:scale-95 ${
               isBulletModeActive
-                ? 'bg-[var(--badge-bg)] text-[var(--accent-text)] border-[var(--primary-purple)] shadow-xs'
-                : 'bg-[#FAF8FB] dark:bg-[#120E17] hover:bg-[var(--badge-bg)] text-[#1E1A24] dark:text-[#F7EEFC] hover:text-[var(--accent-text)] border-[var(--card-border)]'
+                ? 'bg-[var(--badge-bg)] text-[var(--accent-text)]'
+                : 'text-[#3F3A4A] dark:text-[#DDD6EB] hover:bg-[#1E1A24]/[0.05] dark:hover:bg-white/[0.07]'
             }`}
-            title={isBulletModeActive ? 'Disable Bullet List' : 'Enable Bullet List'}
+            title={isBulletModeActive ? 'Disable Bullet List' : 'Bullet List'}
           >
-            <List className="w-4 h-4" />
+            <List className="w-[17px] h-[17px]" />
           </button>
 
-          {/* Checklist (Active / Inactive toggle state; coexists with bullet list and continues on Enter until disabled) */}
+          {/* Checklist */}
           <button
             type="button"
             onMouseDown={(e) => e.preventDefault()}
             onClick={handleChecklistClick}
             aria-label="Toggle inline checklist"
             aria-pressed={isCurrentLineChecklist}
-            className={`w-9 h-9 rounded-xl border flex items-center justify-center transition-all cursor-pointer active:scale-95 shrink-0 ${
+            className={`flex-1 min-w-0 max-w-[38px] h-[38px] sm:flex-none sm:w-[38px] sm:h-[38px] rounded-[10px] flex items-center justify-center transition-colors cursor-pointer active:scale-95 ${
               isCurrentLineChecklist
-                ? 'bg-[var(--badge-bg)] text-[var(--accent-text)] border-[var(--primary-purple)] shadow-xs'
-                : 'bg-[#FAF8FB] dark:bg-[#120E17] hover:bg-[var(--badge-bg)] text-[#1E1A24] dark:text-[#F7EEFC] hover:text-[var(--accent-text)] border-[var(--card-border)]'
+                ? 'bg-[var(--badge-bg)] text-[var(--accent-text)]'
+                : 'text-[#3F3A4A] dark:text-[#DDD6EB] hover:bg-[#1E1A24]/[0.05] dark:hover:bg-white/[0.07]'
             }`}
-            title={
-              isCurrentLineChecklist
-                ? 'Disable Checkbox'
-                : 'Enable Checkbox'
-            }
+            title={isCurrentLineChecklist ? 'Disable Checkbox' : 'Checklist'}
           >
-            <CheckSquare className="w-4 h-4" />
+            <CheckSquare className="w-[16px] h-[16px]" />
           </button>
 
-          {/* Insert Image Button (Gallery Icon) */}
+          {/* Insert Image */}
           <button
             type="button"
             onMouseDown={(e) => e.preventDefault()}
             onClick={handleInsertImageClick}
             aria-label="Insert image from gallery"
-            className="w-9 h-9 rounded-xl bg-[#FAF8FB] dark:bg-[#120E17] hover:bg-[var(--badge-bg)] text-[#1E1A24] dark:text-[#F7EEFC] hover:text-[var(--accent-text)] border border-[var(--card-border)] flex items-center justify-center transition-all cursor-pointer active:scale-95 shrink-0"
+            className="flex-1 min-w-0 max-w-[38px] h-[38px] sm:flex-none sm:w-[38px] sm:h-[38px] rounded-[10px] text-[#3F3A4A] dark:text-[#DDD6EB] hover:bg-[#1E1A24]/[0.05] dark:hover:bg-white/[0.07] flex items-center justify-center transition-colors cursor-pointer active:scale-95"
             title="Insert Image"
           >
-            <ImageIcon className="w-4 h-4" />
+            <ImageIcon className="w-[16px] h-[16px]" />
           </button>
-        </div>
 
-        {/* Handwriting Paintbrush Toggle Button (Available on Phones and Tablets) */}
-        {paintbrushState.visible && (
-          <button
-            type="button"
-            data-testid="handwriting-paintbrush-btn"
-            data-stylus-state="ready"
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={handleTogglePaintbrush}
-            aria-label="Switch to handwriting mode"
-            className="w-9 h-9 rounded-xl border flex items-center justify-center transition-all shrink-0 bg-[var(--badge-bg)] text-[var(--accent-text)] border-[var(--primary-purple)]/60 hover:brightness-95 cursor-pointer active:scale-95"
-            title="Handwriting Mode (Finger & Stylus)"
-          >
-            <Paintbrush className="w-4 h-4" />
-          </button>
-        )}
+          {/* Handwriting Paintbrush Toggle */}
+          {paintbrushState.visible && (
+            <button
+              type="button"
+              data-testid="handwriting-paintbrush-btn"
+              data-stylus-state="ready"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={handleTogglePaintbrush}
+              aria-label="Switch to handwriting mode"
+              className="flex-1 min-w-0 max-w-[38px] h-[38px] sm:flex-none sm:w-[38px] sm:h-[38px] rounded-[10px] flex items-center justify-center transition-colors bg-[var(--badge-bg)] text-[var(--accent-text)] hover:brightness-95 cursor-pointer active:scale-95"
+              title="Handwriting Mode (Finger & Stylus)"
+            >
+              <Paintbrush className="w-[16px] h-[16px]" />
+            </button>
+          )}
         </div>
-        )}
       </div>
       </div>
       )}
