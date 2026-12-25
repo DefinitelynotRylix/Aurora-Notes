@@ -58,7 +58,7 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({
       title: 'Bug Fixes, Security Hardening & Verification',
       badge: 'FIXES',
       description:
-        'Modernized Trash, eliminated pill-swipe lag, fixed archived Delete clipping, and added haptics across Settings. Security fixes upgrade Vite to 8.3.8, automatically sanitize loaded note HTML against unsafe scripts or links, and add SHA-256 checksums with optional GPG signing for releases.',
+        'Slimmer 36dp Quick Note widget, modernized Trash, smooth pill-swipe tracking, fixed archived Delete clipping, and haptics across Settings. Security updates patch Vite to 8.3.8, sanitize loaded note HTML, and add SHA-256 + GPG release verification.',
     },
   ];
 

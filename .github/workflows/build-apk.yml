@@ -271,6 +271,7 @@ jobs:
                 '- **Calm Formatting Toolbar & Editor Menu**: Redesigned the bottom formatting toolbar into a borderless single-row bar with matching Highlight and Alignment popovers, soft tonal active states, and even touch spacing sized for narrow phone screens with zero horizontal scrolling. Refreshed the editor options menu and Title & Tags dialog.' \
                 '- **Dynamic Handwriting Stroke Thickness**: Added pressure- and velocity-sensitive stroke width scaling in the handwriting canvas on both Web and Android so fast strokes taper naturally and firmer presses lay down fuller ink.' \
                 '- **Redesigned Share, Export & Reminder Dialogs**: Reworked the Share/Export sheet with cleaner Markdown and PNG previews and updated the Reminder picker to a calm single-elevation design tuned for light and dark themes.' \
+                '- **Slimmer Quick Note Widget**: Reduced the Android Quick Note home-screen widget to a sleek 36dp pill with tighter padding and proportional icon buttons.' \
                 '' \
                 '### Bug Fixes' \
                 '- **Toolbar 360px Fit**: Tightened mobile formatting toolbar button widths so all 10 controls (including handwriting mode) fit on a single row with zero horizontal overflow or clipping.' \
@@ -287,6 +288,7 @@ jobs:
                 'sha256sum -c SHA256SUMS.txt'
               if [ "${AURORA_GPG_SIGNED:-false}" = "true" ]; then
                 printf '%s\n' \
+                  'gpg --import aurora-notes-public.asc' \
                   'gpg --verify "Aurora Notes.apk.asc" "Aurora Notes.apk"' \
                   'gpg --verify "SHA256SUMS.txt.asc" "SHA256SUMS.txt"' \
                   '```' \

@@ -46,6 +46,19 @@ Keep sensitive notes in an isolated, hardware-encrypted private vault:
 
 ---
 
+## Verify Releases (SHA-256 & GPG)
+
+Every release publishes `SHA256SUMS.txt` alongside `Aurora Notes.apk`, and signed releases also attach detached GPG signatures (`Aurora Notes.apk.asc` and `SHA256SUMS.txt.asc`).
+
+- **Public Key:** [`aurora-notes-public.asc`](./aurora-notes-public.asc)
+- **Fingerprint:** `19D8095A5E3AA22D744B304028018FE6E601DC3D`
+
+```bash
+gpg --import aurora-notes-public.asc
+sha256sum -c SHA256SUMS.txt
+gpg --verify "Aurora Notes.apk.asc" "Aurora Notes.apk"
+```
+
 ## Open Source License
 
 Licensed under the **[GNU General Public License v3.0 (GPL-3.0)](./LICENSE)** — free, open-source software requiring modified forks and distributions to remain open source under GPL-3.0 with the same local-first privacy guarantees.
