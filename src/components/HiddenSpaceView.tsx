@@ -137,10 +137,10 @@ export const HiddenSpaceView: React.FC<HiddenSpaceViewProps> = ({
       className="min-h-screen bg-[#FAF8FB] dark:bg-[#120E17] text-[#1E1A24] dark:text-[#F7EEFC] flex flex-col select-none pb-24"
     >
       {/* Bare-Minimal Header: Search Bar + View Mode Selector */}
-      <header className="sticky top-0 z-30 w-full backdrop-blur-xl bg-white/80 dark:bg-[#120E17]/84 border-b border-black/[0.06] dark:border-white/[0.07] transition-colors">
+      <header className="sticky top-0 z-30 w-full backdrop-blur-xl bg-[#FAF8FB]/90 dark:bg-[#120E17]/90 border-b border-[#1E1A24]/[0.07] dark:border-white/[0.08] transition-colors">
         <div
-          className={`max-w-6xl mx-auto px-3 sm:px-6 flex items-center gap-2 sm:gap-3 ${
-            compactLandscape ? 'py-2' : 'py-2.5 sm:py-3'
+          className={`max-w-6xl mx-auto px-3.5 sm:px-6 flex items-center gap-2 sm:gap-3 ${
+            compactLandscape ? 'py-1.5' : 'py-2 sm:py-2.5'
           }`}
         >
           <div className="relative flex items-center flex-1 min-w-0">
@@ -230,14 +230,14 @@ export const HiddenSpaceView: React.FC<HiddenSpaceViewProps> = ({
 
           <div className="flex-1 min-w-0">
             {tagRailVisibility.showLeftTagRailToggle && !tagRailVisibility.showLeftTagRailPanel && (
-              <div className="mb-2 flex items-center">
+              <div className="mb-2.5 flex items-center">
                 <button
                   type="button"
                   data-testid="hidden-tags-rail-expand-btn"
                   aria-label="Show tags"
                   aria-expanded="false"
                   onClick={() => onSetTagsRailExpanded(true)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white/95 dark:bg-[#1B1524] border border-[#D6BBFB] dark:border-[#7D49D4] text-[10.5px] font-bold tracking-wider uppercase text-[#5925DC] dark:text-[#C296FD] hover:bg-[#F4EBFF] dark:hover:bg-[#2B1E3E] shadow-xs cursor-pointer transition-colors"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white dark:bg-[#1C1921] border border-[#1E1A24]/[0.09] dark:border-white/[0.10] text-[10.5px] font-semibold tracking-wider uppercase text-[var(--accent-text)] hover:bg-[var(--badge-bg)]/60 shadow-[0_1px_4px_rgba(0,0,0,0.04)] cursor-pointer transition-colors"
                 >
                   <span>{selectedCategory === 'All' ? 'Tags' : `#${selectedCategory}`}</span>
                   <ChevronRight className="w-3.5 h-3.5" />
@@ -248,19 +248,19 @@ export const HiddenSpaceView: React.FC<HiddenSpaceViewProps> = ({
             {notes.length === 0 ? (
               <div
                 className={`${
-                  compactLandscape ? 'py-8' : 'py-16'
-                } text-center flex flex-col items-center justify-center`}
+                  compactLandscape ? 'py-10' : 'py-20'
+                } px-4 text-center flex flex-col items-center justify-center`}
               >
-                <div className="w-14 h-14 rounded-2xl bg-[#F4EBFF] dark:bg-[#2B1E3E] border border-[#EADBFC] dark:border-[#322742] flex items-center justify-center text-[#5925DC] dark:text-[#C296FD] mb-3 shadow-sm">
-                  <EyeOff className="w-7 h-7 stroke-[1.5]" />
+                <div className="w-14 h-14 rounded-2xl bg-[var(--badge-bg)] border border-[var(--primary-purple)]/15 flex items-center justify-center text-[var(--accent-text)] mb-4">
+                  <EyeOff className="w-6 h-6 stroke-[1.75]" />
                 </div>
-                <h2 className="font-bold text-base text-[#1E1A24] dark:text-[#F7EEFC] mb-1">
-                  {searchQuery ? 'No matching notes' : 'No notes yet'}
+                <h2 className="font-semibold text-[16px] tracking-tight text-[#1E1A24] dark:text-[#F7EEFC] mb-1">
+                  {searchQuery ? 'No matching notes' : 'No hidden notes yet'}
                 </h2>
-                <p className="text-xs text-[#797487] dark:text-[#A39BAC] max-w-xs">
+                <p className="text-[12.5px] leading-relaxed text-[#797487] dark:text-[#A39BAC] max-w-[260px]">
                   {searchQuery
                     ? 'Try a different keyword or reset the tag filter.'
-                    : 'Use the buttons below to write a note or handwriting note.'}
+                    : 'Notes created or hidden here stay off your main list.'}
                 </p>
               </div>
             ) : (
@@ -305,7 +305,7 @@ export const HiddenSpaceView: React.FC<HiddenSpaceViewProps> = ({
       {/* Dual Creation Buttons: Regular Note + Handwritten Note (hidden when selecting notes) */}
       {selectedNoteIds.length === 0 && (
         <div
-          className={`fixed z-35 flex items-center gap-2.5 ${
+          className={`fixed z-35 flex items-center gap-2 ${
             compactLandscape
               ? 'bottom-3 right-3'
               : 'bottom-6 right-4 sm:bottom-8 sm:right-8'
@@ -316,11 +316,11 @@ export const HiddenSpaceView: React.FC<HiddenSpaceViewProps> = ({
             data-testid="hidden-create-handwriting-btn"
             aria-label="Create hidden handwritten note"
             onClick={onCreateHandwritingNote}
-            className={`aurora-glass-overlay-tinted rounded-full text-[#5925DC] dark:text-[#C296FD] font-bold flex items-center gap-2 hover:brightness-[1.04] active:scale-95 transition-all cursor-pointer ${
-              compactLandscape ? 'h-11 px-3.5 text-xs' : 'h-12 px-4 text-xs'
+            className={`rounded-full bg-white/95 dark:bg-[#1C1921]/95 backdrop-blur-md border border-[#1E1A24]/[0.10] dark:border-white/[0.11] text-[#2F2A3A] dark:text-[#EAE3F6] hover:border-[var(--primary-purple)]/35 shadow-[0_6px_18px_-6px_rgba(20,16,28,0.16)] dark:shadow-[0_8px_22px_-6px_rgba(0,0,0,0.6)] font-semibold flex items-center gap-1.5 active:scale-[0.97] transition-all cursor-pointer ${
+              compactLandscape ? 'h-10 px-3.5 text-xs' : 'h-11 px-4 text-xs'
             }`}
           >
-            <Paintbrush className="w-4 h-4 shrink-0" />
+            <Paintbrush className="w-3.5 h-3.5 text-[var(--accent-text)] shrink-0" />
             <span>Handwriting</span>
           </button>
 
@@ -329,11 +329,11 @@ export const HiddenSpaceView: React.FC<HiddenSpaceViewProps> = ({
             data-testid="hidden-create-regular-btn"
             aria-label="Create hidden regular note"
             onClick={onCreateRegularNote}
-            className={`aurora-glass-accent rounded-full text-white font-bold flex items-center gap-2 active:scale-95 transition-all cursor-pointer ${
-              compactLandscape ? 'h-11 px-3.5 text-xs' : 'h-12 px-4.5 text-xs'
+            className={`rounded-full bg-[var(--primary-purple)] hover:brightness-[1.06] text-white shadow-[0_8px_22px_-6px_rgba(89,37,220,0.42)] font-semibold flex items-center gap-1.5 active:scale-[0.97] transition-all cursor-pointer ${
+              compactLandscape ? 'h-10 px-3.5 text-xs' : 'h-11 px-4.5 text-xs'
             }`}
           >
-            <Plus className="w-4 h-4 stroke-[2.5] shrink-0" />
+            <Plus className="w-4 h-4 stroke-[2.25] shrink-0" />
             <FileText className="w-3.5 h-3.5 shrink-0" />
             <span>Note</span>
           </button>
@@ -344,18 +344,26 @@ export const HiddenSpaceView: React.FC<HiddenSpaceViewProps> = ({
       {isPrivacyShieldActive && (
         <div
           data-testid="hidden-privacy-shield"
-          className="fixed inset-0 z-[90] backdrop-blur-2xl bg-[#120E17]/88 flex flex-col items-center justify-center p-6 text-center text-white"
+          className="fixed inset-0 z-[90] backdrop-blur-2xl bg-[#FAF8FB]/92 dark:bg-[#120E17]/92 flex items-center justify-center p-5"
         >
-          <div className="w-14 h-14 rounded-2xl bg-[#5925DC]/30 border border-[#C296FD]/40 flex items-center justify-center mb-4">
-            <EyeOff className="w-7 h-7 text-[#C296FD]" />
+          <div className="max-w-xs w-full px-6 py-7 rounded-[24px] bg-white dark:bg-[#1C1921] border border-[#1E1A24]/[0.09] dark:border-white/[0.09] shadow-[0_14px_36px_-12px_rgba(20,16,28,0.18)] dark:shadow-[0_18px_44px_-12px_rgba(0,0,0,0.7)] flex flex-col items-center text-center">
+            <div className="w-14 h-14 rounded-2xl bg-[var(--badge-bg)] border border-[var(--primary-purple)]/15 flex items-center justify-center text-[var(--accent-text)] mb-4">
+              <EyeOff className="w-6 h-6 stroke-[1.75]" />
+            </div>
+            <h2 className="text-[17px] font-semibold tracking-tight text-[#1E1A24] dark:text-[#F7EEFC]">
+              Privacy Shield Active
+            </h2>
+            <p className="text-[12.5px] leading-relaxed text-[#797487] dark:text-[#A39BAC] mt-1.5">
+              Hidden notes are concealed while the window is away or inactive.
+            </p>
+            <button
+              type="button"
+              onClick={() => setIsPrivacyShieldActive(false)}
+              className="mt-5 w-full h-10 rounded-xl bg-[var(--primary-purple)] hover:brightness-[1.06] text-white text-[13px] font-semibold cursor-pointer active:scale-[0.985] transition-all"
+            >
+              Resume
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={() => setIsPrivacyShieldActive(false)}
-            className="px-4 py-2 rounded-xl bg-[#9D5AF5] text-white text-xs font-bold shadow-md cursor-pointer active:scale-95"
-          >
-            Resume
-          </button>
         </div>
       )}
     </div>

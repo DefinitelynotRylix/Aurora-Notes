@@ -62,9 +62,9 @@ export const PullDownLockIndicator: React.FC<PullDownLockIndicatorProps> = ({
 
   const clampedProgress = visible ? Math.max(0, Math.min(1, progress)) : 0;
   const translateY = visible ? Math.min(14, Math.max(0, pullDistancePx * 0.12)) : -8;
-  const scale = visible ? 0.8 + clampedProgress * 0.2 : 0.72;
-  const opacity = visible ? Math.min(1, Math.max(0.25, clampedProgress * 1.25)) : 0;
-  const radius = 17;
+  const scale = visible ? 0.84 + clampedProgress * 0.16 : 0.76;
+  const opacity = visible ? Math.min(1, Math.max(0.28, clampedProgress * 1.25)) : 0;
+  const radius = 16;
   const circumference = 2 * Math.PI * radius;
   const dashOffset = circumference * (1 - clampedProgress);
   const animateReturn = !isPulling || isRetracting;
@@ -82,23 +82,23 @@ export const PullDownLockIndicator: React.FC<PullDownLockIndicatorProps> = ({
           ? `transform ${RETRACT_DURATION_MS}ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms cubic-bezier(0.22, 1, 0.36, 1)`
           : 'opacity 120ms ease-out',
       }}
-      className="fixed top-[62px] sm:top-[76px] left-1/2 z-30 pointer-events-none flex flex-col items-center gap-1.5"
+      className="fixed top-[62px] sm:top-[74px] left-1/2 z-30 pointer-events-none flex flex-col items-center gap-1.5"
     >
       <span
-        className={`text-[11px] font-bold whitespace-nowrap tracking-wide transition-colors duration-150 drop-shadow-[0_1px_2px_rgba(255,255,255,0.85)] dark:drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)] ${
+        className={`text-[11px] font-semibold whitespace-nowrap tracking-[0.01em] transition-colors duration-150 ${
           isArmed
-            ? 'text-[#5925DC] dark:text-[#D9BAFF]'
-            : 'text-[#5D566C] dark:text-[#C5BDD4]'
+            ? 'text-[var(--accent-text)]'
+            : 'text-[#686278] dark:text-[#B4ACBF]'
         }`}
       >
         {isArmed ? 'Release to unlock' : 'Pull down to unlock'}
       </span>
 
       <div
-        className={`relative w-10 h-10 rounded-full flex items-center justify-center transition-colors duration-150 ${
+        className={`relative w-10 h-10 rounded-full border flex items-center justify-center transition-colors duration-150 ${
           isArmed
-            ? 'bg-[#5925DC] dark:bg-[#9D5AF5] text-white shadow-[0_8px_24px_rgba(89,37,220,0.45)]'
-            : 'bg-white/95 dark:bg-[#1B1524]/95 text-[#5925DC] dark:text-[#C296FD] shadow-[0_6px_18px_rgba(89,37,220,0.18)]'
+            ? 'bg-[var(--primary-purple)] border-white/20 text-white shadow-[0_6px_18px_-4px_rgba(89,37,220,0.40)]'
+            : 'bg-white/95 dark:bg-[#1C1921]/95 border-[#1E1A24]/[0.10] dark:border-white/[0.11] text-[var(--accent-text)] shadow-[0_4px_14px_-4px_rgba(20,16,28,0.16)] dark:shadow-[0_6px_18px_-4px_rgba(0,0,0,0.65)]'
         }`}
       >
         <svg className="w-10 h-10 -rotate-90" viewBox="0 0 40 40" aria-hidden="true">
@@ -107,16 +107,17 @@ export const PullDownLockIndicator: React.FC<PullDownLockIndicatorProps> = ({
             cy="20"
             r={radius}
             fill="none"
-            stroke={isArmed ? 'rgba(255,255,255,0.28)' : 'rgba(89,37,220,0.18)'}
-            strokeWidth="2.5"
+            stroke="currentColor"
+            strokeOpacity={isArmed ? 0.28 : 0.18}
+            strokeWidth="2.25"
           />
           <circle
             cx="20"
             cy="20"
             r={radius}
             fill="none"
-            stroke={isArmed ? '#FFFFFF' : '#5925DC'}
-            strokeWidth="2.5"
+            stroke="currentColor"
+            strokeWidth="2.25"
             strokeLinecap="round"
             strokeDasharray={circumference}
             strokeDashoffset={dashOffset}
@@ -128,9 +129,9 @@ export const PullDownLockIndicator: React.FC<PullDownLockIndicatorProps> = ({
           />
         </svg>
         {isArmed ? (
-          <LockOpen className="w-4 h-4 absolute text-white" />
+          <LockOpen className="w-4 h-4 absolute text-white stroke-[2.1]" />
         ) : (
-          <Lock className="w-4 h-4 absolute text-[#5925DC] dark:text-[#C296FD]" />
+          <Lock className="w-4 h-4 absolute text-[var(--accent-text)] stroke-[2.1]" />
         )}
       </div>
     </div>

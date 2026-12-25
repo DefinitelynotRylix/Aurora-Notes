@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -69,6 +70,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -1175,28 +1177,61 @@ fun NotesScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(top = pullContentTopPadding, bottom = contentBottomPadding),
+                            .padding(
+                                top = pullContentTopPadding,
+                                bottom = contentBottomPadding,
+                                start = 20.dp,
+                                end = 20.dp
+                            ),
                         contentAlignment = Alignment.Center
                     ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.widthIn(max = 280.dp)
+                        ) {
+                            if (isHiddenSpace && searchQuery.isBlank()) {
+                                Surface(
+                                    shape = RoundedCornerShape(18.dp),
+                                    color = accentPrimary.copy(alpha = if (isDarkTheme) 0.16f else 0.11f),
+                                    border = BorderStroke(0.8.dp, accentPrimary.copy(alpha = 0.20f)),
+                                    modifier = Modifier.size(56.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Default.VisibilityOff,
+                                            contentDescription = null,
+                                            tint = tagAccentColor,
+                                            modifier = Modifier.size(26.dp)
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.height(14.dp))
+                            }
                             Text(
                                 text = when {
                                     searchQuery.isNotBlank() -> "No matching notes found"
                                     isArchiveTab -> "No archived notes"
+                                    isHiddenSpace -> "No hidden notes yet"
                                     else -> "No notes yet"
                                 },
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                                fontSize = if (isHiddenSpace) 16.sp else 16.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onBackground,
+                                textAlign = TextAlign.Center
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
                                 text = when {
                                     searchQuery.isNotBlank() -> "Try clearing your search query"
                                     isArchiveTab -> "Hold any note in the Notes tab to archive one or multiple notes"
+                                    isHiddenSpace -> "Notes created or hidden here stay off your main list."
                                     else -> if (onQuickSaveNote != null) "Use the quick note bar above or tap + to write a note." else "Tap + to create a note"
                                 },
                                 style = MaterialTheme.typography.bodySmall.copy(
-                                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
-                                )
+                                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.62f),
+                                    lineHeight = 17.sp
+                                ),
+                                textAlign = TextAlign.Center
                             )
                         }
                     }
@@ -1295,6 +1330,20 @@ fun NotesScreen(
                 val indicatorOffsetY = with(density) { (-10).dp.toPx() * (1f - indicatorVisibility) }
 
                 if (showLockIndicator) {
+                    val circleBg = if (isPullArmed) {
+                        accentPrimary
+                    } else if (isDarkTheme) {
+                        Color(0xFF1C1921)
+                    } else {
+                        Color.White
+                    }
+                    val circleBorderColor = if (isPullArmed) {
+                        Color.White.copy(alpha = 0.22f)
+                    } else {
+                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)
+                    }
+                    val idleRingTint = if (isDarkTheme && !isDynamicColors) Color(0xFFC296FD) else accentPrimary
+
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -1311,18 +1360,15 @@ fun NotesScreen(
                         Text(
                             text = if (isPullArmed) "Release to unlock" else "Pull down to unlock",
                             fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (isPullArmed) accentPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (isPullArmed) idleRingTint else MaterialTheme.colorScheme.onSurfaceVariant
                         )
 
                         Surface(
                             shape = CircleShape,
-                            color = if (isPullArmed) accentPrimary else MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(
-                                1.2.dp,
-                                accentPrimary.copy(alpha = if (isPullArmed) 0.9f else 0.35f)
-                            ),
-                            shadowElevation = 6.dp,
+                            color = circleBg,
+                            border = BorderStroke(0.8.dp, circleBorderColor),
+                            shadowElevation = 2.dp,
                             modifier = Modifier.size(40.dp)
                         ) {
                             Box(
@@ -1331,15 +1377,15 @@ fun NotesScreen(
                             ) {
                                 CircularProgressIndicator(
                                     progress = { pullProgress },
-                                    color = if (isPullArmed) Color.White else accentPrimary,
-                                    trackColor = if (isPullArmed) Color.White.copy(alpha = 0.25f) else accentPrimary.copy(alpha = 0.16f),
-                                    strokeWidth = 2.5.dp,
+                                    color = if (isPullArmed) Color.White else idleRingTint,
+                                    trackColor = if (isPullArmed) Color.White.copy(alpha = 0.26f) else idleRingTint.copy(alpha = 0.16f),
+                                    strokeWidth = 2.25.dp,
                                     modifier = Modifier.size(34.dp)
                                 )
                                 Icon(
                                     imageVector = if (isPullArmed) Icons.Default.LockOpen else Icons.Default.Lock,
                                     contentDescription = "Lock emblem",
-                                    tint = if (isPullArmed) Color.White else accentPrimary,
+                                    tint = if (isPullArmed) Color.White else idleRingTint,
                                     modifier = Modifier.size(16.dp)
                                 )
                             }

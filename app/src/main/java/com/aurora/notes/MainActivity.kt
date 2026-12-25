@@ -109,6 +109,8 @@ import com.aurora.notes.ui.screens.TrashScreen
 import com.aurora.notes.ui.theme.AuroraRoyalViolet
 import com.aurora.notes.ui.theme.AuroraTheme
 import com.aurora.notes.model.ChecklistItem
+import com.aurora.notes.ui.theme.LocalAuroraDarkTheme
+import com.aurora.notes.ui.theme.LocalAuroraDynamicColors
 import com.aurora.notes.ui.theme.LocalAuroraPerformanceMode
 import com.aurora.notes.util.NoteShareHelper
 import com.aurora.notes.util.ReminderHelper
@@ -396,6 +398,17 @@ fun AuroraApp(
     }
 
     if (isAppLocked) {
+        val isDarkTheme = LocalAuroraDarkTheme.current
+        val isDynamicColors = LocalAuroraDynamicColors.current
+        val lockAccent = if (isDynamicColors) MaterialTheme.colorScheme.primary else AuroraRoyalViolet
+        val lockAccentText = if (isDynamicColors) {
+            MaterialTheme.colorScheme.primary
+        } else if (isDarkTheme) {
+            Color(0xFFC296FD)
+        } else {
+            AuroraRoyalViolet
+        }
+
         Surface(
             modifier = Modifier.fillMaxSize(),
             color = MaterialTheme.colorScheme.background
@@ -403,52 +416,79 @@ fun AuroraApp(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(24.dp),
+                    .padding(20.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = if (isDarkTheme) Color(0xFF1C1921) else Color.White,
+                    border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.09f)),
+                    shadowElevation = 2.dp,
+                    modifier = Modifier
+                        .widthIn(max = 360.dp)
+                        .fillMaxWidth()
                 ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = AuroraRoyalViolet.copy(alpha = 0.15f),
-                        modifier = Modifier.size(72.dp)
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.padding(horizontal = 28.dp, vertical = 32.dp)
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                Icons.Default.Fingerprint,
-                                contentDescription = null,
-                                tint = AuroraRoyalViolet,
-                                modifier = Modifier.size(40.dp)
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = lockAccent.copy(alpha = if (isDarkTheme) 0.16f else 0.11f),
+                            border = BorderStroke(0.8.dp, lockAccent.copy(alpha = 0.20f)),
+                            modifier = Modifier.size(56.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    Icons.Default.Fingerprint,
+                                    contentDescription = null,
+                                    tint = lockAccentText,
+                                    modifier = Modifier.size(28.dp)
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(20.dp))
+
+                        Text(
+                            text = "Aurora Notes Locked",
+                            fontSize = 19.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        Text(
+                            text = "Verify with fingerprint, face unlock, or device PIN to continue",
+                            fontSize = 13.sp,
+                            lineHeight = 18.sp,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
+                            textAlign = TextAlign.Center
+                        )
+
+                        Spacer(modifier = Modifier.height(24.dp))
+
+                        Button(
+                            onClick = {
+                                onTriggerBiometricAuth(
+                                    { viewModel.unlockApp() },
+                                    { /* keep locked */ }
+                                )
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = lockAccent),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(46.dp)
+                        ) {
+                            Text(
+                                "Unlock App",
+                                color = Color.White,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 14.sp
                             )
                         }
-                    }
-
-                    Text(
-                        text = "Aurora Notes Locked",
-                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
-                    )
-
-                    Text(
-                        text = "Authenticate with biometric fingerprint, face unlock, or device PIN to continue",
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f)
-                        ),
-                        textAlign = TextAlign.Center
-                    )
-
-                    Button(
-                        onClick = {
-                            onTriggerBiometricAuth(
-                                { viewModel.unlockApp() },
-                                { /* keep locked */ }
-                            )
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = AuroraRoyalViolet),
-                        shape = RoundedCornerShape(16.dp)
-                    ) {
-                        Text("Unlock App", color = Color.White, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -2423,6 +2463,18 @@ private fun HiddenSpaceFabHost(
     val backdropState = LocalAuroraBackdropState.current
     var isExpanded by remember { mutableStateOf(false) }
 
+    val isDarkTheme = LocalAuroraDarkTheme.current
+    val isDynamicColors = LocalAuroraDynamicColors.current
+    val fabMenuAccent = if (isDynamicColors) MaterialTheme.colorScheme.primary else AuroraRoyalViolet
+    val fabMenuAccentText = if (isDynamicColors) {
+        MaterialTheme.colorScheme.primary
+    } else if (isDarkTheme) {
+        Color(0xFFC296FD)
+    } else {
+        AuroraRoyalViolet
+    }
+    val fabMenuSurfaceColor = if (isDarkTheme) Color(0xFF1C1921) else Color.White
+
     LaunchedEffect(isExpanded, backdropState) {
         if (isExpanded) {
             backdropState?.invalidate()
@@ -2447,92 +2499,79 @@ private fun HiddenSpaceFabHost(
                     horizontalAlignment = Alignment.End,
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .frostedAuroraSurface(
-                                shape = RoundedCornerShape(16.dp),
-                                variant = FrostedGlassVariant.NEUTRAL,
-                                borderWidth = 0.85.dp,
-                                useBackdropBlur = true
-                            )
-                            .clickable {
-                                isExpanded = false
-                                onCreateHandwritingNote()
-                            }
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = fabMenuSurfaceColor,
+                        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.09f)),
+                        shadowElevation = 4.dp,
+                        modifier = Modifier.clickable {
+                            isExpanded = false
+                            onCreateHandwritingNote()
+                        }
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                            modifier = Modifier.padding(start = 14.dp, end = 10.dp, top = 8.dp, bottom = 8.dp)
                         ) {
                             Text(
                                 "Handwritten Note",
-                                style = MaterialTheme.typography.labelLarge.copy(
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                             Spacer(modifier = Modifier.width(10.dp))
-                            Box(
-                                modifier = Modifier
-                                    .size(32.dp)
-                                    .frostedAuroraSurface(
-                                        shape = CircleShape,
-                                        variant = FrostedGlassVariant.ACCENT,
-                                        borderWidth = 0.75.dp
-                                    ),
-                                contentAlignment = Alignment.Center
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = fabMenuAccent.copy(alpha = if (isDarkTheme) 0.18f else 0.12f),
+                                border = BorderStroke(0.8.dp, fabMenuAccent.copy(alpha = 0.20f)),
+                                modifier = Modifier.size(32.dp)
                             ) {
-                                Icon(
-                                    Icons.Default.Brush,
-                                    contentDescription = "Handwritten Note",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(17.dp)
-                                )
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        Icons.Default.Brush,
+                                        contentDescription = "Handwritten Note",
+                                        tint = fabMenuAccentText,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
                             }
                         }
                     }
 
-                    Box(
-                        modifier = Modifier
-                            .frostedAuroraSurface(
-                                shape = RoundedCornerShape(16.dp),
-                                variant = FrostedGlassVariant.NEUTRAL,
-                                borderWidth = 0.85.dp,
-                                useBackdropBlur = true
-                            )
-                            .clickable {
-                                isExpanded = false
-                                onCreateTextNote()
-                            }
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = fabMenuSurfaceColor,
+                        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.09f)),
+                        shadowElevation = 4.dp,
+                        modifier = Modifier.clickable {
+                            isExpanded = false
+                            onCreateTextNote()
+                        }
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                            modifier = Modifier.padding(start = 14.dp, end = 10.dp, top = 8.dp, bottom = 8.dp)
                         ) {
                             Text(
                                 "Text Note",
-                                style = MaterialTheme.typography.labelLarge.copy(
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                             Spacer(modifier = Modifier.width(10.dp))
-                            Box(
-                                modifier = Modifier
-                                    .size(32.dp)
-                                    .frostedAuroraSurface(
-                                        shape = CircleShape,
-                                        variant = FrostedGlassVariant.ACCENT,
-                                        borderWidth = 0.75.dp
-                                    ),
-                                contentAlignment = Alignment.Center
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = fabMenuAccent,
+                                modifier = Modifier.size(32.dp)
                             ) {
-                                Icon(
-                                    Icons.Default.Edit,
-                                    contentDescription = "Text Note",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(17.dp)
-                                )
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        Icons.Default.Edit,
+                                        contentDescription = "Text Note",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
                             }
                         }
                     }

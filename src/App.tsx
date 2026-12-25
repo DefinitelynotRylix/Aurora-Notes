@@ -2872,22 +2872,24 @@ export default function App() {
   // If locked via Android native screen lock
   if (isNativeLocked) {
     return (
-      <div className="min-h-screen bg-[#FAF8FB] dark:bg-[#120E17] text-[#1E1A24] dark:text-[#F7EEFC] flex items-center justify-center p-4">
-        <div className="glass-floating max-w-sm w-full p-8 rounded-3xl text-center space-y-4 border border-[#EADBFC] dark:border-[#322742] bg-white/90 dark:bg-[#1B1524]/90 shadow-2xl">
-          <div className="w-16 h-16 rounded-2xl bg-[#F4EBFF] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD] flex items-center justify-center mx-auto shadow-md">
-            <Fingerprint className="w-9 h-9" />
-          </div>
-          <div>
-            <h2 className="text-xl font-bold text-[#1E1A24] dark:text-[#F7EEFC]">
-              Aurora Notes Locked
-            </h2>
-            <p className="text-xs text-[#797487] dark:text-[#A39BAC] mt-1">
-              Verify with Android native fingerprint, face, or device PIN
-            </p>
+      <div className="min-h-screen bg-[#FAF8FB] dark:bg-[#120E17] text-[#1E1A24] dark:text-[#F7EEFC] flex items-center justify-center p-5">
+        <div
+          data-testid="native-lock-card"
+          className="max-w-sm w-full px-7 py-8 rounded-[24px] bg-white dark:bg-[#1C1921] border border-[#1E1A24]/[0.09] dark:border-white/[0.09] shadow-[0_10px_32px_-12px_rgba(20,16,28,0.14)] dark:shadow-[0_16px_40px_-14px_rgba(0,0,0,0.65)] text-center flex flex-col items-center"
+        >
+          <div className="w-14 h-14 rounded-2xl bg-[var(--badge-bg)] border border-[var(--primary-purple)]/15 text-[var(--accent-text)] flex items-center justify-center mb-5">
+            <Fingerprint className="w-7 h-7 stroke-[1.75]" />
           </div>
 
+          <h2 className="text-[19px] font-semibold tracking-tight text-[#1E1A24] dark:text-[#F7EEFC]">
+            Aurora Notes Locked
+          </h2>
+          <p className="text-[13px] leading-relaxed text-[#797487] dark:text-[#A39BAC] mt-1.5 max-w-[260px]">
+            Verify with fingerprint, face unlock, or device PIN to continue
+          </p>
+
           {nativeAuthError && (
-            <div className="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 text-xs font-medium">
+            <div className="mt-4 w-full px-3.5 py-2.5 rounded-xl bg-rose-500/[0.08] border border-rose-500/20 text-rose-700 dark:text-rose-300 text-xs font-medium">
               {nativeAuthError}
             </div>
           )}
@@ -2895,9 +2897,9 @@ export default function App() {
           <button
             type="button"
             onClick={handleAndroidNativeUnlock}
-            className="w-full py-3 rounded-2xl bg-gradient-to-r from-[#5925DC] to-[#9B51E0] dark:from-[#9D5AF5] dark:to-[#C296FD] text-white font-semibold text-sm shadow-md flex items-center justify-center gap-2 active:scale-95 transition-all cursor-pointer"
+            className="mt-6 w-full h-11 rounded-2xl bg-[var(--primary-purple)] hover:brightness-[1.06] text-white font-semibold text-[13.5px] flex items-center justify-center gap-2 active:scale-[0.985] transition-all cursor-pointer"
           >
-            <Smartphone className="w-4 h-4" />
+            <Smartphone className="w-4 h-4 stroke-[2]" />
             <span>Unlock with Android Lock</span>
           </button>
         </div>
