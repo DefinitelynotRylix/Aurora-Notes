@@ -232,94 +232,9 @@ fun TrashScreen(
                 .widthIn(max = adaptive.gridMaxWidth)
                 .padding(horizontal = adaptive.horizontalPadding)
         ) {
-            Spacer(modifier = Modifier.height(if (adaptive.isCompactHeightLandscape) 6.dp else if (adaptive.isTablet) 14.dp else 10.dp))
+            Spacer(modifier = Modifier.height(if (adaptive.isCompactHeightLandscape) 6.dp else if (adaptive.isTablet) 14.dp else 8.dp))
 
-            // Single borderless search row matching Notes & Archive
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(36.dp)
-                        .frostedAuroraSurface(
-                            shape = RoundedCornerShape(10.dp),
-                            variant = FrostedGlassVariant.NEUTRAL,
-                            borderWidth = 0.dp,
-                            useBackdropBlur = false,
-                            enableGlow = false
-                        )
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = 10.dp)
-                    ) {
-                        Icon(
-                            Icons.Default.Search,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
-                            modifier = Modifier.size(15.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Box(
-                            modifier = Modifier.weight(1f),
-                            contentAlignment = Alignment.CenterStart
-                        ) {
-                            if (searchQuery.isEmpty()) {
-                                Text(
-                                    text = if (trashedNotes.isEmpty() && searchQuery.isEmpty()) {
-                                        "Search trash..."
-                                    } else {
-                                        "Search ${trashedNotes.size} trashed note${if (trashedNotes.size == 1) "" else "s"}..."
-                                    },
-                                    fontSize = 12.sp,
-                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.48f),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            BasicTextField(
-                                value = searchQuery,
-                                onValueChange = onSearchChange,
-                                singleLine = true,
-                                cursorBrush = SolidColor(accentColor),
-                                textStyle = MaterialTheme.typography.bodySmall.copy(
-                                    fontSize = 12.5.sp,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                ),
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-                        if (searchQuery.isNotEmpty()) {
-                            IconButton(
-                                onClick = { onSearchChange("") },
-                                modifier = Modifier.size(20.dp)
-                            ) {
-                                Icon(
-                                    Icons.Default.Close,
-                                    contentDescription = "Clear search",
-                                    modifier = Modifier.size(13.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.width(5.dp))
-
-                ViewModeRollableButton(
-                    isGridView = isGridView,
-                    onSelectGridView = onSelectGridView,
-                    buttonSize = 36.dp
-                )
-            }
-
-            Spacer(modifier = Modifier.height(if (adaptive.isCompactHeightLandscape) 8.dp else 14.dp))
-
-            // Open single-row Trash header (no bulky banner card)
+            // Open single-row Trash header on top to match Archive & Settings
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -333,9 +248,12 @@ fun TrashScreen(
                 ) {
                     Text(
                         text = "Trash",
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = if (adaptive.isCompactHeightLandscape) 16.sp else 19.sp,
-                        color = MaterialTheme.colorScheme.onBackground
+                        color = MaterialTheme.colorScheme.onBackground,
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            color = MaterialTheme.colorScheme.onBackground,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = if (adaptive.isCompactHeightLandscape) 17.sp else if (adaptive.isTablet) 24.sp else 22.sp
+                        )
                     )
                     Text(
                         text = when {
@@ -347,7 +265,7 @@ fun TrashScreen(
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f),
-                        modifier = Modifier.padding(bottom = 1.dp)
+                        modifier = Modifier.padding(bottom = if (adaptive.isCompactHeightLandscape) 1.dp else 2.dp)
                     )
                 }
 
@@ -378,6 +296,91 @@ fun TrashScreen(
                         )
                     }
                 }
+            }
+
+            Spacer(modifier = Modifier.height(if (adaptive.isCompactHeightLandscape) 6.dp else 10.dp))
+
+            // Single borderless search row below the title, matching Archive
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(if (adaptive.isCompactHeightLandscape) 32.dp else 36.dp)
+                        .frostedAuroraSurface(
+                            shape = RoundedCornerShape(10.dp),
+                            variant = FrostedGlassVariant.NEUTRAL,
+                            borderWidth = 0.dp,
+                            useBackdropBlur = false,
+                            enableGlow = false
+                        )
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 10.dp)
+                    ) {
+                        Icon(
+                            Icons.Default.Search,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
+                            modifier = Modifier.size(if (adaptive.isCompactHeightLandscape) 14.dp else 15.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Box(
+                            modifier = Modifier.weight(1f),
+                            contentAlignment = Alignment.CenterStart
+                        ) {
+                            if (searchQuery.isEmpty()) {
+                                Text(
+                                    text = if (trashedNotes.isEmpty() && searchQuery.isEmpty()) {
+                                        "Search trash..."
+                                    } else {
+                                        "Search ${trashedNotes.size} trashed note${if (trashedNotes.size == 1) "" else "s"}..."
+                                    },
+                                    fontSize = if (adaptive.isCompactHeightLandscape) 11.5.sp else 12.sp,
+                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.48f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            BasicTextField(
+                                value = searchQuery,
+                                onValueChange = onSearchChange,
+                                singleLine = true,
+                                cursorBrush = SolidColor(accentColor),
+                                textStyle = MaterialTheme.typography.bodySmall.copy(
+                                    fontSize = if (adaptive.isCompactHeightLandscape) 12.sp else 12.5.sp,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                ),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(
+                                onClick = { onSearchChange("") },
+                                modifier = Modifier.size(20.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.Close,
+                                    contentDescription = "Clear search",
+                                    modifier = Modifier.size(13.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.width(5.dp))
+
+                ViewModeRollableButton(
+                    isGridView = isGridView,
+                    onSelectGridView = onSelectGridView,
+                    buttonSize = if (adaptive.isCompactHeightLandscape) 32.dp else 36.dp
+                )
             }
 
             Spacer(modifier = Modifier.height(if (adaptive.isCompactHeightLandscape) 8.dp else 12.dp))

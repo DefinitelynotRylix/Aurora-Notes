@@ -2,14 +2,16 @@ import React, { useState, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import { Note } from '../types';
-import { Trash2, RotateCcw, Check } from 'lucide-react';
+import { Trash2, RotateCcw, Check, Search, X } from 'lucide-react';
 import { extractBoundedCardPreview } from '../utils/editorRules';
+import { ViewModeRollableButton } from './ViewModeRollableButton';
 
 interface TrashViewProps {
   trashedNotes: Note[];
   searchQuery?: string;
   onSearchChange?: (query: string) => void;
   isGridView?: boolean;
+  onSelectGridView?: (isGrid: boolean) => void;
   isActiveTab?: boolean;
   onSelectNote?: (note: Note) => void;
   onRestoreNote: (id: string) => void;
@@ -32,6 +34,7 @@ export const TrashView: React.FC<TrashViewProps> = ({
   searchQuery: externalSearchQuery,
   onSearchChange: externalOnSearchChange,
   isGridView = true,
+  onSelectGridView,
   isActiveTab = true,
   onSelectNote,
   onRestoreNote,
@@ -89,13 +92,13 @@ export const TrashView: React.FC<TrashViewProps> = ({
           : `${trashedNotes.length} items`;
 
   return (
-    <div className={compactLandscape ? 'space-y-3 pb-16' : 'space-y-4 pb-28'}>
-      {/* Open single-row Trash header (search lives once in the top bar) */}
-      <div className="flex items-center justify-between gap-3 px-0.5 pt-0.5">
+    <div className={compactLandscape ? 'space-y-2.5 pb-16' : 'space-y-3.5 pb-28'}>
+      {/* Trash title header on top, matching Archive & Settings */}
+      <div className="flex items-center justify-between gap-3 px-0.5">
         <div className="flex items-baseline gap-2 min-w-0">
           <h2
-            className={`font-semibold tracking-tight text-[#1E1A24] dark:text-[#F5F1FA] whitespace-nowrap ${
-              compactLandscape ? 'text-base' : 'text-[19px]'
+            className={`font-bold tracking-tight text-[#1E1A24] dark:text-[#F5F1FA] whitespace-nowrap ${
+              compactLandscape ? 'text-[17px]' : 'text-[22px]'
             }`}
           >
             Trash
@@ -106,16 +109,6 @@ export const TrashView: React.FC<TrashViewProps> = ({
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          {query.trim() && (
-            <button
-              type="button"
-              onClick={() => setQuery('')}
-              className="px-2.5 py-1.5 rounded-lg text-xs font-medium text-[#797487] dark:text-[#A39BAC] hover:text-[#1E1A24] dark:hover:text-[#F5F1FA] hover:bg-black/[0.04] dark:hover:bg-white/[0.06] transition-colors cursor-pointer whitespace-nowrap"
-            >
-              Clear
-            </button>
-          )}
-
           {trashedNotes.length > 0 && (
             <button
               type="button"
@@ -124,15 +117,52 @@ export const TrashView: React.FC<TrashViewProps> = ({
                 e.stopPropagation();
                 setConfirmEmptyOpen(true);
               }}
-              className={`inline-flex items-center justify-center gap-1.5 rounded-xl bg-rose-500/[0.10] hover:bg-rose-500/[0.16] dark:bg-rose-400/[0.12] dark:hover:bg-rose-400/[0.18] text-rose-600 dark:text-rose-400 font-semibold transition-colors cursor-pointer active:scale-[0.97] whitespace-nowrap shrink-0 ${
-                compactLandscape ? 'h-8 px-3 text-[11.5px]' : 'h-8 px-3 text-xs'
-              }`}
+              className="inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-xl bg-rose-500/[0.10] hover:bg-rose-500/[0.16] dark:bg-rose-400/[0.12] dark:hover:bg-rose-400/[0.18] text-rose-600 dark:text-rose-400 font-semibold text-xs transition-colors cursor-pointer active:scale-[0.97] whitespace-nowrap shrink-0"
             >
               <Trash2 className="w-3.5 h-3.5 shrink-0" />
               <span>Empty Trash</span>
             </button>
           )}
         </div>
+      </div>
+
+      {/* Search bar & View switcher beneath the Trash header */}
+      <div className="flex items-center gap-1.5 w-full">
+        <div className="relative flex-1 min-w-0">
+          <Search className="w-3.5 h-3.5 text-[#797487] dark:text-[#A39BAC] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none z-10" />
+          <input
+            type="text"
+            aria-label="Search trash"
+            placeholder={
+              trashedNotes.length === 0
+                ? 'Search trash...'
+                : `Search ${trashedNotes.length} trashed ${trashedNotes.length === 1 ? 'note' : 'notes'}...`
+            }
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            className={`aurora-glass-neutral aurora-glass-borderless w-full pl-8 pr-7 rounded-[10px] border-0 text-[#1E1A24] dark:text-[#F7EEFC] placeholder-[#797487]/80 dark:placeholder-[#A39BAC]/70 focus:outline-none focus:ring-0 focus:border-0 transition-colors ${
+              compactLandscape ? 'h-7 text-[11.5px]' : 'h-8 text-xs'
+            }`}
+          />
+          {query && (
+            <button
+              type="button"
+              onClick={() => setQuery('')}
+              aria-label="Clear search query"
+              className="absolute right-2 top-1/2 -translate-y-1/2 z-10 p-0.5 text-[#797487] hover:text-[#1E1A24] dark:hover:text-[#F7EEFC] cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+
+        {onSelectGridView && (
+          <ViewModeRollableButton
+            isGridView={isGridView}
+            onSelectGridView={onSelectGridView}
+            compact={compactLandscape}
+          />
+        )}
       </div>
 
       {/* Confirmation Modal: Empty Trash */}

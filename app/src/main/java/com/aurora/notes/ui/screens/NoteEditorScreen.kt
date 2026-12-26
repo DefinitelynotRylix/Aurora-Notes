@@ -1349,7 +1349,7 @@ fun NoteEditorScreen(
     val inkToolState = remember(note.id) {
         val defaultArgb = InkStrokeRenderer.COLOR_PRESETS.first().argb
         val savedColor = inkPrefs.getInt("colorArgb", defaultArgb)
-        val validColor = if (InkStrokeRenderer.COLOR_PRESETS.any { it.argb == savedColor }) savedColor else defaultArgb
+        val validColor = if (((savedColor ushr 24) and 0xFF) == 0xFF) savedColor else defaultArgb
         val defaultWidth = InkStrokeRenderer.WIDTH_PRESETS[1].widthPx
         val savedWidth = inkPrefs.getFloat("widthPx", defaultWidth)
         val validWidth = InkStrokeRenderer.WIDTH_PRESETS.firstOrNull {
@@ -1360,8 +1360,12 @@ fun NoteEditorScreen(
         val validRadius = InkStrokeRenderer.ERASER_SIZE_PRESETS.firstOrNull {
             kotlin.math.abs(it.radiusDp - savedRadius) < 0.5f
         }?.radiusDp ?: defaultRadius
+        val savedToolName = inkPrefs.getString("brushTool", StrokeTool.PEN.name)
+        val restoredBrush = StrokeTool.entries.firstOrNull {
+            it.name == savedToolName && it.isDrawingBrush()
+        } ?: StrokeTool.PEN
         HandwritingToolState(
-            initialTool = StrokeTool.PEN,
+            initialTool = restoredBrush,
             initialColorArgb = validColor,
             initialWidthPx = validWidth,
             initialEraserRadiusDp = validRadius
@@ -4486,12 +4490,17 @@ fun NoteEditorScreen(
                         )
                     } else {
                         val nextZ = nextInkZOrder++
+                        val activeBrush = if (inkToolState.selectedTool.isDrawingBrush()) {
+                            inkToolState.selectedTool
+                        } else {
+                            inkToolState.lastBrushTool
+                        }
                         inkStrokes.add(
                             InkStroke(
                                 id = strokeId,
                                 pageId = inkPageId,
                                 zOrder = nextZ,
-                                tool = StrokeTool.PEN,
+                                tool = activeBrush,
                                 colorArgb = colorArgb,
                                 baseWidthPx = baseWidthPx,
                                 isErased = false,
@@ -4519,12 +4528,17 @@ fun NoteEditorScreen(
                         )
                     } else {
                         val nextZ = nextInkZOrder++
+                        val activeBrush = if (inkToolState.selectedTool.isDrawingBrush()) {
+                            inkToolState.selectedTool
+                        } else {
+                            inkToolState.lastBrushTool
+                        }
                         inkStrokes.add(
                             InkStroke(
                                 id = strokeId,
                                 pageId = inkPageId,
                                 zOrder = nextZ,
-                                tool = StrokeTool.PEN,
+                                tool = activeBrush,
                                 colorArgb = colorArgb,
                                 baseWidthPx = baseWidthPx,
                                 isErased = false,
@@ -4549,12 +4563,17 @@ fun NoteEditorScreen(
                         )
                     } else {
                         val nextZ = nextInkZOrder++
+                        val activeBrush = if (inkToolState.selectedTool.isDrawingBrush()) {
+                            inkToolState.selectedTool
+                        } else {
+                            inkToolState.lastBrushTool
+                        }
                         inkStrokes.add(
                             InkStroke(
                                 id = strokeId,
                                 pageId = inkPageId,
                                 zOrder = nextZ,
-                                tool = StrokeTool.PEN,
+                                tool = activeBrush,
                                 colorArgb = colorArgb,
                                 baseWidthPx = baseWidthPx,
                                 isErased = false,
@@ -4638,9 +4657,13 @@ fun NoteEditorScreen(
                 val stableOnSaveClick = remember(note.id) { { latestSaveStay() } }
                 val stableOnShareClick = remember(note.id) { { latestOpenShare() } }
                 val stableOnToggleFullscreen = remember(note.id) { { latestToggleFullscreen() } }
-                val stableOnSelectTool = remember(note.id, inkToolState) {
+                val stableOnSelectTool = remember(note.id, inkToolState, inkPrefs) {
                     { tool: StrokeTool ->
                         inkToolState.selectedTool = tool
+                        if (tool.isDrawingBrush()) {
+                            inkToolState.lastBrushTool = tool
+                            inkPrefs.edit().putString("brushTool", tool.name).apply()
+                        }
                     }
                 }
                 val stableOnSelectColor = remember(note.id, inkToolState, inkPrefs) {

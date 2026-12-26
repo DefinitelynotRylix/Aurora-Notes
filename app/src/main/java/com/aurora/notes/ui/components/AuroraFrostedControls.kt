@@ -490,6 +490,190 @@ fun Modifier.frostedAuroraSurface(
 }
 
 /**
+ * Shared frosted glass overlay surface for floating dropdown menus and rollable windows.
+ * Matches Web's `.aurora-glass-overlay-tinted`:
+ * - Uses live saturated RenderEffect backdrop blur on Android 12+ via [windowOriginInBackdrop]
+ *   (so Popups running in their own sub-window sample the exact main-window region underneath).
+ * - Falls back to a high-legibility translucent frosted tinted gradient on Android < 12.
+ * - Automatically collapses to a flat solid surface when Performance Mode is ON.
+ */
+@Composable
+fun Modifier.frostedAuroraOverlaySurface(
+    shape: Shape,
+    windowOriginInBackdrop: Offset? = null,
+    borderWidth: Dp = 1.dp
+): Modifier {
+    val isDarkTheme = LocalAuroraDarkTheme.current
+    val isPerformanceMode = LocalAuroraPerformanceMode.current
+    val isDynamicColors = LocalAuroraDynamicColors.current
+    val scheme = MaterialTheme.colorScheme
+    val backdropState = if (!isPerformanceMode) LocalAuroraBackdropState.current else null
+    val supportsLiveBlur = !isPerformanceMode && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+
+    if (isPerformanceMode) {
+        val solidBg = if (isDynamicColors) {
+            scheme.surfaceContainerHigh
+        } else if (isDarkTheme) {
+            Color(0xFF271F35)
+        } else {
+            Color(0xFFFFFFFF)
+        }
+        val solidBorder = if (isDynamicColors) {
+            scheme.outlineVariant
+        } else if (isDarkTheme) {
+            Color(0xFF4A3B63)
+        } else {
+            Color(0xFFD6C6EC)
+        }
+        return this
+            .clip(shape)
+            .background(solidBg, shape)
+            .let { base ->
+                if (borderWidth <= 0.dp) base else base.border(borderWidth, solidBorder, shape)
+            }
+    }
+
+    val density = LocalDensity.current
+    val canDrawLiveBlur = backdropState != null && supportsLiveBlur && windowOriginInBackdrop != null
+    val blurLayer = if (canDrawLiveBlur) rememberGraphicsLayer() else null
+    val blurRadiusPx = with(density) { 14.dp.toPx() }
+    val blurEffect = remember(blurRadiusPx, canDrawLiveBlur) {
+        if (canDrawLiveBlur) {
+            createAuroraBackdropRenderEffect(blurRadiusPx = blurRadiusPx, saturation = 1.48f)
+        } else {
+            null
+        }
+    }
+
+    val glowColor = remember(isDarkTheme) {
+        if (isDarkTheme) Color.Black.copy(alpha = 0.44f) else Color(0xFF1E1A24).copy(alpha = 0.14f)
+    }
+    val glowBlurRadiusPx = with(density) { 10.dp.toPx() }
+    val glowYOffsetPx = with(density) { 4.dp.toPx() }
+    val glowPaint = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        remember { android.graphics.Paint().apply { isAntiAlias = true } }
+    } else {
+        null
+    }
+    val glowMaskFilter = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        remember(glowBlurRadiusPx) {
+            android.graphics.BlurMaskFilter(
+                glowBlurRadiusPx.coerceAtLeast(1f),
+                android.graphics.BlurMaskFilter.Blur.NORMAL
+            )
+        }
+    } else {
+        null
+    }
+
+    val fillBrush = remember(isDarkTheme, canDrawLiveBlur, isDynamicColors, scheme.primary, scheme.surfaceContainerHigh) {
+        when {
+            isDynamicColors && canDrawLiveBlur && isDarkTheme -> Brush.verticalGradient(
+                listOf(
+                    scheme.surfaceContainerHigh.copy(alpha = 0.74f),
+                    scheme.surfaceContainerHigh.copy(alpha = 0.64f)
+                )
+            )
+            isDynamicColors && canDrawLiveBlur -> Brush.verticalGradient(
+                listOf(
+                    Color.White.copy(alpha = 0.76f),
+                    scheme.primary.copy(alpha = 0.08f).let { tint ->
+                        Color(
+                            red = (1f * 0.90f + tint.red * 0.10f).coerceIn(0f, 1f),
+                            green = (1f * 0.90f + tint.green * 0.10f).coerceIn(0f, 1f),
+                            blue = (1f * 0.90f + tint.blue * 0.10f).coerceIn(0f, 1f),
+                            alpha = 0.66f
+                        )
+                    }
+                )
+            )
+            isDynamicColors && isDarkTheme -> Brush.verticalGradient(
+                listOf(
+                    scheme.surfaceContainerHigh.copy(alpha = 0.92f),
+                    scheme.surfaceContainerHigh.copy(alpha = 0.88f)
+                )
+            )
+            isDynamicColors -> Brush.verticalGradient(
+                listOf(
+                    Color.White.copy(alpha = 0.92f),
+                    scheme.surfaceContainerHigh.copy(alpha = 0.88f)
+                )
+            )
+            canDrawLiveBlur && isDarkTheme -> Brush.verticalGradient(
+                listOf(Color(0xA8261D38), Color(0x94191228))
+            )
+            canDrawLiveBlur -> Brush.verticalGradient(
+                listOf(Color(0xB8FFFFFF), Color(0x9EF7F1FF))
+            )
+            isDarkTheme -> Brush.verticalGradient(
+                listOf(Color(0xE6261D38), Color(0xDE191228))
+            )
+            else -> Brush.verticalGradient(
+                listOf(Color(0xEBFFFFFF), Color(0xE0F7F1FF))
+            )
+        }
+    }
+
+    val topSheenBrush = remember(isDarkTheme) {
+        Brush.verticalGradient(
+            0.0f to Color.White.copy(alpha = if (isDarkTheme) 0.09f else 0.34f),
+            0.22f to Color.Transparent,
+            1.0f to Color.Transparent
+        )
+    }
+
+    val borderBrush = remember(isDarkTheme) {
+        val topEdge = Color.White.copy(alpha = if (isDarkTheme) 0.22f else 0.78f)
+        val bottomEdge = Color.White.copy(alpha = if (isDarkTheme) 0.11f else 0.56f)
+        Brush.verticalGradient(listOf(topEdge, bottomEdge))
+    }
+
+    return this
+        .drawBehind {
+            drawAuroraSoftGlow(
+                shape = shape,
+                color = glowColor,
+                blurRadiusPx = glowBlurRadiusPx,
+                yOffsetPx = glowYOffsetPx,
+                cachedPaint = glowPaint,
+                cachedMaskFilter = glowMaskFilter
+            )
+        }
+        .let { base ->
+            if (backdropState != null && blurLayer != null && windowOriginInBackdrop != null && blurEffect != null) {
+                base
+                    .clip(shape)
+                    .drawBehind {
+                        if (backdropState.isReady) {
+                            @Suppress("UNUSED_VARIABLE")
+                            val version = backdropState.frameVersion
+                            val wPx = size.width.toInt().coerceAtLeast(1)
+                            val hPx = size.height.toInt().coerceAtLeast(1)
+                            val origin = backdropState.originInWindow
+                            val dx = -(windowOriginInBackdrop.x - origin.x)
+                            val dy = -(windowOriginInBackdrop.y - origin.y)
+                            blurLayer.renderEffect = blurEffect
+                            blurLayer.record(size = IntSize(wPx, hPx)) {
+                                drawRect(color = backdropState.backgroundColor)
+                                translate(left = dx, top = dy) {
+                                    drawLayer(backdropState.layer)
+                                }
+                            }
+                            drawLayer(blurLayer)
+                        }
+                    }
+            } else {
+                base.clip(shape)
+            }
+        }
+        .background(fillBrush, shape)
+        .background(topSheenBrush, shape)
+        .let { base ->
+            if (borderWidth <= 0.dp) base else base.border(borderWidth, borderBrush, shape)
+        }
+}
+
+/**
  * Box-free leading icon used beside section rows (Backup, Help, Danger Zone).
  * Keeps the icon's original shape with no surrounding container box in either mode.
  * In non-Performance Mode, applies a soft frosted glass gradient mask directly onto the glyph

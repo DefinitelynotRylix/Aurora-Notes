@@ -5,9 +5,16 @@ import android.graphics.Canvas
 import android.graphics.Color as AndroidColor
 import android.graphics.Paint
 import android.graphics.Path as AndroidPath
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
 import android.graphics.RectF
+import android.graphics.DashPathEffect
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import com.aurora.notes.model.InkPage
@@ -15,13 +22,16 @@ import com.aurora.notes.model.InkPoint
 import com.aurora.notes.model.InkPointBlobCodec
 import com.aurora.notes.model.InkStroke
 import com.aurora.notes.model.PageBackground
+import com.aurora.notes.model.StrokeTool
 import java.io.ByteArrayOutputStream
 import java.util.UUID
 import kotlin.math.ceil
+import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.math.sin
 import kotlin.math.sqrt
 
 data class SmoothedRenderSample(
@@ -57,14 +67,121 @@ data class InkStrokeBounds(
     val maxY: Float
 )
 
+data class InkBrushPreset(
+    val tool: StrokeTool,
+    val label: String,
+    val description: String,
+    val widthMultiplier: Float,
+    val opacity: Float,
+    val useMultiplyBlend: Boolean,
+    val isButtCap: Boolean,
+    val pressureFloor: Float,
+    val pressureSpan: Float,
+    val velocityFloor: Float,
+    val velocitySpan: Float,
+    val isPencil: Boolean = false,
+    val isCalligraphy: Boolean = false
+)
+
 object InkStrokeRenderer {
+    private const val CALLIGRAPHY_NIB_ANGLE_RAD = -40.0 * Math.PI / 180.0
+    private val CALLIGRAPHY_NIB_COS = cos(CALLIGRAPHY_NIB_ANGLE_RAD).toFloat()
+    private val CALLIGRAPHY_NIB_SIN = sin(CALLIGRAPHY_NIB_ANGLE_RAD).toFloat()
+    private val MULTIPLY_XFERMODE = PorterDuffXfermode(PorterDuff.Mode.MULTIPLY)
+
+    val BRUSH_PRESETS = listOf(
+        InkBrushPreset(
+            tool = StrokeTool.PEN,
+            label = "Pen",
+            description = "Smooth ink",
+            widthMultiplier = 1.0f,
+            opacity = 1.0f,
+            useMultiplyBlend = false,
+            isButtCap = false,
+            pressureFloor = 0.36f,
+            pressureSpan = 1.18f,
+            velocityFloor = 0.46f,
+            velocitySpan = 0.66f
+        ),
+        InkBrushPreset(
+            tool = StrokeTool.MARKER,
+            label = "Marker",
+            description = "Bold felt-tip",
+            widthMultiplier = 1.38f,
+            opacity = 0.9f,
+            useMultiplyBlend = false,
+            isButtCap = false,
+            pressureFloor = 0.82f,
+            pressureSpan = 0.32f,
+            velocityFloor = 0.9f,
+            velocitySpan = 0.14f
+        ),
+        InkBrushPreset(
+            tool = StrokeTool.HIGHLIGHTER,
+            label = "Highlighter",
+            description = "Translucent wash",
+            widthMultiplier = 2.35f,
+            opacity = 0.32f,
+            useMultiplyBlend = true,
+            isButtCap = true,
+            pressureFloor = 0.96f,
+            pressureSpan = 0.08f,
+            velocityFloor = 1.0f,
+            velocitySpan = 0.0f
+        ),
+        InkBrushPreset(
+            tool = StrokeTool.PENCIL,
+            label = "Pencil",
+            description = "Textured graphite",
+            widthMultiplier = 0.88f,
+            opacity = 0.64f,
+            useMultiplyBlend = false,
+            isButtCap = false,
+            pressureFloor = 0.32f,
+            pressureSpan = 1.12f,
+            velocityFloor = 0.56f,
+            velocitySpan = 0.5f,
+            isPencil = true
+        ),
+        InkBrushPreset(
+            tool = StrokeTool.CALLIGRAPHY,
+            label = "Calligraphy",
+            description = "Angled nib",
+            widthMultiplier = 1.18f,
+            opacity = 0.98f,
+            useMultiplyBlend = false,
+            isButtCap = true,
+            pressureFloor = 0.42f,
+            pressureSpan = 1.25f,
+            velocityFloor = 0.5f,
+            velocitySpan = 0.65f,
+            isCalligraphy = true
+        )
+    )
+
+    fun getBrushPreset(tool: StrokeTool): InkBrushPreset {
+        return BRUSH_PRESETS.firstOrNull { it.tool == tool } ?: BRUSH_PRESETS[0]
+    }
+
     val COLOR_PRESETS = listOf(
+        // Original 6 presets preserved at indices 0..5 for backward compatibility
         InkColorPreset("Obsidian", 0xFF1E1A24.toInt()),
         InkColorPreset("Royal Violet", 0xFF5925DC.toInt()),
         InkColorPreset("Cobalt Blue", 0xFF2563EB.toInt()),
         InkColorPreset("Emerald", 0xFF059669.toInt()),
         InkColorPreset("Crimson", 0xFFDC2626.toInt()),
-        InkColorPreset("Amber", 0xFFD97706.toInt())
+        InkColorPreset("Amber", 0xFFD97706.toInt()),
+        // Expanded curated palette
+        InkColorPreset("Slate", 0xFF475569.toInt()),
+        InkColorPreset("Warm Gray", 0xFF78716C.toInt()),
+        InkColorPreset("Chalk White", 0xFFFFFFFF.toInt()),
+        InkColorPreset("Lavender", 0xFF8B5CF6.toInt()),
+        InkColorPreset("Sky Blue", 0xFF0EA5E9.toInt()),
+        InkColorPreset("Teal", 0xFF0D9488.toInt()),
+        InkColorPreset("Sage", 0xFF65A30D.toInt()),
+        InkColorPreset("Forest", 0xFF166534.toInt()),
+        InkColorPreset("Sunset Orange", 0xFFEA580C.toInt()),
+        InkColorPreset("Rose Pink", 0xFFDB2777.toInt())
     )
 
     val WIDTH_PRESETS = listOf(
@@ -169,14 +286,15 @@ object InkStrokeRenderer {
     fun computeDynamicStrokeWidthPx(
         baseWidthPx: Float,
         pressure: Float,
-        velocityNormPerSec: Float
+        velocityNormPerSec: Float,
+        tool: StrokeTool = StrokeTool.PEN
     ): Float {
-        val safeBase = if (baseWidthPx.isFinite() && baseWidthPx > 0f) baseWidthPx else 1f
+        val preset = getBrushPreset(tool)
+        val safeBase = (if (baseWidthPx.isFinite() && baseWidthPx > 0f) baseWidthPx else 1f) * preset.widthMultiplier
         val safePressure = (if (pressure.isFinite()) pressure else 0.5f).coerceIn(0.05f, 1.0f)
-        val pressureScale = 0.36f + Math.pow(safePressure.toDouble(), 0.85).toFloat() * 1.18f
+        val pressureScale = preset.pressureFloor + Math.pow(safePressure.toDouble(), 0.85).toFloat() * preset.pressureSpan
         val safeVel = max(0f, if (velocityNormPerSec.isFinite()) velocityNormPerSec else 0f)
-        // Smooth asymptotic velocity taper: ~1.12x slow -> ~0.85x normal -> ~0.46x fast flick
-        val velocityFactor = 0.46f + 0.66f / (1f + safeVel * 0.85f)
+        val velocityFactor = preset.velocityFloor + preset.velocitySpan / (1f + safeVel * 0.85f)
         return max(0.65f, safeBase * pressureScale * velocityFactor)
     }
 
@@ -228,7 +346,8 @@ object InkStrokeRenderer {
         rawPoints: List<InkPoint>,
         canvasWidthPx: Float,
         baseWidthPx: Float,
-        subdivisionsPerSegment: Int = 4
+        subdivisionsPerSegment: Int = 4,
+        tool: StrokeTool = StrokeTool.PEN
     ): List<SmoothedRenderSample> {
         if (rawPoints.isEmpty() || canvasWidthPx <= 0f) return emptyList()
 
@@ -238,7 +357,7 @@ object InkStrokeRenderer {
                 SmoothedRenderSample(
                     xPx = p.x * canvasWidthPx,
                     yPx = p.y * canvasWidthPx,
-                    widthPx = computeDynamicStrokeWidthPx(baseWidthPx, p.pressure, 0f)
+                    widthPx = computeDynamicStrokeWidthPx(baseWidthPx, p.pressure, 0f, tool)
                 )
             )
         }
@@ -246,7 +365,7 @@ object InkStrokeRenderer {
         val velocities = computeSmoothedPointVelocities(rawPoints)
         val rawWidths = FloatArray(rawPoints.size)
         for (i in rawPoints.indices) {
-            val targetW = computeDynamicStrokeWidthPx(baseWidthPx, rawPoints[i].pressure, velocities[i])
+            val targetW = computeDynamicStrokeWidthPx(baseWidthPx, rawPoints[i].pressure, velocities[i], tool)
             rawWidths[i] = if (i == 0) targetW else rawWidths[i - 1] * 0.38f + targetW * 0.62f
         }
 
@@ -346,69 +465,161 @@ object InkStrokeRenderer {
         strokePaint: Paint,
         dotPaint: Paint,
         pathBuffer: AndroidPath,
-        minSegmentStepPx: Float = 1.2f
+        minSegmentStepPx: Float = 1.2f,
+        tool: StrokeTool = StrokeTool.PEN
     ) {
         if (unitSamples.isEmpty()) return
-        if (unitSamples.size == 1) {
-            val s = unitSamples[0]
-            dotPaint.color = colorArgb
-            canvas.drawCircle(
-                s.xPx * pixelsPerUnit + offsetXPx,
-                s.yPx * pixelsPerUnit + offsetYPx,
-                max(0.8f, s.widthPx * widthScaleMul) * 0.5f,
-                dotPaint
-            )
-            return
-        }
+        val preset = getBrushPreset(tool)
+        val alphaInt = (preset.opacity * 255f).roundToInt().coerceIn(0, 255)
+        val xfer = if (preset.useMultiplyBlend) MULTIPLY_XFERMODE else null
+        val cap = if (preset.isButtCap) Paint.Cap.BUTT else Paint.Cap.ROUND
 
         strokePaint.color = colorArgb
-        val minStepSq = minSegmentStepPx * minSegmentStepPx
+        strokePaint.alpha = alphaInt
+        strokePaint.xfermode = xfer
+        strokePaint.strokeCap = cap
+        strokePaint.strokeJoin = Paint.Join.ROUND
+        strokePaint.pathEffect = null
 
-        fun quantizeBucket(wPx: Float): Float = (max(0.65f, wPx) * 5f).roundToInt() * 0.2f
+        dotPaint.color = colorArgb
+        dotPaint.alpha = alphaInt
+        dotPaint.xfermode = xfer
 
-        val first = unitSamples[0]
-        var lastDrawnX = first.xPx * pixelsPerUnit + offsetXPx
-        var lastDrawnY = first.yPx * pixelsPerUnit + offsetYPx
-        var activeBucketW = quantizeBucket(((first.widthPx + unitSamples[1].widthPx) * 0.5f) * widthScaleMul)
-        pathBuffer.rewind()
-        pathBuffer.moveTo(lastDrawnX, lastDrawnY)
-        var segmentCountInPath = 0
-
-        val lastIdx = unitSamples.lastIndex
-        for (i in 1..lastIdx) {
-            val cur = unitSamples[i]
-            val cx = cur.xPx * pixelsPerUnit + offsetXPx
-            val cy = cur.yPx * pixelsPerUnit + offsetYPx
-            val dx = cx - lastDrawnX
-            val dy = cy - lastDrawnY
-            val distSq = dx * dx + dy * dy
-            val segW = quantizeBucket(cur.widthPx * widthScaleMul)
-
-            // Skip redundant micro-points on zoomed-out scribbles unless endpoint or width changed
-            if (i < lastIdx && distSq < minStepSq && segW == activeBucketW) {
-                continue
+        try {
+            if (unitSamples.size == 1) {
+                val s = unitSamples[0]
+                val cx = s.xPx * pixelsPerUnit + offsetXPx
+                val cy = s.yPx * pixelsPerUnit + offsetYPx
+                val wPx = max(0.8f, s.widthPx * widthScaleMul)
+                if (preset.isCalligraphy) {
+                    val half = max(1.2f, wPx * 0.65f)
+                    val nx = CALLIGRAPHY_NIB_COS * half
+                    val ny = CALLIGRAPHY_NIB_SIN * half
+                    strokePaint.strokeWidth = max(0.9f, wPx * 0.24f)
+                    strokePaint.strokeCap = Paint.Cap.BUTT
+                    canvas.drawLine(cx - nx, cy - ny, cx + nx, cy + ny, strokePaint)
+                } else if (preset.useMultiplyBlend) {
+                    val half = max(1.6f, wPx * 0.5f)
+                    canvas.drawRect(cx - half * 0.45f, cy - half, cx + half * 0.45f, cy + half, dotPaint)
+                } else {
+                    canvas.drawCircle(cx, cy, wPx * 0.5f, dotPaint)
+                }
+                return
             }
 
-            if (segW != activeBucketW && segmentCountInPath > 0) {
-                // Connect smoothly across width transition, flush current path, start next width bucket
-                pathBuffer.lineTo(cx, cy)
-                strokePaint.strokeWidth = activeBucketW
-                canvas.drawPath(pathBuffer, strokePaint)
+            val minStepSq = minSegmentStepPx * minSegmentStepPx
+
+            if (preset.isCalligraphy) {
                 pathBuffer.rewind()
-                pathBuffer.moveTo(cx, cy)
-                activeBucketW = segW
-                segmentCountInPath = 0
-            } else {
-                pathBuffer.lineTo(cx, cy)
-                segmentCountInPath++
+                var prevX = unitSamples[0].xPx * pixelsPerUnit + offsetXPx
+                var prevY = unitSamples[0].yPx * pixelsPerUnit + offsetYPx
+                var prevHalf = max(1.1f, unitSamples[0].widthPx * widthScaleMul * 0.62f)
+                val lastIdx = unitSamples.lastIndex
+                for (i in 1..lastIdx) {
+                    val cur = unitSamples[i]
+                    val cx = cur.xPx * pixelsPerUnit + offsetXPx
+                    val cy = cur.yPx * pixelsPerUnit + offsetYPx
+                    val dx = cx - prevX
+                    val dy = cy - prevY
+                    if (i < lastIdx && dx * dx + dy * dy < minStepSq * 0.55f) continue
+                    val curHalf = max(1.1f, cur.widthPx * widthScaleMul * 0.62f)
+                    val anx = CALLIGRAPHY_NIB_COS * prevHalf
+                    val any = CALLIGRAPHY_NIB_SIN * prevHalf
+                    val bnx = CALLIGRAPHY_NIB_COS * curHalf
+                    val bny = CALLIGRAPHY_NIB_SIN * curHalf
+                    pathBuffer.moveTo(prevX - anx, prevY - any)
+                    pathBuffer.lineTo(prevX + anx, prevY + any)
+                    pathBuffer.lineTo(cx + bnx, cy + bny)
+                    pathBuffer.lineTo(cx - bnx, cy - bny)
+                    pathBuffer.close()
+                    prevX = cx
+                    prevY = cy
+                    prevHalf = curHalf
+                }
+                canvas.drawPath(pathBuffer, dotPaint)
+                // Subtle hairline spine along stroke center
+                pathBuffer.rewind()
+                pathBuffer.moveTo(
+                    unitSamples[0].xPx * pixelsPerUnit + offsetXPx,
+                    unitSamples[0].yPx * pixelsPerUnit + offsetYPx
+                )
+                for (i in 1..lastIdx) {
+                    pathBuffer.lineTo(
+                        unitSamples[i].xPx * pixelsPerUnit + offsetXPx,
+                        unitSamples[i].yPx * pixelsPerUnit + offsetYPx
+                    )
+                }
+                strokePaint.strokeWidth = max(0.75f, 0.9f * min(1.5f, max(0.7f, widthScaleMul)))
+                canvas.drawPath(pathBuffer, strokePaint)
+                return
             }
-            lastDrawnX = cx
-            lastDrawnY = cy
-        }
 
-        if (segmentCountInPath > 0) {
-            strokePaint.strokeWidth = activeBucketW
-            canvas.drawPath(pathBuffer, strokePaint)
+            fun quantizeBucket(wPx: Float): Float = (max(0.65f, wPx) * 5f).roundToInt() * 0.2f
+
+            fun drawSampleBatch(ox: Float, oy: Float, widthMulFactor: Float) {
+                val first = unitSamples[0]
+                var lastDrawnX = first.xPx * pixelsPerUnit + offsetXPx + ox
+                var lastDrawnY = first.yPx * pixelsPerUnit + offsetYPx + oy
+                var activeBucketW = quantizeBucket(
+                    ((first.widthPx + unitSamples[1].widthPx) * 0.5f) * widthScaleMul * widthMulFactor
+                )
+                pathBuffer.rewind()
+                pathBuffer.moveTo(lastDrawnX, lastDrawnY)
+                var segmentCountInPath = 0
+
+                val lastIdx = unitSamples.lastIndex
+                for (i in 1..lastIdx) {
+                    val cur = unitSamples[i]
+                    val cx = cur.xPx * pixelsPerUnit + offsetXPx + ox
+                    val cy = cur.yPx * pixelsPerUnit + offsetYPx + oy
+                    val dx = cx - lastDrawnX
+                    val dy = cy - lastDrawnY
+                    val distSq = dx * dx + dy * dy
+                    val segW = quantizeBucket(cur.widthPx * widthScaleMul * widthMulFactor)
+
+                    if (i < lastIdx && distSq < minStepSq && segW == activeBucketW) {
+                        continue
+                    }
+
+                    if (segW != activeBucketW && segmentCountInPath > 0) {
+                        pathBuffer.lineTo(cx, cy)
+                        strokePaint.strokeWidth = activeBucketW
+                        canvas.drawPath(pathBuffer, strokePaint)
+                        pathBuffer.rewind()
+                        pathBuffer.moveTo(cx, cy)
+                        activeBucketW = segW
+                        segmentCountInPath = 0
+                    } else {
+                        pathBuffer.lineTo(cx, cy)
+                        segmentCountInPath++
+                    }
+                    lastDrawnX = cx
+                    lastDrawnY = cy
+                }
+
+                if (segmentCountInPath > 0) {
+                    strokePaint.strokeWidth = activeBucketW
+                    canvas.drawPath(pathBuffer, strokePaint)
+                }
+            }
+
+            drawSampleBatch(0f, 0f, 1f)
+
+            if (preset.isPencil) {
+                val grainScale = widthScaleMul.coerceIn(0.65f, 1.8f)
+                strokePaint.alpha = (alphaInt * 0.36f).roundToInt().coerceIn(0, 255)
+                strokePaint.pathEffect = DashPathEffect(floatArrayOf(1.6f * grainScale, 2.3f * grainScale), 0f)
+                drawSampleBatch(0.9f * grainScale, -0.55f * grainScale, 0.78f)
+            }
+        } finally {
+            // Always restore shared paint state so subsequent strokes never inherit blend mode, cap, or dash
+            strokePaint.xfermode = null
+            strokePaint.alpha = 255
+            strokePaint.strokeCap = Paint.Cap.ROUND
+            strokePaint.strokeJoin = Paint.Join.ROUND
+            strokePaint.pathEffect = null
+            dotPaint.xfermode = null
+            dotPaint.alpha = 255
         }
     }
 
@@ -618,29 +829,95 @@ object InkStrokeRenderer {
         alpha: Float = 1f,
         zoomScale: Float = 1f,
         panXNorm: Float = 0f,
-        panYNorm: Float = 0f
+        panYNorm: Float = 0f,
+        tool: StrokeTool = StrokeTool.PEN
     ) {
         if (rawPoints.isEmpty() || size.width <= 0f) return
+        val preset = getBrushPreset(tool)
         val safeZoom = clampContinuousCanvasZoom(zoomScale)
         val pixelsPerUnit = size.width * safeZoom
-        val strokeColor = Color(colorArgb).copy(alpha = alpha)
+        val strokeColor = Color(colorArgb).copy(alpha = alpha * preset.opacity)
+        val blend = if (preset.useMultiplyBlend) BlendMode.Multiply else BlendMode.SrcOver
+        val cap = if (preset.isButtCap) StrokeCap.Butt else StrokeCap.Round
         val widthScale = (size.width / 800f).coerceIn(0.45f, 2.2f)
         val samples = buildCatmullRomRenderSamples(
             rawPoints = rawPoints,
             canvasWidthPx = pixelsPerUnit,
             baseWidthPx = baseWidthPx * widthScale * safeZoom,
-            subdivisionsPerSegment = 4
+            subdivisionsPerSegment = 4,
+            tool = tool
         )
         if (samples.isEmpty()) return
         val offsetXPx = -panXNorm * pixelsPerUnit
         val offsetYPx = -panYNorm * pixelsPerUnit
         if (samples.size == 1) {
             val s = samples[0]
-            drawCircle(
-                color = strokeColor,
-                radius = s.widthPx * 0.5f,
-                center = Offset(s.xPx + offsetXPx, s.yPx + offsetYPx)
-            )
+            val cx = s.xPx + offsetXPx
+            val cy = s.yPx + offsetYPx
+            if (preset.isCalligraphy) {
+                val half = max(1.2f, s.widthPx * 0.65f)
+                val nx = CALLIGRAPHY_NIB_COS * half
+                val ny = CALLIGRAPHY_NIB_SIN * half
+                drawLine(
+                    color = strokeColor,
+                    start = Offset(cx - nx, cy - ny),
+                    end = Offset(cx + nx, cy + ny),
+                    strokeWidth = max(0.9f, s.widthPx * 0.24f),
+                    cap = StrokeCap.Butt,
+                    blendMode = blend
+                )
+            } else if (preset.useMultiplyBlend) {
+                val half = max(1.6f, s.widthPx * 0.5f)
+                drawRect(
+                    color = strokeColor,
+                    topLeft = Offset(cx - half * 0.45f, cy - half),
+                    size = Size(half * 0.9f, half * 2f),
+                    blendMode = blend
+                )
+            } else {
+                drawCircle(
+                    color = strokeColor,
+                    radius = s.widthPx * 0.5f,
+                    center = Offset(cx, cy),
+                    blendMode = blend
+                )
+            }
+            return
+        }
+        if (preset.isCalligraphy) {
+            val ribbonPath = Path()
+            for (i in 0 until samples.size - 1) {
+                val a = samples[i]
+                val b = samples[i + 1]
+                val ax = a.xPx + offsetXPx
+                val ay = a.yPx + offsetYPx
+                val bx = b.xPx + offsetXPx
+                val by = b.yPx + offsetYPx
+                val aHalf = max(1.1f, a.widthPx * 0.62f)
+                val bHalf = max(1.1f, b.widthPx * 0.62f)
+                val anx = CALLIGRAPHY_NIB_COS * aHalf
+                val any = CALLIGRAPHY_NIB_SIN * aHalf
+                val bnx = CALLIGRAPHY_NIB_COS * bHalf
+                val bny = CALLIGRAPHY_NIB_SIN * bHalf
+                ribbonPath.moveTo(ax - anx, ay - any)
+                ribbonPath.lineTo(ax + anx, ay + any)
+                ribbonPath.lineTo(bx + bnx, by + bny)
+                ribbonPath.lineTo(bx - bnx, by - bny)
+                ribbonPath.close()
+            }
+            drawPath(path = ribbonPath, color = strokeColor, blendMode = blend)
+            for (i in 0 until samples.size - 1) {
+                val a = samples[i]
+                val b = samples[i + 1]
+                drawLine(
+                    color = strokeColor,
+                    start = Offset(a.xPx + offsetXPx, a.yPx + offsetYPx),
+                    end = Offset(b.xPx + offsetXPx, b.yPx + offsetYPx),
+                    strokeWidth = max(0.75f, 0.9f * safeZoom.coerceIn(0.7f, 1.5f)),
+                    cap = StrokeCap.Butt,
+                    blendMode = blend
+                )
+            }
             return
         }
         for (i in 0 until samples.size - 1) {
@@ -651,8 +928,28 @@ object InkStrokeRenderer {
                 start = Offset(a.xPx + offsetXPx, a.yPx + offsetYPx),
                 end = Offset(b.xPx + offsetXPx, b.yPx + offsetYPx),
                 strokeWidth = (a.widthPx + b.widthPx) * 0.5f,
-                cap = StrokeCap.Round
+                cap = cap,
+                blendMode = blend
             )
+        }
+        if (preset.isPencil) {
+            val grainColor = strokeColor.copy(alpha = strokeColor.alpha * 0.36f)
+            val grainScale = safeZoom.coerceIn(0.65f, 1.6f)
+            val dashEffect = PathEffect.dashPathEffect(floatArrayOf(1.6f * grainScale, 2.3f * grainScale), 0f)
+            val ox = 0.9f * grainScale
+            val oy = -0.55f * grainScale
+            for (i in 0 until samples.size - 1) {
+                val a = samples[i]
+                val b = samples[i + 1]
+                drawLine(
+                    color = grainColor,
+                    start = Offset(a.xPx + offsetXPx + ox, a.yPx + offsetYPx + oy),
+                    end = Offset(b.xPx + offsetXPx + ox, b.yPx + offsetYPx + oy),
+                    strokeWidth = max(0.65f, (a.widthPx + b.widthPx) * 0.39f),
+                    cap = StrokeCap.Round,
+                    pathEffect = dashEffect
+                )
+            }
         }
     }
 
@@ -1037,7 +1334,8 @@ object InkStrokeRenderer {
                 rawPoints = pts,
                 canvasWidthPx = 1f,
                 baseWidthPx = stroke.baseWidthPx,
-                subdivisionsPerSegment = subdivisionsPerSegment
+                subdivisionsPerSegment = subdivisionsPerSegment,
+                tool = stroke.tool
             )
             if (unitSamples.isEmpty()) continue
             drawUnitSamplesToAndroidCanvas(
@@ -1051,7 +1349,8 @@ object InkStrokeRenderer {
                 strokePaint = strokePaint,
                 dotPaint = dotPaint,
                 pathBuffer = pathBuffer,
-                minSegmentStepPx = minSegmentStepPx
+                minSegmentStepPx = minSegmentStepPx,
+                tool = stroke.tool
             )
         }
         canvas.restore()

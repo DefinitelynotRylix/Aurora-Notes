@@ -686,4 +686,58 @@ test('dynamic stroke width scales smoothly across touch pressure and drawing vel
   assert.ok(Math.abs(quantizeStrokeWidthPx(4.21) - 4.2) < 1e-9);
 });
 
+import {
+  HANDWRITING_BRUSH_PRESETS,
+  cssHexToOpaqueArgb,
+  getBrushPreset,
+  isDrawingBrushTool,
+} from './handwriting';
 
+test('expanded ink color palette and custom opaque colors validate and persist cleanly', () => {
+  assert.ok(HANDWRITING_INK_PALETTE.length >= 16, 'Expected at least 16 curated ink colors');
+  assert.equal(HANDWRITING_INK_PALETTE[0].label, 'Obsidian');
+  assert.equal(HANDWRITING_INK_PALETTE[1].label, 'Royal Violet');
+
+  const uniqueArgbs = new Set(HANDWRITING_INK_PALETTE.map((c) => c.argb));
+  assert.equal(uniqueArgbs.size, HANDWRITING_INK_PALETTE.length, 'All palette ARGB values should be unique');
+
+  const customArgb = cssHexToOpaqueArgb('#ff3399');
+  assert.equal(customArgb, 0xffff3399 | 0);
+  assert.equal(cssHexToOpaqueArgb('bad-hex'), null);
+
+  // Custom opaque ARGB persists; translucent invalid ARGB still falls back
+  assert.equal(
+    sanitizeHandwritingToolOptions({ colorArgb: customArgb }).colorArgb,
+    customArgb
+  );
+  assert.equal(
+    sanitizeHandwritingToolOptions({ colorArgb: 0x80ff3399 }).colorArgb,
+    DEFAULT_HANDWRITING_OPTIONS.colorArgb
+  );
+});
+
+test('drawing brush types provide distinct presets, width response, and persist safely', () => {
+  const expected: StrokeTool[] = ['PEN', 'MARKER', 'HIGHLIGHTER', 'PENCIL', 'CALLIGRAPHY'];
+  assert.deepEqual(
+    HANDWRITING_BRUSH_PRESETS.map((b) => b.tool),
+    expected
+  );
+  for (const brush of expected) {
+    assert.equal(isDrawingBrushTool(brush), true);
+    assert.equal(sanitizeHandwritingToolOptions({ tool: brush }).tool, brush);
+  }
+  assert.equal(isDrawingBrushTool('ERASER'), false);
+
+  const penW = computeDynamicStrokeWidthPx(5, 0.5, 0.5, 'PEN');
+  const highlighterW = computeDynamicStrokeWidthPx(5, 0.5, 0.5, 'HIGHLIGHTER');
+  const highlighterFastW = computeDynamicStrokeWidthPx(5, 0.5, 4.0, 'HIGHLIGHTER');
+  const pencilW = computeDynamicStrokeWidthPx(5, 0.5, 0.5, 'PENCIL');
+  const markerW = computeDynamicStrokeWidthPx(5, 0.5, 0.5, 'MARKER');
+
+  assert.ok(highlighterW > markerW && markerW > penW && penW > pencilW);
+  assert.ok(Math.abs(highlighterW - highlighterFastW) < 0.01, 'Highlighter width should stay steady across speed');
+  assert.equal(getBrushPreset('HIGHLIGHTER').useMultiplyBlend, true);
+  assert.ok(getBrushPreset('HIGHLIGHTER').opacity < 0.45);
+  assert.equal(getBrushPreset('CALLIGRAPHY').isCalligraphy, true);
+  assert.equal(getBrushPreset('PENCIL').isPencil, true);
+});

@@ -3,7 +3,7 @@ package com.aurora.notes.ui.components
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -18,15 +18,20 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
@@ -53,13 +58,16 @@ fun ViewModeRollableButton(
 ) {
     val isDarkTheme = LocalAuroraDarkTheme.current
     val isDynamicColors = LocalAuroraDynamicColors.current
+    val backdropState = LocalAuroraBackdropState.current
     val coroutineScope = rememberCoroutineScope()
     val density = LocalDensity.current
+    val layoutDirection = LocalLayoutDirection.current
     val screenHeightDp = LocalConfiguration.current.screenHeightDp
 
     var isPopupMounted by remember { mutableStateOf(false) }
     var isCommittingSelection by remember { mutableStateOf(false) }
     var highlightedIsGrid by remember(isGridView) { mutableStateOf(isGridView) }
+    var anchorBoundsInWindow by remember { mutableStateOf(Rect.Zero) }
     val rollProgress = remember { Animatable(0f) }
 
     val smoothRollOpenEasing = remember { CubicBezierEasing(0.22f, 0.86f, 0.30f, 1.0f) }
@@ -67,22 +75,25 @@ fun ViewModeRollableButton(
     val purpleAccent = if (isDynamicColors) {
         MaterialTheme.colorScheme.primary
     } else if (isDarkTheme) Color(0xFFC296FD) else AuroraRoyalViolet
-    val cardBackground = if (isDynamicColors) {
-        MaterialTheme.colorScheme.surface
-    } else if (isDarkTheme) Color(0xFF211B2B) else Color(0xFFFFFFFF)
-    val cardBorder = if (isDynamicColors) {
-        MaterialTheme.colorScheme.outlineVariant
-    } else if (isDarkTheme) Color(0xFF3E3254) else Color(0xFFE3CFF9)
-    val cardBorderStroke = remember(cardBorder) { BorderStroke(1.2.dp, cardBorder) }
     val primaryText = if (isDarkTheme) Color(0xFFF7EEFC) else Color(0xFF1E1A24)
     val secondaryText = if (isDarkTheme) Color(0xFFA39BAC) else Color(0xFF797487)
-    val dividerColor = if (isDynamicColors) {
-        MaterialTheme.colorScheme.outlineVariant
-    } else if (isDarkTheme) Color(0xFF342A45) else Color(0xFFEDE4FA)
+    val dividerColor = if (isDarkTheme) {
+        Color.White.copy(alpha = 0.11f)
+    } else {
+        Color(0xFF1E1A24).copy(alpha = 0.09f)
+    }
+    val selectedRowBg = if (isDynamicColors) {
+        MaterialTheme.colorScheme.primary.copy(alpha = if (isDarkTheme) 0.16f else 0.10f)
+    } else if (isDarkTheme) {
+        Color(0xFFC296FD).copy(alpha = 0.14f)
+    } else {
+        Color(0xFF5925DC).copy(alpha = 0.10f)
+    }
 
     fun openMenu() {
         if (isCommittingSelection) return
         highlightedIsGrid = isGridView
+        backdropState?.invalidate()
         isPopupMounted = true
     }
 
@@ -126,7 +137,11 @@ fun ViewModeRollableButton(
         }
     }
 
-    Box(modifier = modifier) {
+    Box(
+        modifier = modifier.onGloballyPositioned { coords ->
+            anchorBoundsInWindow = coords.boundsInWindow()
+        }
+    ) {
         Box(
             modifier = Modifier
                 .size(buttonSize)
@@ -155,9 +170,24 @@ fun ViewModeRollableButton(
         }
 
         if (isPopupMounted) {
+            val popupWidthDp = 232.dp
+            val popupWidthPx = with(density) { popupWidthDp.toPx() }
+            val verticalGapPx = with(density) { 8.dp.toPx() }
             val verticalOffsetPx = with(density) { (buttonSize + 8.dp).roundToPx() }
             val slideLiftPx = with(density) { 8.dp.toPx() }
             val maxPopupHeight = (screenHeightDp - 80).coerceAtLeast(140).dp
+            val popupOriginInMainWindow = remember(anchorBoundsInWindow, popupWidthPx, verticalGapPx, layoutDirection) {
+                if (anchorBoundsInWindow == Rect.Zero) {
+                    null
+                } else {
+                    val leftX = if (layoutDirection == LayoutDirection.Rtl) {
+                        anchorBoundsInWindow.left
+                    } else {
+                        anchorBoundsInWindow.right - popupWidthPx
+                    }
+                    Offset(leftX, anchorBoundsInWindow.bottom + verticalGapPx)
+                }
+            }
             Popup(
                 alignment = Alignment.TopEnd,
                 offset = IntOffset(0, verticalOffsetPx),
@@ -168,13 +198,9 @@ fun ViewModeRollableButton(
                 },
                 properties = PopupProperties(focusable = true)
             ) {
-                Surface(
-                    shape = VIEW_MODE_POPUP_SHAPE,
-                    color = cardBackground,
-                    border = cardBorderStroke,
-                    shadowElevation = 0.dp,
+                Box(
                     modifier = Modifier
-                        .width(232.dp)
+                        .width(popupWidthDp)
                         .heightIn(max = maxPopupHeight)
                         .graphicsLayer {
                             val p = rollProgress.value.coerceIn(0f, 1f)
@@ -184,6 +210,10 @@ fun ViewModeRollableButton(
                             translationY = -slideLiftPx * (1f - p)
                             alpha = p
                         }
+                        .frostedAuroraOverlaySurface(
+                            shape = VIEW_MODE_POPUP_SHAPE,
+                            windowOriginInBackdrop = popupOriginInMainWindow
+                        )
                 ) {
                     Column(
                         modifier = Modifier
@@ -243,6 +273,7 @@ fun ViewModeRollableButton(
                             isSelected = highlightedIsGrid,
                             accentColor = purpleAccent,
                             defaultTextColor = primaryText,
+                            selectedBg = selectedRowBg,
                             enabled = !isCommittingSelection,
                             onClick = { selectViewMode(targetIsGrid = true) }
                         )
@@ -252,6 +283,7 @@ fun ViewModeRollableButton(
                             isSelected = !highlightedIsGrid,
                             accentColor = purpleAccent,
                             defaultTextColor = primaryText,
+                            selectedBg = selectedRowBg,
                             enabled = !isCommittingSelection,
                             onClick = { selectViewMode(targetIsGrid = false) }
                         )
@@ -268,12 +300,14 @@ private fun RollableViewOptionRow(
     isSelected: Boolean,
     accentColor: Color,
     defaultTextColor: Color,
+    selectedBg: Color,
     enabled: Boolean,
     onClick: () -> Unit
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .then(if (isSelected) Modifier.background(selectedBg) else Modifier)
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,

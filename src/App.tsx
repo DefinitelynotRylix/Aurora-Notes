@@ -2972,8 +2972,8 @@ export default function App() {
         />
       ) : (
       <>
-      {/* Liquid Glass Header (hidden on Settings to match Android) */}
-      {activeTab !== 'settings' && (
+      {/* Liquid Glass Header (hidden on Trash and Settings so their titles sit on top like Android) */}
+      {activeTab !== 'settings' && activeTab !== 'trash' && (
         <LiquidHeader
           searchQuery={searchQuery}
           onSearchChange={setSearchQuery}
@@ -2984,22 +2984,14 @@ export default function App() {
           onSelectSortOption={handleSelectSortOption}
           showSortMenu={activeTab === 'notes' || activeTab === 'archive'}
           noteCount={
-            activeTab === 'trash'
-              ? trashedNotes.length
-              : activeTab === 'archive'
-                ? archivedNotes.length
-                : activeNotes.length
+            activeTab === 'archive' ? archivedNotes.length : activeNotes.length
           }
           searchPlaceholder={
-            activeTab === 'trash'
-              ? trashedNotes.length === 0
-                ? 'Search trash...'
-                : `Search ${trashedNotes.length} trashed ${trashedNotes.length === 1 ? 'note' : 'notes'}...`
-              : activeTab === 'archive'
-                ? archivedNotes.length === 0
-                  ? 'Search archive...'
-                  : `Search ${archivedNotes.length} archived ${archivedNotes.length === 1 ? 'note' : 'notes'}...`
-                : undefined
+            activeTab === 'archive'
+              ? archivedNotes.length === 0
+                ? 'Search archive...'
+                : `Search ${archivedNotes.length} archived ${archivedNotes.length === 1 ? 'note' : 'notes'}...`
+              : undefined
           }
           compactLandscape={layoutMode.isCompactHeightLandscape}
         />
@@ -3352,6 +3344,7 @@ export default function App() {
               searchQuery={searchQuery}
               onSearchChange={setSearchQuery}
               isGridView={isGridView}
+              onSelectGridView={setIsGridView}
               isActiveTab={activeTab === 'trash'}
               compactLandscape={layoutMode.isCompactHeightLandscape}
               onSelectNote={(selected) => {

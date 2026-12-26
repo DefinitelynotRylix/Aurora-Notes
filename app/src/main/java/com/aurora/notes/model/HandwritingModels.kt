@@ -22,7 +22,13 @@ enum class PageBackground {
 
 enum class StrokeTool {
     PEN,
-    ERASER
+    MARKER,
+    HIGHLIGHTER,
+    PENCIL,
+    CALLIGRAPHY,
+    ERASER;
+
+    fun isDrawingBrush(): Boolean = this != ERASER
 }
 
 /**

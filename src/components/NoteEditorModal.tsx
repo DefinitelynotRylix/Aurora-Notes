@@ -4519,7 +4519,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
                     onClick={handleTogglePaintbrush}
                     aria-label="Switch back to regular editor"
                     aria-pressed={true}
-                    className="h-7.5 px-2.5 rounded-xl border bg-white/95 dark:bg-[#1B1524]/95 backdrop-blur-sm text-[var(--accent-text)] border-[var(--primary-purple)]/60 shadow-sm flex items-center gap-1.5 text-[11px] font-bold transition-all cursor-pointer active:scale-95 shrink-0"
+                    className="h-9 px-2.5 rounded-[12px] border bg-white/95 dark:bg-[#1C1921]/95 backdrop-blur-md text-[var(--accent-text)] border-[#1E1A24]/[0.09] dark:border-white/[0.10] shadow-[0_2px_12px_rgba(30,26,36,0.08)] dark:shadow-[0_4px_16px_rgba(0,0,0,0.38)] flex items-center gap-1.5 text-[11px] font-semibold transition-all cursor-pointer active:scale-95 shrink-0"
                     title="Switch back to text editor"
                   >
                     <Keyboard className="w-3.5 h-3.5" />
@@ -4528,7 +4528,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
                 ) : (
                   <span
                     data-testid="handwriting-ink-locked-pill"
-                    className="h-7.5 px-2.5 rounded-xl bg-white/92 dark:bg-[#1B1524]/92 backdrop-blur-sm text-[var(--accent-text)] border border-[var(--card-border)] shadow-sm flex items-center gap-1 text-[10.5px] font-bold shrink-0 select-none"
+                    className="h-9 px-2.5 rounded-[12px] bg-white/95 dark:bg-[#1C1921]/95 backdrop-blur-md text-[var(--accent-text)] border border-[#1E1A24]/[0.09] dark:border-white/[0.10] shadow-[0_2px_12px_rgba(30,26,36,0.08)] dark:shadow-[0_4px_16px_rgba(0,0,0,0.38)] flex items-center gap-1 text-[10.5px] font-semibold shrink-0 select-none"
                   >
                     <Paintbrush className="w-3 h-3" />
                     <span>Ink Only</span>

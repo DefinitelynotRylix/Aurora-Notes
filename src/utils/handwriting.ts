@@ -6,7 +6,8 @@
 
 export type NoteType = 'TEXT' | 'HANDWRITING' | 'MIXED';
 export type PageBackground = 'BLANK' | 'RULED' | 'GRID';
-export type StrokeTool = 'PEN' | 'ERASER';
+export type DrawingBrushTool = 'PEN' | 'MARKER' | 'HIGHLIGHTER' | 'PENCIL' | 'CALLIGRAPHY';
+export type StrokeTool = DrawingBrushTool | 'ERASER';
 
 export interface InkPoint {
   /** Normalized X relative to reference paper width */
@@ -53,13 +54,126 @@ export const INK_BLOB_VERSION = 1;
 export const INK_BLOB_FLAG_HAS_TILT_ORIENTATION = 0x01;
 export const TABLET_MIN_WIDTH_DP_OR_PX = 600;
 
+export interface HandwritingBrushPreset {
+  tool: DrawingBrushTool;
+  label: string;
+  description: string;
+  widthMultiplier: number;
+  opacity: number;
+  lineCap: 'round' | 'butt' | 'square';
+  useMultiplyBlend: boolean;
+  pressureFloor: number;
+  pressureSpan: number;
+  velocityFloor: number;
+  velocitySpan: number;
+  isCalligraphy?: boolean;
+  isPencil?: boolean;
+}
+
+export const HANDWRITING_BRUSH_PRESETS: ReadonlyArray<HandwritingBrushPreset> = [
+  {
+    tool: 'PEN',
+    label: 'Pen',
+    description: 'Smooth ink',
+    widthMultiplier: 1.0,
+    opacity: 1.0,
+    lineCap: 'round',
+    useMultiplyBlend: false,
+    pressureFloor: 0.36,
+    pressureSpan: 1.18,
+    velocityFloor: 0.46,
+    velocitySpan: 0.66,
+  },
+  {
+    tool: 'MARKER',
+    label: 'Marker',
+    description: 'Bold felt-tip',
+    widthMultiplier: 1.38,
+    opacity: 0.9,
+    lineCap: 'round',
+    useMultiplyBlend: false,
+    pressureFloor: 0.82,
+    pressureSpan: 0.32,
+    velocityFloor: 0.9,
+    velocitySpan: 0.14,
+  },
+  {
+    tool: 'HIGHLIGHTER',
+    label: 'Highlighter',
+    description: 'Translucent wash',
+    widthMultiplier: 2.35,
+    opacity: 0.32,
+    lineCap: 'butt',
+    useMultiplyBlend: true,
+    pressureFloor: 0.96,
+    pressureSpan: 0.08,
+    velocityFloor: 1.0,
+    velocitySpan: 0.0,
+  },
+  {
+    tool: 'PENCIL',
+    label: 'Pencil',
+    description: 'Textured graphite',
+    widthMultiplier: 0.88,
+    opacity: 0.64,
+    lineCap: 'round',
+    useMultiplyBlend: false,
+    pressureFloor: 0.32,
+    pressureSpan: 1.12,
+    velocityFloor: 0.56,
+    velocitySpan: 0.5,
+    isPencil: true,
+  },
+  {
+    tool: 'CALLIGRAPHY',
+    label: 'Calligraphy',
+    description: 'Angled nib',
+    widthMultiplier: 1.18,
+    opacity: 0.98,
+    lineCap: 'butt',
+    useMultiplyBlend: false,
+    pressureFloor: 0.42,
+    pressureSpan: 1.25,
+    velocityFloor: 0.5,
+    velocitySpan: 0.65,
+    isCalligraphy: true,
+  },
+];
+
+export function isDrawingBrushTool(tool: StrokeTool | string | null | undefined): tool is DrawingBrushTool {
+  return (
+    tool === 'PEN' ||
+    tool === 'MARKER' ||
+    tool === 'HIGHLIGHTER' ||
+    tool === 'PENCIL' ||
+    tool === 'CALLIGRAPHY'
+  );
+}
+
+export function getBrushPreset(tool: StrokeTool | null | undefined): HandwritingBrushPreset {
+  const found = HANDWRITING_BRUSH_PRESETS.find((b) => b.tool === tool);
+  return found ?? HANDWRITING_BRUSH_PRESETS[0];
+}
+
 export const HANDWRITING_INK_PALETTE: ReadonlyArray<{ label: string; hex: string; argb: number }> = [
+  // Original 6 presets preserved at indices 0..5 for backward compatibility
   { label: 'Obsidian', hex: '#1E1A24', argb: 0xff1e1a24 | 0 },
   { label: 'Royal Violet', hex: '#5925DC', argb: 0xff5925dc | 0 },
   { label: 'Cobalt Blue', hex: '#2563EB', argb: 0xff2563eb | 0 },
   { label: 'Emerald', hex: '#059669', argb: 0xff059669 | 0 },
   { label: 'Crimson', hex: '#DC2626', argb: 0xffdc2626 | 0 },
   { label: 'Amber', hex: '#D97706', argb: 0xffd97706 | 0 },
+  // Expanded curated palette
+  { label: 'Slate', hex: '#475569', argb: 0xff475569 | 0 },
+  { label: 'Warm Gray', hex: '#78716C', argb: 0xff78716c | 0 },
+  { label: 'Chalk White', hex: '#FFFFFF', argb: 0xffffffff | 0 },
+  { label: 'Lavender', hex: '#8B5CF6', argb: 0xff8b5cf6 | 0 },
+  { label: 'Sky Blue', hex: '#0EA5E9', argb: 0xff0ea5e9 | 0 },
+  { label: 'Teal', hex: '#0D9488', argb: 0xff0d9488 | 0 },
+  { label: 'Sage', hex: '#65A30D', argb: 0xff65a30d | 0 },
+  { label: 'Forest', hex: '#166534', argb: 0xff166534 | 0 },
+  { label: 'Sunset Orange', hex: '#EA580C', argb: 0xffea580c | 0 },
+  { label: 'Rose Pink', hex: '#DB2777', argb: 0xffdb2777 | 0 },
 ];
 
 export const HANDWRITING_WIDTH_PRESETS: ReadonlyArray<{ label: string; widthPx: number }> = [
@@ -438,15 +552,17 @@ export function decodeBase64ToUint8Array(b64: string): Uint8Array {
 export function computeDynamicStrokeWidthPx(
   baseWidthPx: number,
   pressure: number,
-  velocityNormPerSec: number
+  velocityNormPerSec: number,
+  tool: StrokeTool = 'PEN'
 ): number {
   const safeBase = Number.isFinite(baseWidthPx) && baseWidthPx > 0 ? baseWidthPx : 1;
+  const preset = getBrushPreset(tool);
+  const scaledBase = safeBase * preset.widthMultiplier;
   const safePressure = Math.max(0.05, Math.min(1.0, Number.isFinite(pressure) ? pressure : 0.5));
-  const pressureScale = 0.36 + Math.pow(safePressure, 0.85) * 1.18; // ~0.45x (0.05) .. 1.01x (0.5) .. 1.54x (1.0)
+  const pressureScale = preset.pressureFloor + Math.pow(safePressure, 0.85) * preset.pressureSpan;
   const safeVel = Math.max(0, Number.isFinite(velocityNormPerSec) ? velocityNormPerSec : 0);
-  // Smooth asymptotic velocity taper: ~1.12x slow -> ~0.85x normal -> ~0.46x fast flick
-  const velocityFactor = 0.46 + 0.66 / (1 + safeVel * 0.85);
-  return Math.max(0.65, safeBase * pressureScale * velocityFactor);
+  const velocityFactor = preset.velocityFloor + preset.velocitySpan / (1 + safeVel * 0.85);
+  return Math.max(0.65, scaledBase * pressureScale * velocityFactor);
 }
 
 /**
@@ -549,7 +665,8 @@ export function buildCatmullRomRenderSamples(
   rawPoints: ReadonlyArray<InkPoint>,
   canvasWidthPx: number,
   baseWidthPx: number,
-  subdivisionsPerSegment: number = 4
+  subdivisionsPerSegment: number = 4,
+  tool: StrokeTool = 'PEN'
 ): SmoothedInkSample[] {
   if (rawPoints.length === 0 || canvasWidthPx <= 0) return [];
 
@@ -559,7 +676,7 @@ export function buildCatmullRomRenderSamples(
       {
         xPx: p.x * canvasWidthPx,
         yPx: p.y * canvasWidthPx,
-        widthPx: computeDynamicStrokeWidthPx(baseWidthPx, p.pressure, 0),
+        widthPx: computeDynamicStrokeWidthPx(baseWidthPx, p.pressure, 0, tool),
       },
     ];
   }
@@ -571,7 +688,8 @@ export function buildCatmullRomRenderSamples(
     const targetW = computeDynamicStrokeWidthPx(
       baseWidthPx,
       rawPoints[i].pressure,
-      velocities[i]
+      velocities[i],
+      tool
     );
     const smoothedW =
       i === 0 ? targetW : rawWidths[i - 1] * 0.38 + targetW * 0.62;
@@ -1112,6 +1230,14 @@ export function argbToCssHex(argb: number): string {
   );
 }
 
+export function cssHexToOpaqueArgb(hex: string | null | undefined): number | null {
+  if (!hex || typeof hex !== 'string') return null;
+  const cleaned = hex.trim().replace(/^#/, '');
+  if (!/^[0-9a-fA-F]{6}$/.test(cleaned)) return null;
+  const rgb = parseInt(cleaned, 16);
+  return (0xff000000 | rgb) | 0;
+}
+
 export const LATEST_HANDWRITING_OPTIONS_STORAGE_KEY = 'aurora_latest_handwriting_options_v1';
 
 export interface HandwritingToolOptions {
@@ -1142,16 +1268,16 @@ export function sanitizeHandwritingToolOptions(raw: unknown): HandwritingToolOpt
   const candidate = raw as Record<string, unknown>;
 
   const tool: StrokeTool =
-    candidate.tool === 'ERASER' || candidate.tool === 'PEN'
-      ? candidate.tool
+    candidate.tool === 'ERASER' || isDrawingBrushTool(candidate.tool as string)
+      ? (candidate.tool as StrokeTool)
       : DEFAULT_HANDWRITING_OPTIONS.tool;
 
   let colorArgb = DEFAULT_HANDWRITING_OPTIONS.colorArgb;
   if (typeof candidate.colorArgb === 'number' && Number.isFinite(candidate.colorArgb)) {
     const normalizedArgb = candidate.colorArgb | 0;
-    const matchedColor = HANDWRITING_INK_PALETTE.find((p) => p.argb === normalizedArgb);
-    if (matchedColor) {
-      colorArgb = matchedColor.argb;
+    const isOpaque = ((normalizedArgb >>> 24) & 0xff) === 0xff;
+    if (isOpaque) {
+      colorArgb = normalizedArgb;
     }
   }
 
