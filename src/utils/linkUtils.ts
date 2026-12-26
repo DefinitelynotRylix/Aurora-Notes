@@ -33,15 +33,32 @@ export function splitTrailingPunctuation(rawMatch: string): { cleanUrl: string; 
 }
 
 /**
- * Normalizes a URL string so it always includes http:// or https:// for opening in the default browser.
+ * Normalizes a URL string so it always uses http:// or https:// with a valid host.
+ * Returns an empty string for unsafe schemes (javascript:, data:, vbscript:, file:, intent:, etc.)
+ * or malformed URLs.
  */
 export function normalizeBrowserUrl(rawUrl: string): string {
-  const trimmed = rawUrl.trim();
+  const trimmed = rawUrl.trim().replace(/[\u0000-\u001F\u007F]/g, '');
   if (!trimmed) return '';
-  if (/^https?:\/\//i.test(trimmed)) {
-    return trimmed;
+
+  const hasExplicitScheme = /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed);
+  if (hasExplicitScheme && !/^https?:\/\//i.test(trimmed)) {
+    return '';
   }
-  return `https://${trimmed}`;
+
+  const candidate = hasExplicitScheme ? trimmed : `https://${trimmed}`;
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return '';
+    }
+    if (!parsed.hostname) {
+      return '';
+    }
+    return parsed.href;
+  } catch {
+    return '';
+  }
 }
 
 /**
@@ -64,6 +81,11 @@ export function parseTextWithLinks(text: string): DetectedLinkSegment[] {
       continue;
     }
 
+    const normalized = normalizeBrowserUrl(cleanUrl);
+    if (!normalized) {
+      continue;
+    }
+
     if (matchIndex > lastIndex) {
       segments.push({
         type: 'text',
@@ -74,7 +96,7 @@ export function parseTextWithLinks(text: string): DetectedLinkSegment[] {
     segments.push({
       type: 'link',
       text: cleanUrl,
-      url: normalizeBrowserUrl(cleanUrl),
+      url: normalized,
     });
 
     if (trailing) {
@@ -165,9 +187,15 @@ export function linkifyDomContainer(container: HTMLElement): void {
   const existingAnchors = container.querySelectorAll('a');
   existingAnchors.forEach((a) => {
     const rawHref = a.getAttribute('href') || a.textContent || '';
-    if (rawHref) {
-      a.setAttribute('href', normalizeBrowserUrl(rawHref));
+    const safeHref = rawHref ? normalizeBrowserUrl(rawHref) : '';
+    if (!safeHref) {
+      a.removeAttribute('href');
+      a.removeAttribute('target');
+      a.removeAttribute('rel');
+      a.removeAttribute('data-aurora-link');
+      return;
     }
+    a.setAttribute('href', safeHref);
     a.setAttribute('target', '_blank');
     a.setAttribute('rel', 'noopener noreferrer');
     a.setAttribute('data-aurora-link', 'true');

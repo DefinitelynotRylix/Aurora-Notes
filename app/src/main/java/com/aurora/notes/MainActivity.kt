@@ -397,6 +397,23 @@ fun AuroraApp(
         }
     }
 
+    // Screenshot & screen-recording protection (FLAG_SECURE) when locked, in Hidden Space, or viewing a hidden note
+    val activityContext = LocalContext.current
+    val isCaptureProtectionActive = isAppLocked || isHiddenSpaceUnlocked || activeEditingNote?.isHidden == true
+    DisposableEffect(isCaptureProtectionActive, activityContext) {
+        val window = (activityContext as? Activity)?.window
+        if (window != null) {
+            if (isCaptureProtectionActive) {
+                window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            } else {
+                window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            }
+        }
+        onDispose {
+            window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
+    }
+
     if (isAppLocked) {
         val isDarkTheme = LocalAuroraDarkTheme.current
         val isDynamicColors = LocalAuroraDynamicColors.current
@@ -506,23 +523,6 @@ fun AuroraApp(
         // Bottom selection action navbar state when holding down a note
         var selectionBarState by remember { mutableStateOf(SelectionActionBarState()) }
         var hiddenSelectionBarState by remember { mutableStateOf(SelectionActionBarState(isHiddenSpace = true)) }
-
-        // Screenshot & screen-recording protection (FLAG_SECURE) whenever Hidden Space or a hidden note is open
-        val activityContext = LocalContext.current
-        val isCaptureProtectionActive = isHiddenSpaceUnlocked || displayedEditorNote?.isHidden == true
-        DisposableEffect(isCaptureProtectionActive, activityContext) {
-            val window = (activityContext as? Activity)?.window
-            if (window != null) {
-                if (isCaptureProtectionActive) {
-                    window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-                } else {
-                    window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
-                }
-            }
-            onDispose {
-                window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
-            }
-        }
 
         LaunchedEffect(isHiddenSpaceUnlocked) {
             if (!isHiddenSpaceUnlocked) {

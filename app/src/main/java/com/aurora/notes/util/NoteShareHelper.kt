@@ -905,8 +905,20 @@ object NoteShareHelper {
             .replace(Regex("[^a-zA-Z0-9._\\- ]"), "")
             .trim()
             .replace(Regex("\\s+"), "_")
+            .replace(Regex("\\.{2,}"), "_")
+            .trimStart('.')
             .take(48)
             .ifBlank { "Aurora_Note" }
+    }
+
+    private fun resolveSafeChildFile(parentDir: File, fileName: String): File {
+        val cleanName = fileName.substringAfterLast('/').substringAfterLast('\\')
+        val candidate = File(parentDir, cleanName).canonicalFile
+        val base = parentDir.canonicalPath
+        require(candidate.path.startsWith(base + File.separator)) {
+            "Unsafe export file path rejected."
+        }
+        return candidate
     }
 
     /**
@@ -965,7 +977,7 @@ object NoteShareHelper {
             if (format == ShareNoteFormat.NOTE_IMAGE) {
                 val bitmap = renderNotesToFullLengthBitmap(plainNotes, inkByNoteId, isDarkTheme)
                 val sharedDir = File(context.cacheDir, "shared_notes").apply { mkdirs() }
-                val file = File(sharedDir, fileName)
+                val file = resolveSafeChildFile(sharedDir, fileName)
                 file.outputStream().use { out ->
                     bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
                     out.flush()
@@ -995,7 +1007,7 @@ object NoteShareHelper {
                 // Create a separate .md file for each selected note (note text only, no images exported)
                 plainNotes.forEachIndexed { index, note ->
                     val singleMdContent = formatSingleNote(note, format, embedBase64Images = false)
-                    val mdFile = File(sharedDir, individualNames[index])
+                    val mdFile = resolveSafeChildFile(sharedDir, individualNames[index])
                     mdFile.writeText(singleMdContent, Charsets.UTF_8)
                     streamUris.add(
                         FileProvider.getUriForFile(

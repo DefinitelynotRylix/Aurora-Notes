@@ -59,6 +59,22 @@ object AppUpdateManager {
     private const val KEY_GITHUB_REPO_OVERRIDE = "key_github_repo_slug_v1"
     private const val UPDATE_APK_FILENAME = "aurora_notes_update.apk"
     private const val MIN_VALID_APK_BYTES = 100_000L
+    private const val MAX_VALID_APK_BYTES = 150L * 1024L * 1024L
+    private val REPO_SLUG_REGEX = Regex("^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$")
+    private val ALLOWED_DOWNLOAD_HOSTS = setOf(
+        "github.com",
+        "objects.githubusercontent.com",
+        "release-assets.githubusercontent.com",
+        "github-releases.githubusercontent.com",
+        "codeload.github.com"
+    )
+
+    private fun isAllowedDownloadUrl(rawUrl: String): Boolean {
+        val parsed = runCatching { URL(rawUrl) }.getOrNull() ?: return false
+        if (!parsed.protocol.equals("https", ignoreCase = true)) return false
+        val host = parsed.host?.lowercase().orEmpty()
+        return host in ALLOWED_DOWNLOAD_HOSTS
+    }
 
     val currentVersionName: String
         get() = BuildConfig.VERSION_NAME
@@ -159,7 +175,7 @@ object AppUpdateManager {
                 .removePrefix("http://github.com/")
                 .trim('/')
 
-            if (repoSlug.isBlank() || !repoSlug.contains("/")) {
+            if (!REPO_SLUG_REGEX.matches(repoSlug) || repoSlug.contains("..")) {
                 return@withContext UpdateScanResult.Error(
                     "Release update source is not available right now."
                 )
@@ -200,7 +216,10 @@ object AppUpdateManager {
                         val assetObj = element.asJsonObject
                         val assetName = assetObj.get("name")?.asString.orEmpty()
                         val downloadUrl = assetObj.get("browser_download_url")?.asString.orEmpty()
-                        if (assetName.endsWith(".apk", ignoreCase = true) && downloadUrl.isNotBlank()) {
+                        if (assetName.endsWith(".apk", ignoreCase = true) &&
+                            downloadUrl.isNotBlank() &&
+                            isAllowedDownloadUrl(downloadUrl)
+                        ) {
                             apkUrl = downloadUrl
                             apkName = assetName
                             apkSize = assetObj.get("size")?.asLong ?: 0L
@@ -376,6 +395,11 @@ object AppUpdateManager {
             var connection: HttpURLConnection? = null
 
             while (redirectCount < 8) {
+                if (!isAllowedDownloadUrl(currentUrl)) {
+                    return@withContext Result.failure(
+                        IllegalStateException("Blocked update download from untrusted or insecure URL.")
+                    )
+                }
                 val url = URL(currentUrl)
                 val conn = (url.openConnection() as HttpURLConnection).apply {
                     requestMethod = "GET"
@@ -395,7 +419,13 @@ object AppUpdateManager {
                             IllegalStateException("Redirect missing Location header while downloading APK")
                         )
                     }
-                    currentUrl = URL(url, location).toString()
+                    val nextUrl = URL(url, location).toString()
+                    if (!isAllowedDownloadUrl(nextUrl)) {
+                        return@withContext Result.failure(
+                            IllegalStateException("Blocked insecure or untrusted redirect while downloading APK.")
+                        )
+                    }
+                    currentUrl = nextUrl
                     redirectCount++
                 } else {
                     connection = conn
@@ -423,8 +453,15 @@ object AppUpdateManager {
                     var lastReportedPercent = -1
 
                     while (input.read(buffer).also { bytesRead = it } != -1) {
-                        output.write(buffer, 0, bytesRead)
                         downloadedBytes += bytesRead
+                        if (downloadedBytes > MAX_VALID_APK_BYTES) {
+                            partFile.delete()
+                            activeConn.disconnect()
+                            return@withContext Result.failure(
+                                IllegalStateException("Update file exceeded maximum allowed size.")
+                            )
+                        }
+                        output.write(buffer, 0, bytesRead)
                         if (totalBytes > 0) {
                             val percent = ((downloadedBytes * 100L) / totalBytes).toInt().coerceIn(0, 100)
                             if (percent != lastReportedPercent) {

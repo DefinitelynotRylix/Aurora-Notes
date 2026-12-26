@@ -1892,7 +1892,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
 
     const temp = document.createElement('div');
     if (typeof source === 'string') {
-      temp.innerHTML = source;
+      temp.innerHTML = sanitizeNoteHtml(source);
     } else {
       temp.appendChild(source.cloneNode(true));
     }

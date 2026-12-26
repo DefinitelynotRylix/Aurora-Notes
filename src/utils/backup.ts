@@ -168,11 +168,18 @@ export async function decryptBackupEnvelope<TNote extends BackupNoteLike>(
   }
 
   try {
+    const iterations = Math.floor(envelope.kdf.iterations);
+    if (!Number.isFinite(iterations) || iterations < 10_000 || iterations > 2_000_000) {
+      return { ok: false, error: 'Backup encryption parameters are out of supported bounds.' };
+    }
     const salt = base64ToBytes(envelope.kdf.saltBase64);
     const iv = base64ToBytes(envelope.cipher.ivBase64);
     const ciphertext = base64ToBytes(envelope.ciphertextBase64);
+    if (salt.byteLength < 16 || iv.byteLength !== 12 || ciphertext.byteLength < 16) {
+      return { ok: false, error: 'Encrypted backup header is incomplete or corrupted.' };
+    }
 
-    const key = await deriveAesGcmKey(cleanPassphrase, salt, envelope.kdf.iterations);
+    const key = await deriveAesGcmKey(cleanPassphrase, salt, iterations);
     const plaintextBuffer = await subtle.decrypt(
       { name: 'AES-GCM', iv: toArrayBuffer(iv) },
       key,

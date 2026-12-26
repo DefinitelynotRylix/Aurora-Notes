@@ -153,6 +153,8 @@ object BackupManager {
     const val BACKUP_FORMAT = "aurora-notes-backup"
     const val BACKUP_VERSION = 1
     const val KDF_ITERATIONS = 210_000
+    private const val MIN_KDF_ITERATIONS = 10_000
+    private const val MAX_KDF_ITERATIONS = 2_000_000
     private const val SALT_BYTES = 16
     private const val IV_BYTES = 12
     private const val GCM_TAG_BITS = 128
@@ -339,7 +341,8 @@ object BackupManager {
                 val ivBase64 = cipher.get("ivBase64")?.asString.orEmpty()
                 val ciphertextBase64 = root.get("ciphertextBase64")?.asString.orEmpty()
 
-                if (kdfName != "PBKDF2" || kdfHash != "SHA-256" || iterations < 10_000 ||
+                if (kdfName != "PBKDF2" || kdfHash != "SHA-256" ||
+                    iterations !in MIN_KDF_ITERATIONS..MAX_KDF_ITERATIONS ||
                     saltBase64.isBlank() || cipherName != "AES-GCM" || ivBase64.isBlank() ||
                     ciphertextBase64.isBlank()
                 ) {
@@ -380,9 +383,15 @@ object BackupManager {
             return Result.failure(IllegalArgumentException("Enter the passphrase to unlock this backup."))
         }
         return try {
+            if (header.iterations !in MIN_KDF_ITERATIONS..MAX_KDF_ITERATIONS) {
+                return Result.failure(IllegalStateException("Backup encryption parameters are out of supported bounds."))
+            }
             val salt = Base64.decode(header.saltBase64, Base64.NO_WRAP)
             val iv = Base64.decode(header.ivBase64, Base64.NO_WRAP)
             val ciphertext = Base64.decode(header.ciphertextBase64, Base64.NO_WRAP)
+            if (salt.size < SALT_BYTES || iv.size != IV_BYTES || ciphertext.size < 16) {
+                return Result.failure(IllegalStateException("Encrypted backup header is incomplete or corrupted."))
+            }
             val secretKey = deriveKey(cleanPassphrase, salt, header.iterations)
 
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")

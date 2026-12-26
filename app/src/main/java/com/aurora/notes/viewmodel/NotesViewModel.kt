@@ -182,6 +182,8 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
     private var lastStorageSweepAtMs: Long = System.currentTimeMillis()
     @Volatile
     private var isAppInForeground: Boolean = true
+    @Volatile
+    private var lastPausedAtMs: Long = 0L
     private var foregroundReminderJob: Job? = null
     private var foregroundStorageSweepJob: Job? = null
 
@@ -359,6 +361,17 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun onAppResumed() {
+        val now = System.currentTimeMillis()
+        if (lastPausedAtMs > 0L) {
+            val awayMs = now - lastPausedAtMs
+            lastPausedAtMs = 0L
+            if (_isHiddenSpaceUnlocked.value && awayMs >= 5_000L) {
+                lockHiddenSpace()
+            }
+            if (_isBiometricEnabled.value && !_isAppLocked.value && awayMs >= 30_000L) {
+                _isAppLocked.value = true
+            }
+        }
         isAppInForeground = true
         val appContext = getApplication<Application>().applicationContext
         val noteDao = AuroraDatabase.getDatabase(appContext).noteDao()
@@ -371,7 +384,6 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
                 checkAndFireDueLocalReminders(appContext, noteDao)
             }
         }
-        val now = System.currentTimeMillis()
         if (now - lastStorageSweepAtMs < 3 * 60 * 1000L) return
         lastStorageSweepAtMs = now
         viewModelScope.launch(Dispatchers.IO) {
@@ -382,6 +394,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
 
     fun onAppPaused() {
         isAppInForeground = false
+        lastPausedAtMs = System.currentTimeMillis()
         foregroundReminderJob?.cancel()
         foregroundReminderJob = null
         foregroundStorageSweepJob?.cancel()

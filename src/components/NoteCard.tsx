@@ -323,7 +323,7 @@ const NoteCardInner: React.FC<NoteCardProps> = ({
             <div className="flex flex-wrap items-center gap-1 mb-1.5">
               <div
                 data-testid="note-card-ink-badge"
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--badge-bg)] text-[var(--accent-text)] text-[9px] font-bold tracking-wide border border-[var(--card-border)]"
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--badge-bg)] text-[var(--accent-text)] text-[9.5px] font-bold tracking-wide border border-[var(--card-border)]"
               >
                 <Paintbrush className="w-2.5 h-2.5" />
                 <span>Ink</span>
@@ -443,7 +443,7 @@ const NoteCardInner: React.FC<NoteCardProps> = ({
                                 setShowMenu(false);
                                 onEditDetails(note);
                               }}
-                              className="w-full text-left px-2 py-1.5 rounded-lg hover:bg-[var(--badge-bg)] hover:text-[var(--accent-text)] flex items-center gap-1.5 cursor-pointer"
+                              className="w-full text-left px-2 py-1.5 rounded-lg hover:bg-[var(--badge-bg)] hover:text-[var(--accent-text)] flex items-center gap-1.5 cursor-pointer transition-colors"
                             >
                               <Edit3 className="w-3.5 h-3.5" />
                               <span>Edit Note Details</span>
@@ -456,7 +456,7 @@ const NoteCardInner: React.FC<NoteCardProps> = ({
                                 setShowMenu(false);
                                 onShare(note);
                               }}
-                              className="w-full text-left px-2 py-1.5 rounded-lg hover:bg-[var(--badge-bg)] hover:text-[var(--accent-text)] flex items-center gap-1.5 cursor-pointer"
+                              className="w-full text-left px-2 py-1.5 rounded-lg hover:bg-[var(--badge-bg)] hover:text-[var(--accent-text)] flex items-center gap-1.5 cursor-pointer transition-colors"
                             >
                               <Share2 className="w-3.5 h-3.5" />
                               <span>Share note</span>
@@ -469,7 +469,7 @@ const NoteCardInner: React.FC<NoteCardProps> = ({
                                 setShowMenu(false);
                                 onRestoreFromHidden(note.id, e);
                               }}
-                              className="w-full text-left px-2 py-1.5 rounded-lg hover:bg-[var(--badge-bg)] hover:text-[var(--accent-text)] flex items-center gap-1.5 cursor-pointer"
+                              className="w-full text-left px-2 py-1.5 rounded-lg hover:bg-[var(--badge-bg)] hover:text-[var(--accent-text)] flex items-center gap-1.5 cursor-pointer transition-colors"
                             >
                               <RotateCcw className="w-3.5 h-3.5" />
                               <span>Restore to Notes</span>
@@ -482,7 +482,7 @@ const NoteCardInner: React.FC<NoteCardProps> = ({
                                 setShowMenu(false);
                                 onArchive(note.id, e);
                               }}
-                              className="w-full text-left px-2 py-1.5 rounded-lg hover:bg-[var(--badge-bg)] hover:text-[var(--accent-text)] flex items-center gap-1.5 cursor-pointer"
+                              className="w-full text-left px-2 py-1.5 rounded-lg hover:bg-[var(--badge-bg)] hover:text-[var(--accent-text)] flex items-center gap-1.5 cursor-pointer transition-colors"
                             >
                               <Archive className="w-3.5 h-3.5" />
                               <span>Archive note</span>
@@ -496,7 +496,7 @@ const NoteCardInner: React.FC<NoteCardProps> = ({
                                 setShowMenu(false);
                                 onHide(note.id, e);
                               }}
-                              className="w-full text-left px-2 py-1.5 rounded-lg hover:bg-[var(--badge-bg)] hover:text-[var(--accent-text)] flex items-center gap-1.5 cursor-pointer"
+                              className="w-full text-left px-2 py-1.5 rounded-lg hover:bg-[var(--badge-bg)] hover:text-[var(--accent-text)] flex items-center gap-1.5 cursor-pointer transition-colors"
                             >
                               <EyeOff className="w-3.5 h-3.5" />
                               <span>Hide note</span>
@@ -509,7 +509,7 @@ const NoteCardInner: React.FC<NoteCardProps> = ({
                                 setShowMenu(false);
                                 onToggleSelection(note.id);
                               }}
-                              className="w-full text-left px-2 py-1.5 rounded-lg hover:bg-[var(--badge-bg)] hover:text-[var(--accent-text)] flex items-center gap-1.5 cursor-pointer"
+                              className="w-full text-left px-2 py-1.5 rounded-lg hover:bg-[var(--badge-bg)] hover:text-[var(--accent-text)] flex items-center gap-1.5 cursor-pointer transition-colors"
                             >
                               <CheckCircle2 className="w-3.5 h-3.5" />
                               <span>Select multiple</span>
@@ -521,21 +521,21 @@ const NoteCardInner: React.FC<NoteCardProps> = ({
                               setShowMenu(false);
                               onTogglePin(note.id, e);
                             }}
-                            className="w-full text-left px-2 py-1.5 rounded-lg hover:bg-[var(--badge-bg)] hover:text-[var(--accent-text)] flex items-center gap-1.5 cursor-pointer"
+                            className="w-full text-left px-2 py-1.5 rounded-lg hover:bg-[var(--badge-bg)] hover:text-[var(--accent-text)] flex items-center gap-1.5 cursor-pointer transition-colors"
                           >
                             <Pin className="w-3.5 h-3.5" />
                             <span>{note.isPinned ? 'Unpin' : 'Pin to top'}</span>
                           </button>
                           {!isHiddenMode && (
                             <>
-                              <div className="my-1 border-t border-[var(--card-border)]/60" />
+                              <div className="my-1 border-t border-[#EADBFC] dark:border-[#322742]" />
                               <button
                                 type="button"
                                 onClick={(e) => {
                                   setShowMenu(false);
                                   onDelete(note.id, e);
                                 }}
-                                className="w-full text-left px-2 py-1.5 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/40 text-rose-600 dark:text-rose-400 flex items-center gap-1.5 cursor-pointer"
+                                className="w-full text-left px-2 py-1.5 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/40 text-rose-600 dark:text-rose-400 flex items-center gap-1.5 cursor-pointer transition-colors"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
                                 <span>Delete note</span>
@@ -590,7 +590,7 @@ const NoteCardInner: React.FC<NoteCardProps> = ({
                 e.stopPropagation();
                 handleClick(e);
               }}
-              className="mb-2.5 rounded-xl overflow-hidden border border-[#EADBFC] dark:border-[#322742] bg-[#FCFBF8] relative max-h-28 flex items-center justify-center cursor-pointer"
+              className="mb-2.5 rounded-lg overflow-hidden border border-[#EADBFC] dark:border-[#322742] bg-[#FCFBF8] relative max-h-28 flex items-center justify-center cursor-pointer"
             >
               <img
                 src={inkPreviewPng}
@@ -609,7 +609,7 @@ const NoteCardInner: React.FC<NoteCardProps> = ({
                 e.stopPropagation();
                 handleClick(e);
               }}
-              className="mb-2.5 rounded-xl overflow-hidden border border-[#EADBFC] dark:border-[#322742] bg-[#FAF8FB] dark:bg-[#120E17] relative max-h-28 flex items-center justify-center cursor-pointer"
+              className="mb-2.5 rounded-lg overflow-hidden border border-[#EADBFC] dark:border-[#322742] bg-[#FAF8FB] dark:bg-[#120E17] relative max-h-28 flex items-center justify-center cursor-pointer"
             >
               <img
                 src={previewImages[0]}
@@ -618,7 +618,7 @@ const NoteCardInner: React.FC<NoteCardProps> = ({
                 className="w-full max-h-28 object-cover select-none cursor-pointer"
               />
               {previewImages.length > 1 && (
-                <span className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded-md bg-black/65 text-white text-[9px] font-semibold backdrop-blur-xs pointer-events-none">
+                <span className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded-md bg-black/65 text-white text-[9px] font-semibold pointer-events-none">
                   +{previewImages.length - 1}
                 </span>
               )}
@@ -707,8 +707,8 @@ const NoteCardInner: React.FC<NoteCardProps> = ({
                     setPendingDeleteTag(tag);
                   }}
                   title={isArchived ? 'Archived note (read-only)' : 'Right-click / long press to delete tag'}
-                  className={`text-[9px] sm:text-[10px] font-medium px-1.5 py-0.2 rounded bg-[#FAF8FB] dark:bg-[#120E17] text-[#484455] dark:text-[#A39BAC] border border-[#EADBFC]/60 dark:border-[#322742] ${
-                    isArchived ? 'cursor-default' : 'cursor-pointer hover:border-rose-400'
+                  className={`text-[9.5px] sm:text-[10px] font-medium px-1.5 py-[1px] rounded-md bg-[#FAF8FB] dark:bg-[#120E17] text-[#484455] dark:text-[#A39BAC] border border-[#EADBFC] dark:border-[#322742] transition-colors ${
+                    isArchived ? 'cursor-default' : 'cursor-pointer hover:border-rose-400/70'
                   }`}
                 >
                   #{renderHighlighted(tag)}
@@ -745,15 +745,15 @@ const NoteCardInner: React.FC<NoteCardProps> = ({
         </div>
 
         {/* Bottom Metadata Row */}
-        <div className="flex items-center justify-between pt-2 border-t border-[var(--card-border)]/60 mt-auto text-[10px] sm:text-[11px]">
-          <div className="flex items-center gap-1.5 truncate">
-            <span className="px-2 py-0.2 rounded-full bg-[var(--badge-bg)] text-[var(--accent-text)] font-semibold text-[10px] tracking-wide border border-[var(--card-border)]/70 truncate max-w-[80px] sm:max-w-[120px]">
+        <div className="flex items-center justify-between gap-1.5 pt-2 border-t border-[#EADBFC]/60 dark:border-[#322742]/60 mt-auto text-[10px] sm:text-[11px]">
+          <div className="flex items-center min-w-0">
+            <span className="px-2 py-0.5 rounded-full bg-[var(--badge-bg)] text-[var(--accent-text)] font-semibold text-[10px] tracking-wide truncate max-w-[80px]">
               {note.category || 'All'}
             </span>
           </div>
 
           <div
-            className="flex items-center gap-1 text-[#797487] dark:text-[#A39BAC] text-[10px] font-medium shrink-0"
+            className="flex items-center gap-1 text-[#797487] dark:text-[#A39BAC] text-[9.5px] sm:text-[10px] font-medium shrink-0 whitespace-nowrap"
             title={`Last edited: ${new Date(note.updatedAt).toLocaleString()}`}
           >
             <Clock className="w-2.5 h-2.5 opacity-60 shrink-0" />

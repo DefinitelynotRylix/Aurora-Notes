@@ -3322,7 +3322,9 @@ export function parseBackupEnvelope<TNote extends BackupNoteLike = BackupNoteLik
       kdf.name !== 'PBKDF2' ||
       kdf.hash !== 'SHA-256' ||
       typeof kdf.iterations !== 'number' ||
+      !Number.isFinite(kdf.iterations) ||
       kdf.iterations < 10_000 ||
+      kdf.iterations > 2_000_000 ||
       typeof kdf.saltBase64 !== 'string' ||
       !kdf.saltBase64 ||
       !cipher ||

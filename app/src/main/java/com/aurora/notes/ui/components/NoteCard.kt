@@ -155,21 +155,23 @@ fun NoteCard(
         if (isDarkTheme) Color(0xFFFFFBEB) else Color(0xFF1E1A24)
     }
     val cardColorToken = remember(note.cardColor) { NoteCardColor.fromId(note.cardColor) }
-    val defaultOutlineColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)
+    val defaultOutlineColor = MaterialTheme.colorScheme.outline
     val defaultSurfaceColor = MaterialTheme.colorScheme.surface
+    val cardShape = remember { RoundedCornerShape(16.dp) }
 
-    val cardBorder = remember(isSelected, cardColorToken, isDarkTheme, defaultOutlineColor) {
-        when {
-            isSelected -> BorderStroke(2.dp, AuroraRoyalViolet)
-            cardColorToken != NoteCardColor.DEFAULT -> BorderStroke(1.dp, cardColorToken.cardBorder(isDarkTheme))
-            else -> BorderStroke(1.dp, defaultOutlineColor)
-        }
+    val cardBorderColor = when {
+        isSelected -> AuroraRoyalViolet
+        cardColorToken != NoteCardColor.DEFAULT -> cardColorToken.cardBorder(isDarkTheme)
+        else -> defaultOutlineColor
+    }
+    val cardBorder = remember(isSelected, cardBorderColor) {
+        BorderStroke(if (isSelected) 2.dp else 1.dp, cardBorderColor)
     }
 
     val cardContainerColor = if (cardColorToken != NoteCardColor.DEFAULT) {
         cardColorToken.cardSurface(isDarkTheme)
     } else if (isSelected) {
-        AuroraRoyalViolet.copy(alpha = 0.10f)
+        if (isDarkTheme) Color(0xFF281D3D) else Color(0xFFF3EBFF)
     } else {
         defaultSurfaceColor
     }
@@ -177,7 +179,7 @@ fun NoteCard(
     Card(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(cardShape)
             .then(
                 if (currentOnLongClick != null) {
                     Modifier.combinedClickable(
@@ -188,10 +190,8 @@ fun NoteCard(
                     Modifier.clickable { currentOnClick() }
                 }
             ),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = cardContainerColor
-        ),
+        shape = cardShape,
+        colors = CardDefaults.cardColors(containerColor = cardContainerColor),
         border = cardBorder,
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
@@ -351,7 +351,8 @@ fun NoteCard(
                             .fillMaxWidth()
                             .height(104.dp)
                             .clip(RoundedCornerShape(10.dp))
-                            .background(Color(0xFFFBF9F5)),
+                            .background(Color(0xFFFBF9F5))
+                            .border(BorderStroke(1.dp, Color(0xFFE5E0D8)), RoundedCornerShape(10.dp)),
                         contentAlignment = Alignment.Center
                     ) {
                         Image(
@@ -361,26 +362,26 @@ fun NoteCard(
                             modifier = Modifier.fillMaxSize()
                         )
                         Surface(
-                            shape = RoundedCornerShape(6.dp),
-                            color = AuroraRoyalViolet.copy(alpha = 0.88f),
+                            shape = RoundedCornerShape(8.dp),
+                            color = Color(0xCC21182F),
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
                                 .padding(6.dp)
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.5.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Brush,
                                     contentDescription = null,
-                                    tint = Color.White,
+                                    tint = Color(0xFFD9B8FF),
                                     modifier = Modifier.size(10.dp)
                                 )
                                 Spacer(modifier = Modifier.width(3.dp))
                                 Text(
                                     text = "Ink",
-                                    fontSize = 9.sp,
+                                    fontSize = 9.5.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = Color.White
                                 )
@@ -442,7 +443,8 @@ fun NoteCard(
                         .fillMaxWidth()
                         .height(96.dp)
                         .clip(RoundedCornerShape(10.dp))
-                        .background(MaterialTheme.colorScheme.background),
+                        .background(MaterialTheme.colorScheme.background)
+                        .border(BorderStroke(1.dp, defaultOutlineColor), RoundedCornerShape(10.dp)),
                     contentAlignment = Alignment.Center
                 ) {
                     val bmp = previewBitmap
@@ -599,8 +601,8 @@ fun NoteCard(
                     note.tags.take(3).forEach { tag ->
                         Surface(
                             shape = RoundedCornerShape(6.dp),
-                            color = AuroraRoyalViolet.copy(alpha = 0.12f),
-                            border = BorderStroke(1.dp, AuroraRoyalViolet.copy(alpha = 0.25f)),
+                            color = MaterialTheme.colorScheme.background,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                             modifier = Modifier.combinedClickable(
                                 onClick = { onClick() },
                                 onLongClick = {
@@ -623,10 +625,12 @@ fun NoteCard(
                                 text = highlightedTag,
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     fontSize = 10.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = AuroraRoyalViolet
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f)
                                 ),
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                             )
                         }
                     }
@@ -681,10 +685,10 @@ fun NoteCard(
                 Spacer(modifier = Modifier.height(6.dp))
             }
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f), thickness = 0.8.dp)
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), thickness = 1.dp)
             Spacer(modifier = Modifier.height(6.dp))
 
-            // Footer Row: Updated Date (Archived notes keep only the top-right Restore icon)
+            // Footer Row: Updated Date
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End,
@@ -696,15 +700,16 @@ fun NoteCard(
                     Icon(
                         imageVector = Icons.Default.Schedule,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
+                        tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f),
                         modifier = Modifier.size(10.dp)
                     )
                     Spacer(modifier = Modifier.width(3.dp))
                     Text(
                         text = formattedDate,
+                        maxLines = 1,
                         style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 10.sp,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                            fontSize = 9.5.sp,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
                         )
                     )
                 }

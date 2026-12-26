@@ -324,6 +324,7 @@ object PrivateStorageManager {
             if (rawBytes.isEmpty()) return null
 
             val encryptedBytes = encryptBytes(rawBytes)
+            if (!isEncryptedBinary(encryptedBytes)) return null
             val destFile = File(targetDir, "img_${UUID.randomUUID()}.enc")
             destFile.writeBytes(encryptedBytes)
             val absPath = destFile.absolutePath
@@ -348,8 +349,14 @@ object PrivateStorageManager {
         if (rawPath.isBlank()) return null
         return try {
             val cleanPath = decryptText(rawPath)
-            val file = File(cleanPath)
-            if (!file.exists() || !file.isFile) return null
+            val file = File(cleanPath).canonicalFile
+            val allowedDir = cachedPrivateImagesDir?.canonicalFile
+            val isInsidePrivateImages = if (allowedDir != null) {
+                file.path.startsWith(allowedDir.path + File.separator)
+            } else {
+                file.parentFile?.name == PRIVATE_IMAGES_DIR_NAME
+            }
+            if (!isInsidePrivateImages || !file.exists() || !file.isFile) return null
             val diskBytes = file.readBytes()
             if (diskBytes.isEmpty()) return null
             if (isEncryptedBinary(diskBytes)) {
@@ -510,7 +517,9 @@ object PrivateStorageManager {
             val plainNote = decryptNoteFromRoom(note)
             val jsonPayload = gson.toJson(plainNote)
             val diskContent = if (encryptFileContent) {
-                encryptText(jsonPayload)
+                val encrypted = encryptText(jsonPayload)
+                if (!isEncryptedValue(encrypted)) return
+                encrypted
             } else {
                 jsonPayload
             }

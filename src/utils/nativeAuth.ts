@@ -50,7 +50,8 @@ export async function isNativePlatformAuthenticatorAvailable(): Promise<boolean>
  */
 export async function registerNativeDeviceLock(): Promise<{ success: boolean; error?: string }> {
   try {
-    if (typeof window !== 'undefined' && window.PublicKeyCredential) {
+    const platformAvailable = await isNativePlatformAuthenticatorAvailable();
+    if (typeof window !== 'undefined' && window.PublicKeyCredential && platformAvailable) {
       const challenge = new Uint8Array(32);
       crypto.getRandomValues(challenge);
 
@@ -81,14 +82,21 @@ export async function registerNativeDeviceLock(): Promise<{ success: boolean; er
           },
         })) as PublicKeyCredential | null;
 
-        if (credential) {
-          const rawId = Array.from(new Uint8Array(credential.rawId))
-            .map((b) => b.toString(16).padStart(2, '0'))
-            .join('');
-          localStorage.setItem(NATIVE_CREDENTIAL_ID_KEY, rawId);
+        if (!credential) {
+          return { success: false, error: 'Device lock enrollment was canceled.' };
         }
+        const rawId = Array.from(new Uint8Array(credential.rawId))
+          .map((b) => b.toString(16).padStart(2, '0'))
+          .join('');
+        localStorage.setItem(NATIVE_CREDENTIAL_ID_KEY, rawId);
       } catch (e) {
-        console.warn('WebAuthn registration notice:', e);
+        if (e instanceof DOMException && (e.name === 'NotAllowedError' || e.name === 'AbortError')) {
+          return { success: false, error: 'Device lock enrollment was canceled.' };
+        }
+        return {
+          success: false,
+          error: e instanceof Error ? e.message : 'Unable to register device lock credential.',
+        };
       }
     }
 
@@ -104,36 +112,42 @@ export async function verifyWithAndroidNativeLock(): Promise<{ success: boolean;
   try {
     if (typeof window !== 'undefined' && window.PublicKeyCredential) {
       const storedIdHex = localStorage.getItem(NATIVE_CREDENTIAL_ID_KEY);
-      const challenge = new Uint8Array(32);
-      crypto.getRandomValues(challenge);
+      const platformAvailable = await isNativePlatformAuthenticatorAvailable();
+      if (storedIdHex && platformAvailable) {
+        const challenge = new Uint8Array(32);
+        crypto.getRandomValues(challenge);
 
-      const allowCredentials = storedIdHex
-        ? [
-            {
-              id: new Uint8Array(
-                storedIdHex.match(/.{1,2}/g)?.map((byte) => parseInt(byte, 16)) || []
-              ),
-              type: 'public-key' as const,
-              transports: ['internal' as const],
-            },
-          ]
-        : [];
-
-      try {
-        const assertion = await navigator.credentials.get({
-          publicKey: {
-            challenge,
-            allowCredentials: allowCredentials.length > 0 ? allowCredentials : undefined,
-            userVerification: 'required',
-            timeout: 60000,
-          },
-        });
-
-        if (assertion) {
-          return { success: true };
+        const idBytes = storedIdHex.match(/.{1,2}/g)?.map((byte) => parseInt(byte, 16)) || [];
+        if (idBytes.length === 0) {
+          return { success: false, error: 'Saved device lock credential is invalid.' };
         }
-      } catch (e) {
-        console.warn('Native biometric assertion prompt fallback:', e);
+
+        try {
+          const assertion = await navigator.credentials.get({
+            publicKey: {
+              challenge,
+              allowCredentials: [
+                {
+                  id: new Uint8Array(idBytes),
+                  type: 'public-key' as const,
+                  transports: ['internal' as const],
+                },
+              ],
+              userVerification: 'required',
+              timeout: 60000,
+            },
+          });
+
+          if (!assertion) {
+            return { success: false, error: 'Authentication canceled' };
+          }
+          return { success: true };
+        } catch (e) {
+          return {
+            success: false,
+            error: e instanceof Error ? e.message : 'Authentication canceled or failed',
+          };
+        }
       }
     }
 

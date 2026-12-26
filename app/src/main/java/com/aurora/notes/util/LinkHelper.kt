@@ -47,17 +47,25 @@ object LinkHelper {
         return clean
     }
 
+    private val explicitSchemeRegex = Regex("^[a-zA-Z][a-zA-Z0-9+.-]*:")
+
     fun normalizeBrowserUrl(rawUrl: String): String {
-        val trimmed = rawUrl.trim()
+        val trimmed = rawUrl.trim().filter { it.code >= 0x20 && it.code != 0x7F }
         if (trimmed.isEmpty()) return ""
-        return if (
-            trimmed.startsWith("http://", ignoreCase = true) ||
-            trimmed.startsWith("https://", ignoreCase = true)
+        val hasScheme = explicitSchemeRegex.containsMatchIn(trimmed)
+        if (hasScheme &&
+            !trimmed.startsWith("http://", ignoreCase = true) &&
+            !trimmed.startsWith("https://", ignoreCase = true)
         ) {
-            trimmed
-        } else {
-            "https://$trimmed"
+            return ""
         }
+        val candidate = if (hasScheme) trimmed else "https://$trimmed"
+        val parsed = runCatching { Uri.parse(candidate) }.getOrNull() ?: return ""
+        val scheme = parsed.scheme?.lowercase().orEmpty()
+        if ((scheme != "http" && scheme != "https") || parsed.host.isNullOrBlank()) {
+            return ""
+        }
+        return candidate
     }
 
     fun extractLinks(text: String): List<DetectedUrlRange> {
@@ -71,16 +79,19 @@ object LinkHelper {
             val rawMatch = match.value
             val cleanUrl = trimTrailingPunctuation(rawMatch)
             if (cleanUrl.length >= 4) {
-                val startIdx = match.range.first
-                val endIdx = startIdx + cleanUrl.length
-                results.add(
-                    DetectedUrlRange(
-                        start = startIdx,
-                        end = endIdx,
-                        rawText = cleanUrl,
-                        normalizedUrl = normalizeBrowserUrl(cleanUrl)
+                val normalized = normalizeBrowserUrl(cleanUrl)
+                if (normalized.isNotEmpty()) {
+                    val startIdx = match.range.first
+                    val endIdx = startIdx + cleanUrl.length
+                    results.add(
+                        DetectedUrlRange(
+                            start = startIdx,
+                            end = endIdx,
+                            rawText = cleanUrl,
+                            normalizedUrl = normalized
+                        )
                     )
-                )
+                }
             }
         }
         return results
