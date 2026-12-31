@@ -237,7 +237,7 @@ export const HiddenSpaceView: React.FC<HiddenSpaceViewProps> = ({
                   aria-label="Show tags"
                   aria-expanded="false"
                   onClick={() => onSetTagsRailExpanded(true)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white dark:bg-[#1C1921] border border-[#1E1A24]/[0.09] dark:border-white/[0.10] text-[10.5px] font-semibold tracking-wider uppercase text-[var(--accent-text)] hover:bg-[var(--badge-bg)]/60 shadow-[0_1px_4px_rgba(0,0,0,0.04)] cursor-pointer transition-colors"
+                  className="aurora-glass-neutral inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[10.5px] font-bold tracking-wider uppercase text-[var(--accent-text)] hover:brightness-[1.04] cursor-pointer transition-all"
                 >
                   <span>{selectedCategory === 'All' ? 'Tags' : `#${selectedCategory}`}</span>
                   <ChevronRight className="w-3.5 h-3.5" />
@@ -316,7 +316,7 @@ export const HiddenSpaceView: React.FC<HiddenSpaceViewProps> = ({
             data-testid="hidden-create-handwriting-btn"
             aria-label="Create hidden handwritten note"
             onClick={onCreateHandwritingNote}
-            className={`rounded-full bg-white/95 dark:bg-[#1C1921]/95 backdrop-blur-md border border-[#1E1A24]/[0.10] dark:border-white/[0.11] text-[#2F2A3A] dark:text-[#EAE3F6] hover:border-[var(--primary-purple)]/35 shadow-[0_6px_18px_-6px_rgba(20,16,28,0.16)] dark:shadow-[0_8px_22px_-6px_rgba(0,0,0,0.6)] font-semibold flex items-center gap-1.5 active:scale-[0.97] transition-all cursor-pointer ${
+            className={`aurora-glass-overlay-tinted rounded-full text-[#2F2A3A] dark:text-[#EAE3F6] hover:brightness-[1.03] font-semibold flex items-center gap-1.5 active:scale-[0.97] transition-all cursor-pointer ${
               compactLandscape ? 'h-10 px-3.5 text-xs' : 'h-11 px-4 text-xs'
             }`}
           >
@@ -329,7 +329,7 @@ export const HiddenSpaceView: React.FC<HiddenSpaceViewProps> = ({
             data-testid="hidden-create-regular-btn"
             aria-label="Create hidden regular note"
             onClick={onCreateRegularNote}
-            className={`rounded-full bg-[var(--primary-purple)] hover:brightness-[1.06] text-white shadow-[0_8px_22px_-6px_rgba(89,37,220,0.42)] font-semibold flex items-center gap-1.5 active:scale-[0.97] transition-all cursor-pointer ${
+            className={`aurora-glass-accent rounded-full text-white hover:brightness-[1.06] font-semibold flex items-center gap-1.5 active:scale-[0.97] transition-all cursor-pointer ${
               compactLandscape ? 'h-10 px-3.5 text-xs' : 'h-11 px-4.5 text-xs'
             }`}
           >

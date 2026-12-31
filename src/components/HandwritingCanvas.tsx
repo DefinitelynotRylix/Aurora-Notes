@@ -200,7 +200,7 @@ function drawPaperSurface(
   }
 }
 
-const CALLIGRAPHY_NIB_ANGLE_RAD = (-40 * Math.PI) / 180;
+const CALLIGRAPHY_NIB_ANGLE_RAD = (-38 * Math.PI) / 180;
 const CALLIGRAPHY_NIB_COS = Math.cos(CALLIGRAPHY_NIB_ANGLE_RAD);
 const CALLIGRAPHY_NIB_SIN = Math.sin(CALLIGRAPHY_NIB_ANGLE_RAD);
 
@@ -268,19 +268,38 @@ function drawDecodedStroke(
     const cx = s.xPx + offsetXPx;
     const cy = s.yPx + offsetYPx;
     if (preset.isCalligraphy) {
-      const half = Math.max(1.2, s.widthPx * 0.65);
+      const half = Math.max(1.8, s.widthPx * 0.92);
       const nx = CALLIGRAPHY_NIB_COS * half;
       const ny = CALLIGRAPHY_NIB_SIN * half;
-      ctx.lineWidth = Math.max(0.9, s.widthPx * 0.24);
+      ctx.lineWidth = Math.max(0.6, s.widthPx * 0.16);
       ctx.lineCap = 'butt';
       ctx.beginPath();
       ctx.moveTo(cx - nx, cy - ny);
       ctx.lineTo(cx + nx, cy + ny);
       ctx.stroke();
     } else if (preset.useMultiplyBlend) {
-      const half = Math.max(1.6, s.widthPx * 0.5);
+      const half = Math.max(2.0, s.widthPx * 0.5);
       ctx.beginPath();
-      ctx.rect(cx - half * 0.45, cy - half, half * 0.9, half * 2);
+      ctx.rect(cx - half * 0.55, cy - half, half * 1.1, half * 2);
+      ctx.fill();
+    } else if (preset.lineCap === 'square') {
+      const half = Math.max(1.2, s.widthPx * 0.5);
+      ctx.beginPath();
+      ctx.rect(cx - half, cy - half, half * 2, half * 2);
+      ctx.fill();
+    } else if (preset.isPencil) {
+      const r = Math.max(0.7, s.widthPx * 0.44);
+      ctx.globalAlpha = preset.opacity * 0.62;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = preset.opacity * 0.42;
+      ctx.beginPath();
+      ctx.arc(cx - r * 0.42, cy + r * 0.34, r * 0.72, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = preset.opacity * 0.36;
+      ctx.beginPath();
+      ctx.arc(cx + r * 0.46, cy - r * 0.3, r * 0.66, 0, Math.PI * 2);
       ctx.fill();
     } else {
       ctx.beginPath();
@@ -298,7 +317,7 @@ function drawDecodedStroke(
       {
         x: samples[0].xPx + offsetXPx,
         y: samples[0].yPx + offsetYPx,
-        half: Math.max(1.1, samples[0].widthPx * 0.62),
+        half: Math.max(1.8, samples[0].widthPx * 0.92),
       },
     ];
     for (let i = 1; i < samples.length; i++) {
@@ -309,8 +328,8 @@ function drawDecodedStroke(
       const isLast = i === samples.length - 1;
       const dx = x - prev.x;
       const dy = y - prev.y;
-      if (!isLast && dx * dx + dy * dy < minStepSq * 0.55) continue;
-      filtered.push({ x, y, half: Math.max(1.1, s.widthPx * 0.62) });
+      if (!isLast && dx * dx + dy * dy < minStepSq * 0.45) continue;
+      filtered.push({ x, y, half: Math.max(1.8, s.widthPx * 0.92) });
     }
     ctx.lineCap = 'butt';
     ctx.lineJoin = 'round';
@@ -322,21 +341,112 @@ function drawDecodedStroke(
       const any = CALLIGRAPHY_NIB_SIN * a.half;
       const bnx = CALLIGRAPHY_NIB_COS * b.half;
       const bny = CALLIGRAPHY_NIB_SIN * b.half;
-      ctx.moveTo(a.x - anx, a.y - any);
-      ctx.lineTo(a.x + anx, a.y + any);
-      ctx.lineTo(b.x + bnx, b.y + bny);
-      ctx.lineTo(b.x - bnx, b.y - bny);
+      // Enforce consistent positive winding so crossing/looping strokes never cancel into holes
+      const cross = (b.x - a.x) * any - (b.y - a.y) * anx;
+      if (cross >= 0) {
+        ctx.moveTo(a.x - anx, a.y - any);
+        ctx.lineTo(a.x + anx, a.y + any);
+        ctx.lineTo(b.x + bnx, b.y + bny);
+        ctx.lineTo(b.x - bnx, b.y - bny);
+      } else {
+        ctx.moveTo(a.x + anx, a.y + any);
+        ctx.lineTo(a.x - anx, a.y - any);
+        ctx.lineTo(b.x - bnx, b.y - bny);
+        ctx.lineTo(b.x + bnx, b.y + bny);
+      }
       ctx.closePath();
     }
     ctx.fill();
-    // Hairline spine ensures thin diagonal strokes remain crisp along the nib axis
-    ctx.lineWidth = Math.max(0.7, 0.85 * Math.max(0.7, Math.min(1.4, safeZoom)));
+    // Hairline spine preserves razor-thin strokes parallel to the nib angle
+    ctx.lineWidth = Math.max(0.5, 0.55 * Math.max(0.7, Math.min(1.3, safeZoom)));
     ctx.beginPath();
     ctx.moveTo(filtered[0].x, filtered[0].y);
     for (let i = 1; i < filtered.length; i++) {
       ctx.lineTo(filtered[i].x, filtered[i].y);
     }
     ctx.stroke();
+    ctx.restore();
+    return;
+  }
+
+  // Translucent uniform brushes (Highlighter & Marker) MUST draw as a single continuous path
+  // so segment junctions never double-blend into dark bands or leave gaps on curves.
+  if (preset.useMultiplyBlend || preset.lineCap === 'square') {
+    let avgWidth = 0;
+    for (let i = 0; i < samples.length; i++) avgWidth += samples[i].widthPx;
+    avgWidth = Math.max(1.2, avgWidth / samples.length);
+    ctx.lineWidth = avgWidth;
+    ctx.beginPath();
+    let lastX = samples[0].xPx + offsetXPx;
+    let lastY = samples[0].yPx + offsetYPx;
+    ctx.moveTo(lastX, lastY);
+    for (let i = 1; i < samples.length; i++) {
+      const s = samples[i];
+      const x = s.xPx + offsetXPx;
+      const y = s.yPx + offsetYPx;
+      const isLast = i === samples.length - 1;
+      const dx = x - lastX;
+      const dy = y - lastY;
+      if (!isLast && dx * dx + dy * dy < minStepSq * 0.65) continue;
+      ctx.lineTo(x, y);
+      lastX = x;
+      lastY = y;
+    }
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
+
+  const drawSingleContinuousPath = (
+    ox: number,
+    oy: number,
+    widthScaleFactor: number
+  ) => {
+    let avgWidth = 0;
+    for (let i = 0; i < samples.length; i++) avgWidth += samples[i].widthPx;
+    avgWidth = Math.max(0.65, (avgWidth / samples.length) * widthScaleFactor);
+    ctx.lineWidth = avgWidth;
+    ctx.beginPath();
+    let lastX = samples[0].xPx + offsetXPx + ox;
+    let lastY = samples[0].yPx + offsetYPx + oy;
+    ctx.moveTo(lastX, lastY);
+    for (let i = 1; i < samples.length; i++) {
+      const s = samples[i];
+      const x = s.xPx + offsetXPx + ox;
+      const y = s.yPx + offsetYPx + oy;
+      const isLast = i === samples.length - 1;
+      const dx = x - lastX;
+      const dy = y - lastY;
+      if (!isLast && dx * dx + dy * dy < minStepSq * 0.65) continue;
+      ctx.lineTo(x, y);
+      lastX = x;
+      lastY = y;
+    }
+    ctx.stroke();
+  };
+
+  if (preset.isPencil) {
+    // Layered toothy graphite texture (no slick solid ink core)
+    const grainScale = Math.max(0.65, Math.min(1.8, safeZoom));
+    const avgW = Math.max(0.8, samples.reduce((acc, s) => acc + s.widthPx, 0) / samples.length);
+    const fiberSpread = Math.min(3.2, Math.max(0.55, avgW * 0.28));
+
+    ctx.globalAlpha = preset.opacity * 0.58;
+    ctx.setLineDash([2.3 * grainScale, 1.15 * grainScale, 0.9 * grainScale, 1.35 * grainScale]);
+    drawSingleContinuousPath(0, 0, 0.9);
+
+    ctx.globalAlpha = preset.opacity * 0.44;
+    ctx.lineDashOffset = 1.2 * grainScale;
+    ctx.setLineDash([1.45 * grainScale, 1.95 * grainScale]);
+    drawSingleContinuousPath(-fiberSpread, fiberSpread * 0.72, 0.66);
+
+    ctx.globalAlpha = preset.opacity * 0.36;
+    ctx.lineDashOffset = 2.6 * grainScale;
+    ctx.setLineDash([1.15 * grainScale, 2.35 * grainScale]);
+    drawSingleContinuousPath(fiberSpread * 0.92, -fiberSpread * 0.68, 0.6);
+
+    ctx.setLineDash([]);
+    ctx.lineDashOffset = 0;
     ctx.restore();
     return;
   }
@@ -386,14 +496,6 @@ function drawDecodedStroke(
   };
 
   drawSamplePath(0, 0, 1);
-
-  if (preset.isPencil) {
-    const grainScale = Math.max(0.65, Math.min(1.6, safeZoom));
-    ctx.globalAlpha = preset.opacity * 0.36;
-    ctx.setLineDash([1.4 * grainScale, 2.2 * grainScale]);
-    drawSamplePath(0.85 * grainScale, -0.55 * grainScale, 0.78);
-    ctx.setLineDash([]);
-  }
 
   ctx.restore();
 }
@@ -1847,9 +1949,10 @@ export const HandwritingCanvas: React.FC<HandwritingCanvasProps> = ({
     const preset = getBrushPreset(tool);
     const useAdaptiveNeutral = isLightHexColor(activeColorCssHex) || isDarkHexColor(activeColorCssHex);
     const strokePaint = useAdaptiveNeutral ? 'currentColor' : activeColorCssHex;
-    const widthPx = Math.min(11, Math.max(1.8, strokeBasePx * 0.62 * preset.widthMultiplier));
+    const widthPx = Math.min(11.5, Math.max(1.8, strokeBasePx * 0.62 * preset.widthMultiplier));
     const svgColorClass = useAdaptiveNeutral ? 'text-[#1E1A24] dark:text-[#F5F2F8]' : '';
     if (preset.isCalligraphy) {
+      // Filled variable-width ribbon mimicking thick downstrokes and thin diagonal upstrokes
       return (
         <svg
           width="52"
@@ -1860,18 +1963,46 @@ export const HandwritingCanvas: React.FC<HandwritingCanvasProps> = ({
           className={`shrink-0 overflow-visible ${svgColorClass}`}
         >
           <path
-            d="M 4 12 C 13 4, 21 5, 27 10 C 33 15, 42 13, 50 6"
+            d="M 4 13 C 12 4, 19 3, 25 8 C 30 12.5, 39 14.5, 50 5.5 L 48.5 4.2 C 39 11.2, 31 9, 26.8 5.2 C 20 0.2, 11 2.2, 3.2 12 Z"
+            fill={strokePaint}
+            fillOpacity={preset.opacity}
+          />
+        </svg>
+      );
+    }
+    if (preset.isPencil) {
+      return (
+        <svg
+          width="52"
+          height="18"
+          viewBox="0 0 54 18"
+          fill="none"
+          aria-hidden="true"
+          className={`shrink-0 overflow-visible ${svgColorClass}`}
+        >
+          <path
+            d="M 4 11.5 C 16 4, 34 15, 50 7"
             stroke={strokePaint}
-            strokeWidth={Math.min(5.2, Math.max(2.2, widthPx * 0.72))}
-            strokeOpacity={preset.opacity}
-            strokeLinecap="butt"
+            strokeWidth={Math.max(1.5, widthPx * 0.9)}
+            strokeOpacity={preset.opacity * 0.58}
+            strokeLinecap="round"
+            strokeDasharray="2.3 1.15 0.9 1.35"
           />
           <path
-            d="M 7 10.5 C 16 2.5, 24 3.5, 30 8.5 C 36 13.5, 44 11.5, 51 4.5"
+            d="M 3.2 12.3 C 15.2 4.8, 33.2 15.8, 49.2 7.8"
             stroke={strokePaint}
-            strokeWidth={Math.min(2.6, Math.max(0.9, widthPx * 0.34))}
-            strokeOpacity={preset.opacity * 0.85}
-            strokeLinecap="butt"
+            strokeWidth={Math.max(1.0, widthPx * 0.65)}
+            strokeOpacity={preset.opacity * 0.44}
+            strokeLinecap="round"
+            strokeDasharray="1.4 2.0"
+          />
+          <path
+            d="M 4.8 10.7 C 16.8 3.2, 34.8 14.2, 50.8 6.2"
+            stroke={strokePaint}
+            strokeWidth={Math.max(0.9, widthPx * 0.58)}
+            strokeOpacity={preset.opacity * 0.36}
+            strokeLinecap="round"
+            strokeDasharray="1.1 2.3"
           />
         </svg>
       );
@@ -1893,16 +2024,6 @@ export const HandwritingCanvas: React.FC<HandwritingCanvasProps> = ({
           strokeLinecap={preset.lineCap}
           strokeLinejoin="round"
         />
-        {preset.isPencil && (
-          <path
-            d="M 4.9 10.9 C 16.9 3.4, 34.9 14.4, 50.9 6.4"
-            stroke={strokePaint}
-            strokeWidth={Math.max(1.2, widthPx * 0.65)}
-            strokeOpacity={preset.opacity * 0.35}
-            strokeLinecap="round"
-            strokeDasharray="1.5 2.2"
-          />
-        )}
       </svg>
     );
   };
@@ -2292,7 +2413,7 @@ export const HandwritingCanvas: React.FC<HandwritingCanvasProps> = ({
               exit={{ opacity: 0, scaleX: 0.96, scaleY: 0.88, y: -6 }}
               transition={{ duration: 0.2, ease: [0.22, 0.86, 0.3, 1] }}
               style={{ transformOrigin: 'top center' }}
-              className="absolute -right-8 sm:left-0 sm:right-auto top-10 z-50 w-52 max-h-[calc(100vh-64px)] overflow-y-auto no-scrollbar rounded-[18px] bg-white/98 dark:bg-[#1C1921]/98 backdrop-blur-md border border-[#1E1A24]/[0.09] dark:border-white/[0.10] shadow-[0_12px_32px_-8px_rgba(30,26,36,0.18)] dark:shadow-[0_14px_36px_-8px_rgba(0,0,0,0.58)] py-1.5 will-change-transform"
+              className="absolute -right-8 sm:left-0 sm:right-auto top-10 z-50 w-[238px] max-h-[calc(100vh-64px)] overflow-y-auto no-scrollbar rounded-[18px] bg-white/98 dark:bg-[#1C1921]/98 backdrop-blur-md border border-[#1E1A24]/[0.09] dark:border-white/[0.10] shadow-[0_12px_32px_-8px_rgba(30,26,36,0.18)] dark:shadow-[0_14px_36px_-8px_rgba(0,0,0,0.58)] py-1.5 will-change-transform"
             >
               <button
                 type="button"
@@ -2313,7 +2434,7 @@ export const HandwritingCanvas: React.FC<HandwritingCanvasProps> = ({
 
               <div className="mx-3 my-1 h-px bg-[#1E1A24]/[0.07] dark:bg-white/[0.08]" />
 
-              <div className="grid grid-cols-4 gap-2 px-3 py-2 justify-items-center">
+              <div className="flex items-center justify-between gap-1.5 px-3 py-2">
                 {HANDWRITING_INK_PALETTE.map((swatch, idx) => {
                   const isSelected = selectedColorArgb === swatch.argb;
                   const isLight = isLightHexColor(swatch.hex);
@@ -2331,7 +2452,7 @@ export const HandwritingCanvas: React.FC<HandwritingCanvasProps> = ({
                         onSelectTool(activeBrushTool);
                         setShowColorMenu(false);
                       }}
-                      className={`w-7.5 h-7.5 rounded-full flex items-center justify-center transition-transform hover:scale-110 active:scale-95 cursor-pointer border ${
+                      className={`w-7.5 h-7.5 shrink-0 rounded-full flex items-center justify-center transition-transform hover:scale-110 active:scale-95 cursor-pointer border ${
                         isSelected
                           ? 'ring-2 ring-[var(--primary-purple)] ring-offset-2 ring-offset-white dark:ring-offset-[#1C1921] border-black/10 dark:border-white/20'
                           : isLight

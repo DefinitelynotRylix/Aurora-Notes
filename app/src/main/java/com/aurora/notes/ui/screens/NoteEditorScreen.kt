@@ -46,6 +46,9 @@ import androidx.compose.material.icons.filled.FormatAlignCenter
 import androidx.compose.material.icons.filled.FormatBold
 import androidx.compose.material.icons.filled.FormatColorReset
 import androidx.compose.material.icons.filled.FormatItalic
+import androidx.compose.material.icons.filled.FormatListNumbered
+import androidx.compose.material.icons.filled.FormatStrikethrough
+import androidx.compose.material.icons.filled.FormatUnderlined
 import androidx.compose.material.icons.filled.Highlight
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -159,6 +162,7 @@ import kotlin.math.min
 private const val UNCHECKED_BOX_PREFIX = "☐ "
 private const val CHECKED_BOX_PREFIX = "☑ "
 private const val BULLET_LINE_PREFIX = "• "
+private val NUMBERED_PREFIX_REGEX = Regex("^(\\d{1,4})\\. ")
 
 private val CANONICAL_IMG_MARKER_REGEX = Regex("(?<!\\n)(\\[\\[AURORA_IMG:[^\\]]+\\]\\])")
 private val CLEAN_BODY_IMG_REGEX = Regex("\\[\\[AURORA_IMG:[^\\]]+\\]\\]")
@@ -168,13 +172,18 @@ private data class ParsedLinePrefix(
     val hasCheckbox: Boolean,
     val checkboxPrefix: String,
     val hasBullet: Boolean,
+    val hasNumbered: Boolean = false,
+    val numberValue: Int? = null,
+    val numberedPrefix: String = "",
     val cleanBody: String
 ) {
     val totalPrefixLength: Int
-        get() = (if (hasCheckbox) 2 else 0) + (if (hasBullet) 2 else 0)
+        get() = (if (hasCheckbox) 2 else 0) +
+            (if (hasBullet) 2 else if (hasNumbered) numberedPrefix.length else 0)
 
     val canonicalPrefix: String
-        get() = (if (hasCheckbox) checkboxPrefix else "") + (if (hasBullet) BULLET_LINE_PREFIX else "")
+        get() = (if (hasCheckbox) checkboxPrefix else "") +
+            (if (hasBullet) BULLET_LINE_PREFIX else if (hasNumbered) numberedPrefix else "")
 }
 
 private fun parseLinePrefixes(line: String): ParsedLinePrefix {
@@ -187,7 +196,7 @@ private fun parseLinePrefixes(line: String): ParsedLinePrefix {
         )
     }
     val firstChar = line[0]
-    if (firstChar != '☐' && firstChar != '☑' && firstChar != '•') {
+    if (firstChar != '☐' && firstChar != '☑' && firstChar != '•' && !firstChar.isDigit()) {
         return ParsedLinePrefix(
             hasCheckbox = false,
             checkboxPrefix = UNCHECKED_BOX_PREFIX,
@@ -200,6 +209,9 @@ private fun parseLinePrefixes(line: String): ParsedLinePrefix {
     var hasCheckbox = false
     var checkboxPrefix = UNCHECKED_BOX_PREFIX
     var hasBullet = false
+    var hasNumbered = false
+    var numberValue: Int? = null
+    var numberedPrefix = ""
 
     repeat(2) {
         when {
@@ -213,13 +225,25 @@ private fun parseLinePrefixes(line: String): ParsedLinePrefix {
                 checkboxPrefix = "${rem[0]} "
                 rem = rem.substring(1).removePrefix(" ")
             }
-            !hasBullet && rem.startsWith(BULLET_LINE_PREFIX) -> {
+            !hasBullet && !hasNumbered && rem.startsWith(BULLET_LINE_PREFIX) -> {
                 hasBullet = true
                 rem = rem.substring(2)
             }
-            !hasBullet && rem.startsWith("•") -> {
+            !hasBullet && !hasNumbered && rem.startsWith("•") -> {
                 hasBullet = true
                 rem = rem.substring(1).removePrefix(" ")
+            }
+            !hasBullet && !hasNumbered && rem.isNotEmpty() && rem[0].isDigit() -> {
+                val match = NUMBERED_PREFIX_REGEX.find(rem)
+                if (match != null) {
+                    val parsedNum = match.groupValues[1].toIntOrNull()
+                    if (parsedNum != null && parsedNum in 1..9999) {
+                        hasNumbered = true
+                        numberValue = parsedNum
+                        numberedPrefix = match.value
+                        rem = rem.substring(match.value.length)
+                    }
+                }
             }
         }
     }
@@ -227,6 +251,9 @@ private fun parseLinePrefixes(line: String): ParsedLinePrefix {
         hasCheckbox = hasCheckbox,
         checkboxPrefix = checkboxPrefix,
         hasBullet = hasBullet,
+        hasNumbered = hasNumbered,
+        numberValue = numberValue,
+        numberedPrefix = numberedPrefix,
         cleanBody = rem
     )
 }
@@ -249,8 +276,15 @@ private fun getParsedLineAt(text: String, lineStart: Int): ParsedLinePrefix {
     return parseLinePrefixes(text.substring(safeStart, lineEnd))
 }
 
+private fun computePreviousLineNumber(text: String, lineStart: Int): Int {
+    if (lineStart <= 0) return 0
+    val prevLineStart = findLineStart(text, (lineStart - 1).coerceAtLeast(0))
+    val prevParsed = getParsedLineAt(text, prevLineStart)
+    return if (prevParsed.hasNumbered) (prevParsed.numberValue ?: 0) else 0
+}
+
 /**
- * Enforces the -1 rule: on any line that has a checkbox and/or bullet prefix,
+ * Enforces the -1 rule: on any line that has a checkbox, bullet, or numbered prefix,
  * the cursor/selection cannot enter before the user text start (`lineStart + totalPrefixLength`).
  */
 private fun clampSelectionToMinusOneRule(text: String, selection: TextRange): TextRange {
@@ -259,7 +293,7 @@ private fun clampSelectionToMinusOneRule(text: String, selection: TextRange): Te
         val lineStart = findLineStart(text, safe)
         val parsed = getParsedLineAt(text, lineStart)
         val minAllowed = lineStart + parsed.totalPrefixLength
-        return if ((parsed.hasCheckbox || parsed.hasBullet) && safe < minAllowed) {
+        return if ((parsed.hasCheckbox || parsed.hasBullet || parsed.hasNumbered) && safe < minAllowed) {
             minAllowed.coerceAtMost(text.length)
         } else {
             safe
@@ -385,11 +419,12 @@ private data class NormalizedEditResult(
     val selection: TextRange,
     val didRemovePrefix: Boolean = false,
     val removedLineHasCheckbox: Boolean = false,
-    val removedLineHasBullet: Boolean = false
+    val removedLineHasBullet: Boolean = false,
+    val removedLineHasNumbered: Boolean = false
 )
 
 /**
- * Normalizes line prefixes, handles Backspace deletion of bullet (`• `) / checkbox (`☐ `, `☑ `) prefixes
+ * Normalizes line prefixes, handles Backspace deletion of bullet (`• `) / numbered (`1. `) / checkbox (`☐ `, `☑ `) prefixes
  * while keeping writing behind prefixes disabled (-1 rule), and continues active list prefixes on Enter.
  */
 private fun normalizeCheckboxLinesAfterEdit(
@@ -397,9 +432,10 @@ private fun normalizeCheckboxLinesAfterEdit(
     newText: String,
     newSelection: TextRange,
     isCheckboxModeActive: Boolean,
-    isBulletModeActive: Boolean
+    isBulletModeActive: Boolean,
+    isNumberedModeActive: Boolean = false
 ): NormalizedEditResult {
-    if (newText.isEmpty() && oldText.isEmpty() && !isCheckboxModeActive && !isBulletModeActive) {
+    if (newText.isEmpty() && oldText.isEmpty() && !isCheckboxModeActive && !isBulletModeActive && !isNumberedModeActive) {
         return NormalizedEditResult(newText, TextRange(0))
     }
 
@@ -413,27 +449,28 @@ private fun normalizeCheckboxLinesAfterEdit(
     val plainDiff = diffPlainTextEdit(oldText, newText)
     val isPureDeletion = plainDiff.inserted.isEmpty() && plainDiff.deleted.isNotEmpty()
 
-    // Pressing Backspace at the start of line content (touching the bullet or checkbox prefix)
+    // Pressing Backspace at the start of line content (touching the bullet, numbered, or checkbox prefix)
     // deletes the innermost prefix cleanly without allowing writing behind any remaining prefix.
     if (isPureDeletion && !plainDiff.deleted.contains('\n')) {
         val oldLineStart = findLineStart(oldText, plainDiff.editStart)
         val oldLineEnd = findLineEnd(oldText, oldLineStart)
         val oldParsed = parseLinePrefixes(oldText.substring(oldLineStart, oldLineEnd))
         val prefixEnd = oldLineStart + oldParsed.totalPrefixLength
-        if ((oldParsed.hasCheckbox || oldParsed.hasBullet) &&
+        if ((oldParsed.hasCheckbox || oldParsed.hasBullet || oldParsed.hasNumbered) &&
             plainDiff.editStart >= oldLineStart &&
             plainDiff.editStart + plainDiff.deleted.length <= prefixEnd
         ) {
             val cbLen = if (oldParsed.hasCheckbox) 2 else 0
-            val stripBullet = if (oldParsed.hasCheckbox && oldParsed.hasBullet) {
+            val stripInnerList = if (oldParsed.hasCheckbox && (oldParsed.hasBullet || oldParsed.hasNumbered)) {
                 plainDiff.editStart >= oldLineStart + cbLen
             } else {
-                oldParsed.hasBullet
+                oldParsed.hasBullet || oldParsed.hasNumbered
             }
-            val nextHasCheckbox = if (stripBullet) oldParsed.hasCheckbox else false
-            val nextHasBullet = if (stripBullet) false else oldParsed.hasBullet
+            val nextHasCheckbox = if (stripInnerList) oldParsed.hasCheckbox else false
+            val nextHasBullet = if (stripInnerList) false else oldParsed.hasBullet
+            val nextHasNumbered = if (stripInnerList) false else oldParsed.hasNumbered
             val nextPrefix = (if (nextHasCheckbox) oldParsed.checkboxPrefix else "") +
-                (if (nextHasBullet) BULLET_LINE_PREFIX else "")
+                (if (nextHasBullet) BULLET_LINE_PREFIX else if (nextHasNumbered) oldParsed.numberedPrefix else "")
             val strippedText = oldText.substring(0, oldLineStart) +
                 nextPrefix +
                 oldParsed.cleanBody +
@@ -444,7 +481,8 @@ private fun normalizeCheckboxLinesAfterEdit(
                 selection = TextRange(nextCursor),
                 didRemovePrefix = true,
                 removedLineHasCheckbox = nextHasCheckbox,
-                removedLineHasBullet = nextHasBullet
+                removedLineHasBullet = nextHasBullet,
+                removedLineHasNumbered = nextHasNumbered
             )
         }
     }
@@ -490,9 +528,16 @@ private fun normalizeCheckboxLinesAfterEdit(
         val prevParsed = getParsedLineAt(workingText, prevLineStart)
         val continueCb = isCheckboxModeActive || prevParsed.hasCheckbox
         val continueBullet = isBulletModeActive || prevParsed.hasBullet
+        val continueNumbered = !continueBullet && (isNumberedModeActive || prevParsed.hasNumbered)
+        val nextNumPrefix = if (continueNumbered) {
+            val prevNum = prevParsed.numberValue ?: computePreviousLineNumber(workingText, prevLineStart)
+            "${(prevNum + 1).coerceIn(1, 9999)}. "
+        } else {
+            ""
+        }
         val autoPrefix =
             (if (continueCb) UNCHECKED_BOX_PREFIX else "") +
-                (if (continueBullet) BULLET_LINE_PREFIX else "")
+                (if (continueBullet) BULLET_LINE_PREFIX else nextNumPrefix)
 
         if (autoPrefix.isNotEmpty()) {
             val curLineStart = findLineStart(workingText, workingCursor)
@@ -524,7 +569,7 @@ private fun normalizeCheckboxLinesAfterEdit(
         charOffset += line.length + 1
 
         val parsed = parseLinePrefixes(line)
-        if (parsed.hasCheckbox || parsed.hasBullet) {
+        if (parsed.hasCheckbox || parsed.hasBullet || parsed.hasNumbered) {
             val canonical = parsed.canonicalPrefix + parsed.cleanBody
             if (canonical != line) {
                 modified = true
@@ -541,13 +586,19 @@ private fun normalizeCheckboxLinesAfterEdit(
             line.isEmpty() &&
             oldText != newText &&
             !isPureDeletion &&
-            (isCheckboxModeActive || isBulletModeActive)
+            (isCheckboxModeActive || isBulletModeActive || isNumberedModeActive)
         ) {
             // If the IME cleared or cut off the active line prefix during rapid Enter / composition flush,
-            // keep the active Checkbox / Bullet prefix alive until the user explicitly disables the button.
+            // keep the active Checkbox / Bullet / Numbered prefix alive until the user explicitly disables the button.
+            val restoredNumPrefix = if (!isBulletModeActive && isNumberedModeActive) {
+                val prevNum = computePreviousLineNumber(workingText, lStart)
+                "${(prevNum + 1).coerceIn(1, 9999)}. "
+            } else {
+                ""
+            }
             val restoredPrefix =
                 (if (isCheckboxModeActive) UNCHECKED_BOX_PREFIX else "") +
-                    (if (isBulletModeActive) BULLET_LINE_PREFIX else "")
+                    (if (isBulletModeActive) BULLET_LINE_PREFIX else restoredNumPrefix)
             modified = true
             workingCursor += restoredPrefix.length
             restoredPrefix
@@ -594,7 +645,9 @@ data class StyledCharSpan(
     val sizeMode: TextSizeMode,
     val isBold: Boolean,
     val isItalic: Boolean,
-    val highlight: String? = null
+    val highlight: String? = null,
+    val isUnderline: Boolean = false,
+    val isStrikethrough: Boolean = false
 )
 
 private data class LineAlignmentEntry(
@@ -904,6 +957,8 @@ private fun mergeSpans(spans: List<StyledCharSpan>): List<StyledCharSpan> {
             next.sizeMode == current.sizeMode &&
             next.isBold == current.isBold &&
             next.isItalic == current.isItalic &&
+            next.isUnderline == current.isUnderline &&
+            next.isStrikethrough == current.isStrikethrough &&
             next.highlight == current.highlight
         ) {
             current = current.copy(end = maxOf(current.end, next.end))
@@ -923,7 +978,9 @@ private fun applyTextEditToSpans(
     activeSizeMode: TextSizeMode,
     isBoldActive: Boolean,
     isItalicActive: Boolean,
-    activeHighlight: String? = null
+    activeHighlight: String? = null,
+    isUnderlineActive: Boolean = false,
+    isStrikethroughActive: Boolean = false
 ): List<StyledCharSpan> {
     if (newText.isEmpty()) return emptyList()
     if (oldText == newText) return oldSpans
@@ -967,7 +1024,15 @@ private fun applyTextEditToSpans(
 
     // Add a span for newly typed text if a non-default style is active
     val normalizedHighlight = activeHighlight?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
-    if (insEnd > insStart && (activeSizeMode != TextSizeMode.SMALL || isBoldActive || isItalicActive || normalizedHighlight != null)) {
+    if (insEnd > insStart && (
+            activeSizeMode != TextSizeMode.SMALL ||
+                isBoldActive ||
+                isItalicActive ||
+                isUnderlineActive ||
+                isStrikethroughActive ||
+                normalizedHighlight != null
+            )
+    ) {
         adjusted.add(
             StyledCharSpan(
                 start = insStart,
@@ -975,7 +1040,9 @@ private fun applyTextEditToSpans(
                 sizeMode = activeSizeMode,
                 isBold = isBoldActive,
                 isItalic = isItalicActive,
-                highlight = normalizedHighlight
+                highlight = normalizedHighlight,
+                isUnderline = isUnderlineActive,
+                isStrikethrough = isStrikethroughActive
             )
         )
     }
@@ -994,7 +1061,9 @@ private fun applyStyleToSelectionRange(
     targetSizeMode: TextSizeMode,
     targetBold: Boolean,
     targetItalic: Boolean,
-    targetHighlight: String? = null
+    targetHighlight: String? = null,
+    targetUnderline: Boolean = false,
+    targetStrikethrough: Boolean = false
 ): List<StyledCharSpan> {
     if (rangeEnd <= rangeStart) return oldSpans
     val normalizedHighlight = targetHighlight?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
@@ -1014,7 +1083,14 @@ private fun applyStyleToSelectionRange(
         }
     }
 
-    if (targetSizeMode != TextSizeMode.SMALL || targetBold || targetItalic || normalizedHighlight != null) {
+    if (
+        targetSizeMode != TextSizeMode.SMALL ||
+        targetBold ||
+        targetItalic ||
+        targetUnderline ||
+        targetStrikethrough ||
+        normalizedHighlight != null
+    ) {
         result.add(
             StyledCharSpan(
                 start = rangeStart,
@@ -1022,7 +1098,9 @@ private fun applyStyleToSelectionRange(
                 sizeMode = targetSizeMode,
                 isBold = targetBold,
                 isItalic = targetItalic,
-                highlight = normalizedHighlight
+                highlight = normalizedHighlight,
+                isUnderline = targetUnderline,
+                isStrikethrough = targetStrikethrough
             )
         )
     }
@@ -1146,12 +1224,20 @@ private data class RichNoteVisualTransformation(
                     }
                     val highlightBg = NoteHighlightColor.fromId(span.highlight)?.backgroundColor(isDarkTheme)
                         ?: Color.Unspecified
+                    val decoration = when {
+                        span.isUnderline && span.isStrikethrough ->
+                            TextDecoration.combine(listOf(TextDecoration.Underline, TextDecoration.LineThrough))
+                        span.isUnderline -> TextDecoration.Underline
+                        span.isStrikethrough -> TextDecoration.LineThrough
+                        else -> TextDecoration.None
+                    }
                     addStyle(
                         style = SpanStyle(
                             fontSize = fontSize,
                             fontWeight = if (span.isBold) FontWeight.Bold else FontWeight.Normal,
                             fontStyle = if (span.isItalic) FontStyle.Italic else FontStyle.Normal,
-                            background = highlightBg
+                            background = highlightBg,
+                            textDecoration = decoration
                         ),
                         start = localStart,
                         end = localEnd
@@ -1159,12 +1245,12 @@ private data class RichNoteVisualTransformation(
                 }
             }
 
-            // Style inline per-line checkboxes (`☐ ` and `☑ `) and bullets (`• `) on the same line
+            // Style inline per-line checkboxes (`☐ ` and `☑ `), bullets (`• `), and numbers (`1. `) on the same line
             var lineStart = 0
             while (lineStart < len) {
                 val lineEnd = findLineEnd(raw, lineStart)
                 val firstCh = raw[lineStart]
-                if (firstCh == '☐' || firstCh == '☑' || firstCh == '•') {
+                if (firstCh == '☐' || firstCh == '☑' || firstCh == '•' || firstCh.isDigit()) {
                     val parsed = getParsedLineAt(raw, lineStart)
                     if (parsed.hasCheckbox) {
                         addStyle(
@@ -1198,6 +1284,20 @@ private data class RichNoteVisualTransformation(
                                 ),
                                 start = bulletPos,
                                 end = (bulletPos + 1).coerceAtMost(len)
+                            )
+                        }
+                    } else if (parsed.hasNumbered) {
+                        val numStart = lineStart + (if (parsed.hasCheckbox) 2 else 0)
+                        val numEnd = (numStart + parsed.numberedPrefix.trimEnd().length).coerceAtMost(len)
+                        if (numStart < numEnd) {
+                            addStyle(
+                                style = SpanStyle(
+                                    color = AuroraRoyalViolet,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 15.sp
+                                ),
+                                start = numStart,
+                                end = numEnd
                             )
                         }
                     }
@@ -1420,6 +1520,8 @@ fun NoteEditorScreen(
     // Default size is SMALL (normal), and NO size button is highlighted by default
     var isBoldActive by remember { mutableStateOf(false) }
     var isItalicActive by remember { mutableStateOf(false) }
+    var isUnderlineActive by remember { mutableStateOf(false) }
+    var isStrikethroughActive by remember { mutableStateOf(false) }
     var activeSizeMode by remember { mutableStateOf(TextSizeMode.SMALL) }
     var activeHighlight by remember { mutableStateOf<NoteHighlightColor?>(null) }
     var showHighlightPopover by remember { mutableStateOf(false) }
@@ -1431,8 +1533,9 @@ fun NoteEditorScreen(
     var reminderRepeat by remember(note.id) { mutableStateOf(note.reminderRepeat) }
     var showReminderDialog by remember { mutableStateOf(false) }
 
-    // Explicit active / inactive toggle states for Bullet List and Checkbox
+    // Explicit active / inactive toggle states for Bullet List, Numbered List, and Checkbox
     var isBulletModeActive by remember(note.id) { mutableStateOf(false) }
+    var isNumberedModeActive by remember(note.id) { mutableStateOf(false) }
     var isCheckboxModeActive by remember(note.id) { mutableStateOf(false) }
     var lastSyncedLineStart by remember(note.id) { mutableIntStateOf(-1) }
     var activeSegIndex by remember(note.id) { mutableIntStateOf(0) }
@@ -1578,7 +1681,9 @@ fun NoteEditorScreen(
                         activeSizeMode = activeSizeMode,
                         isBoldActive = isBoldActive,
                         isItalicActive = isItalicActive,
-                        activeHighlight = activeHighlight?.id
+                        activeHighlight = activeHighlight?.id,
+                        isUnderlineActive = isUnderlineActive,
+                        isStrikethroughActive = isStrikethroughActive
                     )
                     captureCurrentSnapshot().copy(
                         bodyText = completedText,
@@ -1640,6 +1745,7 @@ fun NoteEditorScreen(
         val parsed = getParsedLineAt(snapshot.bodyText, lineStart)
         isCheckboxModeActive = parsed.hasCheckbox
         isBulletModeActive = parsed.hasBullet
+        isNumberedModeActive = parsed.hasNumbered
         activeTextAlign = snapshot.lineAlignments[getLineIndexAtOffset(snapshot.bodyText, clampedSel.start)]
             ?: NoteTextAlign.LEFT
 
@@ -1924,6 +2030,7 @@ fun NoteEditorScreen(
         val parsed = getParsedLineAt(bodyValue.text, lineStart)
         isCheckboxModeActive = parsed.hasCheckbox
         isBulletModeActive = parsed.hasBullet
+        isNumberedModeActive = parsed.hasNumbered
         activeTextAlign = lineAlignments[getLineIndexAtOffset(bodyValue.text, safeCursor)] ?: NoteTextAlign.LEFT
         inkToolState.selectedTool = StrokeTool.PEN
 
@@ -1963,6 +2070,9 @@ fun NoteEditorScreen(
         }
     }
     var textLayoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
+    val segLayoutResults = remember(note.id, noteImages.size) { mutableStateMapOf<Int, TextLayoutResult>() }
+    val segTopOffsetsInBodyPx = remember(note.id, noteImages.size) { mutableStateMapOf<Int, Float>() }
+    var isBodyTextFocused by remember(note.id) { mutableStateOf(false) }
     var viewportHeightPx by remember { mutableIntStateOf(0) }
     var bodyTopInColumnPx by remember { mutableFloatStateOf(0f) }
     val density = LocalDensity.current
@@ -1973,29 +2083,67 @@ fun NoteEditorScreen(
     var checkboxPopSegIdx by remember { mutableIntStateOf(-1) }
     val checkboxBurstHalfPx = with(density) { 9.dp.toPx() }
 
-    // Scroll the editor container down with the cursor when typing or moving the caret,
-    // without observing WindowInsets.ime on every keyboard animation frame (eliminates keyboard lag).
+    val activeScrollLayout = if (noteImages.isEmpty()) {
+        textLayoutResult
+    } else {
+        segLayoutResults[activeSegIndex]
+    }
+
+    // Keep the active cursor line comfortably visible above the bottom editing toolbar and keyboard
+    // whenever typing wraps onto a new row, Enter adds a line, the layout grows, or the keyboard resizes.
     LaunchedEffect(
         bodyValue.text,
-        bodyValue.selection
+        bodyValue.selection,
+        activeScrollLayout,
+        viewportHeightPx,
+        editorScrollState.maxValue,
+        activeSegIndex,
+        isBodyTextFocused,
+        noteImages.size
     ) {
-        if (isReadOnly) return@LaunchedEffect
+        if (isReadOnly || !isBodyTextFocused) return@LaunchedEffect
         if (!bodyValue.selection.collapsed) return@LaunchedEffect
-        val layout = textLayoutResult ?: return@LaunchedEffect
+        val layout = activeScrollLayout ?: return@LaunchedEffect
         if (viewportHeightPx <= 0) return@LaunchedEffect
 
-        val cursorOffset = bodyValue.selection.end.coerceIn(0, bodyValue.text.length)
+        val fieldTopInColumnPx: Float
+        val expectedTextLength: Int
+        val rawLocalCursorOffset: Int
+
+        if (noteImages.isEmpty()) {
+            fieldTopInColumnPx = bodyTopInColumnPx
+            expectedTextLength = bodyValue.text.length
+            rawLocalCursorOffset = bodyValue.selection.end
+        } else {
+            val matches = SEGMENT_MARKER_REGEX.findAll(bodyValue.text).toList()
+            val segStart = if (activeSegIndex <= 0) {
+                0
+            } else {
+                matches.getOrNull(activeSegIndex - 1)?.let { it.range.last + 1 } ?: bodyValue.text.length
+            }
+            val segEnd = matches.getOrNull(activeSegIndex)?.range?.first ?: bodyValue.text.length
+            fieldTopInColumnPx = bodyTopInColumnPx + (segTopOffsetsInBodyPx[activeSegIndex] ?: 0f)
+            expectedTextLength = (segEnd - segStart).coerceAtLeast(0)
+            rawLocalCursorOffset = bodyValue.selection.end - segStart
+        }
+
+        // Wait for the fresh TextLayoutResult matching the latest edit so wrapped lines never read stale rects.
+        if (layout.layoutInput.text.length != expectedTextLength) return@LaunchedEffect
+
+        val cursorOffset = rawLocalCursorOffset.coerceIn(0, expectedTextLength)
         val cursorRect = try {
             layout.getCursorRect(cursorOffset)
         } catch (_: Exception) {
             return@LaunchedEffect
         }
 
-        val bottomClearancePx = with(density) { 104.dp.toPx() }
-        val topClearancePx = with(density) { 36.dp.toPx() }
+        val lineHeightPx = cursorRect.height.coerceAtLeast(with(density) { 23.sp.toPx() })
+        val preferredBottomClearancePx = maxOf(with(density) { 64.dp.toPx() }, lineHeightPx * 2.1f)
+        val bottomClearancePx = minOf(preferredBottomClearancePx, viewportHeightPx * 0.35f)
+        val topClearancePx = with(density) { 32.dp.toPx() }
 
-        val cursorBottomInContent = bodyTopInColumnPx + cursorRect.bottom
-        val cursorTopInContent = bodyTopInColumnPx + cursorRect.top
+        val cursorBottomInContent = fieldTopInColumnPx + cursorRect.bottom
+        val cursorTopInContent = fieldTopInColumnPx + cursorRect.top
 
         val visibleTop = editorScrollState.value.toFloat()
         val visibleBottomThreshold = visibleTop + viewportHeightPx - bottomClearancePx
@@ -3825,18 +3973,19 @@ fun NoteEditorScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .widthIn(max = 520.dp)
+                                    .horizontalScroll(rememberScrollState())
                                     .padding(
-                                        horizontal = if (adaptive.isTablet) 16.dp else 6.dp,
+                                        horizontal = if (adaptive.isTablet) 16.dp else 8.dp,
                                         vertical = if (adaptive.isCompactHeightLandscape) 4.dp else 6.dp
                                     ),
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                                horizontalArrangement = Arrangement.spacedBy(if (adaptive.isTablet) 6.dp else 3.dp, Alignment.CenterHorizontally),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 // Bold
                                 Box(
                                     contentAlignment = Alignment.Center,
                                     modifier = Modifier
-                                        .size(width = 32.dp, height = 38.dp)
+                                        .size(width = 34.dp, height = 38.dp)
                                         .clip(RoundedCornerShape(10.dp))
                                         .background(if (isBoldActive) editorChromeAccent.copy(alpha = activeBgAlpha) else Color.Transparent)
                                         .clickable {
@@ -3853,7 +4002,9 @@ fun NoteEditorScreen(
                                                     targetSizeMode = activeSizeMode,
                                                     targetBold = nextBold,
                                                     targetItalic = isItalicActive,
-                                                    targetHighlight = activeHighlight?.id
+                                                    targetHighlight = activeHighlight?.id,
+                                                    targetUnderline = isUnderlineActive,
+                                                    targetStrikethrough = isStrikethroughActive
                                                 )
                                             }
                                             markNoteDirty()
@@ -3871,7 +4022,7 @@ fun NoteEditorScreen(
                                 Box(
                                     contentAlignment = Alignment.Center,
                                     modifier = Modifier
-                                        .size(width = 32.dp, height = 38.dp)
+                                        .size(width = 34.dp, height = 38.dp)
                                         .clip(RoundedCornerShape(10.dp))
                                         .background(if (isItalicActive) editorChromeAccent.copy(alpha = activeBgAlpha) else Color.Transparent)
                                         .clickable {
@@ -3888,7 +4039,9 @@ fun NoteEditorScreen(
                                                     targetSizeMode = activeSizeMode,
                                                     targetBold = isBoldActive,
                                                     targetItalic = nextItalic,
-                                                    targetHighlight = activeHighlight?.id
+                                                    targetHighlight = activeHighlight?.id,
+                                                    targetUnderline = isUnderlineActive,
+                                                    targetStrikethrough = isStrikethroughActive
                                                 )
                                             }
                                             markNoteDirty()
@@ -3898,6 +4051,80 @@ fun NoteEditorScreen(
                                         Icons.Default.FormatItalic,
                                         contentDescription = "Italic",
                                         tint = if (isItalicActive) editorChromeAccent else barIconTint,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+
+                                // Underline
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .size(width = 34.dp, height = 38.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(if (isUnderlineActive) editorChromeAccent.copy(alpha = activeBgAlpha) else Color.Transparent)
+                                        .clickable {
+                                            val nextUnderline = !isUnderlineActive
+                                            isUnderlineActive = nextUnderline
+                                            if (!bodyValue.selection.collapsed) {
+                                                recordHistoryBeforeEdit(forceNew = true)
+                                                val s = bodyValue.selection.min.coerceIn(0, bodyValue.text.length)
+                                                val e = bodyValue.selection.max.coerceIn(0, bodyValue.text.length)
+                                                charSpans = applyStyleToSelectionRange(
+                                                    oldSpans = charSpans,
+                                                    rangeStart = s,
+                                                    rangeEnd = e,
+                                                    targetSizeMode = activeSizeMode,
+                                                    targetBold = isBoldActive,
+                                                    targetItalic = isItalicActive,
+                                                    targetHighlight = activeHighlight?.id,
+                                                    targetUnderline = nextUnderline,
+                                                    targetStrikethrough = isStrikethroughActive
+                                                )
+                                            }
+                                            markNoteDirty()
+                                        }
+                                ) {
+                                    Icon(
+                                        Icons.Default.FormatUnderlined,
+                                        contentDescription = "Underline",
+                                        tint = if (isUnderlineActive) editorChromeAccent else barIconTint,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+
+                                // Strikethrough
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .size(width = 34.dp, height = 38.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(if (isStrikethroughActive) editorChromeAccent.copy(alpha = activeBgAlpha) else Color.Transparent)
+                                        .clickable {
+                                            val nextStrikethrough = !isStrikethroughActive
+                                            isStrikethroughActive = nextStrikethrough
+                                            if (!bodyValue.selection.collapsed) {
+                                                recordHistoryBeforeEdit(forceNew = true)
+                                                val s = bodyValue.selection.min.coerceIn(0, bodyValue.text.length)
+                                                val e = bodyValue.selection.max.coerceIn(0, bodyValue.text.length)
+                                                charSpans = applyStyleToSelectionRange(
+                                                    oldSpans = charSpans,
+                                                    rangeStart = s,
+                                                    rangeEnd = e,
+                                                    targetSizeMode = activeSizeMode,
+                                                    targetBold = isBoldActive,
+                                                    targetItalic = isItalicActive,
+                                                    targetHighlight = activeHighlight?.id,
+                                                    targetUnderline = isUnderlineActive,
+                                                    targetStrikethrough = nextStrikethrough
+                                                )
+                                            }
+                                            markNoteDirty()
+                                        }
+                                ) {
+                                    Icon(
+                                        Icons.Default.FormatStrikethrough,
+                                        contentDescription = "Strikethrough",
+                                        tint = if (isStrikethroughActive) editorChromeAccent else barIconTint,
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
@@ -3924,7 +4151,9 @@ fun NoteEditorScreen(
                                                 targetSizeMode = nextMode,
                                                 targetBold = isBoldActive,
                                                 targetItalic = isItalicActive,
-                                                targetHighlight = activeHighlight?.id
+                                                targetHighlight = activeHighlight?.id,
+                                                targetUnderline = isUnderlineActive,
+                                                targetStrikethrough = isStrikethroughActive
                                             )
                                         }
                                         markNoteDirty()
@@ -3953,7 +4182,9 @@ fun NoteEditorScreen(
                                                 targetSizeMode = nextMode,
                                                 targetBold = isBoldActive,
                                                 targetItalic = isItalicActive,
-                                                targetHighlight = activeHighlight?.id
+                                                targetHighlight = activeHighlight?.id,
+                                                targetUnderline = isUnderlineActive,
+                                                targetStrikethrough = isStrikethroughActive
                                             )
                                         }
                                         markNoteDirty()
@@ -4038,7 +4269,9 @@ fun NoteEditorScreen(
                                                                     targetSizeMode = activeSizeMode,
                                                                     targetBold = isBoldActive,
                                                                     targetItalic = isItalicActive,
-                                                                    targetHighlight = option.id
+                                                                    targetHighlight = option.id,
+                                                                    targetUnderline = isUnderlineActive,
+                                                                    targetStrikethrough = isStrikethroughActive
                                                                 )
                                                             }
                                                             markNoteDirty()
@@ -4080,7 +4313,9 @@ fun NoteEditorScreen(
                                                                 targetSizeMode = activeSizeMode,
                                                                 targetBold = isBoldActive,
                                                                 targetItalic = isItalicActive,
-                                                                targetHighlight = null
+                                                                targetHighlight = null,
+                                                                targetUnderline = isUnderlineActive,
+                                                                targetStrikethrough = isStrikethroughActive
                                                             )
                                                         }
                                                         markNoteDirty()
@@ -4227,14 +4462,19 @@ fun NoteEditorScreen(
                                         .background(barDividerColor)
                                 )
 
-                                // Current cursor line metadata for Bullet & Checkbox (-1 rule + coexistence)
+                                // Current cursor line metadata for Bullet, Numbered & Checkbox (-1 rule + coexistence)
                                 val activeCursor = bodyValue.selection.start.coerceIn(0, bodyValue.text.length)
                                 val activeLineStart = findLineStart(bodyValue.text, activeCursor)
                                 val activeLineParsed = getParsedLineAt(bodyValue.text, activeLineStart)
                                 val isBulletHighlighted = isBulletModeActive || activeLineParsed.hasBullet
+                                val isNumberedHighlighted = !isBulletHighlighted && (isNumberedModeActive || activeLineParsed.hasNumbered)
                                 val isCheckboxHighlighted = isCheckboxModeActive || activeLineParsed.hasCheckbox
 
-                                fun applyLineFormatToggle(toggleBullet: Boolean, toggleCheckbox: Boolean) {
+                                fun applyLineFormatToggle(
+                                    toggleBullet: Boolean,
+                                    toggleCheckbox: Boolean,
+                                    toggleNumbered: Boolean = false
+                                ) {
                                     recordHistoryBeforeEdit(forceNew = true)
                                     if (noteImages.isNotEmpty()) {
                                         val markerRegex = Regex("\\n?\\[\\[AURORA_IMG:([^\\]]+)\\]\\]\\n?")
@@ -4261,14 +4501,34 @@ fun NoteEditorScreen(
                                         val lineEnd = findLineEnd(segText, lineStart)
                                         val parsed = getParsedLineAt(segText, lineStart)
 
-                                        val nextBulletState = if (toggleBullet) !parsed.hasBullet else parsed.hasBullet
+                                        val nextBulletState = when {
+                                            toggleBullet -> !parsed.hasBullet
+                                            toggleNumbered -> false
+                                            else -> parsed.hasBullet
+                                        }
+                                        val nextNumberedState = when {
+                                            toggleNumbered -> !parsed.hasNumbered
+                                            toggleBullet -> false
+                                            else -> parsed.hasNumbered
+                                        }
                                         val nextCheckboxState = if (toggleCheckbox) !parsed.hasCheckbox else parsed.hasCheckbox
                                         isBulletModeActive = nextBulletState
+                                        isNumberedModeActive = nextNumberedState && !nextBulletState
                                         isCheckboxModeActive = nextCheckboxState
 
+                                        val nextNumPrefix = if (nextNumberedState && !nextBulletState) {
+                                            val num = if (parsed.hasNumbered && parsed.numberValue != null) {
+                                                parsed.numberValue
+                                            } else {
+                                                (computePreviousLineNumber(segText, lineStart) + 1).coerceIn(1, 9999)
+                                            }
+                                            "$num. "
+                                        } else {
+                                            ""
+                                        }
                                         val newPrefix = (if (nextCheckboxState) {
                                             if (parsed.hasCheckbox) parsed.checkboxPrefix else UNCHECKED_BOX_PREFIX
-                                        } else "") + (if (nextBulletState) BULLET_LINE_PREFIX else "")
+                                        } else "") + (if (nextBulletState) BULLET_LINE_PREFIX else nextNumPrefix)
 
                                         val rebuiltLine = newPrefix + parsed.cleanBody
                                         val newSegText = segText.substring(0, lineStart) + rebuiltLine + segText.substring(lineEnd)
@@ -4317,14 +4577,34 @@ fun NoteEditorScreen(
                                         val lineEnd = findLineEnd(text, lineStart)
                                         val parsed = getParsedLineAt(text, lineStart)
 
-                                        val nextBulletState = if (toggleBullet) !parsed.hasBullet else parsed.hasBullet
+                                        val nextBulletState = when {
+                                            toggleBullet -> !parsed.hasBullet
+                                            toggleNumbered -> false
+                                            else -> parsed.hasBullet
+                                        }
+                                        val nextNumberedState = when {
+                                            toggleNumbered -> !parsed.hasNumbered
+                                            toggleBullet -> false
+                                            else -> parsed.hasNumbered
+                                        }
                                         val nextCheckboxState = if (toggleCheckbox) !parsed.hasCheckbox else parsed.hasCheckbox
                                         isBulletModeActive = nextBulletState
+                                        isNumberedModeActive = nextNumberedState && !nextBulletState
                                         isCheckboxModeActive = nextCheckboxState
 
+                                        val nextNumPrefix = if (nextNumberedState && !nextBulletState) {
+                                            val num = if (parsed.hasNumbered && parsed.numberValue != null) {
+                                                parsed.numberValue
+                                            } else {
+                                                (computePreviousLineNumber(text, lineStart) + 1).coerceIn(1, 9999)
+                                            }
+                                            "$num. "
+                                        } else {
+                                            ""
+                                        }
                                         val newPrefix = (if (nextCheckboxState) {
                                             if (parsed.hasCheckbox) parsed.checkboxPrefix else UNCHECKED_BOX_PREFIX
-                                        } else "") + (if (nextBulletState) BULLET_LINE_PREFIX else "")
+                                        } else "") + (if (nextBulletState) BULLET_LINE_PREFIX else nextNumPrefix)
 
                                         val rebuiltLine = newPrefix + parsed.cleanBody
                                         val newText = text.substring(0, lineStart) + rebuiltLine + text.substring(lineEnd)
@@ -4358,11 +4638,11 @@ fun NoteEditorScreen(
                                 Box(
                                     contentAlignment = Alignment.Center,
                                     modifier = Modifier
-                                        .size(width = 32.dp, height = 38.dp)
+                                        .size(width = 34.dp, height = 38.dp)
                                         .clip(RoundedCornerShape(10.dp))
                                         .background(if (isBulletHighlighted) editorChromeAccent.copy(alpha = activeBgAlpha) else Color.Transparent)
                                         .clickable {
-                                            applyLineFormatToggle(toggleBullet = true, toggleCheckbox = false)
+                                            applyLineFormatToggle(toggleBullet = true, toggleCheckbox = false, toggleNumbered = false)
                                         }
                                 ) {
                                     Icon(
@@ -4373,15 +4653,34 @@ fun NoteEditorScreen(
                                     )
                                 }
 
+                                // Numbered List
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .size(width = 34.dp, height = 38.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(if (isNumberedHighlighted) editorChromeAccent.copy(alpha = activeBgAlpha) else Color.Transparent)
+                                        .clickable {
+                                            applyLineFormatToggle(toggleBullet = false, toggleCheckbox = false, toggleNumbered = true)
+                                        }
+                                ) {
+                                    Icon(
+                                        Icons.Default.FormatListNumbered,
+                                        contentDescription = "Numbered List",
+                                        tint = if (isNumberedHighlighted) editorChromeAccent else barIconTint,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+
                                 // Checklist
                                 Box(
                                     contentAlignment = Alignment.Center,
                                     modifier = Modifier
-                                        .size(width = 32.dp, height = 38.dp)
+                                        .size(width = 34.dp, height = 38.dp)
                                         .clip(RoundedCornerShape(10.dp))
                                         .background(if (isCheckboxHighlighted) editorChromeAccent.copy(alpha = activeBgAlpha) else Color.Transparent)
                                         .clickable {
-                                            applyLineFormatToggle(toggleBullet = false, toggleCheckbox = true)
+                                            applyLineFormatToggle(toggleBullet = false, toggleCheckbox = true, toggleNumbered = false)
                                         }
                                 ) {
                                     Icon(
@@ -5145,7 +5444,8 @@ fun NoteEditorScreen(
                                 newText = newText,
                                 newSelection = effectiveSelection,
                                 isCheckboxModeActive = isCheckboxModeActive,
-                                isBulletModeActive = isBulletModeActive
+                                isBulletModeActive = isBulletModeActive,
+                                isNumberedModeActive = isNumberedModeActive
                             )
                             val normalizedText = normResult.text
                             val clampedSelection = normResult.selection
@@ -5164,7 +5464,9 @@ fun NoteEditorScreen(
                                     activeSizeMode = activeSizeMode,
                                     isBoldActive = isBoldActive,
                                     isItalicActive = isItalicActive,
-                                    activeHighlight = activeHighlight?.id
+                                    activeHighlight = activeHighlight?.id,
+                                    isUnderlineActive = isUnderlineActive,
+                                    isStrikethroughActive = isStrikethroughActive
                                 )
                                 val updatedAlignments = applyTextEditToLineAlignments(
                                     oldText = oldText,
@@ -5179,11 +5481,13 @@ fun NoteEditorScreen(
                                 if (normResult.didRemovePrefix) {
                                     isCheckboxModeActive = normResult.removedLineHasCheckbox
                                     isBulletModeActive = normResult.removedLineHasBullet
+                                    isNumberedModeActive = normResult.removedLineHasNumbered
                                 } else if (normalizedText.length < oldText.length) {
                                     val postLineStart = findLineStart(normalizedText, clampedSelection.start)
                                     val postParsed = getParsedLineAt(normalizedText, postLineStart)
                                     isCheckboxModeActive = postParsed.hasCheckbox
                                     isBulletModeActive = postParsed.hasBullet
+                                    isNumberedModeActive = postParsed.hasNumbered
                                 }
                                 markNoteDirty()
                                 lastSyncedLineStart = findLineStart(normalizedText, clampedSelection.start)
@@ -5194,6 +5498,7 @@ fun NoteEditorScreen(
                                     val movedLineParsed = getParsedLineAt(normalizedText, newLineStart)
                                     isCheckboxModeActive = movedLineParsed.hasCheckbox
                                     isBulletModeActive = movedLineParsed.hasBullet
+                                    isNumberedModeActive = movedLineParsed.hasNumbered
                                     val movedLineIdx = getLineIndexAtOffset(normalizedText, clampedSelection.start)
                                     activeTextAlign = lineAlignments[movedLineIdx] ?: if (normalizedText.isEmpty()) activeTextAlign else NoteTextAlign.LEFT
                                 }
@@ -5275,6 +5580,9 @@ fun NoteEditorScreen(
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 360.dp)
                             .focusRequester(bodyFocusRequester)
+                            .onFocusChanged { focusState ->
+                                isBodyTextFocused = focusState.isFocused
+                            }
                             .checkboxPrefixTapDetector(
                                 enabled = !isReadOnly,
                                 hitWidthPx = checkboxHitWidthPx,
@@ -5399,7 +5707,9 @@ fun NoteEditorScreen(
                                 activeSizeMode = activeSizeMode,
                                 isBoldActive = isBoldActive,
                                 isItalicActive = isItalicActive,
-                                activeHighlight = activeHighlight?.id
+                                activeHighlight = activeHighlight?.id,
+                                isUnderlineActive = isUnderlineActive,
+                                isStrikethroughActive = isStrikethroughActive
                             )
                             val updatedAlignments = applyTextEditToLineAlignments(
                                 oldText = oldFull,
@@ -5511,7 +5821,8 @@ fun NoteEditorScreen(
                                         newText = newSegVal.text,
                                         newSelection = effectiveSegSelection,
                                         isCheckboxModeActive = isCheckboxModeActive,
-                                        isBulletModeActive = isBulletModeActive
+                                        isBulletModeActive = isBulletModeActive,
+                                        isNumberedModeActive = isNumberedModeActive
                                     )
                                     val normSeg = normSegResult.text
                                     val clampedSegSel = normSegResult.selection
@@ -5522,6 +5833,7 @@ fun NoteEditorScreen(
                                             val movedLineParsed = getParsedLineAt(normSeg, findLineStart(normSeg, clampedSegSel.start))
                                             isCheckboxModeActive = movedLineParsed.hasCheckbox
                                             isBulletModeActive = movedLineParsed.hasBullet
+                                            isNumberedModeActive = movedLineParsed.hasNumbered
                                             val movedGlobalLine = segBaseLineIndex + getLineIndexAtOffset(normSeg, clampedSegSel.start)
                                             activeTextAlign = lineAlignments[movedGlobalLine] ?: NoteTextAlign.LEFT
                                         }
@@ -5542,11 +5854,13 @@ fun NoteEditorScreen(
                                         if (normSegResult.didRemovePrefix) {
                                             isCheckboxModeActive = normSegResult.removedLineHasCheckbox
                                             isBulletModeActive = normSegResult.removedLineHasBullet
+                                            isNumberedModeActive = normSegResult.removedLineHasNumbered
                                         } else if (normSeg.length < oldSegText.length) {
                                             val postLineStart = findLineStart(normSeg, clampedSegSel.start)
                                             val postParsed = getParsedLineAt(normSeg, postLineStart)
                                             isCheckboxModeActive = postParsed.hasCheckbox
                                             isBulletModeActive = postParsed.hasBullet
+                                            isNumberedModeActive = postParsed.hasNumbered
                                         }
                                         segFieldValue = if (normSeg == newSegVal.text && clampedSegSel == newSegVal.selection) {
                                             newSegVal
@@ -5572,7 +5886,10 @@ fun NoteEditorScreen(
                                 },
                                 readOnly = isReadOnly,
                                 singleLine = false,
-                                onTextLayout = { segLayoutResult = it },
+                                onTextLayout = {
+                                    segLayoutResult = it
+                                    segLayoutResults[segIdx] = it
+                                },
                                 visualTransformation = segVisualTransformation,
                                 keyboardOptions = KeyboardOptions(
                                     capitalization = KeyboardCapitalization.Sentences,
@@ -5636,6 +5953,7 @@ fun NoteEditorScreen(
                                     }
                                     .onFocusChanged { focusState ->
                                         if (focusState.isFocused) {
+                                            isBodyTextFocused = true
                                             activeSegIndex = segIdx
                                             val localCursor = segFieldValue.selection.start.coerceIn(0, segFieldValue.text.length)
                                             val localLineStart = findLineStart(segFieldValue.text, localCursor)
@@ -5643,6 +5961,7 @@ fun NoteEditorScreen(
                                             val parsed = getParsedLineAt(segFieldValue.text, localLineStart)
                                             isCheckboxModeActive = parsed.hasCheckbox
                                             isBulletModeActive = parsed.hasBullet
+                                            isNumberedModeActive = parsed.hasNumbered
                                             val globalLineIdx = segBaseLineIndex + getLineIndexAtOffset(segFieldValue.text, localCursor)
                                             activeTextAlign = lineAlignments[globalLineIdx] ?: NoteTextAlign.LEFT
                                             val globalStart = (segStartOffset + localCursor)
@@ -5652,7 +5971,12 @@ fun NoteEditorScreen(
                                             if (bodyValue.selection.start != globalStart || bodyValue.selection.end != globalEnd) {
                                                 bodyValue = bodyValue.copy(selection = TextRange(globalStart, globalEnd))
                                             }
+                                        } else if (activeSegIndex == segIdx) {
+                                            isBodyTextFocused = false
                                         }
+                                    }
+                                    .onGloballyPositioned { coords ->
+                                        segTopOffsetsInBodyPx[segIdx] = coords.positionInParent().y
                                     }
                                     .checkboxPrefixTapDetector(
                                         enabled = !isReadOnly,

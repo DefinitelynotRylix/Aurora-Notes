@@ -12,7 +12,7 @@ Open a dedicated paper canvas from the editor's **Paintbrush** button on any pho
 
 - **Finger & Stylus Ink**: Write naturally with a finger or stylus (with automatic palm rejection and pure ink preservation without OCR text conversion).
 - **Smooth Curves & Pinch-to-Zoom**: 60+ FPS Catmull-Rom strokes, View/Pan mode with pinch-to-zoom, and transparent floating toolbars for maximum canvas space.
-- **Instant Save & Area Eraser**: Strokes save immediately on touch down, with a 3-size circular stroke-splitting eraser, full Undo/Redo, custom ink colors/widths, and **Blank**, **Ruled**, or **Grid** paper.
+- **Instant Save, Brushes & Area Eraser**: Strokes save immediately on touch down, with 5 distinct brushes (Pen, square-capped Marker, seamless Highlighter, textured graphite Pencil, and Calligraphy), a single row of 6 basic ink colors plus a custom color picker, a 3-size circular stroke-splitting eraser, full Undo/Redo, and **Blank**, **Ruled**, or **Grid** paper.
 - **`.png` Export**: Share or save handwritten pages as `.png` images via the Android share sheet or File Picker.
 
 ---
@@ -30,17 +30,17 @@ Open a dedicated paper canvas from the editor's **Paintbrush** button on any pho
 Keep sensitive notes in an isolated, hardware-encrypted private vault:
 
 - **Native Pull-Down Lock Trigger**: Hide single or selected notes from the Notes menu, then pull down at the top of Notes until the circular lock emblem appears and release to unlock directly via your **native Android lockscreen** (**Biometric or System PIN/Pattern/Password** via `BiometricPrompt` with `BIOMETRIC_STRONG | BIOMETRIC_WEAK | DEVICE_CREDENTIAL`).
-- **Screenshot & Screen Recording Prevention**: Automatically enables `WindowManager.LayoutParams.FLAG_SECURE` whenever Hidden Space or any hidden note is open so screenshots and screen recordings stay blocked silently.
-- **Minimal, Focused Workspace**: Contains only search, Grid/Column view switching, isolated tags, and both **Regular Note** and **Handwritten Note** creation buttons—with no extra header labels, Lock button, Archive, Trash, or Settings inside the vault. Navigate back to return to regular Notes, or restore notes anytime before archiving or deleting them.
+- **Screenshot & Screen Recording Prevention**: Automatically enables `WindowManager.LayoutParams.FLAG_SECURE` on the lock screen, inside Hidden Space, and on any open hidden note so screenshots and screen recordings stay blocked silently.
+- **Minimal, Focused Workspace**: Contains only search, frosted Grid/Column view switching, isolated tags, and frosted **Regular Note** and **Handwritten Note** creation buttons—with auto-locking on background return and no extra header labels, Lock button, Archive, Trash, or Settings inside the vault. Navigate back to return to regular Notes, or restore notes anytime before archiving or deleting them.
 
 ---
 
 ## Key Features
 
-- **Hardware-Backed Privacy & Hidden Space**: Local Room storage and mirrored private attachments stay encrypted on-device, complemented by optional Biometric / System PIN app lock, **Hidden Space**, a collapsible **Manage Data** danger zone guarding **Erase Everything**, and automatic cleanup of orphaned or temp files.
+- **Hardware-Backed Privacy & Hidden Space**: Local Room storage and mirrored private attachments stay encrypted on-device with OS cloud backup and device transfer disabled, complemented by optional Biometric / System PIN app lock (auto-locking after returning from background), **Hidden Space**, hardened link/backup/updater validation, a collapsible **Manage Data** danger zone guarding **Erase Everything**, and automatic cleanup of orphaned or temp files.
 - **Full Backup & Restore**: Export and import complete local backups (notes, tags, and handwriting ink) via Storage Access Framework as plain JSON or encrypted files using **generated-only passphrases**—save the generated passphrase `.txt` file first to unlock encrypted export, with **Merge** or **Replace all** restore modes.
-- **Adaptive Jetpack Compose UI**: Material 3 interface across phones and tablets (Light, Dark, and System themes) featuring swipe navigation between **Notes → Archive → Trash → Settings**, a smooth moving glow effect across the navigation pill, instant Masonry/Column view switching, pinning, pastel card colors, and custom tags.
-- **Sort, Quick Undo & Rich Editor**: Rollable **Sort menu** (manual order, last updated, date created, title A–Z, or card color), an **Undo snackbar** after archiving or trashing notes, auto-save, word-aware Undo/Redo, body-only word/letter counter, clickable links, H1/H2 headings, bold/italic, text alignment, inline highlights, bullets, checklists, and inline images.
+- **Adaptive Jetpack Compose UI**: Material 3 interface across phones and tablets (Light, Dark, and System themes) featuring swipe navigation between **Notes → Archive → Trash → Settings**, a smooth moving glow effect across the navigation pill, frosted glass view/sort dropdowns and Hidden Space creation controls, instant Masonry/Column view switching, pinning, pastel card colors, and custom tags.
+- **Sort, Quick Undo & Rich Editor**: Rollable **Sort menu** (manual order, last updated, date created, title A–Z, or card color), an **Undo snackbar** after archiving or trashing notes, auto-save, automatic scroll-while-typing above the editing toolbar and keyboard, word-aware Undo/Redo, body-only word/letter counter, clickable links, H1/H2 headings, bold/italic/underline/strikethrough, text alignment, inline highlights, bullets, auto-continuing numbered lists, checklists, and inline images in a horizontally scrollable single-row toolbar.
 - **Archive, Trash & Export**: Read-only Archive and Trash viewers with automatic unused-tag cleanup, one-tap restore or permanent delete, `.md` file opening, and `.md`, `.txt`, and color-matched `.png` exports.
 
 ---

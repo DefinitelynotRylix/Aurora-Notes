@@ -34,31 +34,31 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({
   const highlights = [
     {
       icon: <Type className="w-5 h-5 text-[#5925DC] dark:text-[#C296FD]" />,
-      title: 'Calm Formatting Toolbar & Editor Menu',
+      title: 'Rich Formatting Toolbar & Auto-Scrolling Editor',
       badge: 'EDITOR',
       description:
-        'The bottom formatting bar is now a borderless single-row toolbar with matching Highlight and Alignment popovers, soft active states, and even touch spacing that fits 360px phone screens without horizontal scrolling. The editor options menu and Title & Tags dialog were also refreshed.',
+        'Added Underline, Strikethrough, and auto-continuing Numbered Lists (1., 2., 3.) to the single-row formatting toolbar with gentle horizontal scrolling on compact screens, solid Highlight and Alignment popovers, refreshed Title & Tags dialog, and automatic scroll-while-typing so your cursor stays above the toolbar and keyboard.',
     },
     {
       icon: <Brush className="w-5 h-5 text-[#5925DC] dark:text-[#C296FD]" />,
-      title: 'Dynamic Handwriting Stroke Thickness',
+      title: 'Distinct Brushes & Single-Row Ink Palette',
       badge: 'INK',
       description:
-        'Handwriting strokes now respond dynamically to touch pressure and drawing velocity on both Web and Android, tapering naturally on fast sweeps and laying down fuller ink with firmer pressure.',
+        'Reworked handwriting brushes so each stands apart: bold square-capped Marker, seamless translucent Highlighter without dark seams, textured graphite Pencil, and gap-free Calligraphy with updated previews—plus a streamlined single row of 6 basic colors above the custom color picker.',
     },
     {
       icon: <Share2 className="w-5 h-5 text-[#5925DC] dark:text-[#C296FD]" />,
-      title: 'Redesigned Share, Export & Reminder Dialogs',
-      badge: 'DIALOGS',
+      title: 'Frosted Controls & Redesigned Dialogs',
+      badge: 'UI',
       description:
-        'Share or export notes with a cleaner Markdown and PNG preview flow, and schedule reminders in a calm, single-elevation picker tuned for both light and dark themes.',
+        'Frosted glass styling now covers view/sort dropdowns and Hidden Space create-note buttons while keeping calm matte note cards, alongside cleaner Share/Export and Reminder picker dialogs.',
     },
     {
       icon: <Sparkles className="w-5 h-5 text-[#5925DC] dark:text-[#C296FD]" />,
-      title: 'Bug Fixes, Security Hardening & Verification',
-      badge: 'FIXES',
+      title: 'Security Hardening & Verification',
+      badge: 'SECURITY',
       description:
-        'Slimmer 36dp Quick Note widget, modernized Trash, smooth pill-swipe tracking, fixed archived Delete clipping, and haptics across Settings. Security updates patch Vite to 8.3.8, sanitize loaded note HTML, and add SHA-256 + GPG release verification.',
+        'Disabled OS cloud backups for private data, added background auto-lock for App Lock and Hidden Space, extended lock-screen capture protection, hardened links, backups, storage paths, and updater downloads, and kept SHA-256 + GPG release verification.',
     },
   ];
 

@@ -268,20 +268,10 @@ jobs:
                 "Automated signed release build (#${{ github.run_number }}) of **Aurora Notes.apk** (${VERSION_TAG})." \
                 '' \
                 '### What'\''s New' \
-                '- **Calm Formatting Toolbar & Editor Menu**: Redesigned the bottom formatting toolbar into a borderless single-row bar with matching Highlight and Alignment popovers, soft tonal active states, and even touch spacing sized for narrow phone screens with zero horizontal scrolling. Refreshed the editor options menu and Title & Tags dialog.' \
-                '- **Dynamic Handwriting Stroke Thickness**: Added pressure- and velocity-sensitive stroke width scaling in the handwriting canvas on both Web and Android so fast strokes taper naturally and firmer presses lay down fuller ink.' \
-                '- **Redesigned Share, Export & Reminder Dialogs**: Reworked the Share/Export sheet with cleaner Markdown and PNG previews and updated the Reminder picker to a calm single-elevation design tuned for light and dark themes.' \
-                '- **Slimmer Quick Note Widget**: Reduced the Android Quick Note home-screen widget to a sleek 36dp pill with tighter padding and proportional icon buttons.' \
-                '' \
-                '### Bug Fixes' \
-                '- **Toolbar 360px Fit**: Tightened mobile formatting toolbar button widths so all 10 controls (including handwriting mode) fit on a single row with zero horizontal overflow or clipping.' \
-                '- **Smooth Navigation Pill Swipe**: Removed lag when holding and swiping across the bottom navigation pill so it follows your finger responsively.' \
-                '- **Archived Note Delete Clipping & Trash Menu**: Fixed the clipped Delete button on archived notes and reworked the Trash menu layout.' \
-                '- **Settings Haptics & Reminder Build Fix**: Applied consistent haptic feedback across every Settings button when enabled and restored the missing background import in Android ReminderPickerDialog.' \
-                '' \
-                '### Security Fixes' \
-                '- **Vite Dependency Patch**: Upgraded Vite to `8.3.8`, clearing the flagged dev-server security advisory (zero advisories across 89 packages).' \
-                '- **Note HTML Sanitization**: Added automatic HTML cleanup before loading stored or imported notes into the editor, stripping executable tags, inline event handlers, SVG data URIs, and unsafe URL schemes while preserving checklists, formatting, links, and raster images.' \
+                '- **Rich Editor & Auto-Scroll**: Added Underline, Strikethrough, and auto-continuing Numbered Lists (`1.`, `2.`, `3.`) to the horizontally scrollable single-row toolbar, with solid Highlight/Alignment popovers and automatic scroll-while-typing.' \
+                '- **Distinct Brushes & 6-Color Palette**: Reworked Marker (square-capped), Highlighter (seamless wash), Pencil (textured graphite), and Calligraphy (gap-free nib) with updated previews, plus a single row of 6 basic colors above the custom picker.' \
+                '- **Frosted Controls & Hidden Space**: Applied frosted glass to view/sort dropdowns and Hidden Space create buttons while keeping matte note cards.' \
+                '- **Security**: Disabled OS cloud backups, added background auto-lock for App Lock and Hidden Space, extended lock-screen capture protection, and hardened links, backups, storage paths, and updater downloads.' \
                 '' \
                 '### Verify This Release' \
                 '```bash' \

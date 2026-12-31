@@ -16,10 +16,13 @@ import {
   Folder,
   Bold,
   Italic,
+  Underline,
+  Strikethrough,
   AlignLeft,
   AlignCenter,
   AlignRight,
   List,
+  ListOrdered,
   ArrowLeft,
   Share2,
   ArchiveRestore,
@@ -287,6 +290,8 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
   const [textSizeMode, setTextSizeMode] = useState<'small' | 'medium' | 'large'>('small');
   const [isBoldActive, setIsBoldActive] = useState(false);
   const [isItalicActive, setIsItalicActive] = useState(false);
+  const [isUnderlineActive, setIsUnderlineActive] = useState(false);
+  const [isStrikethroughActive, setIsStrikethroughActive] = useState(false);
   const [textAlignMode, setTextAlignMode] = useState<NoteTextAlign>('left');
   const textAlignModeRef = useRef<NoteTextAlign>('left');
   textAlignModeRef.current = textAlignMode;
@@ -336,9 +341,10 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
     return () => document.removeEventListener('pointerdown', handleOutside);
   }, [showHighlightPopover, showAlignPopover, showMoreMenu]);
 
-  // Explicit active/inactive toggle states for Checkbox and Bullet List
+  // Explicit active/inactive toggle states for Checkbox, Bullet List, and Numbered List
   const [isCurrentLineChecklist, setIsCurrentLineChecklist] = useState(false);
   const [isBulletModeActive, setIsBulletModeActive] = useState(false);
+  const [isNumberedModeActive, setIsNumberedModeActive] = useState(false);
 
   const hasInitialInk = Boolean(
     note.noteType === 'HANDWRITING' ||
@@ -878,20 +884,42 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
   // Ref for Rich ContentEditable Editor & Scroll Container
   const editorRef = useRef<HTMLDivElement | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const toolbarRef = useRef<HTMLDivElement | null>(null);
   const hasSavedRef = useRef(false);
 
   /**
    * Ensures the active caret stays well above the bottom formatting bar / keyboard
-   * by scrolling the outer container down before the cursor reaches the bottom edge.
+   * by scrolling the outer container immediately whenever typing wraps to a new row,
+   * Enter creates a new line, or the virtual keyboard shrinks the visible viewport.
    */
-  const ensureCaretVisible = () => {
+  const ensureCaretVisible = useCallback(() => {
     const container = scrollContainerRef.current;
-    if (!container) return;
+    const editorEl = editorRef.current;
+    if (!container || !editorEl) return;
+    if (document.activeElement && !editorEl.contains(document.activeElement)) return;
+
     const selection = window.getSelection();
     if (!selection || selection.rangeCount === 0) return;
 
     const range = selection.getRangeAt(0);
-    let rect = range.getBoundingClientRect();
+    if (!editorEl.contains(range.startContainer)) return;
+
+    const clientRects = range.getClientRects();
+    let rect: DOMRect | null = null;
+    for (let i = clientRects.length - 1; i >= 0; i--) {
+      const candidate = clientRects[i];
+      if (candidate && (candidate.top !== 0 || candidate.bottom !== 0 || candidate.height > 0)) {
+        rect = candidate;
+        break;
+      }
+    }
+
+    if (!rect || (rect.top === 0 && rect.bottom === 0)) {
+      const fallbackRangeRect = range.getBoundingClientRect();
+      if (fallbackRangeRect && (fallbackRangeRect.top !== 0 || fallbackRangeRect.bottom !== 0)) {
+        rect = fallbackRangeRect;
+      }
+    }
 
     if (!rect || (rect.top === 0 && rect.bottom === 0)) {
       const node = range.startContainer;
@@ -899,24 +927,59 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
         node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement
       ) as HTMLElement | null;
       if (el) {
-        rect = el.getBoundingClientRect();
+        const elRect = el.getBoundingClientRect();
+        if (elRect.top !== 0 || elRect.bottom !== 0) {
+          rect = elRect;
+        }
       }
     }
 
     if (!rect || (rect.top === 0 && rect.bottom === 0)) return;
 
     const containerRect = container.getBoundingClientRect();
-    const bottomClearance = 104;
-    const topClearance = 36;
+    const vv = window.visualViewport;
+    const toolbarHeight = toolbarRef.current?.getBoundingClientRect().height ?? 52;
+    const vvVisibleBottom = vv ? vv.offsetTop + vv.height - toolbarHeight : containerRect.bottom;
+    const effectiveBottom = Math.min(containerRect.bottom, vvVisibleBottom);
+    const effectiveTop = vv ? Math.max(containerRect.top, vv.offsetTop) : containerRect.top;
+    const effectiveHeight = Math.max(80, effectiveBottom - effectiveTop);
 
-    if (rect.bottom > containerRect.bottom - bottomClearance) {
-      const delta = rect.bottom - (containerRect.bottom - bottomClearance);
-      container.scrollTop += delta;
-    } else if (rect.top < containerRect.top + topClearance) {
-      const delta = containerRect.top + topClearance - rect.top;
-      container.scrollTop -= delta;
+    const lineHeight = Math.max(22, rect.height || 24);
+    const bottomClearance = Math.min(Math.max(56, lineHeight * 2.0), effectiveHeight * 0.35);
+    const topClearance = 32;
+
+    if (rect.bottom > effectiveBottom - bottomClearance) {
+      const delta = rect.bottom - (effectiveBottom - bottomClearance);
+      container.scrollTo({
+        top: Math.max(0, container.scrollTop + delta),
+        behavior: 'auto',
+      });
+    } else if (rect.top < effectiveTop + topClearance) {
+      const delta = effectiveTop + topClearance - rect.top;
+      container.scrollTo({
+        top: Math.max(0, container.scrollTop - delta),
+        behavior: 'auto',
+      });
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    if (isReadOnly || isHandwritingMode) return;
+    const vv = window.visualViewport;
+    if (!vv) return;
+    let rafId = 0;
+    const handleViewportChange = () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(ensureCaretVisible);
+    };
+    vv.addEventListener('resize', handleViewportChange);
+    vv.addEventListener('scroll', handleViewportChange);
+    return () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      vv.removeEventListener('resize', handleViewportChange);
+      vv.removeEventListener('scroll', handleViewportChange);
+    };
+  }, [isReadOnly, isHandwritingMode, ensureCaretVisible]);
 
   const setCheckboxVisualAndDomState = useCallback(
     (
@@ -1137,8 +1200,13 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
             const hasBul =
               fallbackLine.getAttribute('data-bullet') === 'true' ||
               Boolean(fallbackLine.querySelector('.aurora-line-bullet'));
+            const hasNum =
+              !hasBul &&
+              (fallbackLine.getAttribute('data-numbered') === 'true' ||
+                Boolean(fallbackLine.querySelector('.aurora-line-number')));
             setIsCurrentLineChecklist(hasCb);
             setIsBulletModeActive(hasBul);
+            setIsNumberedModeActive(hasNum);
           }
         }
       }
@@ -1561,7 +1629,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
         const line = checkbox.closest('.aurora-checklist-line') || checkbox.parentElement;
         if (line) {
           const clone = line.cloneNode(true) as HTMLElement;
-          clone.querySelectorAll('input[type="checkbox"], .aurora-line-bullet').forEach((c) => c.remove());
+          clone.querySelectorAll('input[type="checkbox"], .aurora-line-bullet, .aurora-line-number').forEach((c) => c.remove());
           const text = (clone.textContent || '').replace(/\u200B/g, '').trim();
           if (text) {
             extractedChecklist.push({
@@ -1825,18 +1893,39 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
     large: '1.65rem',
   };
 
+  const buildTextDecoration = (underline: boolean, strikethrough: boolean): string => {
+    if (underline && strikethrough) return 'underline line-through';
+    if (underline) return 'underline';
+    if (strikethrough) return 'line-through';
+    return 'none';
+  };
+
+  const getSpanTextDecorationFlags = (
+    el: HTMLElement | null
+  ): { underline: boolean; strikethrough: boolean } => {
+    if (!el) return { underline: false, strikethrough: false };
+    const td = (el.style.textDecoration || el.style.textDecorationLine || '').toLowerCase();
+    return {
+      underline: td.includes('underline') || el.tagName === 'U',
+      strikethrough: td.includes('line-through') || el.tagName === 'S' || el.tagName === 'STRIKE',
+    };
+  };
+
   const createActiveStyleSpan = (
     bold: boolean,
     italic: boolean,
     sizeMode: 'small' | 'medium' | 'large',
     initialText: string = '\u200B',
-    highlight: NoteHighlightColor | null = activeHighlightColor
+    highlight: NoteHighlightColor | null = activeHighlightColor,
+    underline: boolean = isUnderlineActive,
+    strikethrough: boolean = isStrikethroughActive
   ): HTMLSpanElement => {
     const span = document.createElement('span');
     span.setAttribute('data-aurora-style', 'true');
     span.style.fontSize = sizePxMap[sizeMode];
     span.style.fontWeight = bold ? '700' : '400';
     span.style.fontStyle = italic ? 'italic' : 'normal';
+    span.style.textDecoration = buildTextDecoration(underline, strikethrough);
     span.style.lineHeight = '1.35';
     if (highlight) {
       span.setAttribute('data-highlight', highlight);
@@ -1897,7 +1986,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
       temp.appendChild(source.cloneNode(true));
     }
 
-    temp.querySelectorAll('input[type="checkbox"], .aurora-line-bullet').forEach((el) => el.remove());
+    temp.querySelectorAll('input[type="checkbox"], .aurora-line-bullet, .aurora-line-number').forEach((el) => el.remove());
 
     const unwrapBlocks = (container: HTMLElement) => {
       const blocks = container.querySelectorAll('ul, ol, li, div, p');
@@ -1968,6 +2057,8 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
     hasCheckbox: boolean;
     checked?: boolean;
     hasBullet: boolean;
+    hasNumbered?: boolean;
+    lineNumber?: number;
     textAlign?: NoteTextAlign;
   }): HTMLDivElement => {
     const {
@@ -1975,32 +2066,51 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
       hasCheckbox,
       checked = false,
       hasBullet,
+      hasNumbered = false,
+      lineNumber = 1,
       textAlign = textAlignModeRef.current,
     } = options;
+    const effectiveNumbered = Boolean(hasNumbered && !hasBullet);
+    const safeNumber = Math.max(1, Math.min(9999, Math.floor(lineNumber || 1)));
     const hasActiveInlineStyle =
-      isBoldActive || isItalicActive || textSizeMode !== 'small' || activeHighlightColor !== null;
+      isBoldActive ||
+      isItalicActive ||
+      isUnderlineActive ||
+      isStrikethroughActive ||
+      textSizeMode !== 'small' ||
+      activeHighlightColor !== null;
 
     const populateLineTextContainer = (container: HTMLElement, frag: DocumentFragment) => {
       const hasVisibleText = (frag.textContent || '').replace(/\u200B/g, '').trim().length > 0;
       const hasStyledSpan = Boolean(
         (frag as ParentNode).querySelector &&
-          (frag as ParentNode).querySelector('span[data-aurora-style="true"], b, strong, i, em')
+          (frag as ParentNode).querySelector(
+            'span[data-aurora-style="true"], b, strong, i, em, u, s, strike'
+          )
       );
 
       if (frag.childNodes.length > 0 && (hasVisibleText || hasStyledSpan)) {
         container.appendChild(frag);
       } else if (hasActiveInlineStyle) {
         container.appendChild(
-          createActiveStyleSpan(isBoldActive, isItalicActive, textSizeMode, '\u200B', activeHighlightColor)
+          createActiveStyleSpan(
+            isBoldActive,
+            isItalicActive,
+            textSizeMode,
+            '\u200B',
+            activeHighlightColor,
+            isUnderlineActive,
+            isStrikethroughActive
+          )
         );
-      } else if (hasCheckbox || hasBullet) {
+      } else if (hasCheckbox || hasBullet || effectiveNumbered) {
         container.textContent = '\u200B';
       } else {
         container.innerHTML = '<br>';
       }
     };
 
-    if (!hasCheckbox && !hasBullet) {
+    if (!hasCheckbox && !hasBullet && !effectiveNumbered) {
       const plainLine = document.createElement('div');
       plainLine.className = 'focus:outline-none min-h-[1.5em]';
       const frag = extractCleanInlineNodes(initialContent);
@@ -2014,6 +2124,12 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
       'aurora-checklist-line flex items-center gap-2 my-0.5 group';
     line.setAttribute('data-checklist', hasCheckbox ? 'true' : 'false');
     line.setAttribute('data-bullet', hasBullet ? 'true' : 'false');
+    line.setAttribute('data-numbered', effectiveNumbered ? 'true' : 'false');
+    if (effectiveNumbered) {
+      line.setAttribute('data-number', String(safeNumber));
+    } else {
+      line.removeAttribute('data-number');
+    }
 
     const textDiv = document.createElement('div');
     textDiv.className =
@@ -2043,6 +2159,13 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
       bulletSpan.setAttribute('contenteditable', 'false');
       bulletSpan.textContent = '•';
       line.appendChild(bulletSpan);
+    } else if (effectiveNumbered) {
+      const numberSpan = document.createElement('span');
+      numberSpan.className =
+        'aurora-line-number text-[#5925DC] dark:text-[#C296FD] font-semibold text-sm leading-none select-none shrink-0 tabular-nums';
+      numberSpan.setAttribute('contenteditable', 'false');
+      numberSpan.textContent = `${safeNumber}.`;
+      line.appendChild(numberSpan);
     }
 
     line.appendChild(textDiv);
@@ -2073,14 +2196,17 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
         parent.removeChild(listEl);
         return;
       }
-      items.forEach((li) => {
+      const isOrderedList = listEl.tagName === 'OL';
+      items.forEach((li, idx) => {
         const hasCb = Boolean(li.querySelector('input[type="checkbox"]'));
         const cbEl = li.querySelector('input[type="checkbox"]') as HTMLInputElement | null;
         const formatted = createFormattedLine({
           initialContent: li,
           hasCheckbox: hasCb,
           checked: Boolean(cbEl?.checked),
-          hasBullet: true,
+          hasBullet: !isOrderedList,
+          hasNumbered: isOrderedList,
+          lineNumber: idx + 1,
         });
         if (parent === root) {
           root.insertBefore(formatted, listEl);
@@ -2204,8 +2330,12 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
     hasCheckbox: boolean;
     checked: boolean;
     hasBullet: boolean;
+    hasNumbered: boolean;
+    lineNumber: number;
   } => {
-    if (!line) return { hasCheckbox: false, checked: false, hasBullet: false };
+    if (!line) {
+      return { hasCheckbox: false, checked: false, hasBullet: false, hasNumbered: false, lineNumber: 0 };
+    }
     const cb = line.querySelector('input[type="checkbox"]') as HTMLInputElement | null;
     const hasCheckbox =
       line.getAttribute('data-checklist') === 'true' || Boolean(cb);
@@ -2220,18 +2350,59 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
       Boolean(line.querySelector('.aurora-line-bullet')) ||
       line.tagName === 'LI' ||
       Boolean(line.querySelector('li'));
-    return { hasCheckbox, checked, hasBullet };
+    const numSpan = line.querySelector('.aurora-line-number') as HTMLElement | null;
+    const hasNumbered =
+      !hasBullet &&
+      (line.getAttribute('data-numbered') === 'true' || Boolean(numSpan));
+    const parsedFromAttr = parseInt(line.getAttribute('data-number') || '', 10);
+    const parsedFromText = parseInt((numSpan?.textContent || '').replace(/[^\d]/g, ''), 10);
+    const lineNumber = hasNumbered
+      ? Number.isFinite(parsedFromAttr) && parsedFromAttr > 0
+        ? parsedFromAttr
+        : Number.isFinite(parsedFromText) && parsedFromText > 0
+        ? parsedFromText
+        : 1
+      : 0;
+    return { hasCheckbox, checked, hasBullet, hasNumbered, lineNumber };
+  };
+
+  const computePreviousLineNumber = (line: HTMLElement | null): number => {
+    const prev = line?.previousElementSibling as HTMLElement | null;
+    if (!prev || prev.classList.contains('aurora-image-block')) return 0;
+    const prevFlags = getLineFormattingFlags(prev);
+    return prevFlags.hasNumbered ? prevFlags.lineNumber : 0;
+  };
+
+  const renumberFollowingNumberedLines = (startLine: HTMLElement | null) => {
+    if (!startLine) return;
+    const startFlags = getLineFormattingFlags(startLine);
+    if (!startFlags.hasNumbered) return;
+    let nextExpected = startFlags.lineNumber + 1;
+    let curr = startLine.nextElementSibling as HTMLElement | null;
+    while (curr && !curr.classList.contains('aurora-image-block')) {
+      const flags = getLineFormattingFlags(curr);
+      if (!flags.hasNumbered) break;
+      curr.setAttribute('data-number', String(nextExpected));
+      const numSpan = curr.querySelector('.aurora-line-number') as HTMLElement | null;
+      if (numSpan) {
+        numSpan.textContent = `${nextExpected}.`;
+      }
+      nextExpected += 1;
+      curr = curr.nextElementSibling as HTMLElement | null;
+    }
   };
 
   /**
    * Ensures there is a focused editable line container at the current selection and applies
-   * the active Bold, Italic, and H2/H1 style either to the selected range or at the caret.
+   * the active Bold, Italic, Underline, Strikethrough, and H2/H1 style either to the selected range or at the caret.
    */
   const applyInlineStyleAtCursorOrSelection = (
     nextBold: boolean,
     nextItalic: boolean,
     nextSizeMode: 'small' | 'medium' | 'large',
-    nextHighlight: NoteHighlightColor | null = activeHighlightColor
+    nextHighlight: NoteHighlightColor | null = activeHighlightColor,
+    nextUnderline: boolean = isUnderlineActive,
+    nextStrikethrough: boolean = isStrikethroughActive
   ) => {
     const root = editorRef.current;
     if (!root || isReadOnly) return;
@@ -2251,6 +2422,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
       const created = createFormattedLine({
         hasCheckbox: isCurrentLineChecklist,
         hasBullet: isBulletModeActive,
+        hasNumbered: isNumberedModeActive && !isBulletModeActive,
       });
       if (topLine && topLine.parentNode === root) {
         root.insertBefore(created, topLine.nextSibling);
@@ -2286,7 +2458,9 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
           nextItalic,
           nextSizeMode,
           selectedText,
-          nextHighlight
+          nextHighlight,
+          nextUnderline,
+          nextStrikethrough
         );
         range.insertNode(styledSpan);
         const newRange = document.createRange();
@@ -2314,6 +2488,10 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
         existingStyleSpan.style.fontSize = sizePxMap[nextSizeMode];
         existingStyleSpan.style.fontWeight = nextBold ? '700' : '400';
         existingStyleSpan.style.fontStyle = nextItalic ? 'italic' : 'normal';
+        existingStyleSpan.style.textDecoration = buildTextDecoration(
+          nextUnderline,
+          nextStrikethrough
+        );
         if (nextHighlight) {
           existingStyleSpan.setAttribute('data-highlight', nextHighlight);
         } else {
@@ -2350,7 +2528,9 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
         nextItalic,
         nextSizeMode,
         '\u200B',
-        nextHighlight
+        nextHighlight,
+        nextUnderline,
+        nextStrikethrough
       );
       const spanParent = existingStyleSpan.parentNode || editableTarget;
       spanParent.insertBefore(styledSpan, existingStyleSpan.nextSibling);
@@ -2386,7 +2566,9 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
       nextItalic,
       nextSizeMode,
       '\u200B',
-      nextHighlight
+      nextHighlight,
+      nextUnderline,
+      nextStrikethrough
     );
     range.collapse(false);
     range.insertNode(styledSpan);
@@ -2409,14 +2591,56 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
     if (isReadOnly) return;
     const nextBold = !isBoldActive;
     setIsBoldActive(nextBold);
-    applyInlineStyleAtCursorOrSelection(nextBold, isItalicActive, textSizeMode);
+    applyInlineStyleAtCursorOrSelection(
+      nextBold,
+      isItalicActive,
+      textSizeMode,
+      activeHighlightColor,
+      isUnderlineActive,
+      isStrikethroughActive
+    );
   };
 
   const handleItalicClick = () => {
     if (isReadOnly) return;
     const nextItalic = !isItalicActive;
     setIsItalicActive(nextItalic);
-    applyInlineStyleAtCursorOrSelection(isBoldActive, nextItalic, textSizeMode);
+    applyInlineStyleAtCursorOrSelection(
+      isBoldActive,
+      nextItalic,
+      textSizeMode,
+      activeHighlightColor,
+      isUnderlineActive,
+      isStrikethroughActive
+    );
+  };
+
+  const handleUnderlineClick = () => {
+    if (isReadOnly) return;
+    const nextUnderline = !isUnderlineActive;
+    setIsUnderlineActive(nextUnderline);
+    applyInlineStyleAtCursorOrSelection(
+      isBoldActive,
+      isItalicActive,
+      textSizeMode,
+      activeHighlightColor,
+      nextUnderline,
+      isStrikethroughActive
+    );
+  };
+
+  const handleStrikethroughClick = () => {
+    if (isReadOnly) return;
+    const nextStrikethrough = !isStrikethroughActive;
+    setIsStrikethroughActive(nextStrikethrough);
+    applyInlineStyleAtCursorOrSelection(
+      isBoldActive,
+      isItalicActive,
+      textSizeMode,
+      activeHighlightColor,
+      isUnderlineActive,
+      nextStrikethrough
+    );
   };
 
   const handleSelectSize = (clickedMode: 'small' | 'medium' | 'large') => {
@@ -2426,14 +2650,28 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
       clickedMode !== 'small' && textSizeMode === clickedMode ? 'small' : clickedMode;
 
     setTextSizeMode(nextMode);
-    applyInlineStyleAtCursorOrSelection(isBoldActive, isItalicActive, nextMode);
+    applyInlineStyleAtCursorOrSelection(
+      isBoldActive,
+      isItalicActive,
+      nextMode,
+      activeHighlightColor,
+      isUnderlineActive,
+      isStrikethroughActive
+    );
   };
 
   const handleSelectHighlight = (color: NoteHighlightColor | null) => {
     if (isReadOnly) return;
     setActiveHighlightColor(color);
     setShowHighlightPopover(false);
-    applyInlineStyleAtCursorOrSelection(isBoldActive, isItalicActive, textSizeMode, color);
+    applyInlineStyleAtCursorOrSelection(
+      isBoldActive,
+      isItalicActive,
+      textSizeMode,
+      color,
+      isUnderlineActive,
+      isStrikethroughActive
+    );
   };
 
   const handleSelectCardColor = (nextColor: NoteCardColor) => {
@@ -2540,18 +2778,19 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
       if (!line || line.classList.contains('aurora-image-block')) return;
       lastActiveLineRef.current = line;
 
-      const { hasCheckbox, hasBullet } = getLineFormattingFlags(line);
+      const { hasCheckbox, hasBullet, hasNumbered } = getLineFormattingFlags(line);
       if (syncToolbarButtonsOnLineMove) {
         setIsCurrentLineChecklist(hasCheckbox);
         setIsBulletModeActive(hasBullet);
+        setIsNumberedModeActive(hasNumbered);
         const nextLineAlign = getLineAlignment(line);
         setTextAlignMode(nextLineAlign);
         textAlignModeRef.current = nextLineAlign;
       }
 
       // Enforce the -1 rule: if the caret landed on the line container before .aurora-checklist-text,
-      // move it inside .aurora-checklist-text so typing behind bullet/checkbox is blocked.
-      if (line && (hasCheckbox || hasBullet) && range.collapsed) {
+      // move it inside .aurora-checklist-text so typing behind bullet/number/checkbox is blocked.
+      if (line && (hasCheckbox || hasBullet || hasNumbered) && range.collapsed) {
         const textDiv = line.querySelector('.aurora-checklist-text') as HTMLElement | null;
         if (textDiv && !textDiv.contains(range.startContainer)) {
           placeCaretInEditableTarget(textDiv, true);
@@ -2570,20 +2809,31 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
     line: HTMLElement,
     nextHasCheckbox: boolean,
     nextHasBullet: boolean,
-    placeCaretAtStart: boolean = false
+    placeCaretAtStart: boolean = false,
+    nextHasNumbered: boolean = false,
+    nextLineNumber?: number
   ): HTMLDivElement => {
     const { checked } = getLineFormattingFlags(line);
     const currentAlign = getLineAlignment(line);
+    const effectiveNumbered = Boolean(nextHasNumbered && !nextHasBullet);
+    const resolvedNumber = effectiveNumbered
+      ? nextLineNumber || computePreviousLineNumber(line) + 1
+      : 1;
     const sourceContent = (line.querySelector('.aurora-checklist-text') || line) as HTMLElement;
     const replacement = createFormattedLine({
       initialContent: sourceContent,
       hasCheckbox: nextHasCheckbox,
       checked: nextHasCheckbox ? checked : false,
       hasBullet: nextHasBullet,
+      hasNumbered: effectiveNumbered,
+      lineNumber: resolvedNumber,
       textAlign: currentAlign,
     });
 
     line.parentNode?.replaceChild(replacement, line);
+    if (effectiveNumbered) {
+      renumberFollowingNumberedLines(replacement);
+    }
     if (editorRef.current && editorRef.current.childNodes.length > 0) {
       editorRef.current.style.textAlign = '';
     }
@@ -2597,6 +2847,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
 
     setIsCurrentLineChecklist(nextHasCheckbox);
     setIsBulletModeActive(nextHasBullet);
+    setIsNumberedModeActive(effectiveNumbered);
     markNoteDirty();
     syncBodyTextSnapshot();
     if (editorRef.current) {
@@ -2714,7 +2965,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
 
   /**
    * Toggles Bullet List active/inactive state on the current line(s).
-   * Coexists cleanly with Checkbox on the same line and stays active across Enter presses until disabled.
+   * Coexists cleanly with Checkbox on the same line and is mutually exclusive with Numbered List.
    */
   const handleOutlineClick = () => {
     if (isReadOnly) return;
@@ -2726,13 +2977,42 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
 
     targetLines.forEach((line) => {
       const flags = getLineFormattingFlags(line);
-      updateLineFormatting(line, flags.hasCheckbox, nextBulletState, false);
+      updateLineFormatting(line, flags.hasCheckbox, nextBulletState, false, false);
+    });
+  };
+
+  /**
+   * Toggles Numbered List active/inactive state on the current line(s).
+   * Auto-continues 1., 2., 3. on Enter, coexists cleanly with Checkbox, and is mutually exclusive with Bullet List.
+   */
+  const handleNumberedClick = () => {
+    if (isReadOnly) return;
+    const targetLines = getTargetLinesForToolbarAction();
+    if (targetLines.length === 0) return;
+
+    const firstFlags = getLineFormattingFlags(targetLines[0]);
+    const nextNumberedState = !(isNumberedModeActive || firstFlags.hasNumbered);
+    let nextNumber = computePreviousLineNumber(targetLines[0]) + 1;
+
+    targetLines.forEach((line) => {
+      const flags = getLineFormattingFlags(line);
+      updateLineFormatting(
+        line,
+        flags.hasCheckbox,
+        false,
+        false,
+        nextNumberedState,
+        nextNumberedState ? nextNumber : undefined
+      );
+      if (nextNumberedState) {
+        nextNumber += 1;
+      }
     });
   };
 
   /**
    * Toggles Checkbox active/inactive state on the current line(s).
-   * Works even when a Bullet List is on the same line (disables the checkbox while keeping the bullet).
+   * Works even when a Bullet or Numbered List is on the same line (keeps the list prefix).
    */
   const handleChecklistClick = () => {
     if (isReadOnly) return;
@@ -2744,7 +3024,14 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
 
     targetLines.forEach((line) => {
       const flags = getLineFormattingFlags(line);
-      updateLineFormatting(line, nextCheckboxState, flags.hasBullet, false);
+      updateLineFormatting(
+        line,
+        nextCheckboxState,
+        flags.hasBullet,
+        false,
+        flags.hasNumbered,
+        flags.hasNumbered ? flags.lineNumber : undefined
+      );
     });
   };
 
@@ -2816,6 +3103,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
       lineBelow = createFormattedLine({
         hasCheckbox: isCurrentLineChecklist,
         hasBullet: isBulletModeActive,
+        hasNumbered: isNumberedModeActive && !isBulletModeActive,
       });
       if (imageBlock.nextSibling) {
         root.insertBefore(lineBelow, imageBlock.nextSibling);
@@ -2916,7 +3204,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
       return false;
     }
     const flags = getLineFormattingFlags(line);
-    if (!flags.hasCheckbox && !flags.hasBullet) {
+    if (!flags.hasCheckbox && !flags.hasBullet && !flags.hasNumbered) {
       return false;
     }
     const textDiv = line.querySelector('.aurora-checklist-text') as HTMLElement | null;
@@ -2933,11 +3221,11 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
     if (!isAtPrefixBoundary) {
       return false;
     }
-    // Strip the innermost prefix first (`•` before checkbox when both are present)
-    if (flags.hasBullet) {
-      updateLineFormatting(line, flags.hasCheckbox, false, true);
+    // Strip the innermost prefix first (`•` or `1.` before checkbox when both are present)
+    if (flags.hasBullet || flags.hasNumbered) {
+      updateLineFormatting(line, flags.hasCheckbox, false, true, false);
     } else if (flags.hasCheckbox) {
-      updateLineFormatting(line, false, false, true);
+      updateLineFormatting(line, false, false, true, false);
     }
     return true;
   };
@@ -2969,8 +3257,14 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
       const currentHighlight = normalizeHighlightColor(
         currentStyleSpan?.getAttribute('data-highlight')
       );
+      const currentDeco = getSpanTextDecorationFlags(currentStyleSpan);
       const hasActiveInlineStyle =
-        isBoldActive || isItalicActive || textSizeMode !== 'small' || activeHighlightColor !== null;
+        isBoldActive ||
+        isItalicActive ||
+        isUnderlineActive ||
+        isStrikethroughActive ||
+        textSizeMode !== 'small' ||
+        activeHighlightColor !== null;
 
       if (hasActiveInlineStyle) {
         const expectedSize = sizePxMap[textSizeMode];
@@ -2983,6 +3277,8 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
             (isBoldActive && currentStyleSpan.style.fontWeight === 'bold') ||
             (!isBoldActive && currentStyleSpan.style.fontWeight === 'normal')) &&
           currentStyleSpan.style.fontStyle === expectedStyle &&
+          currentDeco.underline === isUnderlineActive &&
+          currentDeco.strikethrough === isStrikethroughActive &&
           currentHighlight === activeHighlightColor;
 
         if (!matchesCurrent) {
@@ -2990,7 +3286,9 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
             isBoldActive,
             isItalicActive,
             textSizeMode,
-            activeHighlightColor
+            activeHighlightColor,
+            isUnderlineActive,
+            isStrikethroughActive
           );
         }
       } else if (currentStyleSpan) {
@@ -2998,9 +3296,11 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
           currentStyleSpan.style.fontSize === sizePxMap.small &&
           (currentStyleSpan.style.fontWeight === '400' || currentStyleSpan.style.fontWeight === 'normal') &&
           currentStyleSpan.style.fontStyle === 'normal' &&
+          !currentDeco.underline &&
+          !currentDeco.strikethrough &&
           currentHighlight === null;
         if (!isDefaultSpan) {
-          applyInlineStyleAtCursorOrSelection(false, false, 'small', null);
+          applyInlineStyleAtCursorOrSelection(false, false, 'small', null, false, false);
         }
       }
     }
@@ -3068,6 +3368,11 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
       const lineFlags = getLineFormattingFlags(activeLine);
       const continueCheckbox = isCurrentLineChecklist || lineFlags.hasCheckbox;
       const continueBullet = isBulletModeActive || lineFlags.hasBullet;
+      const continueNumbered =
+        !continueBullet && (isNumberedModeActive || lineFlags.hasNumbered);
+      const nextLineNumber = continueNumbered
+        ? (lineFlags.lineNumber || computePreviousLineNumber(activeLine) || 0) + 1
+        : 1;
       const activeAlign = getLineAlignment(activeLine);
 
       // Extract any trailing text after the cursor to move onto the new line
@@ -3083,7 +3388,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
         }
         const remainingVisible = (textContainer.textContent || '').replace(/\u200B/g, '');
         if (remainingVisible.length === 0) {
-          if (lineFlags.hasCheckbox || lineFlags.hasBullet) {
+          if (lineFlags.hasCheckbox || lineFlags.hasBullet || lineFlags.hasNumbered) {
             textContainer.textContent = '\u200B';
           } else if (!textContainer.querySelector('br')) {
             textContainer.innerHTML = '<br>';
@@ -3096,6 +3401,8 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
         hasCheckbox: continueCheckbox,
         checked: false,
         hasBullet: continueBullet,
+        hasNumbered: continueNumbered,
+        lineNumber: nextLineNumber,
         textAlign: activeAlign,
       });
 
@@ -3103,6 +3410,9 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
         root.insertBefore(newLine, activeLine.nextSibling);
       } else {
         root.appendChild(newLine);
+      }
+      if (continueNumbered) {
+        renumberFollowingNumberedLines(newLine);
       }
       root.style.textAlign = '';
 
@@ -3114,6 +3424,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
 
       setIsCurrentLineChecklist(continueCheckbox);
       setIsBulletModeActive(continueBullet);
+      setIsNumberedModeActive(continueNumbered);
       markNoteDirty();
       syncBodyTextSnapshot(root);
       commitHistorySnapshot(title, root.innerHTML, true, 'body', {
@@ -4815,9 +5126,15 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
                         if (
                           isDeleteInput &&
                           !nativeEvt?.isComposing &&
-                          !(isBoldActive || isItalicActive || textSizeMode !== 'small') &&
+                          !(
+                            isBoldActive ||
+                            isItalicActive ||
+                            isUnderlineActive ||
+                            isStrikethroughActive ||
+                            textSizeMode !== 'small'
+                          ) &&
                           root.childNodes.length > 0 &&
-                          !root.querySelector('.aurora-image-block, input[type="checkbox"], .aurora-line-bullet') &&
+                          !root.querySelector('.aurora-image-block, input[type="checkbox"], .aurora-line-bullet, .aurora-line-number') &&
                           root.querySelectorAll('div, p, h1, h2, h3').length <= 1 &&
                           (root.textContent || '').replace(/\u200B/g, '').trim() === ''
                         ) {
@@ -4831,6 +5148,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
                           root.style.textAlign = keepAlign === 'left' ? '' : keepAlign;
                           setIsCurrentLineChecklist(false);
                           setIsBulletModeActive(false);
+                          setIsNumberedModeActive(false);
                           const selReset = window.getSelection();
                           if (selReset) {
                             const rReset = document.createRange();
@@ -4845,6 +5163,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
                           if (isDeleteInput) {
                             setIsCurrentLineChecklist(false);
                             setIsBulletModeActive(false);
+                            setIsNumberedModeActive(false);
                           }
                         } else if (!nativeEvt?.isComposing) {
                           root.style.textAlign = '';
@@ -4866,18 +5185,23 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
                               if (isBulletModeActive !== flags.hasBullet) {
                                 setIsBulletModeActive(flags.hasBullet);
                               }
+                              if (isNumberedModeActive !== flags.hasNumbered) {
+                                setIsNumberedModeActive(flags.hasNumbered);
+                              }
                               const curAlign = getLineAlignment(curLine);
                               setTextAlignMode(curAlign);
                               textAlignModeRef.current = curAlign;
                             } else if (
                               (isCurrentLineChecklist && !flags.hasCheckbox) ||
-                              (isBulletModeActive && !flags.hasBullet)
+                              (isBulletModeActive && !flags.hasBullet) ||
+                              (isNumberedModeActive && !isBulletModeActive && !flags.hasNumbered)
                             ) {
                               updateLineFormatting(
                                 curLine,
                                 isCurrentLineChecklist,
                                 isBulletModeActive,
-                                false
+                                false,
+                                isNumberedModeActive && !isBulletModeActive
                               );
                             }
                           }
@@ -4901,7 +5225,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
               onClick={handleEditorClick}
               aria-label="Note content editor"
               data-placeholder="Start typing your note here..."
-              className="w-full min-h-[360px] pb-36 text-sm sm:text-base leading-relaxed text-[#1E1A24] dark:text-[#F7EEFC] focus:outline-none bg-transparent font-normal select-text [&_a]:text-[var(--accent-text)] [&_a]:underline [&_a]:font-semibold [&_a]:cursor-pointer [&_h1]:text-2xl [&_h1]:font-bold [&_h1]:my-2 [&_h2]:text-xl [&_h2]:font-semibold [&_h2]:my-1.5 [&_ul]:list-disc [&_ul]:pl-6 [&_ul]:space-y-1 [&_b]:font-bold [&_strong]:font-bold [&_i]:italic [&_em]:italic empty:before:content-[attr(data-placeholder)] empty:before:text-[#797487]/50 empty:before:dark:text-[#A39BAC]/50"
+              className="w-full min-h-[360px] pb-36 break-words text-sm sm:text-base leading-relaxed text-[#1E1A24] dark:text-[#F7EEFC] focus:outline-none bg-transparent font-normal select-text [&_a]:text-[var(--accent-text)] [&_a]:underline [&_a]:font-semibold [&_a]:cursor-pointer [&_h1]:text-2xl [&_h1]:font-bold [&_h1]:my-2 [&_h2]:text-xl [&_h2]:font-semibold [&_h2]:my-1.5 [&_ul]:list-disc [&_ul]:pl-6 [&_ul]:space-y-1 [&_b]:font-bold [&_strong]:font-bold [&_i]:italic [&_em]:italic empty:before:content-[attr(data-placeholder)] empty:before:text-[#797487]/50 empty:before:dark:text-[#A39BAC]/50"
             />
 
             {isReadOnly && inkStrokes.some((s) => !s.isErased) && (
@@ -5070,11 +5394,12 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
         )}
 
       <div
+        ref={toolbarRef}
         data-card-color={cardColor !== 'default' ? cardColor : undefined}
         data-testid="editor-formatting-toolbar"
         className="w-full bg-white/95 dark:bg-[#1C1921]/95 note-editor-chrome-tinted backdrop-blur-md border-t border-[#1E1A24]/[0.08] dark:border-white/[0.09] transition-colors duration-200"
       >
-        <div className="max-w-lg mx-auto px-1.5 sm:px-4 py-1.5 flex items-center justify-between sm:justify-center gap-0.5 sm:gap-1.5">
+        <div className="max-w-lg mx-auto px-2 sm:px-4 py-1.5 flex items-center justify-start sm:justify-center gap-1 overflow-x-auto no-scrollbar">
           {/* Bold */}
           <button
             type="button"
@@ -5082,7 +5407,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
             onClick={handleBoldClick}
             aria-label="Make text thick and bold"
             aria-pressed={isBoldActive}
-            className={`flex-1 min-w-0 max-w-[38px] h-[38px] sm:flex-none sm:w-[38px] sm:h-[38px] rounded-[10px] flex items-center justify-center transition-colors cursor-pointer active:scale-95 ${
+            className={`shrink-0 w-[38px] h-[38px] rounded-[10px] flex items-center justify-center transition-colors cursor-pointer active:scale-95 ${
               isBoldActive
                 ? 'bg-[var(--badge-bg)] text-[var(--accent-text)]'
                 : 'text-[#3F3A4A] dark:text-[#DDD6EB] hover:bg-[#1E1A24]/[0.05] dark:hover:bg-white/[0.07]'
@@ -5099,7 +5424,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
             onClick={handleItalicClick}
             aria-label="Make text italic"
             aria-pressed={isItalicActive}
-            className={`flex-1 min-w-0 max-w-[38px] h-[38px] sm:flex-none sm:w-[38px] sm:h-[38px] rounded-[10px] flex items-center justify-center transition-colors cursor-pointer active:scale-95 ${
+            className={`shrink-0 w-[38px] h-[38px] rounded-[10px] flex items-center justify-center transition-colors cursor-pointer active:scale-95 ${
               isItalicActive
                 ? 'bg-[var(--badge-bg)] text-[var(--accent-text)]'
                 : 'text-[#3F3A4A] dark:text-[#DDD6EB] hover:bg-[#1E1A24]/[0.05] dark:hover:bg-white/[0.07]'
@@ -5109,6 +5434,42 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
             <Italic className="w-[16px] h-[16px] stroke-[2.1]" />
           </button>
 
+          {/* Underline */}
+          <button
+            type="button"
+            data-testid="underline-toolbar-btn"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={handleUnderlineClick}
+            aria-label="Underline text"
+            aria-pressed={isUnderlineActive}
+            className={`shrink-0 w-[38px] h-[38px] rounded-[10px] flex items-center justify-center transition-colors cursor-pointer active:scale-95 ${
+              isUnderlineActive
+                ? 'bg-[var(--badge-bg)] text-[var(--accent-text)]'
+                : 'text-[#3F3A4A] dark:text-[#DDD6EB] hover:bg-[#1E1A24]/[0.05] dark:hover:bg-white/[0.07]'
+            }`}
+            title={isUnderlineActive ? 'Disable Underline' : 'Underline'}
+          >
+            <Underline className="w-[16px] h-[16px] stroke-[2.1]" />
+          </button>
+
+          {/* Strikethrough */}
+          <button
+            type="button"
+            data-testid="strikethrough-toolbar-btn"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={handleStrikethroughClick}
+            aria-label="Strikethrough text"
+            aria-pressed={isStrikethroughActive}
+            className={`shrink-0 w-[38px] h-[38px] rounded-[10px] flex items-center justify-center transition-colors cursor-pointer active:scale-95 ${
+              isStrikethroughActive
+                ? 'bg-[var(--badge-bg)] text-[var(--accent-text)]'
+                : 'text-[#3F3A4A] dark:text-[#DDD6EB] hover:bg-[#1E1A24]/[0.05] dark:hover:bg-white/[0.07]'
+            }`}
+            title={isStrikethroughActive ? 'Disable Strikethrough' : 'Strikethrough'}
+          >
+            <Strikethrough className="w-[16px] h-[16px] stroke-[2.1]" />
+          </button>
+
           {/* H2 */}
           <button
             type="button"
@@ -5116,7 +5477,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
             onClick={() => handleSelectSize('medium')}
             aria-label="Toggle H2 text size"
             aria-pressed={textSizeMode === 'medium'}
-            className={`flex-1 min-w-0 max-w-[38px] h-[38px] sm:flex-none sm:w-[38px] sm:h-[38px] rounded-[10px] text-[12px] tracking-tight transition-colors cursor-pointer flex items-center justify-center active:scale-95 ${
+            className={`shrink-0 w-[38px] h-[38px] rounded-[10px] text-[12px] tracking-tight transition-colors cursor-pointer flex items-center justify-center active:scale-95 ${
               textSizeMode === 'medium'
                 ? 'bg-[var(--badge-bg)] text-[var(--accent-text)] font-bold'
                 : 'text-[#3F3A4A] dark:text-[#DDD6EB] font-semibold hover:bg-[#1E1A24]/[0.05] dark:hover:bg-white/[0.07]'
@@ -5133,7 +5494,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
             onClick={() => handleSelectSize('large')}
             aria-label="Toggle H1 text size"
             aria-pressed={textSizeMode === 'large'}
-            className={`flex-1 min-w-0 max-w-[38px] h-[38px] sm:flex-none sm:w-[38px] sm:h-[38px] rounded-[10px] text-[12px] tracking-tight transition-colors cursor-pointer flex items-center justify-center active:scale-95 ${
+            className={`shrink-0 w-[38px] h-[38px] rounded-[10px] text-[12px] tracking-tight transition-colors cursor-pointer flex items-center justify-center active:scale-95 ${
               textSizeMode === 'large'
                 ? 'bg-[var(--badge-bg)] text-[var(--accent-text)] font-bold'
                 : 'text-[#3F3A4A] dark:text-[#DDD6EB] font-semibold hover:bg-[#1E1A24]/[0.05] dark:hover:bg-white/[0.07]'
@@ -5154,7 +5515,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
             }}
             aria-label="Text highlight color"
             aria-expanded={showHighlightPopover}
-            className={`flex-1 min-w-0 max-w-[38px] h-[38px] sm:flex-none sm:w-[38px] sm:h-[38px] rounded-[10px] flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer active:scale-95 ${
+            className={`shrink-0 w-[38px] h-[38px] rounded-[10px] flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer active:scale-95 ${
               showHighlightPopover || activeHighlightColor !== null
                 ? 'bg-[var(--badge-bg)] text-[var(--accent-text)]'
                 : 'text-[#3F3A4A] dark:text-[#DDD6EB] hover:bg-[#1E1A24]/[0.05] dark:hover:bg-white/[0.07]'
@@ -5185,7 +5546,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
             }}
             aria-label="Text alignment"
             aria-expanded={showAlignPopover}
-            className={`flex-1 min-w-0 max-w-[38px] h-[38px] sm:flex-none sm:w-[38px] sm:h-[38px] rounded-[10px] flex items-center justify-center transition-colors cursor-pointer active:scale-95 ${
+            className={`shrink-0 w-[38px] h-[38px] rounded-[10px] flex items-center justify-center transition-colors cursor-pointer active:scale-95 ${
               showAlignPopover || textAlignMode !== 'left'
                 ? 'bg-[var(--badge-bg)] text-[var(--accent-text)]'
                 : 'text-[#3F3A4A] dark:text-[#DDD6EB] hover:bg-[#1E1A24]/[0.05] dark:hover:bg-white/[0.07]'
@@ -5211,7 +5572,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
             onClick={handleOutlineClick}
             aria-label="Toggle bullet list"
             aria-pressed={isBulletModeActive}
-            className={`flex-1 min-w-0 max-w-[38px] h-[38px] sm:flex-none sm:w-[38px] sm:h-[38px] rounded-[10px] flex items-center justify-center transition-colors cursor-pointer active:scale-95 ${
+            className={`shrink-0 w-[38px] h-[38px] rounded-[10px] flex items-center justify-center transition-colors cursor-pointer active:scale-95 ${
               isBulletModeActive
                 ? 'bg-[var(--badge-bg)] text-[var(--accent-text)]'
                 : 'text-[#3F3A4A] dark:text-[#DDD6EB] hover:bg-[#1E1A24]/[0.05] dark:hover:bg-white/[0.07]'
@@ -5221,6 +5582,24 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
             <List className="w-[17px] h-[17px]" />
           </button>
 
+          {/* Numbered List */}
+          <button
+            type="button"
+            data-testid="numbered-list-toolbar-btn"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={handleNumberedClick}
+            aria-label="Toggle numbered list"
+            aria-pressed={isNumberedModeActive}
+            className={`shrink-0 w-[38px] h-[38px] rounded-[10px] flex items-center justify-center transition-colors cursor-pointer active:scale-95 ${
+              isNumberedModeActive
+                ? 'bg-[var(--badge-bg)] text-[var(--accent-text)]'
+                : 'text-[#3F3A4A] dark:text-[#DDD6EB] hover:bg-[#1E1A24]/[0.05] dark:hover:bg-white/[0.07]'
+            }`}
+            title={isNumberedModeActive ? 'Disable Numbered List' : 'Numbered List'}
+          >
+            <ListOrdered className="w-[17px] h-[17px]" />
+          </button>
+
           {/* Checklist */}
           <button
             type="button"
@@ -5228,7 +5607,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
             onClick={handleChecklistClick}
             aria-label="Toggle inline checklist"
             aria-pressed={isCurrentLineChecklist}
-            className={`flex-1 min-w-0 max-w-[38px] h-[38px] sm:flex-none sm:w-[38px] sm:h-[38px] rounded-[10px] flex items-center justify-center transition-colors cursor-pointer active:scale-95 ${
+            className={`shrink-0 w-[38px] h-[38px] rounded-[10px] flex items-center justify-center transition-colors cursor-pointer active:scale-95 ${
               isCurrentLineChecklist
                 ? 'bg-[var(--badge-bg)] text-[var(--accent-text)]'
                 : 'text-[#3F3A4A] dark:text-[#DDD6EB] hover:bg-[#1E1A24]/[0.05] dark:hover:bg-white/[0.07]'
@@ -5244,7 +5623,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
             onMouseDown={(e) => e.preventDefault()}
             onClick={handleInsertImageClick}
             aria-label="Insert image from gallery"
-            className="flex-1 min-w-0 max-w-[38px] h-[38px] sm:flex-none sm:w-[38px] sm:h-[38px] rounded-[10px] text-[#3F3A4A] dark:text-[#DDD6EB] hover:bg-[#1E1A24]/[0.05] dark:hover:bg-white/[0.07] flex items-center justify-center transition-colors cursor-pointer active:scale-95"
+            className="shrink-0 w-[38px] h-[38px] rounded-[10px] text-[#3F3A4A] dark:text-[#DDD6EB] hover:bg-[#1E1A24]/[0.05] dark:hover:bg-white/[0.07] flex items-center justify-center transition-colors cursor-pointer active:scale-95"
             title="Insert Image"
           >
             <ImageIcon className="w-[16px] h-[16px]" />
@@ -5259,7 +5638,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
               onMouseDown={(e) => e.preventDefault()}
               onClick={handleTogglePaintbrush}
               aria-label="Switch to handwriting mode"
-              className="flex-1 min-w-0 max-w-[38px] h-[38px] sm:flex-none sm:w-[38px] sm:h-[38px] rounded-[10px] flex items-center justify-center transition-colors bg-[var(--badge-bg)] text-[var(--accent-text)] hover:brightness-95 cursor-pointer active:scale-95"
+              className="shrink-0 w-[38px] h-[38px] rounded-[10px] flex items-center justify-center transition-colors bg-[var(--badge-bg)] text-[var(--accent-text)] hover:brightness-95 cursor-pointer active:scale-95"
               title="Handwriting Mode (Finger & Stylus)"
             >
               <Paintbrush className="w-[16px] h-[16px]" />

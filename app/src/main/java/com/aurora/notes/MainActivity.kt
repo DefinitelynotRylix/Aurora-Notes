@@ -1479,27 +1479,27 @@ private fun WhatsNewDialog(
     val features = remember {
         listOf(
             WhatsNewFeatureItem(
-                title = "Calm Formatting Toolbar & Editor Menu",
+                title = "Rich Formatting Toolbar & Auto-Scrolling Editor",
                 badge = "EDITOR",
-                description = "The bottom formatting bar is now a borderless single-row toolbar with matching Highlight and Alignment popovers, soft active states, and even touch spacing that fits 360dp phone screens without horizontal scrolling. The editor options menu and Title & Tags dialog were also refreshed.",
+                description = "Added Underline, Strikethrough, and auto-continuing Numbered Lists (1., 2., 3.) to the single-row formatting toolbar with gentle horizontal scrolling on compact screens, solid Highlight and Alignment popovers, refreshed Title & Tags dialog, and automatic scroll-while-typing so your cursor stays above the toolbar and keyboard.",
                 icon = Icons.Default.Edit
             ),
             WhatsNewFeatureItem(
-                title = "Dynamic Handwriting Stroke Thickness",
+                title = "Distinct Brushes & Single-Row Ink Palette",
                 badge = "INK",
-                description = "Handwriting strokes now respond dynamically to touch pressure and drawing velocity on both Web and Android, tapering naturally on fast sweeps and laying down fuller ink with firmer pressure.",
+                description = "Reworked handwriting brushes so each stands apart: bold square-capped Marker, seamless translucent Highlighter without dark seams, textured graphite Pencil, and gap-free Calligraphy with updated previews—plus a streamlined single row of 6 basic colors above the custom color picker.",
                 icon = Icons.Default.Brush
             ),
             WhatsNewFeatureItem(
-                title = "Redesigned Share, Export & Reminder Dialogs",
-                badge = "DIALOGS",
-                description = "Share or export notes with a cleaner Markdown and PNG preview flow, and schedule reminders in a calm, single-elevation picker tuned for both light and dark themes.",
+                title = "Frosted Controls & Redesigned Dialogs",
+                badge = "UI",
+                description = "Frosted glass styling now covers view/sort dropdowns and Hidden Space create-note buttons while keeping calm matte note cards, alongside cleaner Share/Export and Reminder picker dialogs.",
                 icon = Icons.Default.AutoAwesome
             ),
             WhatsNewFeatureItem(
-                title = "Bug Fixes, Security Hardening & Verification",
-                badge = "FIXES",
-                description = "Slimmer 36dp Quick Note widget, modernized Trash, smooth pill-swipe tracking, fixed archived Delete clipping, and haptics across Settings. Security updates patch Vite to 8.3.8, sanitize loaded note HTML, and add SHA-256 + GPG release verification.",
+                title = "Security Hardening & Verification",
+                badge = "SECURITY",
+                description = "Disabled OS cloud backups for private data, added background auto-lock for App Lock and Hidden Space, extended lock-screen capture protection, hardened links, backups, storage paths, and updater downloads, and kept SHA-256 + GPG release verification.",
                 icon = Icons.Default.OpenWith
             )
         )
@@ -2463,18 +2463,6 @@ private fun HiddenSpaceFabHost(
     val backdropState = LocalAuroraBackdropState.current
     var isExpanded by remember { mutableStateOf(false) }
 
-    val isDarkTheme = LocalAuroraDarkTheme.current
-    val isDynamicColors = LocalAuroraDynamicColors.current
-    val fabMenuAccent = if (isDynamicColors) MaterialTheme.colorScheme.primary else AuroraRoyalViolet
-    val fabMenuAccentText = if (isDynamicColors) {
-        MaterialTheme.colorScheme.primary
-    } else if (isDarkTheme) {
-        Color(0xFFC296FD)
-    } else {
-        AuroraRoyalViolet
-    }
-    val fabMenuSurfaceColor = if (isDarkTheme) Color(0xFF1C1921) else Color.White
-
     LaunchedEffect(isExpanded, backdropState) {
         if (isExpanded) {
             backdropState?.invalidate()
@@ -2499,79 +2487,94 @@ private fun HiddenSpaceFabHost(
                     horizontalAlignment = Alignment.End,
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = fabMenuSurfaceColor,
-                        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.09f)),
-                        shadowElevation = 4.dp,
-                        modifier = Modifier.clickable {
-                            isExpanded = false
-                            onCreateHandwritingNote()
-                        }
+                    // Handwritten Note Option
+                    Box(
+                        modifier = Modifier
+                            .frostedAuroraSurface(
+                                shape = RoundedCornerShape(16.dp),
+                                variant = FrostedGlassVariant.NEUTRAL,
+                                borderWidth = 0.85.dp,
+                                useBackdropBlur = true
+                            )
+                            .clickable {
+                                isExpanded = false
+                                onCreateHandwritingNote()
+                            }
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(start = 14.dp, end = 10.dp, top = 8.dp, bottom = 8.dp)
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
                         ) {
                             Text(
                                 "Handwritten Note",
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
                             )
                             Spacer(modifier = Modifier.width(10.dp))
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = fabMenuAccent.copy(alpha = if (isDarkTheme) 0.18f else 0.12f),
-                                border = BorderStroke(0.8.dp, fabMenuAccent.copy(alpha = 0.20f)),
-                                modifier = Modifier.size(32.dp)
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .frostedAuroraSurface(
+                                        shape = CircleShape,
+                                        variant = FrostedGlassVariant.ACCENT,
+                                        borderWidth = 0.75.dp
+                                    ),
+                                contentAlignment = Alignment.Center
                             ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        Icons.Default.Brush,
-                                        contentDescription = "Handwritten Note",
-                                        tint = fabMenuAccentText,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
+                                Icon(
+                                    Icons.Default.Brush,
+                                    contentDescription = "Handwritten Note",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(17.dp)
+                                )
                             }
                         }
                     }
 
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = fabMenuSurfaceColor,
-                        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.09f)),
-                        shadowElevation = 4.dp,
-                        modifier = Modifier.clickable {
-                            isExpanded = false
-                            onCreateTextNote()
-                        }
+                    // Text Note Option
+                    Box(
+                        modifier = Modifier
+                            .frostedAuroraSurface(
+                                shape = RoundedCornerShape(16.dp),
+                                variant = FrostedGlassVariant.NEUTRAL,
+                                borderWidth = 0.85.dp,
+                                useBackdropBlur = true
+                            )
+                            .clickable {
+                                isExpanded = false
+                                onCreateTextNote()
+                            }
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(start = 14.dp, end = 10.dp, top = 8.dp, bottom = 8.dp)
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
                         ) {
                             Text(
                                 "Text Note",
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
                             )
                             Spacer(modifier = Modifier.width(10.dp))
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = fabMenuAccent,
-                                modifier = Modifier.size(32.dp)
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .frostedAuroraSurface(
+                                        shape = CircleShape,
+                                        variant = FrostedGlassVariant.ACCENT,
+                                        borderWidth = 0.75.dp
+                                    ),
+                                contentAlignment = Alignment.Center
                             ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        Icons.Default.Edit,
-                                        contentDescription = "Text Note",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
+                                Icon(
+                                    Icons.Default.Edit,
+                                    contentDescription = "Text Note",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(17.dp)
+                                )
                             }
                         }
                     }

@@ -1217,6 +1217,7 @@ export function extractBoundedCardPreview(
     .replace(/<img\b[^>]*>/gi, '')
     .replace(/<div[^>]*class="[^"]*aurora-checklist-line[^"]*"[^>]*data-checklist="true"[^>]*>[\s\S]*?<\/div>/gi, '')
     .replace(/<span[^>]*class="[^"]*aurora-line-bullet[^"]*"[^>]*>[\s\S]*?<\/span>/gi, '• ')
+    .replace(/<span[^>]*class="[^"]*aurora-line-number[^"]*"[^>]*>([\s\S]*?)<\/span>/gi, '$1 ')
     .replace(/<br\s*\/?>/gi, '\n')
     .replace(/<\/(div|p|li|h1|h2|h3|h4|h5|h6|blockquote)>/gi, '\n')
     .replace(/<[^>]*>/g, '')
@@ -1236,7 +1237,7 @@ export function extractBoundedCardPreview(
   for (let i = 0; i < rawLines.length; i++) {
     const trimmedEnd = rawLines[i].trimEnd();
     const trimmed = trimmedEnd.trim();
-    if (!trimmed || trimmed === '•') continue;
+    if (!trimmed || trimmed === '•' || /^\d{1,4}\.$/.test(trimmed)) continue;
 
     if (lines.length >= safeMaxLines) {
       truncated = true;

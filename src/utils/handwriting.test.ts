@@ -693,8 +693,8 @@ import {
   isDrawingBrushTool,
 } from './handwriting';
 
-test('expanded ink color palette and custom opaque colors validate and persist cleanly', () => {
-  assert.ok(HANDWRITING_INK_PALETTE.length >= 16, 'Expected at least 16 curated ink colors');
+test('basic ink color palette and custom opaque colors validate and persist cleanly', () => {
+  assert.equal(HANDWRITING_INK_PALETTE.length, 6, 'Expected one row of 6 basic ink colors');
   assert.equal(HANDWRITING_INK_PALETTE[0].label, 'Obsidian');
   assert.equal(HANDWRITING_INK_PALETTE[1].label, 'Royal Violet');
 

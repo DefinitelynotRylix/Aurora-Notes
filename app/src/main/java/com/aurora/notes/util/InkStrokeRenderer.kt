@@ -80,11 +80,12 @@ data class InkBrushPreset(
     val velocityFloor: Float,
     val velocitySpan: Float,
     val isPencil: Boolean = false,
-    val isCalligraphy: Boolean = false
+    val isCalligraphy: Boolean = false,
+    val isSquareCap: Boolean = false
 )
 
 object InkStrokeRenderer {
-    private const val CALLIGRAPHY_NIB_ANGLE_RAD = -40.0 * Math.PI / 180.0
+    private const val CALLIGRAPHY_NIB_ANGLE_RAD = -38.0 * Math.PI / 180.0
     private val CALLIGRAPHY_NIB_COS = cos(CALLIGRAPHY_NIB_ANGLE_RAD).toFloat()
     private val CALLIGRAPHY_NIB_SIN = sin(CALLIGRAPHY_NIB_ANGLE_RAD).toFloat()
     private val MULTIPLY_XFERMODE = PorterDuffXfermode(PorterDuff.Mode.MULTIPLY)
@@ -107,54 +108,56 @@ object InkStrokeRenderer {
             tool = StrokeTool.MARKER,
             label = "Marker",
             description = "Bold felt-tip",
-            widthMultiplier = 1.38f,
-            opacity = 0.9f,
+            widthMultiplier = 1.78f,
+            opacity = 0.86f,
             useMultiplyBlend = false,
             isButtCap = false,
-            pressureFloor = 0.82f,
-            pressureSpan = 0.32f,
-            velocityFloor = 0.9f,
-            velocitySpan = 0.14f
+            pressureFloor = 0.88f,
+            pressureSpan = 0.2f,
+            velocityFloor = 0.94f,
+            velocitySpan = 0.08f,
+            isSquareCap = true
         ),
         InkBrushPreset(
             tool = StrokeTool.HIGHLIGHTER,
             label = "Highlighter",
             description = "Translucent wash",
-            widthMultiplier = 2.35f,
-            opacity = 0.32f,
+            widthMultiplier = 2.75f,
+            opacity = 0.34f,
             useMultiplyBlend = true,
-            isButtCap = true,
-            pressureFloor = 0.96f,
-            pressureSpan = 0.08f,
+            isButtCap = false,
+            pressureFloor = 0.98f,
+            pressureSpan = 0.04f,
             velocityFloor = 1.0f,
-            velocitySpan = 0.0f
+            velocitySpan = 0.0f,
+            isSquareCap = true
         ),
         InkBrushPreset(
             tool = StrokeTool.PENCIL,
             label = "Pencil",
             description = "Textured graphite",
-            widthMultiplier = 0.88f,
-            opacity = 0.64f,
+            widthMultiplier = 0.85f,
+            opacity = 0.62f,
             useMultiplyBlend = false,
             isButtCap = false,
-            pressureFloor = 0.32f,
-            pressureSpan = 1.12f,
-            velocityFloor = 0.56f,
-            velocitySpan = 0.5f,
+            pressureFloor = 0.34f,
+            pressureSpan = 1.1f,
+            velocityFloor = 0.58f,
+            velocitySpan = 0.46f,
             isPencil = true
         ),
         InkBrushPreset(
             tool = StrokeTool.CALLIGRAPHY,
             label = "Calligraphy",
             description = "Angled nib",
-            widthMultiplier = 1.18f,
+            widthMultiplier = 1.35f,
             opacity = 0.98f,
             useMultiplyBlend = false,
             isButtCap = true,
-            pressureFloor = 0.42f,
-            pressureSpan = 1.25f,
-            velocityFloor = 0.5f,
-            velocitySpan = 0.65f,
+            pressureFloor = 0.45f,
+            pressureSpan = 1.15f,
+            velocityFloor = 0.55f,
+            velocitySpan = 0.55f,
             isCalligraphy = true
         )
     )
@@ -164,24 +167,13 @@ object InkStrokeRenderer {
     }
 
     val COLOR_PRESETS = listOf(
-        // Original 6 presets preserved at indices 0..5 for backward compatibility
+        // Single row of 6 basic ink colors (custom colors available via the built-in Custom sliders)
         InkColorPreset("Obsidian", 0xFF1E1A24.toInt()),
         InkColorPreset("Royal Violet", 0xFF5925DC.toInt()),
         InkColorPreset("Cobalt Blue", 0xFF2563EB.toInt()),
         InkColorPreset("Emerald", 0xFF059669.toInt()),
         InkColorPreset("Crimson", 0xFFDC2626.toInt()),
-        InkColorPreset("Amber", 0xFFD97706.toInt()),
-        // Expanded curated palette
-        InkColorPreset("Slate", 0xFF475569.toInt()),
-        InkColorPreset("Warm Gray", 0xFF78716C.toInt()),
-        InkColorPreset("Chalk White", 0xFFFFFFFF.toInt()),
-        InkColorPreset("Lavender", 0xFF8B5CF6.toInt()),
-        InkColorPreset("Sky Blue", 0xFF0EA5E9.toInt()),
-        InkColorPreset("Teal", 0xFF0D9488.toInt()),
-        InkColorPreset("Sage", 0xFF65A30D.toInt()),
-        InkColorPreset("Forest", 0xFF166534.toInt()),
-        InkColorPreset("Sunset Orange", 0xFFEA580C.toInt()),
-        InkColorPreset("Rose Pink", 0xFFDB2777.toInt())
+        InkColorPreset("Amber", 0xFFD97706.toInt())
     )
 
     val WIDTH_PRESETS = listOf(
@@ -472,7 +464,11 @@ object InkStrokeRenderer {
         val preset = getBrushPreset(tool)
         val alphaInt = (preset.opacity * 255f).roundToInt().coerceIn(0, 255)
         val xfer = if (preset.useMultiplyBlend) MULTIPLY_XFERMODE else null
-        val cap = if (preset.isButtCap) Paint.Cap.BUTT else Paint.Cap.ROUND
+        val cap = when {
+            preset.isButtCap -> Paint.Cap.BUTT
+            preset.isSquareCap -> Paint.Cap.SQUARE
+            else -> Paint.Cap.ROUND
+        }
 
         strokePaint.color = colorArgb
         strokePaint.alpha = alphaInt
@@ -492,15 +488,26 @@ object InkStrokeRenderer {
                 val cy = s.yPx * pixelsPerUnit + offsetYPx
                 val wPx = max(0.8f, s.widthPx * widthScaleMul)
                 if (preset.isCalligraphy) {
-                    val half = max(1.2f, wPx * 0.65f)
+                    val half = max(1.8f, wPx * 0.92f)
                     val nx = CALLIGRAPHY_NIB_COS * half
                     val ny = CALLIGRAPHY_NIB_SIN * half
-                    strokePaint.strokeWidth = max(0.9f, wPx * 0.24f)
+                    strokePaint.strokeWidth = max(0.6f, wPx * 0.16f)
                     strokePaint.strokeCap = Paint.Cap.BUTT
                     canvas.drawLine(cx - nx, cy - ny, cx + nx, cy + ny, strokePaint)
                 } else if (preset.useMultiplyBlend) {
-                    val half = max(1.6f, wPx * 0.5f)
-                    canvas.drawRect(cx - half * 0.45f, cy - half, cx + half * 0.45f, cy + half, dotPaint)
+                    val half = max(2.0f, wPx * 0.5f)
+                    canvas.drawRect(cx - half * 0.55f, cy - half, cx + half * 0.55f, cy + half, dotPaint)
+                } else if (preset.isSquareCap) {
+                    val half = max(1.2f, wPx * 0.5f)
+                    canvas.drawRect(cx - half, cy - half, cx + half, cy + half, dotPaint)
+                } else if (preset.isPencil) {
+                    val r = max(0.7f, wPx * 0.44f)
+                    dotPaint.alpha = (alphaInt * 0.62f).roundToInt().coerceIn(0, 255)
+                    canvas.drawCircle(cx, cy, r, dotPaint)
+                    dotPaint.alpha = (alphaInt * 0.42f).roundToInt().coerceIn(0, 255)
+                    canvas.drawCircle(cx - r * 0.42f, cy + r * 0.34f, r * 0.72f, dotPaint)
+                    dotPaint.alpha = (alphaInt * 0.36f).roundToInt().coerceIn(0, 255)
+                    canvas.drawCircle(cx + r * 0.46f, cy - r * 0.30f, r * 0.66f, dotPaint)
                 } else {
                     canvas.drawCircle(cx, cy, wPx * 0.5f, dotPaint)
                 }
@@ -513,7 +520,7 @@ object InkStrokeRenderer {
                 pathBuffer.rewind()
                 var prevX = unitSamples[0].xPx * pixelsPerUnit + offsetXPx
                 var prevY = unitSamples[0].yPx * pixelsPerUnit + offsetYPx
-                var prevHalf = max(1.1f, unitSamples[0].widthPx * widthScaleMul * 0.62f)
+                var prevHalf = max(1.8f, unitSamples[0].widthPx * widthScaleMul * 0.92f)
                 val lastIdx = unitSamples.lastIndex
                 for (i in 1..lastIdx) {
                     val cur = unitSamples[i]
@@ -521,23 +528,32 @@ object InkStrokeRenderer {
                     val cy = cur.yPx * pixelsPerUnit + offsetYPx
                     val dx = cx - prevX
                     val dy = cy - prevY
-                    if (i < lastIdx && dx * dx + dy * dy < minStepSq * 0.55f) continue
-                    val curHalf = max(1.1f, cur.widthPx * widthScaleMul * 0.62f)
+                    if (i < lastIdx && dx * dx + dy * dy < minStepSq * 0.45f) continue
+                    val curHalf = max(1.8f, cur.widthPx * widthScaleMul * 0.92f)
                     val anx = CALLIGRAPHY_NIB_COS * prevHalf
                     val any = CALLIGRAPHY_NIB_SIN * prevHalf
                     val bnx = CALLIGRAPHY_NIB_COS * curHalf
                     val bny = CALLIGRAPHY_NIB_SIN * curHalf
-                    pathBuffer.moveTo(prevX - anx, prevY - any)
-                    pathBuffer.lineTo(prevX + anx, prevY + any)
-                    pathBuffer.lineTo(cx + bnx, cy + bny)
-                    pathBuffer.lineTo(cx - bnx, cy - bny)
+                    // Enforce consistent positive winding so crossing/looping strokes never cancel into holes
+                    val cross = dx * any - dy * anx
+                    if (cross >= 0f) {
+                        pathBuffer.moveTo(prevX - anx, prevY - any)
+                        pathBuffer.lineTo(prevX + anx, prevY + any)
+                        pathBuffer.lineTo(cx + bnx, cy + bny)
+                        pathBuffer.lineTo(cx - bnx, cy - bny)
+                    } else {
+                        pathBuffer.moveTo(prevX + anx, prevY + any)
+                        pathBuffer.lineTo(prevX - anx, prevY - any)
+                        pathBuffer.lineTo(cx - bnx, cy - bny)
+                        pathBuffer.lineTo(cx + bnx, cy + bny)
+                    }
                     pathBuffer.close()
                     prevX = cx
                     prevY = cy
                     prevHalf = curHalf
                 }
                 canvas.drawPath(pathBuffer, dotPaint)
-                // Subtle hairline spine along stroke center
+                // Hairline spine preserves razor-thin strokes parallel to the nib angle
                 pathBuffer.rewind()
                 pathBuffer.moveTo(
                     unitSamples[0].xPx * pixelsPerUnit + offsetXPx,
@@ -549,8 +565,70 @@ object InkStrokeRenderer {
                         unitSamples[i].yPx * pixelsPerUnit + offsetYPx
                     )
                 }
-                strokePaint.strokeWidth = max(0.75f, 0.9f * min(1.5f, max(0.7f, widthScaleMul)))
+                strokePaint.strokeWidth = max(0.55f, 0.6f * widthScaleMul.coerceIn(0.7f, 1.3f))
                 canvas.drawPath(pathBuffer, strokePaint)
+                return
+            }
+
+            fun drawSingleContinuousPath(ox: Float, oy: Float, strokeWidthPx: Float) {
+                pathBuffer.rewind()
+                var lastX = unitSamples[0].xPx * pixelsPerUnit + offsetXPx + ox
+                var lastY = unitSamples[0].yPx * pixelsPerUnit + offsetYPx + oy
+                pathBuffer.moveTo(lastX, lastY)
+                val lastIdx = unitSamples.lastIndex
+                for (i in 1..lastIdx) {
+                    val cur = unitSamples[i]
+                    val cx = cur.xPx * pixelsPerUnit + offsetXPx + ox
+                    val cy = cur.yPx * pixelsPerUnit + offsetYPx + oy
+                    val dx = cx - lastX
+                    val dy = cy - lastY
+                    if (i < lastIdx && dx * dx + dy * dy < minStepSq * 0.65f) continue
+                    pathBuffer.lineTo(cx, cy)
+                    lastX = cx
+                    lastY = cy
+                }
+                strokePaint.strokeWidth = max(0.65f, strokeWidthPx)
+                canvas.drawPath(pathBuffer, strokePaint)
+            }
+
+            // Translucent uniform brushes (Highlighter & Marker) draw as one single path
+            // so segment junctions never double-blend into dark bands or leave gaps on curves.
+            if (preset.useMultiplyBlend || preset.isSquareCap) {
+                var sumW = 0f
+                for (s in unitSamples) sumW += s.widthPx
+                val avgW = max(1.2f, (sumW / unitSamples.size) * widthScaleMul)
+                drawSingleContinuousPath(0f, 0f, avgW)
+                return
+            }
+
+            if (preset.isPencil) {
+                // Layered toothy graphite texture (no slick solid ink core)
+                val grainScale = widthScaleMul.coerceIn(0.65f, 1.8f)
+                var sumW = 0f
+                for (s in unitSamples) sumW += s.widthPx
+                val avgW = max(0.8f, (sumW / unitSamples.size) * widthScaleMul)
+                val fiberSpread = (avgW * 0.28f).coerceIn(0.55f, 3.2f)
+
+                strokePaint.alpha = (alphaInt * 0.58f).roundToInt().coerceIn(0, 255)
+                strokePaint.pathEffect = DashPathEffect(
+                    floatArrayOf(2.3f * grainScale, 1.15f * grainScale, 0.9f * grainScale, 1.35f * grainScale),
+                    0f
+                )
+                drawSingleContinuousPath(0f, 0f, avgW * 0.9f)
+
+                strokePaint.alpha = (alphaInt * 0.44f).roundToInt().coerceIn(0, 255)
+                strokePaint.pathEffect = DashPathEffect(
+                    floatArrayOf(1.45f * grainScale, 1.95f * grainScale),
+                    1.2f * grainScale
+                )
+                drawSingleContinuousPath(-fiberSpread, fiberSpread * 0.72f, avgW * 0.66f)
+
+                strokePaint.alpha = (alphaInt * 0.36f).roundToInt().coerceIn(0, 255)
+                strokePaint.pathEffect = DashPathEffect(
+                    floatArrayOf(1.15f * grainScale, 2.35f * grainScale),
+                    2.6f * grainScale
+                )
+                drawSingleContinuousPath(fiberSpread * 0.92f, -fiberSpread * 0.68f, avgW * 0.6f)
                 return
             }
 
@@ -604,13 +682,6 @@ object InkStrokeRenderer {
             }
 
             drawSampleBatch(0f, 0f, 1f)
-
-            if (preset.isPencil) {
-                val grainScale = widthScaleMul.coerceIn(0.65f, 1.8f)
-                strokePaint.alpha = (alphaInt * 0.36f).roundToInt().coerceIn(0, 255)
-                strokePaint.pathEffect = DashPathEffect(floatArrayOf(1.6f * grainScale, 2.3f * grainScale), 0f)
-                drawSampleBatch(0.9f * grainScale, -0.55f * grainScale, 0.78f)
-            }
         } finally {
             // Always restore shared paint state so subsequent strokes never inherit blend mode, cap, or dash
             strokePaint.xfermode = null
@@ -838,7 +909,11 @@ object InkStrokeRenderer {
         val pixelsPerUnit = size.width * safeZoom
         val strokeColor = Color(colorArgb).copy(alpha = alpha * preset.opacity)
         val blend = if (preset.useMultiplyBlend) BlendMode.Multiply else BlendMode.SrcOver
-        val cap = if (preset.isButtCap) StrokeCap.Butt else StrokeCap.Round
+        val cap = when {
+            preset.isButtCap -> StrokeCap.Butt
+            preset.isSquareCap -> StrokeCap.Square
+            else -> StrokeCap.Round
+        }
         val widthScale = (size.width / 800f).coerceIn(0.45f, 2.2f)
         val samples = buildCatmullRomRenderSamples(
             rawPoints = rawPoints,
@@ -855,24 +930,45 @@ object InkStrokeRenderer {
             val cx = s.xPx + offsetXPx
             val cy = s.yPx + offsetYPx
             if (preset.isCalligraphy) {
-                val half = max(1.2f, s.widthPx * 0.65f)
+                val half = max(1.8f, s.widthPx * 0.92f)
                 val nx = CALLIGRAPHY_NIB_COS * half
                 val ny = CALLIGRAPHY_NIB_SIN * half
                 drawLine(
                     color = strokeColor,
                     start = Offset(cx - nx, cy - ny),
                     end = Offset(cx + nx, cy + ny),
-                    strokeWidth = max(0.9f, s.widthPx * 0.24f),
+                    strokeWidth = max(0.6f, s.widthPx * 0.16f),
                     cap = StrokeCap.Butt,
                     blendMode = blend
                 )
             } else if (preset.useMultiplyBlend) {
-                val half = max(1.6f, s.widthPx * 0.5f)
+                val half = max(2.0f, s.widthPx * 0.5f)
                 drawRect(
                     color = strokeColor,
-                    topLeft = Offset(cx - half * 0.45f, cy - half),
-                    size = Size(half * 0.9f, half * 2f),
+                    topLeft = Offset(cx - half * 0.55f, cy - half),
+                    size = Size(half * 1.1f, half * 2f),
                     blendMode = blend
+                )
+            } else if (preset.isSquareCap) {
+                val half = max(1.2f, s.widthPx * 0.5f)
+                drawRect(
+                    color = strokeColor,
+                    topLeft = Offset(cx - half, cy - half),
+                    size = Size(half * 2f, half * 2f),
+                    blendMode = blend
+                )
+            } else if (preset.isPencil) {
+                val r = max(0.7f, s.widthPx * 0.44f)
+                drawCircle(color = strokeColor.copy(alpha = strokeColor.alpha * 0.62f), radius = r, center = Offset(cx, cy))
+                drawCircle(
+                    color = strokeColor.copy(alpha = strokeColor.alpha * 0.42f),
+                    radius = r * 0.72f,
+                    center = Offset(cx - r * 0.42f, cy + r * 0.34f)
+                )
+                drawCircle(
+                    color = strokeColor.copy(alpha = strokeColor.alpha * 0.36f),
+                    radius = r * 0.66f,
+                    center = Offset(cx + r * 0.46f, cy - r * 0.30f)
                 )
             } else {
                 drawCircle(
@@ -893,31 +989,114 @@ object InkStrokeRenderer {
                 val ay = a.yPx + offsetYPx
                 val bx = b.xPx + offsetXPx
                 val by = b.yPx + offsetYPx
-                val aHalf = max(1.1f, a.widthPx * 0.62f)
-                val bHalf = max(1.1f, b.widthPx * 0.62f)
+                val aHalf = max(1.8f, a.widthPx * 0.92f)
+                val bHalf = max(1.8f, b.widthPx * 0.92f)
                 val anx = CALLIGRAPHY_NIB_COS * aHalf
                 val any = CALLIGRAPHY_NIB_SIN * aHalf
                 val bnx = CALLIGRAPHY_NIB_COS * bHalf
                 val bny = CALLIGRAPHY_NIB_SIN * bHalf
-                ribbonPath.moveTo(ax - anx, ay - any)
-                ribbonPath.lineTo(ax + anx, ay + any)
-                ribbonPath.lineTo(bx + bnx, by + bny)
-                ribbonPath.lineTo(bx - bnx, by - bny)
+                val cross = (bx - ax) * any - (by - ay) * anx
+                if (cross >= 0f) {
+                    ribbonPath.moveTo(ax - anx, ay - any)
+                    ribbonPath.lineTo(ax + anx, ay + any)
+                    ribbonPath.lineTo(bx + bnx, by + bny)
+                    ribbonPath.lineTo(bx - bnx, by - bny)
+                } else {
+                    ribbonPath.moveTo(ax + anx, ay + any)
+                    ribbonPath.lineTo(ax - anx, ay - any)
+                    ribbonPath.lineTo(bx - bnx, by - bny)
+                    ribbonPath.lineTo(bx + bnx, by + bny)
+                }
                 ribbonPath.close()
             }
             drawPath(path = ribbonPath, color = strokeColor, blendMode = blend)
-            for (i in 0 until samples.size - 1) {
-                val a = samples[i]
-                val b = samples[i + 1]
-                drawLine(
-                    color = strokeColor,
-                    start = Offset(a.xPx + offsetXPx, a.yPx + offsetYPx),
-                    end = Offset(b.xPx + offsetXPx, b.yPx + offsetYPx),
-                    strokeWidth = max(0.75f, 0.9f * safeZoom.coerceIn(0.7f, 1.5f)),
-                    cap = StrokeCap.Butt,
-                    blendMode = blend
-                )
+            val spinePath = Path().apply {
+                moveTo(samples[0].xPx + offsetXPx, samples[0].yPx + offsetYPx)
+                for (i in 1 until samples.size) {
+                    lineTo(samples[i].xPx + offsetXPx, samples[i].yPx + offsetYPx)
+                }
             }
+            drawPath(
+                path = spinePath,
+                color = strokeColor,
+                style = Stroke(width = max(0.55f, 0.6f * safeZoom.coerceIn(0.7f, 1.3f)), cap = StrokeCap.Butt, join = StrokeJoin.Round),
+                blendMode = blend
+            )
+            return
+        }
+        // Single continuous path for translucent uniform brushes (Highlighter & Marker)
+        if (preset.useMultiplyBlend || preset.isSquareCap) {
+            var sumW = 0f
+            for (s in samples) sumW += s.widthPx
+            val avgW = max(1.2f, sumW / samples.size)
+            val singlePath = Path().apply {
+                moveTo(samples[0].xPx + offsetXPx, samples[0].yPx + offsetYPx)
+                for (i in 1 until samples.size) {
+                    lineTo(samples[i].xPx + offsetXPx, samples[i].yPx + offsetYPx)
+                }
+            }
+            drawPath(
+                path = singlePath,
+                color = strokeColor,
+                style = Stroke(width = avgW, cap = cap, join = StrokeJoin.Round),
+                blendMode = blend
+            )
+            return
+        }
+        if (preset.isPencil) {
+            // Layered toothy graphite texture (single Path per fiber pass so dashes flow smoothly)
+            val grainScale = safeZoom.coerceIn(0.65f, 1.8f)
+            var sumW = 0f
+            for (s in samples) sumW += s.widthPx
+            val avgW = max(0.8f, sumW / samples.size)
+            val fiberSpread = (avgW * 0.28f).coerceIn(0.55f, 3.2f)
+
+            fun buildOffsetPath(ox: Float, oy: Float): Path = Path().apply {
+                moveTo(samples[0].xPx + offsetXPx + ox, samples[0].yPx + offsetYPx + oy)
+                for (i in 1 until samples.size) {
+                    lineTo(samples[i].xPx + offsetXPx + ox, samples[i].yPx + offsetYPx + oy)
+                }
+            }
+
+            drawPath(
+                path = buildOffsetPath(0f, 0f),
+                color = strokeColor.copy(alpha = strokeColor.alpha * 0.58f),
+                style = Stroke(
+                    width = max(0.65f, avgW * 0.9f),
+                    cap = StrokeCap.Round,
+                    join = StrokeJoin.Round,
+                    pathEffect = PathEffect.dashPathEffect(
+                        floatArrayOf(2.3f * grainScale, 1.15f * grainScale, 0.9f * grainScale, 1.35f * grainScale),
+                        0f
+                    )
+                )
+            )
+            drawPath(
+                path = buildOffsetPath(-fiberSpread, fiberSpread * 0.72f),
+                color = strokeColor.copy(alpha = strokeColor.alpha * 0.44f),
+                style = Stroke(
+                    width = max(0.65f, avgW * 0.66f),
+                    cap = StrokeCap.Round,
+                    join = StrokeJoin.Round,
+                    pathEffect = PathEffect.dashPathEffect(
+                        floatArrayOf(1.45f * grainScale, 1.95f * grainScale),
+                        1.2f * grainScale
+                    )
+                )
+            )
+            drawPath(
+                path = buildOffsetPath(fiberSpread * 0.92f, -fiberSpread * 0.68f),
+                color = strokeColor.copy(alpha = strokeColor.alpha * 0.36f),
+                style = Stroke(
+                    width = max(0.65f, avgW * 0.6f),
+                    cap = StrokeCap.Round,
+                    join = StrokeJoin.Round,
+                    pathEffect = PathEffect.dashPathEffect(
+                        floatArrayOf(1.15f * grainScale, 2.35f * grainScale),
+                        2.6f * grainScale
+                    )
+                )
+            )
             return
         }
         for (i in 0 until samples.size - 1) {
@@ -931,25 +1110,6 @@ object InkStrokeRenderer {
                 cap = cap,
                 blendMode = blend
             )
-        }
-        if (preset.isPencil) {
-            val grainColor = strokeColor.copy(alpha = strokeColor.alpha * 0.36f)
-            val grainScale = safeZoom.coerceIn(0.65f, 1.6f)
-            val dashEffect = PathEffect.dashPathEffect(floatArrayOf(1.6f * grainScale, 2.3f * grainScale), 0f)
-            val ox = 0.9f * grainScale
-            val oy = -0.55f * grainScale
-            for (i in 0 until samples.size - 1) {
-                val a = samples[i]
-                val b = samples[i + 1]
-                drawLine(
-                    color = grainColor,
-                    start = Offset(a.xPx + offsetXPx + ox, a.yPx + offsetYPx + oy),
-                    end = Offset(b.xPx + offsetXPx + ox, b.yPx + offsetYPx + oy),
-                    strokeWidth = max(0.65f, (a.widthPx + b.widthPx) * 0.39f),
-                    cap = StrokeCap.Round,
-                    pathEffect = dashEffect
-                )
-            }
         }
     }
 

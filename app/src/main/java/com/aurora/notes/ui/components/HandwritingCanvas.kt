@@ -1421,7 +1421,7 @@ private fun HandwritingInkPaperCanvas(
                     toolState.lastBrushTool
                 }
                 val livePreset = InkStrokeRenderer.getBrushPreset(liveTool)
-                if (livePreset.isCalligraphy || livePreset.isPencil) {
+                if (livePreset.isCalligraphy || livePreset.isPencil || livePreset.useMultiplyBlend || livePreset.isSquareCap) {
                     drawInkStroke(
                         rawPoints = combinedPreview,
                         colorArgb = toolState.selectedColorArgb,
@@ -1433,7 +1433,11 @@ private fun HandwritingInkPaperCanvas(
                     )
                 } else {
                     val liveColor = Color(toolState.selectedColorArgb).copy(alpha = livePreset.opacity)
-                    val liveCap = if (livePreset.isButtCap) StrokeCap.Butt else StrokeCap.Round
+                    val liveCap = when {
+                        livePreset.isButtCap -> StrokeCap.Butt
+                        livePreset.isSquareCap -> StrokeCap.Square
+                        else -> StrokeCap.Round
+                    }
                     val liveBlend = if (livePreset.useMultiplyBlend) BlendMode.Multiply else BlendMode.SrcOver
                     val samples = InkStrokeRenderer.buildCatmullRomRenderSamples(
                         rawPoints = combinedPreview,
@@ -2393,7 +2397,7 @@ private fun HandwritingRollableMenuOverlay(
     val menuWidthDp = when (activeMenu) {
         HandwritingRollableMenu.BRUSH -> 248.dp
         HandwritingRollableMenu.ERASER -> 176.dp
-        HandwritingRollableMenu.COLOR -> 220.dp
+        HandwritingRollableMenu.COLOR -> 248.dp
         HandwritingRollableMenu.WIDTH -> 164.dp
         HandwritingRollableMenu.PAPER -> 168.dp
     }
@@ -2611,8 +2615,12 @@ private fun HandwritingRollableMenuOverlay(
                                                 .drawWithCache {
                                                     val w = size.width
                                                     val h = size.height
-                                                    val strokeW = (4.2f * 0.62f * preset.widthMultiplier).coerceIn(1.8f, 10f).dp.toPx()
-                                                    val strokeCap = if (preset.isButtCap) StrokeCap.Butt else StrokeCap.Round
+                                                    val strokeW = (4.2f * 0.62f * preset.widthMultiplier).coerceIn(1.8f, 11.5f).dp.toPx()
+                                                    val strokeCap = when {
+                                                        preset.isButtCap -> StrokeCap.Butt
+                                                        preset.isSquareCap -> StrokeCap.Square
+                                                        else -> StrokeCap.Round
+                                                    }
                                                     val curvePath = Path().apply {
                                                         moveTo(w * 0.06f, h * 0.66f)
                                                         cubicTo(
@@ -2621,35 +2629,73 @@ private fun HandwritingRollableMenuOverlay(
                                                             w * 0.94f, h * 0.36f
                                                         )
                                                     }
+                                                    val calligraphyRibbon = if (preset.isCalligraphy) {
+                                                        Path().apply {
+                                                            moveTo(w * 0.07f, h * 0.72f)
+                                                            cubicTo(w * 0.22f, h * 0.22f, w * 0.35f, h * 0.16f, w * 0.46f, h * 0.44f)
+                                                            cubicTo(w * 0.56f, h * 0.70f, w * 0.72f, h * 0.80f, w * 0.93f, h * 0.31f)
+                                                            lineTo(w * 0.90f, h * 0.23f)
+                                                            cubicTo(w * 0.72f, h * 0.62f, w * 0.58f, h * 0.50f, w * 0.50f, h * 0.29f)
+                                                            cubicTo(w * 0.37f, h * 0.01f, w * 0.20f, h * 0.12f, w * 0.05f, h * 0.67f)
+                                                            close()
+                                                        }
+                                                    } else null
+                                                    val pencilUpperPath = if (preset.isPencil) {
+                                                        Path().apply {
+                                                            moveTo(w * 0.05f, h * 0.72f)
+                                                            cubicTo(w * 0.29f, h * 0.20f, w * 0.67f, h * 0.96f, w * 0.93f, h * 0.42f)
+                                                        }
+                                                    } else null
+                                                    val pencilLowerPath = if (preset.isPencil) {
+                                                        Path().apply {
+                                                            moveTo(w * 0.07f, h * 0.60f)
+                                                            cubicTo(w * 0.31f, h * 0.08f, w * 0.69f, h * 0.84f, w * 0.95f, h * 0.30f)
+                                                        }
+                                                    } else null
                                                     onDrawBehind {
-                                                        if (preset.isCalligraphy) {
+                                                        if (calligraphyRibbon != null) {
+                                                            drawPath(
+                                                                path = calligraphyRibbon,
+                                                                color = previewInkColor.copy(alpha = preset.opacity)
+                                                            )
+                                                        } else if (preset.isPencil) {
                                                             drawPath(
                                                                 path = curvePath,
-                                                                color = previewInkColor.copy(alpha = preset.opacity),
-                                                                style = Stroke(width = strokeW * 0.65f, cap = StrokeCap.Butt, join = StrokeJoin.Round)
+                                                                color = previewInkColor.copy(alpha = preset.opacity * 0.58f),
+                                                                style = Stroke(
+                                                                    width = max(1.5f, strokeW * 0.9f),
+                                                                    cap = StrokeCap.Round,
+                                                                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.6f, 2.3f, 1.8f, 2.7f), 0f)
+                                                                )
                                                             )
-                                                            drawPath(
-                                                                path = curvePath,
-                                                                color = previewInkColor.copy(alpha = preset.opacity * 0.72f),
-                                                                style = Stroke(width = strokeW * 0.28f, cap = StrokeCap.Butt, join = StrokeJoin.Round)
-                                                            )
+                                                            pencilUpperPath?.let { p ->
+                                                                drawPath(
+                                                                    path = p,
+                                                                    color = previewInkColor.copy(alpha = preset.opacity * 0.44f),
+                                                                    style = Stroke(
+                                                                        width = max(1.0f, strokeW * 0.65f),
+                                                                        cap = StrokeCap.Round,
+                                                                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(2.8f, 4.0f), 2.2f)
+                                                                    )
+                                                                )
+                                                            }
+                                                            pencilLowerPath?.let { p ->
+                                                                drawPath(
+                                                                    path = p,
+                                                                    color = previewInkColor.copy(alpha = preset.opacity * 0.36f),
+                                                                    style = Stroke(
+                                                                        width = max(0.9f, strokeW * 0.58f),
+                                                                        cap = StrokeCap.Round,
+                                                                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(2.2f, 4.6f), 4.8f)
+                                                                    )
+                                                                )
+                                                            }
                                                         } else {
                                                             drawPath(
                                                                 path = curvePath,
                                                                 color = previewInkColor.copy(alpha = preset.opacity),
                                                                 style = Stroke(width = strokeW, cap = strokeCap, join = StrokeJoin.Round)
                                                             )
-                                                            if (preset.isPencil) {
-                                                                drawPath(
-                                                                    path = curvePath,
-                                                                    color = previewInkColor.copy(alpha = preset.opacity * 0.34f),
-                                                                    style = Stroke(
-                                                                        width = strokeW * 0.62f,
-                                                                        cap = StrokeCap.Round,
-                                                                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(3f, 4.5f), 0f)
-                                                                    )
-                                                                )
-                                                            }
                                                         }
                                                     }
                                                 }
@@ -2755,72 +2801,65 @@ private fun HandwritingRollableMenuOverlay(
                                 var sat by remember(showCustomSliders) { mutableFloatStateOf(initialHsv[1]) }
                                 var value by remember(showCustomSliders) { mutableFloatStateOf(initialHsv[2]) }
 
-                                Column(
+                                Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    InkStrokeRenderer.COLOR_PRESETS.chunked(4).forEach { rowPresets ->
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
+                                    InkStrokeRenderer.COLOR_PRESETS.forEach { preset ->
+                                        val isSelected = selectedColorArgb == preset.argb
+                                        val isLight = isLightArgbColor(preset.argb)
+                                        val dotFill = Color(preset.argb)
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier
+                                                .size(34.dp)
+                                                .clip(CircleShape)
+                                                .semantics { contentDescription = preset.label }
+                                                .clickable {
+                                                    onSelectColor(preset.argb)
+                                                    onClearPanMode()
+                                                    if (!currentTool.isDrawingBrush()) {
+                                                        onSelectTool(returnBrush)
+                                                    }
+                                                    controller.close()
+                                                }
                                         ) {
-                                            rowPresets.forEach { preset ->
-                                                val isSelected = selectedColorArgb == preset.argb
-                                                val isLight = isLightArgbColor(preset.argb)
-                                                val dotFill = Color(preset.argb)
-                                                Box(
-                                                    contentAlignment = Alignment.Center,
+                                            if (isSelected) {
+                                                Spacer(
                                                     modifier = Modifier
                                                         .size(34.dp)
-                                                        .clip(CircleShape)
-                                                        .semantics { contentDescription = preset.label }
-                                                        .clickable {
-                                                            onSelectColor(preset.argb)
-                                                            onClearPanMode()
-                                                            if (!currentTool.isDrawingBrush()) {
-                                                                onSelectTool(returnBrush)
-                                                            }
-                                                            controller.close()
+                                                        .drawBehind {
+                                                            drawCircle(
+                                                                color = purpleAccent,
+                                                                radius = size.minDimension * 0.5f,
+                                                                style = Stroke(width = 2.dp.toPx())
+                                                            )
                                                         }
-                                                ) {
-                                                    if (isSelected) {
-                                                        Spacer(
-                                                            modifier = Modifier
-                                                                .size(34.dp)
-                                                                .drawBehind {
-                                                                    drawCircle(
-                                                                        color = purpleAccent,
-                                                                        radius = size.minDimension * 0.5f,
-                                                                        style = Stroke(width = 2.dp.toPx())
-                                                                    )
-                                                                }
+                                                )
+                                            }
+                                            Spacer(
+                                                modifier = Modifier
+                                                    .size(if (isSelected) 26.dp else 29.dp)
+                                                    .drawBehind {
+                                                        val r = size.minDimension * 0.5f
+                                                        drawCircle(color = dotFill, radius = r)
+                                                        drawCircle(
+                                                            color = primaryText.copy(alpha = if (isLight) 0.26f else 0.14f),
+                                                            radius = r,
+                                                            style = Stroke(width = 0.9.dp.toPx())
                                                         )
                                                     }
-                                                    Spacer(
-                                                        modifier = Modifier
-                                                            .size(if (isSelected) 26.dp else 29.dp)
-                                                            .drawBehind {
-                                                                val r = size.minDimension * 0.5f
-                                                                drawCircle(color = dotFill, radius = r)
-                                                                drawCircle(
-                                                                    color = primaryText.copy(alpha = if (isLight) 0.26f else 0.14f),
-                                                                    radius = r,
-                                                                    style = Stroke(width = 0.9.dp.toPx())
-                                                                )
-                                                            }
-                                                    )
-                                                    if (isSelected) {
-                                                        Icon(
-                                                            imageVector = Icons.Default.Check,
-                                                            contentDescription = "Selected color",
-                                                            tint = if (isLight) Color(0xFF1E1A24) else Color.White,
-                                                            modifier = Modifier.size(14.dp)
-                                                        )
-                                                    }
-                                                }
+                                            )
+                                            if (isSelected) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Check,
+                                                    contentDescription = "Selected color",
+                                                    tint = if (isLight) Color(0xFF1E1A24) else Color.White,
+                                                    modifier = Modifier.size(14.dp)
+                                                )
                                             }
                                         }
                                     }
@@ -2970,7 +3009,11 @@ private fun HandwritingRollableMenuOverlay(
                                 InkStrokeRenderer.WIDTH_PRESETS.forEach { preset ->
                                     val isSelected = kotlin.math.abs(selectedWidthPx - preset.widthPx) < 0.2f
                                     val strokeStrokePx = preset.widthPx * minOf(1.5f, activeBrushPreset.widthMultiplier)
-                                    val strokeCap = if (activeBrushPreset.isButtCap) StrokeCap.Butt else StrokeCap.Round
+                                    val strokeCap = when {
+                                        activeBrushPreset.isButtCap -> StrokeCap.Butt
+                                        activeBrushPreset.isSquareCap -> StrokeCap.Square
+                                        else -> StrokeCap.Round
+                                    }
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
