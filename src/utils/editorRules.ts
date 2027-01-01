@@ -1209,18 +1209,22 @@ export function extractBoundedCardPreview(
   const safeMaxLines = Math.max(1, maxLines);
 
   // Fast bounded head slice: skip scanning megabytes of text when cards only show ~3 lines.
-  const scanBudget = Math.max(2048, safeMaxChars * 8);
+  const scanBudget = Math.max(4096, safeMaxChars * 16);
   const head = rawContent.length > scanBudget ? rawContent.slice(0, scanBudget) : rawContent;
 
   const cleaned = head
     .replace(/\[\[AURORA_IMG:[^\]]+\]\]/g, '')
+    .replace(/\[\[AURORA_IMG:[^\]]*$/g, '')
     .replace(/<img\b[^>]*>/gi, '')
+    .replace(/<div[^>]*class="[^"]*aurora-checklist-line[^"]*"[^>]*data-checklist="true"[^>]*>[\s\S]*?<\/div>\s*<\/div>/gi, '')
     .replace(/<div[^>]*class="[^"]*aurora-checklist-line[^"]*"[^>]*data-checklist="true"[^>]*>[\s\S]*?<\/div>/gi, '')
+    .replace(/<div[^>]*class="[^"]*aurora-checklist-line[^"]*"[^>]*data-checklist="true"[^>]*>[\s\S]*$/gi, '')
     .replace(/<span[^>]*class="[^"]*aurora-line-bullet[^"]*"[^>]*>[\s\S]*?<\/span>/gi, '• ')
     .replace(/<span[^>]*class="[^"]*aurora-line-number[^"]*"[^>]*>([\s\S]*?)<\/span>/gi, '$1 ')
     .replace(/<br\s*\/?>/gi, '\n')
     .replace(/<\/(div|p|li|h1|h2|h3|h4|h5|h6|blockquote)>/gi, '\n')
     .replace(/<[^>]*>/g, '')
+    .replace(/<[^>]*$/g, '')
     .replace(/&nbsp;/gi, ' ')
     .replace(/&amp;/gi, '&')
     .replace(/&lt;/gi, '<')

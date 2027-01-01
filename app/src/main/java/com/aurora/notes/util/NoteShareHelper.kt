@@ -26,6 +26,7 @@ import com.aurora.notes.model.NoteImage
 import com.aurora.notes.model.NoteType
 import com.aurora.notes.model.PageBackground
 import com.aurora.notes.ui.theme.NoteCardColor
+import com.aurora.notes.ui.theme.NoteTheme
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.text.SimpleDateFormat
@@ -427,6 +428,8 @@ object NoteShareHelper {
 
     private data class PreparedNoteCard(
         val palette: NotePngPalette,
+        val noteTheme: NoteTheme,
+        val footerBgColor: Int?,
         val titleLayout: StaticLayout,
         val tagsText: String,
         val dateText: String,
@@ -654,10 +657,39 @@ object NoteShareHelper {
                 checklistLines.forEach { cardInnerHeight += max(it.layout.height, 38) + 14 }
             }
 
-            cardInnerHeight += cardPadding + 36 // Footer watermark space
+            val noteTheme = NoteTheme.fromId(note.noteTheme)
+            val themeExport = noteTheme.exportPalette(isDarkTheme)
+            val extraScenicPad = if (themeExport != null) 88 else 0
+            cardInnerHeight += cardPadding + 36 + extraScenicPad // Footer watermark + scenic margin
+            if (themeExport != null) {
+                cardInnerHeight = max(cardInnerHeight, 520)
+            }
+            val resolvedPalette = if (themeExport != null) {
+                NotePngPalette(
+                    outerBg = themeExport.outerBg.toArgb(),
+                    cardBg = themeExport.cardBg.toArgb(),
+                    cardBorder = themeExport.cardBorder.toArgb(),
+                    divider = themeExport.divider.toArgb(),
+                    tagBg = themeExport.tagBg.toArgb(),
+                    tagBorder = themeExport.tagBorder.toArgb(),
+                    tagText = themeExport.tagText.toArgb(),
+                    titleText = themeExport.titleText.toArgb(),
+                    dateText = themeExport.dateText.toArgb(),
+                    bodyText = themeExport.bodyText.toArgb(),
+                    checkedText = themeExport.checkedText.toArgb(),
+                    checkboxFill = themeExport.checkboxFill.toArgb(),
+                    checkboxStroke = themeExport.checkboxStroke.toArgb(),
+                    bullet = themeExport.bullet.toArgb(),
+                    footerText = themeExport.footerText.toArgb()
+                )
+            } else {
+                resolveNotePngPalette(note.cardColor, isDarkTheme)
+            }
             preparedCards.add(
                 PreparedNoteCard(
-                    palette = resolveNotePngPalette(note.cardColor, isDarkTheme),
+                    palette = resolvedPalette,
+                    noteTheme = noteTheme,
+                    footerBgColor = themeExport?.footerBg?.toArgb(),
                     titleLayout = titleLayout,
                     tagsText = tagsText,
                     dateText = dateText,
@@ -710,7 +742,21 @@ object NoteShareHelper {
                 (canvasWidth - outerPadding).toFloat(),
                 currentTop + card.cardHeight
             )
+            canvas.save()
+            val cardClip = Path().apply {
+                addRoundRect(cardRect, 36f, 36f, Path.Direction.CW)
+            }
+            canvas.clipPath(cardClip)
             canvas.drawRoundRect(cardRect, 36f, 36f, cardPaint)
+            if (card.noteTheme != NoteTheme.PLAIN) {
+                NoteThemeCanvasRenderer.drawThemeOnCanvas(
+                    canvas = canvas,
+                    rect = cardRect,
+                    theme = card.noteTheme,
+                    isDark = isDarkTheme
+                )
+            }
+            canvas.restore()
             canvas.drawRoundRect(cardRect, 36f, 36f, cardStrokePaint)
 
             var y = currentTop + cardPadding
@@ -829,13 +875,23 @@ object NoteShareHelper {
                 }
             }
 
-            // Footer watermark
-            canvas.drawText(
-                "Aurora Notes",
-                leftX,
-                currentTop + card.cardHeight - 24f,
-                footerPaint
-            )
+            // Footer watermark (with subtle frosted backing pill on themed exports for legibility)
+            val footerLabel = "Aurora Notes"
+            if (card.footerBgColor != null) {
+                val tw = footerPaint.measureText(footerLabel)
+                val pillTop = currentTop + card.cardHeight - 54f
+                val pillRect = RectF(leftX - 14f, pillTop, leftX + tw + 14f, pillTop + 36f)
+                val pillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = card.footerBgColor }
+                canvas.drawRoundRect(pillRect, 18f, 18f, pillPaint)
+                canvas.drawText(footerLabel, leftX, pillTop + 26f, footerPaint)
+            } else {
+                canvas.drawText(
+                    footerLabel,
+                    leftX,
+                    currentTop + card.cardHeight - 24f,
+                    footerPaint
+                )
+            }
 
             currentTop += card.cardHeight + 36f
         }

@@ -2028,6 +2028,95 @@ export const HandwritingCanvas: React.FC<HandwritingCanvasProps> = ({
     );
   };
 
+  const renderPaperSwatch = (bg: PageBackground, mini = false) => {
+    const lineColor = '#D7D3EC';
+    const marginColor = '#E7B8C8';
+    const gridColor = '#DFDCF0';
+    if (mini) {
+      return (
+        <span
+          aria-hidden="true"
+          className="relative w-3.5 h-4 rounded-[3px] shrink-0 overflow-hidden bg-[#FCFBF8] border border-[#1E1A24]/18 dark:border-white/25 shadow-[inset_0_1px_1px_rgba(255,255,255,0.8)]"
+        >
+          {bg === 'RULED' && (
+            <>
+              <span
+                className="absolute inset-y-0 left-[3.5px] w-px"
+                style={{ backgroundColor: marginColor }}
+              />
+              {[4, 8, 12].map((top) => (
+                <span
+                  key={top}
+                  className="absolute inset-x-0 h-px"
+                  style={{ top, backgroundColor: lineColor }}
+                />
+              ))}
+            </>
+          )}
+          {bg === 'GRID' && (
+            <>
+              {[4, 8, 12].map((pos) => (
+                <React.Fragment key={pos}>
+                  <span
+                    className="absolute inset-x-0 h-px"
+                    style={{ top: pos, backgroundColor: gridColor }}
+                  />
+                  <span
+                    className="absolute inset-y-0 w-px"
+                    style={{ left: pos - 1, backgroundColor: gridColor }}
+                  />
+                </React.Fragment>
+              ))}
+            </>
+          )}
+        </span>
+      );
+    }
+
+    return (
+      <div className="relative w-full h-14 rounded-[10px] overflow-hidden bg-[#FCFBF8] border border-[#1E1A24]/[0.10] shadow-[inset_0_1px_2px_rgba(255,255,255,0.85),0_1px_2px_rgba(30,26,36,0.05)]">
+        {bg === 'BLANK' && (
+          <div className="absolute inset-0 bg-[linear-gradient(160deg,rgba(255,255,255,0.75)_0%,rgba(248,244,236,0.25)_100%)]" />
+        )}
+        {bg === 'RULED' && (
+          <>
+            <span
+              className="absolute inset-y-0 left-[12px] w-[1px]"
+              style={{ backgroundColor: marginColor }}
+            />
+            {[11, 21, 31, 41, 51].map((top) => (
+              <span
+                key={top}
+                className="absolute inset-x-0 h-[1px]"
+                style={{ top, backgroundColor: lineColor }}
+              />
+            ))}
+          </>
+        )}
+        {bg === 'GRID' && (
+          <>
+            {[11, 22, 33, 44].map((top) => (
+              <span
+                key={`h-${top}`}
+                className="absolute inset-x-0 h-[1px]"
+                style={{ top, backgroundColor: gridColor }}
+              />
+            ))}
+            {[12, 24, 36, 48].map((left) => (
+              <span
+                key={`v-${left}`}
+                className="absolute inset-y-0 w-[1px]"
+                style={{ left, backgroundColor: gridColor }}
+              />
+            ))}
+          </>
+        )}
+        {/* Subtle bottom-corner fold hint */}
+        <span className="absolute right-0 bottom-0 w-3 h-3 bg-[linear-gradient(135deg,transparent_50%,rgba(30,26,36,0.06)_50%)]" />
+      </div>
+    );
+  };
+
   const renderPaperSelector = (alignClass = 'right-0') => (
     <div ref={paperDropdownRef} className="pointer-events-auto relative shrink-0">
       <button
@@ -2044,23 +2133,17 @@ export const HandwritingCanvas: React.FC<HandwritingCanvasProps> = ({
           setShowWidthMenu(false);
           setShowPaperMenu((prev) => !prev);
         }}
-        className={`h-7.5 sm:h-8 px-2.5 rounded-[10px] text-[11px] font-semibold flex items-center gap-1.5 border backdrop-blur-md shadow-[0_2px_10px_rgba(30,26,36,0.06)] dark:shadow-[0_2px_12px_rgba(0,0,0,0.3)] transition-[background-color,border-color,color,transform] duration-150 cursor-pointer active:scale-95 ${
+        className={`h-7.5 sm:h-8 px-2.5 rounded-[10px] text-[11px] font-semibold flex items-center gap-1.5 bg-white dark:bg-[#1C1921] border shadow-[0_2px_10px_rgba(30,26,36,0.07)] dark:shadow-[0_2px_12px_rgba(0,0,0,0.34)] transition-[background-color,border-color,color,box-shadow,transform] duration-150 cursor-pointer active:scale-95 ${
           showPaperMenu
-            ? 'bg-[var(--badge-bg)] border-[var(--primary-purple)]/55 text-[var(--accent-text)]'
-            : 'bg-white/95 dark:bg-[#1C1921]/95 border-[#1E1A24]/[0.09] dark:border-white/[0.10] text-[#1E1A24]/85 dark:text-[#F5F2F8]/85 hover:bg-[#FAF9FC] dark:hover:bg-[#25212C]'
+            ? 'border-[var(--primary-purple)]/75 ring-2 ring-[var(--primary-purple)]/18 text-[var(--accent-text)]'
+            : 'border-[#1E1A24]/[0.10] dark:border-white/[0.12] text-[#1E1A24]/88 dark:text-[#F5F2F8]/88 hover:bg-[#FAF9FC] dark:hover:bg-[#25212C]'
         }`}
       >
-        {background === 'BLANK' ? (
-          <File className="w-3.5 h-3.5 shrink-0 text-[var(--accent-text)]" />
-        ) : background === 'RULED' ? (
-          <AlignJustify className="w-3.5 h-3.5 shrink-0 text-[var(--accent-text)]" />
-        ) : (
-          <Grid3x3 className="w-3.5 h-3.5 shrink-0 text-[var(--accent-text)]" />
-        )}
+        {renderPaperSwatch(background, true)}
         <span>{activePaperLabel}</span>
         <ChevronDown
           className={`w-3.5 h-3.5 shrink-0 opacity-65 transition-transform duration-150 ${
-            showPaperMenu ? 'rotate-180' : ''
+            showPaperMenu ? 'rotate-180 opacity-90 text-[var(--accent-text)]' : ''
           }`}
         />
       </button>
@@ -2076,64 +2159,67 @@ export const HandwritingCanvas: React.FC<HandwritingCanvasProps> = ({
             exit={{ opacity: 0, scaleX: 0.96, scaleY: 0.88, y: -6 }}
             transition={{ duration: 0.2, ease: [0.22, 0.86, 0.3, 1] }}
             style={{ transformOrigin: 'top right' }}
-            className={`absolute ${alignClass} top-10 z-50 w-44 max-h-[calc(100vh-64px)] overflow-y-auto no-scrollbar rounded-[18px] bg-white/98 dark:bg-[#1C1921]/98 backdrop-blur-md border border-[#1E1A24]/[0.09] dark:border-white/[0.10] shadow-[0_12px_32px_-8px_rgba(30,26,36,0.18)] dark:shadow-[0_14px_36px_-8px_rgba(0,0,0,0.58)] py-1.5 will-change-transform`}
+            className={`absolute ${alignClass} top-10 z-50 w-[238px] max-h-[calc(100vh-64px)] overflow-y-auto no-scrollbar rounded-[18px] bg-white dark:bg-[#1C1921] border border-[#1E1A24]/[0.10] dark:border-white/[0.12] shadow-[0_14px_34px_-8px_rgba(30,26,36,0.22)] dark:shadow-[0_16px_38px_-8px_rgba(0,0,0,0.62)] p-2.5 will-change-transform`}
           >
             <button
               type="button"
               onClick={() => setShowPaperMenu(false)}
-              className="w-full px-3.5 py-2 flex items-center gap-2.5 text-left hover:bg-[#1E1A24]/[0.04] dark:hover:bg-white/[0.05] transition-colors cursor-pointer"
+              className="w-full px-1 pb-2 flex items-center gap-2 text-left cursor-pointer group"
             >
-              <Layers className="w-4 h-4 text-[#1E1A24] dark:text-[#F5F2F8] opacity-80 shrink-0" />
               <div className="flex-1 min-w-0">
                 <div className="text-[13px] font-semibold leading-tight text-[#1E1A24] dark:text-[#F5F2F8]">
                   Paper Style
                 </div>
                 <div className="text-[10.5px] font-medium text-[#6B6575] dark:text-[#9E97A8]">
-                  {activePaperLabel}
+                  {activePaperLabel} sheet selected
                 </div>
               </div>
-              <ChevronUp className="w-4 h-4 text-[#6B6575] dark:text-[#9E97A8] shrink-0" />
+              <ChevronUp className="w-4 h-4 text-[#6B6575] dark:text-[#9E97A8] group-hover:text-[#1E1A24] dark:group-hover:text-white shrink-0 transition-colors" />
             </button>
 
-            <div className="mx-3 my-1 h-px bg-[#1E1A24]/[0.07] dark:bg-white/[0.08]" />
+            <div className="mb-2.5 h-px bg-[#1E1A24]/[0.07] dark:bg-white/[0.08]" />
 
-            {(['BLANK', 'RULED', 'GRID'] as PageBackground[]).map((bg) => {
-              const isSelected = background === bg;
-              const label = bg === 'BLANK' ? 'Blank' : bg === 'RULED' ? 'Ruled' : 'Grid';
-              return (
-                <button
-                  key={bg}
-                  type="button"
-                  role="menuitem"
-                  data-testid={`handwriting-bg-${bg}`}
-                  onClick={() => {
-                    onChangeBackground(bg);
-                    setShowPaperMenu(false);
-                  }}
-                  className={`w-full px-3.5 py-2 text-left text-[13px] flex items-center justify-between gap-2.5 transition-colors cursor-pointer ${
-                    isSelected
-                      ? 'bg-[var(--badge-bg)]/65 font-semibold text-[var(--accent-text)]'
-                      : 'font-medium text-[#1E1A24] dark:text-[#F5F2F8] hover:bg-[#1E1A24]/[0.04] dark:hover:bg-white/[0.05]'
-                  }`}
-                >
-                  <span className="flex items-center gap-2.5">
-                    {bg === 'BLANK' ? (
-                      <File className="w-3.5 h-3.5 shrink-0" />
-                    ) : bg === 'RULED' ? (
-                      <AlignJustify className="w-3.5 h-3.5 shrink-0" />
-                    ) : (
-                      <Grid3x3 className="w-3.5 h-3.5 shrink-0" />
-                    )}
-                    <span>{label}</span>
-                  </span>
-                  {isSelected && (
-                    <span className="flex items-center shrink-0">
-                      <Check className="w-4 h-4 shrink-0 stroke-[2.4]" />
+            <div className="grid grid-cols-3 gap-2">
+              {(['BLANK', 'RULED', 'GRID'] as PageBackground[]).map((bg) => {
+                const isSelected = background === bg;
+                const label = bg === 'BLANK' ? 'Blank' : bg === 'RULED' ? 'Ruled' : 'Grid';
+                return (
+                  <button
+                    key={bg}
+                    type="button"
+                    role="menuitem"
+                    data-testid={`handwriting-bg-${bg}`}
+                    onClick={() => {
+                      onChangeBackground(bg);
+                      setShowPaperMenu(false);
+                    }}
+                    className={`relative p-1.5 rounded-[12px] flex flex-col items-center gap-1.5 border transition-[background-color,border-color,box-shadow,transform] duration-150 cursor-pointer active:scale-95 ${
+                      isSelected
+                        ? 'bg-[#F4EBFF] dark:bg-[#2B1E3E] border-[var(--primary-purple)]/75 ring-2 ring-[var(--primary-purple)]/18'
+                        : 'bg-[#F8F7FA] dark:bg-[#24202B] border-[#1E1A24]/[0.06] dark:border-white/[0.07] hover:bg-[#F2EFF6] dark:hover:bg-[#2C2735]'
+                    }`}
+                  >
+                    <div className="relative w-full">
+                      {renderPaperSwatch(bg, false)}
+                      {isSelected && (
+                        <span className="absolute top-1 right-1 w-4 h-4 rounded-full bg-[var(--primary-purple)] text-white flex items-center justify-center shadow-xs">
+                          <Check className="w-2.5 h-2.5 stroke-[3]" />
+                        </span>
+                      )}
+                    </div>
+                    <span
+                      className={`text-[11px] leading-none pb-0.5 ${
+                        isSelected
+                          ? 'font-semibold text-[var(--accent-text)]'
+                          : 'font-medium text-[#1E1A24]/82 dark:text-[#F5F2F8]/82'
+                      }`}
+                    >
+                      {label}
                     </span>
-                  )}
-                </button>
-              );
-            })}
+                  </button>
+                );
+              })}
+            </div>
           </motion.div>
         )}
       </AnimatePresence>

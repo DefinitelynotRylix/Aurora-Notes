@@ -70,6 +70,7 @@ import androidx.compose.runtime.*
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
@@ -135,13 +136,21 @@ import com.aurora.notes.ui.components.frostedAuroraSurface
 import com.aurora.notes.util.ReminderHelper
 import com.aurora.notes.util.ReminderStatus
 import com.aurora.notes.util.SearchHighlightHelper
+import androidx.compose.material.icons.filled.Dashboard
+import com.aurora.notes.ui.components.NoteTemplatesDialog
+import com.aurora.notes.ui.components.NoteThemeBackdropCanvas
+import com.aurora.notes.ui.components.NoteThemeMiniPreview
 import com.aurora.notes.ui.components.rememberAuroraAdaptiveLayout
+import com.aurora.notes.ui.theme.AURORA_NOTE_TEMPLATES
 import com.aurora.notes.ui.theme.AuroraDangerRed
 import com.aurora.notes.ui.theme.AuroraRoyalViolet
 import com.aurora.notes.ui.theme.LocalAuroraDarkTheme
 import com.aurora.notes.ui.theme.LocalAuroraDynamicColors
 import com.aurora.notes.ui.theme.NoteCardColor
 import com.aurora.notes.ui.theme.NoteHighlightColor
+import com.aurora.notes.ui.theme.NoteTemplate
+import com.aurora.notes.ui.theme.NoteTheme
+import com.aurora.notes.ui.theme.buildNoteTemplate
 import com.aurora.notes.util.InkStrokeRenderer
 import com.aurora.notes.util.LinkHelper
 import com.aurora.notes.util.PrivateStorageManager
@@ -163,6 +172,7 @@ private const val UNCHECKED_BOX_PREFIX = "☐ "
 private const val CHECKED_BOX_PREFIX = "☑ "
 private const val BULLET_LINE_PREFIX = "• "
 private val NUMBERED_PREFIX_REGEX = Regex("^(\\d{1,4})\\. ")
+private val BARE_NUMBERED_PREFIX_REGEX = Regex("^(\\d{1,4})\\.$")
 
 private val CANONICAL_IMG_MARKER_REGEX = Regex("(?<!\\n)(\\[\\[AURORA_IMG:[^\\]]+\\]\\])")
 private val CLEAN_BODY_IMG_REGEX = Regex("\\[\\[AURORA_IMG:[^\\]]+\\]\\]")
@@ -276,10 +286,68 @@ private fun getParsedLineAt(text: String, lineStart: Int): ParsedLinePrefix {
     return parseLinePrefixes(text.substring(safeStart, lineEnd))
 }
 
-private fun computePreviousLineNumber(text: String, lineStart: Int): Int {
+private fun parseLineOrBareNumberedOnEnter(line: String): ParsedLinePrefix {
+    val parsed = parseLinePrefixes(line)
+    if (parsed.hasBullet || parsed.hasNumbered) return parsed
+    val match = BARE_NUMBERED_PREFIX_REGEX.find(parsed.cleanBody) ?: return parsed
+    val num = match.groupValues[1].toIntOrNull() ?: return parsed
+    if (num !in 1..9999) return parsed
+    return parsed.copy(
+        hasNumbered = true,
+        numberValue = num,
+        numberedPrefix = "$num. ",
+        cleanBody = ""
+    )
+}
+
+private fun hasNonLatinComposingScript(text: String, range: TextRange): Boolean {
+    val s = range.min.coerceIn(0, text.length)
+    val e = range.max.coerceIn(0, text.length)
+    for (i in s until e) {
+        val code = text[i].code
+        if (code in 0x3040..0x30FF || // Hiragana & Katakana
+            code in 0x3100..0x312F || // Bopomofo
+            code in 0x3400..0x4DBF || // CJK Unified Ideographs Extension A
+            code in 0x4E00..0x9FFF || // CJK Unified Ideographs
+            code in 0xAC00..0xD7AF || // Hangul Syllables
+            code in 0x1100..0x11FF || // Hangul Jamo
+            code in 0x3130..0x318F    // Hangul Compatibility Jamo
+        ) {
+            return true
+        }
+    }
+    return false
+}
+
+private fun shouldClearCompositionForStrikethrough(
+    text: String,
+    composition: TextRange?,
+    spans: List<StyledCharSpan>,
+    isStrikethroughActive: Boolean,
+    baseOffset: Int = 0
+): Boolean {
+    if (composition == null || composition.collapsed) return false
+    if (hasNonLatinComposingScript(text, composition)) return false
+    if (isStrikethroughActive) return true
+    val absStart = baseOffset + composition.min
+    val absEnd = baseOffset + composition.max
+    return spans.any { it.isStrikethrough && it.start < absEnd && it.end > absStart }
+}
+
+private fun computePreviousLineNumber(
+    text: String,
+    lineStart: Int,
+    allowBareNumbered: Boolean = false
+): Int {
     if (lineStart <= 0) return 0
     val prevLineStart = findLineStart(text, (lineStart - 1).coerceAtLeast(0))
-    val prevParsed = getParsedLineAt(text, prevLineStart)
+    val prevLineEnd = findLineEnd(text, prevLineStart)
+    val prevLine = text.substring(prevLineStart, prevLineEnd)
+    val prevParsed = if (allowBareNumbered) {
+        parseLineOrBareNumberedOnEnter(prevLine)
+    } else {
+        parseLinePrefixes(prevLine)
+    }
     return if (prevParsed.hasNumbered) (prevParsed.numberValue ?: 0) else 0
 }
 
@@ -487,12 +555,12 @@ private fun normalizeCheckboxLinesAfterEdit(
         }
     }
 
-    // Normalize any CRLF (\r\n) or lone CR (\r) from IME / hardware keyboards into a single \n
-    // while keeping cursor and selection offsets exact so pressing Enter never creates two rows.
+    // Normalize any CRLF (\r\n), lone CR (\r), or stray zero-width space ('\u200B') from IME /
+    // alignment boundaries while keeping cursor and selection offsets exact.
     var workingText = newText
     var workingSelStart = newSelection.start.coerceIn(0, workingText.length)
     var workingSelEnd = newSelection.end.coerceIn(0, workingText.length)
-    if (workingText.indexOf('\r') != -1) {
+    if (workingText.indexOf('\r') != -1 || workingText.indexOf('\u200B') != -1) {
         val sb = StringBuilder(workingText.length)
         var adjStart = workingSelStart
         var adjEnd = workingSelEnd
@@ -506,6 +574,9 @@ private fun normalizeCheckboxLinesAfterEdit(
                 } else {
                     sb.append('\n')
                 }
+            } else if (ch == '\u200B') {
+                if (i < workingSelStart) adjStart--
+                if (i < workingSelEnd) adjEnd--
             } else {
                 sb.append(ch)
             }
@@ -519,42 +590,90 @@ private fun normalizeCheckboxLinesAfterEdit(
 
     val oldNewlineCount = oldText.count { it == '\n' }
     val newNewlineCount = workingText.count { it == '\n' }
-    val pressedEnter = newNewlineCount > oldNewlineCount ||
+    val insertedNewlineCount = (newNewlineCount - oldNewlineCount).coerceAtLeast(0)
+    val pressedEnter = insertedNewlineCount > 0 ||
         (workingCursor > 0 && workingText[workingCursor - 1] == '\n' && workingText != oldText)
 
-    // Detect if the user pressed Enter / Send (even if the IME trimmed a trailing space or queued multiple newlines)
+    // Detect if the user pressed Enter / Send (including rapid multi-newline batches or when the IME
+    // trimmed the trailing space of a numbered prefix like "2." before inserting '\n').
     if (pressedEnter) {
-        val prevLineStart = findLineStart(workingText, (workingCursor - 1).coerceAtLeast(0))
-        val prevParsed = getParsedLineAt(workingText, prevLineStart)
-        val continueCb = isCheckboxModeActive || prevParsed.hasCheckbox
-        val continueBullet = isBulletModeActive || prevParsed.hasBullet
-        val continueNumbered = !continueBullet && (isNumberedModeActive || prevParsed.hasNumbered)
-        val nextNumPrefix = if (continueNumbered) {
-            val prevNum = prevParsed.numberValue ?: computePreviousLineNumber(workingText, prevLineStart)
-            "${(prevNum + 1).coerceIn(1, 9999)}. "
-        } else {
-            ""
-        }
-        val autoPrefix =
-            (if (continueCb) UNCHECKED_BOX_PREFIX else "") +
-                (if (continueBullet) BULLET_LINE_PREFIX else nextNumPrefix)
+        val enterLines = workingText.split('\n').toMutableList()
+        val anchorForEnter = minOf(
+            (workingCursor - 1).coerceAtLeast(0),
+            plainDiff.editStart.coerceIn(0, workingText.length)
+        )
+        val firstTargetLine = (getLineIndexAtOffset(workingText, anchorForEnter) + 1)
+            .coerceIn(1, enterLines.lastIndex.coerceAtLeast(1))
+        val targetCount = insertedNewlineCount.coerceAtLeast(1)
+        val lastTargetLine = (firstTargetLine + targetCount - 1)
+            .coerceAtMost(enterLines.lastIndex)
 
-        if (autoPrefix.isNotEmpty()) {
-            val curLineStart = findLineStart(workingText, workingCursor)
-            val curLineEnd = findLineEnd(workingText, curLineStart)
-            val curLineParsed = parseLinePrefixes(workingText.substring(curLineStart, curLineEnd))
-            val desiredCurLine = autoPrefix + curLineParsed.cleanBody
-            val existingCurLineLen = curLineEnd - curLineStart
-            val currentSub = workingText.substring(curLineStart, curLineEnd)
+        if (firstTargetLine <= enterLines.lastIndex) {
+            var enterModified = false
+            // Compute exact start offsets for lines before editing
+            val origLineStarts = IntArray(enterLines.size)
+            var scanOffset = 0
+            for (li in enterLines.indices) {
+                origLineStarts[li] = scanOffset
+                scanOffset += enterLines[li].length + 1
+            }
+            var cumulativeDelta = 0
+            var minCursorForCurrentLine = 0
 
-            if (currentSub != desiredCurLine) {
-                workingText = workingText.substring(0, curLineStart) +
-                    desiredCurLine +
-                    workingText.substring(curLineEnd)
-                val delta = desiredCurLine.length - existingCurLineLen
-                workingCursor = (workingCursor + delta).coerceAtLeast(curLineStart + autoPrefix.length)
-            } else if (workingCursor < curLineStart + autoPrefix.length) {
-                workingCursor = curLineStart + autoPrefix.length
+            for (lineIdx in firstTargetLine..lastTargetLine) {
+                // Canonicalize a space-trimmed bare numbered line (e.g. "2." -> "2. ") before continuing
+                val prevRaw = enterLines[lineIdx - 1]
+                val prevParsed = parseLineOrBareNumberedOnEnter(prevRaw)
+                if (prevParsed.hasNumbered) {
+                    val canonicalPrev = prevParsed.canonicalPrefix + prevParsed.cleanBody
+                    if (canonicalPrev != prevRaw) {
+                        val prevDelta = canonicalPrev.length - prevRaw.length
+                        val prevLineStart = origLineStarts[lineIdx - 1] + cumulativeDelta
+                        enterLines[lineIdx - 1] = canonicalPrev
+                        enterModified = true
+                        if (workingCursor >= prevLineStart + prevRaw.length) {
+                            workingCursor += prevDelta
+                        }
+                        cumulativeDelta += prevDelta
+                    }
+                }
+
+                val continueCb = isCheckboxModeActive || prevParsed.hasCheckbox
+                val continueBullet = isBulletModeActive || prevParsed.hasBullet
+                val continueNumbered = !continueBullet && (isNumberedModeActive || prevParsed.hasNumbered)
+                val nextNumPrefix = if (continueNumbered) {
+                    val prevNum = prevParsed.numberValue ?: 0
+                    "${(prevNum + 1).coerceIn(1, 9999)}. "
+                } else {
+                    ""
+                }
+                val autoPrefix =
+                    (if (continueCb) UNCHECKED_BOX_PREFIX else "") +
+                        (if (continueBullet) BULLET_LINE_PREFIX else nextNumPrefix)
+
+                if (autoPrefix.isNotEmpty()) {
+                    val curRaw = enterLines[lineIdx]
+                    val curLineParsed = parseLinePrefixes(curRaw)
+                    val desiredCurLine = autoPrefix + curLineParsed.cleanBody
+                    val curLineStartNow = origLineStarts[lineIdx] + cumulativeDelta
+                    if (curRaw != desiredCurLine) {
+                        val lineDelta = desiredCurLine.length - curRaw.length
+                        enterLines[lineIdx] = desiredCurLine
+                        enterModified = true
+                        if (workingCursor >= curLineStartNow) {
+                            workingCursor += lineDelta
+                        }
+                        cumulativeDelta += lineDelta
+                    }
+                    minCursorForCurrentLine = maxOf(minCursorForCurrentLine, curLineStartNow + autoPrefix.length)
+                }
+            }
+
+            if (enterModified) {
+                workingText = enterLines.joinToString("\n")
+            }
+            if (workingCursor < minCursorForCurrentLine) {
+                workingCursor = minCursorForCurrentLine
             }
         }
     }
@@ -591,7 +710,7 @@ private fun normalizeCheckboxLinesAfterEdit(
             // If the IME cleared or cut off the active line prefix during rapid Enter / composition flush,
             // keep the active Checkbox / Bullet / Numbered prefix alive until the user explicitly disables the button.
             val restoredNumPrefix = if (!isBulletModeActive && isNumberedModeActive) {
-                val prevNum = computePreviousLineNumber(workingText, lStart)
+                val prevNum = computePreviousLineNumber(workingText, lStart, allowBareNumbered = true)
                 "${(prevNum + 1).coerceIn(1, 9999)}. "
             } else {
                 ""
@@ -1413,7 +1532,17 @@ fun NoteEditorScreen(
     val editorView = LocalView.current
     val isAuroraDark = LocalAuroraDarkTheme.current
     val isDynamicColors = LocalAuroraDynamicColors.current
-    val editorChromeAccent = if (isDynamicColors) MaterialTheme.colorScheme.primary else AuroraRoyalViolet
+    var cardColorId by remember(note.id) { mutableStateOf(note.cardColor) }
+    var noteThemeId by remember(note.id) { mutableStateOf(note.noteTheme) }
+    val activeCardColorToken = remember(cardColorId) { NoteCardColor.fromId(cardColorId) }
+    val activeNoteTheme = remember(noteThemeId) { NoteTheme.fromId(noteThemeId) }
+    val isThemeActive = !isHandwritingMode && activeNoteTheme != NoteTheme.PLAIN
+    val isCardColorActive = activeCardColorToken != NoteCardColor.DEFAULT
+    val activeThemePalette = remember(activeNoteTheme, isAuroraDark, isHandwritingMode) {
+        if (isHandwritingMode) null else activeNoteTheme.palette(isAuroraDark)
+    }
+    val editorChromeAccent = activeThemePalette?.accent
+        ?: if (isDynamicColors) MaterialTheme.colorScheme.primary else AuroraRoyalViolet
     DisposableEffect(isHandwritingMode, isAuroraDark, editorView) {
         val window = (editorView.context as? Activity)?.window
         if (window != null && isHandwritingMode) {
@@ -1526,9 +1655,8 @@ fun NoteEditorScreen(
     var activeHighlight by remember { mutableStateOf<NoteHighlightColor?>(null) }
     var showHighlightPopover by remember { mutableStateOf(false) }
     var showAlignPopover by remember { mutableStateOf(false) }
-    var cardColorId by remember(note.id) { mutableStateOf(note.cardColor) }
+    var showTemplatesDialog by remember { mutableStateOf(false) }
     var showEditorMoreMenu by remember { mutableStateOf(false) }
-    val activeCardColorToken = remember(cardColorId) { NoteCardColor.fromId(cardColorId) }
     var reminderAt by remember(note.id) { mutableStateOf(note.reminderAt) }
     var reminderRepeat by remember(note.id) { mutableStateOf(note.reminderRepeat) }
     var showReminderDialog by remember { mutableStateOf(false) }
@@ -1541,6 +1669,7 @@ fun NoteEditorScreen(
     var activeSegIndex by remember(note.id) { mutableIntStateOf(0) }
     var pendingToolbarCursorOverride by remember(note.id) { mutableIntStateOf(-1) }
     var pendingToolbarTimestamp by remember(note.id) { mutableLongStateOf(0L) }
+    var forceClearSegCompositionToken by remember(note.id) { mutableIntStateOf(0) }
 
     val initialCanonicalContent = remember(note.id) {
         note.content.replace(CANONICAL_IMG_MARKER_REGEX, "\n$1")
@@ -1582,6 +1711,7 @@ fun NoteEditorScreen(
     var baselineImages by remember(note.id) { mutableStateOf(note.images.toList()) }
     var baselineTags by remember(note.id) { mutableStateOf(note.tags.toList()) }
     var baselineCardColor by remember(note.id) { mutableStateOf(note.cardColor) }
+    var baselineNoteTheme by remember(note.id) { mutableStateOf(note.noteTheme) }
     var baselineReminderAt by remember(note.id) { mutableStateOf(note.reminderAt) }
     var baselineReminderRepeat by remember(note.id) { mutableStateOf(note.reminderRepeat) }
     var baselinePinned by remember(note.id) { mutableStateOf(note.isPinned) }
@@ -1599,6 +1729,7 @@ fun NoteEditorScreen(
             noteImages.toList() != baselineImages ||
             tags.toList() != baselineTags ||
             cardColorId != baselineCardColor ||
+            noteThemeId != baselineNoteTheme ||
             reminderAt != baselineReminderAt ||
             reminderRepeat != baselineReminderRepeat
     }
@@ -1800,6 +1931,7 @@ fun NoteEditorScreen(
             tags = tags.toList(),
             category = tags.firstOrNull() ?: "",
             cardColor = cardColorId,
+            noteTheme = noteThemeId,
             reminderAt = reminderAt,
             reminderRepeat = if (reminderAt != null) reminderRepeat else "none",
             isPinned = isPinned,
@@ -2285,7 +2417,7 @@ fun NoteEditorScreen(
         val hasActiveInk = inkStrokes.any { !it.isErased }
 
         // If user created a note and added nothing (neither text, checklist, images, tags, reminder, nor ink), discard it
-        if (cleanTitle.isEmpty() && cleanBody.isEmpty() && validChecklists.isEmpty() && noteImages.isEmpty() && !hasActiveInk && tags.toList() == baselineTags && cardColorId == baselineCardColor && reminderAt == baselineReminderAt && reminderRepeat == baselineReminderRepeat) {
+        if (cleanTitle.isEmpty() && cleanBody.isEmpty() && validChecklists.isEmpty() && noteImages.isEmpty() && !hasActiveInk && tags.toList() == baselineTags && cardColorId == baselineCardColor && noteThemeId == baselineNoteTheme && reminderAt == baselineReminderAt && reminderRepeat == baselineReminderRepeat) {
             onDiscardAndClose()
             return
         }
@@ -2325,7 +2457,7 @@ fun NoteEditorScreen(
         val hasActiveInk = inkStrokes.any { !it.isErased }
 
         if (hasActualContentChanges() &&
-            (cleanTitle.isNotEmpty() || cleanBody.isNotEmpty() || validChecklists.isNotEmpty() || noteImages.isNotEmpty() || hasActiveInk || tags.isNotEmpty() || cardColorId != baselineCardColor || reminderAt != baselineReminderAt || reminderRepeat != baselineReminderRepeat || currentNoteType == NoteType.HANDWRITING)
+            (cleanTitle.isNotEmpty() || cleanBody.isNotEmpty() || validChecklists.isNotEmpty() || noteImages.isNotEmpty() || hasActiveInk || tags.isNotEmpty() || cardColorId != baselineCardColor || noteThemeId != baselineNoteTheme || reminderAt != baselineReminderAt || reminderRepeat != baselineReminderRepeat || currentNoteType == NoteType.HANDWRITING)
         ) {
             val nextUpdatedAt = if (hasActualNonPinChanges()) System.currentTimeMillis() else displayedUpdatedAt
             displayedUpdatedAt = nextUpdatedAt
@@ -2353,6 +2485,7 @@ fun NoteEditorScreen(
             baselineImages = noteImages.toList()
             baselineTags = tags.toList()
             baselineCardColor = cardColorId
+            baselineNoteTheme = noteThemeId
             baselineReminderAt = reminderAt
             baselineReminderRepeat = reminderRepeat
             baselinePinned = isPinned
@@ -2365,7 +2498,7 @@ fun NoteEditorScreen(
         showSavedIndicator = true
     }
 
-    val isSubDialogOpen = showAddChecklistDialog || pendingDeleteTag != null || showRenameTitleDialog
+    val isSubDialogOpen = showAddChecklistDialog || pendingDeleteTag != null || showRenameTitleDialog || showTemplatesDialog
 
     PredictiveBackHandler(enabled = !isSubDialogOpen) { progress ->
         try {
@@ -2380,6 +2513,7 @@ fun NoteEditorScreen(
 
     BackHandler(enabled = isSubDialogOpen) {
         when {
+            showTemplatesDialog -> showTemplatesDialog = false
             pendingDeleteTag != null -> pendingDeleteTag = null
             showRenameTitleDialog -> showRenameTitleDialog = false
             showAddChecklistDialog -> showAddChecklistDialog = false
@@ -2819,9 +2953,19 @@ fun NoteEditorScreen(
         )
     }
 
+    Box(modifier = Modifier.fillMaxSize()) {
+    if (isThemeActive) {
+        NoteThemeBackdropCanvas(
+            theme = activeNoteTheme,
+            isDarkTheme = isAuroraDark,
+            modifier = Modifier.fillMaxSize()
+        )
+    }
     Scaffold(
         containerColor = if (isHandwritingMode) {
             MaterialTheme.colorScheme.background
+        } else if (isThemeActive) {
+            Color.Transparent
         } else {
             activeCardColorToken.editorBackground(isAuroraDark)
         },
@@ -2844,7 +2988,7 @@ fun NoteEditorScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .statusBarsPadding(),
-                    color = if (isHandwritingMode) {
+                    color = if (isHandwritingMode || isThemeActive) {
                         Color.Transparent
                     } else {
                         activeCardColorToken.editorBackground(isAuroraDark)
@@ -3697,21 +3841,22 @@ fun NoteEditorScreen(
                                                 color = menuMutedText
                                             )
                                             Text(
-                                                text = activeCardColorToken.label,
-                                                fontSize = 11.5.sp,
+                                                text = if (isThemeActive) "Off (theme on)" else activeCardColorToken.label,
+                                                fontSize = 11.sp,
                                                 fontWeight = FontWeight.SemiBold,
-                                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f)
+                                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (isThemeActive) 0.55f else 0.8f)
                                             )
                                         }
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
+                                                .alpha(if (isThemeActive) 0.38f else 1f)
                                                 .padding(bottom = 4.dp),
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             NoteCardColor.entries.forEach { option ->
-                                                val isSelected = activeCardColorToken == option
+                                                val isSelected = activeCardColorToken == option && !isThemeActive
                                                 Box(
                                                     contentAlignment = Alignment.Center,
                                                     modifier = Modifier
@@ -3728,7 +3873,8 @@ fun NoteEditorScreen(
                                                                 Modifier
                                                             }
                                                         )
-                                                        .clickable {
+                                                        .clickable(enabled = !isThemeActive) {
+                                                            if (isThemeActive && option != NoteCardColor.DEFAULT) return@clickable
                                                             cardColorId = option.id
                                                             showEditorMoreMenu = false
                                                             markNoteDirty()
@@ -3759,6 +3905,119 @@ fun NoteEditorScreen(
                                                                 tint = if (isAuroraDark) Color.White else AuroraRoyalViolet,
                                                                 modifier = Modifier.size(13.dp)
                                                             )
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        if (!isHandwritingMode && !isReadOnly) {
+                                            HorizontalDivider(
+                                                modifier = Modifier.padding(vertical = 12.dp),
+                                                thickness = 0.8.dp,
+                                                color = menuHairline
+                                            )
+
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .heightIn(min = 42.dp)
+                                                    .clip(RoundedCornerShape(14.dp))
+                                                    .background(menuTileBg)
+                                                    .clickable {
+                                                        showEditorMoreMenu = false
+                                                        showTemplatesDialog = true
+                                                    }
+                                                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.Dashboard,
+                                                        contentDescription = null,
+                                                        tint = editorChromeAccent,
+                                                        modifier = Modifier.size(17.dp)
+                                                    )
+                                                    Text(
+                                                        text = "Templates",
+                                                        fontSize = 12.5.sp,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = MaterialTheme.colorScheme.onSurface
+                                                    )
+                                                }
+                                                Text(
+                                                    text = "${AURORA_NOTE_TEMPLATES.size} starters",
+                                                    fontSize = 11.sp,
+                                                    color = menuMutedText
+                                                )
+                                            }
+
+                                            Spacer(modifier = Modifier.height(12.dp))
+
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 2.dp)
+                                                    .padding(bottom = 8.dp),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    text = "Note theme",
+                                                    fontSize = 11.5.sp,
+                                                    fontWeight = FontWeight.Medium,
+                                                    color = menuMutedText
+                                                )
+                                                Text(
+                                                    text = if (isCardColorActive) "Off (color on)" else activeNoteTheme.label,
+                                                    fontSize = 11.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (isCardColorActive) 0.55f else 0.8f)
+                                                )
+                                            }
+
+                                            Column(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                NoteTheme.entries.chunked(3).forEach { rowOptions ->
+                                                    Row(
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                    ) {
+                                                        rowOptions.forEach { option ->
+                                                            val isThemeSelected = activeNoteTheme == option
+                                                            val isThemeTileDisabled = isCardColorActive && option != NoteTheme.PLAIN
+                                                            Column(
+                                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                                                                modifier = Modifier
+                                                                    .weight(1f)
+                                                                    .alpha(if (isThemeTileDisabled) 0.38f else 1f)
+                                                                    .clickable(enabled = !isThemeTileDisabled) {
+                                                                        if (isCardColorActive && option != NoteTheme.PLAIN) return@clickable
+                                                                        noteThemeId = option.id
+                                                                        markNoteDirty()
+                                                                    }
+                                                            ) {
+                                                                NoteThemeMiniPreview(
+                                                                    theme = option,
+                                                                    isActive = isThemeSelected,
+                                                                    isDarkTheme = isAuroraDark,
+                                                                    accentColor = editorChromeAccent,
+                                                                    isDisabled = isThemeTileDisabled
+                                                                )
+                                                                Text(
+                                                                    text = option.label,
+                                                                    fontSize = 10.sp,
+                                                                    fontWeight = if (isThemeSelected && !isThemeTileDisabled) FontWeight.SemiBold else FontWeight.Medium,
+                                                                    color = if (isThemeSelected && !isThemeTileDisabled) editorChromeAccent else menuMutedText,
+                                                                    maxLines = 1
+                                                                )
+                                                            }
                                                         }
                                                     }
                                                 }
@@ -3933,14 +4192,18 @@ fun NoteEditorScreen(
         },
         bottomBar = {
             if (!isReadOnly && !isHandwritingMode && !isFullscreenFocus) {
-                val barBg = if (activeCardColorToken != NoteCardColor.DEFAULT) {
+                val barBg = if (activeThemePalette != null) {
+                    activeThemePalette.chromeBg
+                } else if (activeCardColorToken != NoteCardColor.DEFAULT) {
                     activeCardColorToken.editorChrome(isAuroraDark)
                 } else if (isAuroraDark) {
                     Color(0xFF1C1921)
                 } else {
                     Color(0xFFFFFFFF)
                 }
-                val barHairline = if (activeCardColorToken != NoteCardColor.DEFAULT) {
+                val barHairline = if (activeThemePalette != null) {
+                    activeThemePalette.chromeBorder
+                } else if (activeCardColorToken != NoteCardColor.DEFAULT) {
                     activeCardColorToken.cardBorder(isAuroraDark)
                 } else {
                     MaterialTheme.colorScheme.onSurface.copy(alpha = if (isAuroraDark) 0.09f else 0.08f)
@@ -4118,6 +4381,15 @@ fun NoteEditorScreen(
                                                     targetStrikethrough = nextStrikethrough
                                                 )
                                             }
+                                            // End active IME composition so Compose doesn't paint a composing
+                                            // underline over our LineThrough decoration until focus leaves.
+                                            if (bodyValue.composition != null) {
+                                                bodyValue = bodyValue.copy(composition = null)
+                                            }
+                                            if (noteImages.isNotEmpty()) {
+                                                forceClearSegCompositionToken++
+                                            }
+                                            requestActiveEditorFocus()
                                             markNoteDirty()
                                         }
                                 ) {
@@ -4372,6 +4644,28 @@ fun NoteEditorScreen(
                                         }
                                     }
                                     lineAlignments = updatedAlignments
+                                    pendingToolbarCursorOverride = -1
+                                    val alignedLineParsed = getParsedLineAt(fullText, findLineStart(fullText, selStart))
+                                    if (alignedLineParsed.hasCheckbox) isCheckboxModeActive = true
+                                    if (alignedLineParsed.hasBullet) {
+                                        isBulletModeActive = true
+                                        isNumberedModeActive = false
+                                    } else if (alignedLineParsed.hasNumbered) {
+                                        isNumberedModeActive = true
+                                        isBulletModeActive = false
+                                    }
+                                    if (shouldClearCompositionForStrikethrough(
+                                            text = fullText,
+                                            composition = bodyValue.composition,
+                                            spans = charSpans,
+                                            isStrikethroughActive = isStrikethroughActive
+                                        )
+                                    ) {
+                                        bodyValue = bodyValue.copy(composition = null)
+                                        if (noteImages.isNotEmpty()) {
+                                            forceClearSegCompositionToken++
+                                        }
+                                    }
                                     requestActiveEditorFocus()
                                     markNoteDirty()
                                 }
@@ -4563,6 +4857,12 @@ fun NoteEditorScreen(
                                             isBoldActive = false,
                                             isItalicActive = false
                                         )
+                                        if (segText.isEmpty() && activeTextAlign != NoteTextAlign.LEFT) {
+                                            val segGlobalLine = getLineIndexAtOffset(fullNewText, clampedGlobal.start)
+                                            val updatedAligns = HashMap(lineAlignments)
+                                            updatedAligns[segGlobalLine] = activeTextAlign
+                                            lineAlignments = updatedAligns
+                                        }
                                         bodyValue = TextFieldValue(
                                             text = fullNewText,
                                             selection = clampedGlobal,
@@ -4624,6 +4924,11 @@ fun NoteEditorScreen(
                                             isBoldActive = false,
                                             isItalicActive = false
                                         )
+                                        if (text.isEmpty() && activeTextAlign != NoteTextAlign.LEFT) {
+                                            val updatedAligns = HashMap(lineAlignments)
+                                            updatedAligns[0] = activeTextAlign
+                                            lineAlignments = updatedAligns
+                                        }
                                         bodyValue = TextFieldValue(
                                             text = newText,
                                             selection = clampedSel,
@@ -5482,7 +5787,10 @@ fun NoteEditorScreen(
                                     isCheckboxModeActive = normResult.removedLineHasCheckbox
                                     isBulletModeActive = normResult.removedLineHasBullet
                                     isNumberedModeActive = normResult.removedLineHasNumbered
-                                } else if (normalizedText.length < oldText.length) {
+                                } else if (
+                                    normalizedText.length < oldText.length &&
+                                    normalizedText.count { it == '\n' } <= oldText.count { it == '\n' }
+                                ) {
                                     val postLineStart = findLineStart(normalizedText, clampedSelection.start)
                                     val postParsed = getParsedLineAt(normalizedText, postLineStart)
                                     isCheckboxModeActive = postParsed.hasCheckbox
@@ -5503,13 +5811,19 @@ fun NoteEditorScreen(
                                     activeTextAlign = lineAlignments[movedLineIdx] ?: if (normalizedText.isEmpty()) activeTextAlign else NoteTextAlign.LEFT
                                 }
                             }
-                            bodyValue = if (normalizedText == newValue.text && clampedSelection == newValue.selection) {
+                            val clearCompForStrike = shouldClearCompositionForStrikethrough(
+                                text = normalizedText,
+                                composition = newValue.composition,
+                                spans = charSpans,
+                                isStrikethroughActive = isStrikethroughActive
+                            )
+                            bodyValue = if (normalizedText == newValue.text && clampedSelection == newValue.selection && !clearCompForStrike) {
                                 newValue
                             } else {
                                 TextFieldValue(
                                     text = normalizedText,
                                     selection = clampedSelection,
-                                    composition = if (normalizedText != newValue.text) null else newValue.composition
+                                    composition = if (normalizedText != newValue.text || clearCompForStrike) null else newValue.composition
                                 )
                             }
                         },
@@ -5774,6 +6088,11 @@ fun NoteEditorScreen(
                             var segFieldValue by remember(note.id, segIdx, noteImages.size) {
                                 mutableStateOf(TextFieldValue(text = segText, selection = TextRange(segText.length)))
                             }
+                            LaunchedEffect(forceClearSegCompositionToken) {
+                                if (forceClearSegCompositionToken > 0 && segFieldValue.composition != null) {
+                                    segFieldValue = segFieldValue.copy(composition = null)
+                                }
+                            }
                             if (segFieldValue.text != segText) {
                                 val desiredLocalStart = if (segIdx == activeSegIndex) {
                                     (bodyValue.selection.start - segStartOffset).coerceIn(0, segText.length)
@@ -5837,10 +6156,17 @@ fun NoteEditorScreen(
                                             val movedGlobalLine = segBaseLineIndex + getLineIndexAtOffset(normSeg, clampedSegSel.start)
                                             activeTextAlign = lineAlignments[movedGlobalLine] ?: NoteTextAlign.LEFT
                                         }
+                                        val clearSegCompForStrike = shouldClearCompositionForStrikethrough(
+                                            text = normSeg,
+                                            composition = newSegVal.composition,
+                                            spans = charSpans,
+                                            isStrikethroughActive = isStrikethroughActive,
+                                            baseOffset = segStartOffset
+                                        )
                                         segFieldValue = TextFieldValue(
                                             text = normSeg,
                                             selection = clampedSegSel,
-                                            composition = newSegVal.composition
+                                            composition = if (clearSegCompForStrike) null else newSegVal.composition
                                         )
                                         val globalStart = (segStartOffset + clampedSegSel.start).coerceIn(0, bodyValue.text.length)
                                         val globalEnd = (segStartOffset + clampedSegSel.end).coerceIn(0, bodyValue.text.length)
@@ -5855,20 +6181,30 @@ fun NoteEditorScreen(
                                             isCheckboxModeActive = normSegResult.removedLineHasCheckbox
                                             isBulletModeActive = normSegResult.removedLineHasBullet
                                             isNumberedModeActive = normSegResult.removedLineHasNumbered
-                                        } else if (normSeg.length < oldSegText.length) {
+                                        } else if (
+                                            normSeg.length < oldSegText.length &&
+                                            normSeg.count { it == '\n' } <= oldSegText.count { it == '\n' }
+                                        ) {
                                             val postLineStart = findLineStart(normSeg, clampedSegSel.start)
                                             val postParsed = getParsedLineAt(normSeg, postLineStart)
                                             isCheckboxModeActive = postParsed.hasCheckbox
                                             isBulletModeActive = postParsed.hasBullet
                                             isNumberedModeActive = postParsed.hasNumbered
                                         }
-                                        segFieldValue = if (normSeg == newSegVal.text && clampedSegSel == newSegVal.selection) {
+                                        val clearSegCompForStrike = shouldClearCompositionForStrikethrough(
+                                            text = normSeg,
+                                            composition = newSegVal.composition,
+                                            spans = charSpans,
+                                            isStrikethroughActive = isStrikethroughActive,
+                                            baseOffset = segStartOffset
+                                        )
+                                        segFieldValue = if (normSeg == newSegVal.text && clampedSegSel == newSegVal.selection && !clearSegCompForStrike) {
                                             newSegVal
                                         } else {
                                             TextFieldValue(
                                                 text = normSeg,
                                                 selection = clampedSegSel,
-                                                composition = if (normSeg != newSegVal.text) null else newSegVal.composition
+                                                composition = if (normSeg != newSegVal.text || clearSegCompForStrike) null else newSegVal.composition
                                             )
                                         }
                                         val updatedList = textSegments.toMutableList()
@@ -6272,6 +6608,7 @@ fun NoteEditorScreen(
             }
         }
     }
+    }
 
     if (showPermanentDeleteConfirm && isTrashedReadOnly) {
         AlertDialog(
@@ -6307,6 +6644,70 @@ fun NoteEditorScreen(
                     Text("Cancel")
                 }
             }
+        )
+    }
+
+    if (showTemplatesDialog && !isReadOnly) {
+        val cleanBodyForTemplateCheck = bodyValue.text
+            .replace(CLEAN_BODY_IMG_REGEX, "")
+            .replace("\u200B", "")
+            .trim()
+        NoteTemplatesDialog(
+            hasExistingContent = title.trim().isNotEmpty() || cleanBodyForTemplateCheck.isNotEmpty(),
+            isDarkTheme = isAuroraDark,
+            accentColor = editorChromeAccent,
+            onApply = { template: NoteTemplate, replaceNote: Boolean ->
+                recordHistoryBeforeEdit(forceNew = true)
+                val built = buildNoteTemplate(template)
+                val baseOffset: Int
+                val nextText: String
+                val nextSpans: List<StyledCharSpan>
+                if (replaceNote || bodyValue.text.isEmpty()) {
+                    baseOffset = 0
+                    nextText = built.body
+                    title = built.title
+                    nextSpans = built.headingRanges.map { range ->
+                        StyledCharSpan(
+                            start = range.first,
+                            end = range.last + 1,
+                            sizeMode = TextSizeMode.MEDIUM,
+                            isBold = true,
+                            isItalic = false
+                        )
+                    }
+                    lineAlignments = emptyMap()
+                } else {
+                    val separator = if (bodyValue.text.endsWith("\n")) "\n" else "\n\n"
+                    baseOffset = bodyValue.text.length + separator.length
+                    nextText = bodyValue.text + separator + built.body
+                    if (title.trim().isEmpty()) {
+                        title = built.title
+                    }
+                    val addedHeadingSpans = built.headingRanges.map { range ->
+                        StyledCharSpan(
+                            start = baseOffset + range.first,
+                            end = baseOffset + range.last + 1,
+                            sizeMode = TextSizeMode.MEDIUM,
+                            isBold = true,
+                            isItalic = false
+                        )
+                    }
+                    nextSpans = charSpans + addedHeadingSpans
+                }
+                charSpans = nextSpans
+                bodyValue = TextFieldValue(
+                    text = nextText,
+                    selection = TextRange(nextText.length),
+                    composition = null
+                )
+                isBulletModeActive = false
+                isNumberedModeActive = false
+                isCheckboxModeActive = false
+                showTemplatesDialog = false
+                markNoteDirty()
+                requestActiveEditorFocus()
+            },
+            onDismiss = { showTemplatesDialog = false }
         )
     }
 }

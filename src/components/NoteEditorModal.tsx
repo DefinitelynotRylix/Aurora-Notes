@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useCallback } from 'react';
+import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { motion } from 'motion/react';
 import {
   Note,
@@ -8,6 +8,7 @@ import {
   StrokeTool,
   SerializedInkPage,
   SerializedInkStroke,
+  NoteTheme,
   ReminderRepeat,
 } from '../types';
 import {
@@ -40,6 +41,7 @@ import {
   Plus,
   Tag,
   Pencil,
+  LayoutTemplate,
   Shield,
   Highlighter,
   Eraser,
@@ -90,6 +92,18 @@ import {
   isPointStrictlyInsideRects,
   sanitizeNoteHtml,
 } from '../utils/editorRules';
+import {
+  NOTE_THEMES,
+  buildTemplateTitle,
+  getNoteThemePalette,
+  normalizeNoteTheme,
+  type NoteTemplate,
+} from '../utils/noteThemes';
+import {
+  NoteTemplatesModal,
+  NoteThemeBackdrop,
+  NoteThemeMiniPreview,
+} from './NoteThemeTemplatesUI';
 import {
   applyStrokeReplacement,
   getPaintbrushToggleState,
@@ -301,6 +315,13 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
   const cardColorRef = useRef<NoteCardColor>(cardColor);
   cardColorRef.current = cardColor;
   const baselineCardColorRef = useRef<NoteCardColor>(cardColor);
+  const [noteTheme, setNoteTheme] = useState<NoteTheme>(() =>
+    normalizeNoteTheme(note.noteTheme)
+  );
+  const noteThemeRef = useRef<NoteTheme>(noteTheme);
+  noteThemeRef.current = noteTheme;
+  const baselineNoteThemeRef = useRef<NoteTheme>(noteTheme);
+  const [showTemplatesModal, setShowTemplatesModal] = useState(false);
   const [showMoreMenu, setShowMoreMenu] = useState(false);
   const moreMenuRef = useRef<HTMLDivElement | null>(null);
   const [reminderAt, setReminderAt] = useState<number | null>(() =>
@@ -440,6 +461,45 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
   isHandwritingModeRef.current = isHandwritingMode;
   inkPageBackgroundRef.current = inkPageBackground;
   inkStrokesRef.current = inkStrokes;
+
+  const [isDarkThemeActive, setIsDarkThemeActive] = useState<boolean>(() =>
+    typeof document !== 'undefined' && document.documentElement.classList.contains('dark')
+  );
+  useEffect(() => {
+    if (typeof document === 'undefined' || typeof MutationObserver === 'undefined') return;
+    const html = document.documentElement;
+    const sync = () => setIsDarkThemeActive(html.classList.contains('dark'));
+    sync();
+    const observer = new MutationObserver(sync);
+    observer.observe(html, { attributes: true, attributeFilter: ['class'] });
+    return () => observer.disconnect();
+  }, []);
+
+  const isThemeActive = !isHandwritingMode && noteTheme !== 'plain';
+  const isCardColorActive = cardColor !== 'default';
+  const activeThemePalette = isThemeActive ? getNoteThemePalette(noteTheme) : null;
+  const themedEditorStyle = useMemo<React.CSSProperties | undefined>(() => {
+    if (!activeThemePalette) return undefined;
+    const accent = isDarkThemeActive
+      ? activeThemePalette.accentDark
+      : activeThemePalette.accentLight;
+    const accentSecondary = isDarkThemeActive
+      ? activeThemePalette.accentSecondaryDark
+      : activeThemePalette.accentSecondaryLight;
+    const badge = isDarkThemeActive
+      ? activeThemePalette.badgeDark
+      : activeThemePalette.badgeLight;
+    const border = isDarkThemeActive
+      ? activeThemePalette.borderDark
+      : activeThemePalette.borderLight;
+    return {
+      ['--primary-purple' as string]: accent,
+      ['--secondary-purple' as string]: accentSecondary,
+      ['--accent-text' as string]: accent,
+      ['--badge-bg' as string]: badge,
+      ['--card-border' as string]: border,
+    };
+  }, [activeThemePalette, isDarkThemeActive]);
 
   useEffect(() => {
     return () => {
@@ -1117,6 +1177,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
       plainText: initialPlainText,
     };
     baselineCardColorRef.current = normalizeNoteCardColor(note.cardColor);
+    baselineNoteThemeRef.current = normalizeNoteTheme(note.noteTheme);
     baselineReminderAtRef.current = normalizeReminderAt(note.reminderAt);
     baselineReminderRepeatRef.current = normalizeReminderRepeat(note.reminderRepeat);
     const nextDepth = initialHtml.length > 40_000 ? 120 : 500;
@@ -1214,6 +1275,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
         snapshot.title.trim() === baselineSnapshotRef.current.title &&
         snapshot.contentHtml === baselineSnapshotRef.current.contentHtml &&
         cardColorRef.current === baselineCardColorRef.current &&
+        noteThemeRef.current === baselineNoteThemeRef.current &&
         reminderAtRef.current === baselineReminderAtRef.current &&
         reminderRepeatRef.current === baselineReminderRepeatRef.current;
       hasUnsavedChangesRef.current = !matchesBaseline;
@@ -1711,6 +1773,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
       tags: currentTags,
       category: derivedCategory,
       cardColor: cardColorRef.current === 'default' ? undefined : cardColorRef.current,
+      noteTheme: noteThemeRef.current === 'plain' ? undefined : noteThemeRef.current,
       reminderAt: reminderAtRef.current,
       reminderRepeat: reminderAtRef.current !== null ? reminderRepeatRef.current : 'none',
       noteType: computedNoteType,
@@ -1755,11 +1818,13 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
       JSON.stringify(tagsRef.current) !== JSON.stringify(note.tags || []);
     const colorChanged =
       cardColorRef.current !== baselineCardColorRef.current;
+    const themeChanged =
+      noteThemeRef.current !== baselineNoteThemeRef.current;
     const reminderChanged =
       reminderAtRef.current !== baselineReminderAtRef.current ||
       reminderRepeatRef.current !== baselineReminderRepeatRef.current;
 
-    // Discard note if user entered nothing, added no images, no new tags, no color/reminder change, and drew no ink
+    // Discard note if user entered nothing, added no images, no new tags, no color/theme/reminder change, and drew no ink
     if (
       !cleanTitle &&
       !cleanText &&
@@ -1768,6 +1833,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
       !hasNonBlankHandwritingPage &&
       !tagsChanged &&
       !colorChanged &&
+      !themeChanged &&
       !reminderChanged
     ) {
       onClose();
@@ -1822,6 +1888,8 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
 
     const colorChanged =
       cardColorRef.current !== baselineCardColorRef.current;
+    const themeChanged =
+      noteThemeRef.current !== baselineNoteThemeRef.current;
     const reminderChanged =
       reminderAtRef.current !== baselineReminderAtRef.current ||
       reminderRepeatRef.current !== baselineReminderRepeatRef.current;
@@ -1835,6 +1903,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
         hasNonBlankHandwritingPage ||
         tagsRef.current.length > 0 ||
         colorChanged ||
+        themeChanged ||
         reminderChanged)
     ) {
       const updated = getConstructedNote();
@@ -1846,6 +1915,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
         plainText: editorRef.current ? extractEditorPlainText(editorRef.current) : '',
       };
       baselineCardColorRef.current = cardColorRef.current;
+      baselineNoteThemeRef.current = noteThemeRef.current;
       baselineReminderAtRef.current = reminderAtRef.current;
       baselineReminderRepeatRef.current = reminderRepeatRef.current;
     }
@@ -2423,6 +2493,8 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
         hasCheckbox: isCurrentLineChecklist,
         hasBullet: isBulletModeActive,
         hasNumbered: isNumberedModeActive && !isBulletModeActive,
+        lineNumber: computePreviousLineNumber(topLine) + 1,
+        textAlign: textAlignModeRef.current,
       });
       if (topLine && topLine.parentNode === root) {
         root.insertBefore(created, topLine.nextSibling);
@@ -2676,10 +2748,117 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
 
   const handleSelectCardColor = (nextColor: NoteCardColor) => {
     if (isReadOnly) return;
+    if (isThemeActive && nextColor !== 'default') return;
     setCardColor(nextColor);
     cardColorRef.current = nextColor;
     setShowMoreMenu(false);
     markNoteDirty();
+  };
+
+  const handleSelectNoteTheme = (nextTheme: NoteTheme) => {
+    if (isReadOnly) return;
+    if (isCardColorActive && nextTheme !== 'plain') return;
+    setNoteTheme(nextTheme);
+    noteThemeRef.current = nextTheme;
+    markNoteDirty();
+  };
+
+  const handleApplyNoteTemplate = (template: NoteTemplate, mode: 'replace' | 'append') => {
+    if (isReadOnly) return;
+    const root = editorRef.current;
+    if (!root) return;
+
+    historyRef.current = breakEditorHistoryGroup(historyRef.current);
+    commitHistorySnapshot(title, root.innerHTML, true);
+
+    let nextTitle = title;
+    if (mode === 'replace') {
+      root.innerHTML = '';
+      nextTitle = buildTemplateTitle(template);
+      setTitle(nextTitle);
+    } else {
+      if (!title.trim()) {
+        nextTitle = buildTemplateTitle(template);
+        setTitle(nextTitle);
+      }
+      if (root.childNodes.length > 0) {
+        const spacer = createFormattedLine({
+          initialContent: '',
+          hasCheckbox: false,
+          hasBullet: false,
+          hasNumbered: false,
+          textAlign: 'left',
+        });
+        root.appendChild(spacer);
+      }
+    }
+
+    for (const line of template.lines) {
+      if (line.kind === 'heading') {
+        const headingSpan = createActiveStyleSpan(
+          true,
+          false,
+          'medium',
+          line.text,
+          null,
+          false,
+          false
+        );
+        const lineEl = createFormattedLine({
+          initialContent: headingSpan,
+          hasCheckbox: false,
+          hasBullet: false,
+          hasNumbered: false,
+          textAlign: 'left',
+        });
+        root.appendChild(lineEl);
+      } else if (line.kind === 'checkbox') {
+        const lineEl = createFormattedLine({
+          initialContent: line.text || '\u200B',
+          hasCheckbox: true,
+          checked: false,
+          hasBullet: false,
+          hasNumbered: false,
+          textAlign: 'left',
+        });
+        root.appendChild(lineEl);
+      } else if (line.kind === 'bullet') {
+        const lineEl = createFormattedLine({
+          initialContent: line.text || '\u200B',
+          hasCheckbox: false,
+          hasBullet: true,
+          hasNumbered: false,
+          textAlign: 'left',
+        });
+        root.appendChild(lineEl);
+      } else if (line.kind === 'numbered') {
+        const lineEl = createFormattedLine({
+          initialContent: line.text || '\u200B',
+          hasCheckbox: false,
+          hasBullet: false,
+          hasNumbered: true,
+          lineNumber: line.num ?? 1,
+          textAlign: 'left',
+        });
+        root.appendChild(lineEl);
+      } else {
+        const lineEl = createFormattedLine({
+          initialContent: line.text,
+          hasCheckbox: false,
+          hasBullet: false,
+          hasNumbered: false,
+          textAlign: 'left',
+        });
+        root.appendChild(lineEl);
+      }
+    }
+
+    latestBodyHtmlRef.current = root.innerHTML;
+    setShowTemplatesModal(false);
+    setShowMoreMenu(false);
+    syncBodyTextSnapshot(root);
+    markNoteDirty();
+    commitHistorySnapshot(nextTitle, root.innerHTML, true);
   };
 
   const handleSaveReminder = (nextAt: number | null, nextRepeat: ReminderRepeat) => {
@@ -3730,9 +3909,14 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
       onPointerMove={handleEdgePointerMove}
       onPointerUp={handleEdgePointerUp}
       onPointerCancel={handleEdgePointerUp}
-      data-card-color={cardColor !== 'default' ? cardColor : undefined}
+      data-card-color={!isThemeActive && cardColor !== 'default' ? cardColor : undefined}
+      data-note-theme={isThemeActive ? noteTheme : undefined}
+      style={themedEditorStyle}
       className="fixed inset-0 z-50 flex flex-col w-full h-full bg-white dark:bg-[#1B1524] note-editor-tinted overflow-hidden shadow-2xl transition-colors duration-200"
     >
+      {isThemeActive && (
+        <NoteThemeBackdrop theme={noteTheme} isDark={isDarkThemeActive} />
+      )}
       {isHiddenNote && isEditorCaptureShield && (
         <div
           data-testid="hidden-editor-privacy-shield"
@@ -3764,10 +3948,23 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
       */}
       {!isFullscreenFocus && (!isHandwritingMode || isReadOnly) && (
       <div
-        data-card-color={!isHandwritingMode && cardColor !== 'default' ? cardColor : undefined}
+        data-card-color={!isHandwritingMode && !isThemeActive && cardColor !== 'default' ? cardColor : undefined}
+        style={
+          !isHandwritingMode && activeThemePalette
+            ? {
+                borderBottom: `1px solid ${
+                  isDarkThemeActive
+                    ? activeThemePalette.borderDark
+                    : activeThemePalette.borderLight
+                }`,
+              }
+            : undefined
+        }
         className={
           isHandwritingMode
             ? 'pointer-events-none absolute top-0 inset-x-0 z-30 px-3 py-2 flex items-center justify-between gap-2 bg-transparent min-h-[48px]'
+            : activeThemePalette
+            ? 'px-3 py-2 flex items-center justify-between gap-2 shrink-0 bg-transparent min-h-[48px] transition-colors duration-200 relative z-30'
             : 'px-3 py-2 flex items-center justify-between gap-2 shrink-0 bg-white dark:bg-[#1B1524] note-editor-chrome-tinted min-h-[48px] transition-colors duration-200 relative z-30'
         }
       >
@@ -4240,13 +4437,15 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
                     <div className="my-3 h-px bg-[#1E1A24]/[0.08] dark:bg-white/[0.08]" />
 
                     {/* Note Color Strip */}
-                    <div className="px-0.5">
+                    <div className={`px-0.5 transition-opacity ${isThemeActive ? 'opacity-45' : ''}`}>
                       <div className="flex items-center justify-between gap-2 mb-2.5">
                         <span className="text-[11.5px] font-medium text-[#6E677D] dark:text-[#A196B4]">
                           Note color
                         </span>
-                        <span className="text-[11.5px] font-semibold text-[#1E1A24]/80 dark:text-[#F5EFFB]/80">
-                          {NOTE_CARD_COLORS.find((c) => c.id === cardColor)?.label ?? 'Default'}
+                        <span className="text-[11px] font-semibold text-[#1E1A24]/80 dark:text-[#F5EFFB]/80">
+                          {isThemeActive
+                            ? 'Off (theme on)'
+                            : NOTE_CARD_COLORS.find((c) => c.id === cardColor)?.label ?? 'Default'}
                         </span>
                       </div>
                       <div className="flex items-center justify-between gap-1.5">
@@ -4256,23 +4455,28 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
                             <button
                               key={option.id}
                               type="button"
+                              disabled={isThemeActive}
                               data-testid={`editor-card-color-swatch-${option.id}`}
                               aria-label={`${option.label} card color`}
                               aria-pressed={isActive}
-                              title={option.label}
+                              title={isThemeActive ? 'Clear theme to pick a note color' : option.label}
                               onClick={() => {
                                 handleSelectCardColor(option.id);
                                 setShowMoreMenu(false);
                               }}
-                              className={`w-7 h-7 rounded-full border flex items-center justify-center transition-transform duration-150 cursor-pointer hover:scale-110 active:scale-95 ${
+                              className={`w-7 h-7 rounded-full border flex items-center justify-center transition-transform duration-150 ${
                                 option.swatchClass
                               } ${
-                                isActive
+                                isThemeActive
+                                  ? 'cursor-not-allowed'
+                                  : 'cursor-pointer hover:scale-110 active:scale-95'
+                              } ${
+                                isActive && !isThemeActive
                                   ? 'ring-2 ring-[var(--primary-purple)] ring-offset-2 ring-offset-white dark:ring-offset-[#1C1921] border-transparent'
                                   : ''
                               }`}
                             >
-                              {isActive && (
+                              {isActive && !isThemeActive && (
                                 <Check className="w-3.5 h-3.5 text-[var(--accent-text)] dark:text-white stroke-[2.75]" />
                               )}
                             </button>
@@ -4280,6 +4484,85 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
                         })}
                       </div>
                     </div>
+                    {/* Templates & Note Theme Controls */}
+                    {!isHandwritingMode && !isReadOnly && (
+                      <>
+                        <div className="my-3 h-px bg-[#1E1A24]/[0.08] dark:bg-white/[0.08]" />
+
+                        <button
+                          type="button"
+                          role="menuitem"
+                          data-testid="editor-open-templates-btn"
+                          onClick={() => {
+                            setShowMoreMenu(false);
+                            setShowTemplatesModal(true);
+                          }}
+                          className="w-full min-h-[42px] px-3 py-2 rounded-[14px] bg-[#1E1A24]/[0.045] hover:bg-[#1E1A24]/[0.08] dark:bg-white/[0.055] dark:hover:bg-white/[0.1] active:scale-[0.99] transition-all duration-150 flex items-center justify-between gap-2 cursor-pointer"
+                        >
+                          <span className="flex items-center gap-2.5 min-w-0">
+                            <LayoutTemplate className="w-4 h-4 text-[var(--accent-text)] shrink-0" />
+                            <span className="text-[12.5px] font-semibold text-[#1E1A24] dark:text-[#F5EFFB] truncate">
+                              Templates
+                            </span>
+                          </span>
+                          <span className="text-[11px] text-[#6E677D] dark:text-[#A196B4] whitespace-nowrap shrink-0">
+                            6 starters
+                          </span>
+                        </button>
+
+                        <div className="mt-3 px-0.5">
+                          <div className="flex items-center justify-between gap-2 mb-2">
+                            <span className="text-[11.5px] font-medium text-[#6E677D] dark:text-[#A196B4]">
+                              Note theme
+                            </span>
+                            <span className="text-[11px] font-semibold text-[#1E1A24]/80 dark:text-[#F5EFFB]/80">
+                              {isCardColorActive
+                                ? 'Off (color on)'
+                                : NOTE_THEMES.find((t) => t.id === noteTheme)?.label ?? 'Plain'}
+                            </span>
+                          </div>
+                          <div className="grid grid-cols-3 gap-2">
+                            {NOTE_THEMES.map((option) => {
+                              const isActive = noteTheme === option.id;
+                              const isDisabled = isCardColorActive && option.id !== 'plain';
+                              return (
+                                <button
+                                  key={option.id}
+                                  type="button"
+                                  disabled={isDisabled}
+                                  data-testid={`editor-note-theme-${option.id}`}
+                                  aria-label={`${option.label} note theme`}
+                                  aria-pressed={isActive}
+                                  title={isDisabled ? 'Reset note color to Default to use a theme' : option.tagline}
+                                  onClick={() => handleSelectNoteTheme(option.id)}
+                                  className={`flex flex-col items-center gap-1 transition-all ${
+                                    isDisabled
+                                      ? 'opacity-40 cursor-not-allowed'
+                                      : 'cursor-pointer active:scale-95'
+                                  }`}
+                                >
+                                  <NoteThemeMiniPreview
+                                    theme={option.id}
+                                    active={isActive}
+                                    isDark={isDarkThemeActive}
+                                    disabled={isDisabled}
+                                  />
+                                  <span
+                                    className={`text-[10px] leading-none ${
+                                      isActive && !isDisabled
+                                        ? 'font-semibold text-[var(--accent-text)]'
+                                        : 'font-medium text-[#6E677D] dark:text-[#A196B4]'
+                                    }`}
+                                  >
+                                    {option.label}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      </>
+                    )}
                   </motion.div>
                 )}
               </div>
@@ -4425,6 +4708,21 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
           reminderRepeat={reminderRepeat}
           onSave={handleSaveReminder}
           onClose={() => setShowReminderPicker(false)}
+        />
+      )}
+
+      {showTemplatesModal && !isReadOnly && (
+        <NoteTemplatesModal
+          hasExistingContent={
+            Boolean(title.trim()) ||
+            Boolean(
+              (editorRef.current?.innerText || '')
+                .replace(/[\u200B\s]/g, '')
+                .length > 0
+            )
+          }
+          onApply={handleApplyNoteTemplate}
+          onClose={() => setShowTemplatesModal(false)}
         />
       )}
 
@@ -4694,10 +4992,10 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
         }}
         className={
           isHandwritingMode
-            ? 'flex-1 w-full h-full relative overflow-hidden flex flex-col'
+            ? 'flex-1 w-full h-full relative z-10 overflow-hidden flex flex-col'
             : isFullscreenFocus
-            ? 'p-2 sm:p-4 overflow-y-auto space-y-2 flex-1 w-full scroll-smooth relative'
-            : 'p-4 sm:p-8 pb-40 overflow-y-auto space-y-4 flex-1 max-w-3xl mx-auto w-full scroll-smooth'
+            ? 'p-2 sm:p-4 overflow-y-auto space-y-2 flex-1 w-full scroll-smooth relative z-10'
+            : 'p-4 sm:p-8 pb-40 overflow-y-auto space-y-4 flex-1 max-w-3xl mx-auto w-full scroll-smooth relative z-10'
         }
       >
         {isFullscreenFocus && !isReadOnly && (
@@ -5395,9 +5693,25 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
 
       <div
         ref={toolbarRef}
-        data-card-color={cardColor !== 'default' ? cardColor : undefined}
+        data-card-color={!isThemeActive && cardColor !== 'default' ? cardColor : undefined}
         data-testid="editor-formatting-toolbar"
-        className="w-full bg-white/95 dark:bg-[#1C1921]/95 note-editor-chrome-tinted backdrop-blur-md border-t border-[#1E1A24]/[0.08] dark:border-white/[0.09] transition-colors duration-200"
+        style={
+          activeThemePalette
+            ? {
+                backgroundColor: isDarkThemeActive
+                  ? activeThemePalette.chromeDark
+                  : activeThemePalette.chromeLight,
+                borderTopColor: isDarkThemeActive
+                  ? activeThemePalette.borderDark
+                  : activeThemePalette.borderLight,
+              }
+            : undefined
+        }
+        className={`w-full relative z-30 backdrop-blur-md border-t transition-colors duration-200 ${
+          activeThemePalette
+            ? ''
+            : 'bg-white/95 dark:bg-[#1C1921]/95 note-editor-chrome-tinted border-[#1E1A24]/[0.08] dark:border-white/[0.09]'
+        }`}
       >
         <div className="max-w-lg mx-auto px-2 sm:px-4 py-1.5 flex items-center justify-start sm:justify-center gap-1 overflow-x-auto no-scrollbar">
           {/* Bold */}

@@ -17,6 +17,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -38,7 +39,6 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.OpenWith
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -82,6 +82,7 @@ import com.aurora.notes.ui.components.FrostedGlassVariant
 import com.aurora.notes.ui.components.frostedAuroraSurface
 import com.aurora.notes.ui.components.LocalAuroraBackdropState
 import com.aurora.notes.ui.components.SelectionActionBarState
+import com.aurora.notes.ui.components.UndoDropletToast
 import com.aurora.notes.ui.components.rememberAuroraAdaptiveLayout
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -794,6 +795,7 @@ fun AuroraApp(
                     )
                 }
             ) { paddingValues ->
+                Box(modifier = Modifier.fillMaxSize()) {
                 PreloadedTabViewport(
                     selectedTabFlow = viewModel.selectedTab,
                     tabBackProgressProvider = { tabBackProgress },
@@ -1048,57 +1050,16 @@ fun AuroraApp(
                         )
                     }
                 )
-            }
-            }
-            }
-            }
-
-            val currentUndo = pendingUndo
-            AnimatedVisibility(
-                visible = currentUndo != null && displayedEditorNote == null,
-                enter = slideInVertically(initialOffsetY = { it / 2 }) + fadeIn(),
-                exit = slideOutVertically(targetOffsetY = { it / 2 }) + fadeOut(),
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(horizontal = 16.dp)
-                    .padding(bottom = 104.dp)
-            ) {
-                if (currentUndo != null) {
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = Color(0xFF211B2B),
-                        border = BorderStroke(1.dp, AuroraRoyalViolet.copy(alpha = 0.55f)),
-                        shadowElevation = 10.dp,
-                        modifier = Modifier.widthIn(max = 380.dp).fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = currentUndo.message,
-                                color = Color(0xFFF7EEFC),
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Medium,
-                                modifier = Modifier.weight(1f).padding(end = 8.dp)
-                            )
-                            TextButton(
-                                onClick = { viewModel.undoPendingAction() },
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
-                            ) {
-                                Text(
-                                    text = "Undo",
-                                    color = Color(0xFFC296FD),
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 13.sp
-                                )
-                            }
-                        }
-                    }
+                UndoDropletToast(
+                    pendingUndo = pendingUndo,
+                    isEditorClosed = displayedEditorNote == null,
+                    onUndo = { viewModel.undoPendingAction() },
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                )
                 }
+            }
+            }
+            }
             }
 
             // Full-Screen Note Editor Overlay:
@@ -1479,28 +1440,28 @@ private fun WhatsNewDialog(
     val features = remember {
         listOf(
             WhatsNewFeatureItem(
-                title = "Rich Formatting Toolbar & Auto-Scrolling Editor",
-                badge = "EDITOR",
-                description = "Added Underline, Strikethrough, and auto-continuing Numbered Lists (1., 2., 3.) to the single-row formatting toolbar with gentle horizontal scrolling on compact screens, solid Highlight and Alignment popovers, refreshed Title & Tags dialog, and automatic scroll-while-typing so your cursor stays above the toolbar and keyboard.",
-                icon = Icons.Default.Edit
-            ),
-            WhatsNewFeatureItem(
-                title = "Distinct Brushes & Single-Row Ink Palette",
-                badge = "INK",
-                description = "Reworked handwriting brushes so each stands apart: bold square-capped Marker, seamless translucent Highlighter without dark seams, textured graphite Pencil, and gap-free Calligraphy with updated previews—plus a streamlined single row of 6 basic colors above the custom color picker.",
-                icon = Icons.Default.Brush
-            ),
-            WhatsNewFeatureItem(
-                title = "Frosted Controls & Redesigned Dialogs",
-                badge = "UI",
-                description = "Frosted glass styling now covers view/sort dropdowns and Hidden Space create-note buttons while keeping calm matte note cards, alongside cleaner Share/Export and Reminder picker dialogs.",
+                title = "Scenic Note Themes & Export Previews",
+                badge = "THEMES",
+                description = "Choose from Plain or 5 illustrated themes—Sunburst (beach lagoon, sunshades & lifeguard tower), Ocean (clouds & layered waves), Blossom (cherry blossom branches & petals), Meadow (alpine mountains, grounded pines, winding dirt trail & earthen bank), and Aurora (stars & northern lights)—shown across the editor, preview cards (clean of raw HTML), and PNG exports, with themes and flat colors mutually exclusive.",
                 icon = Icons.Default.AutoAwesome
             ),
             WhatsNewFeatureItem(
-                title = "Security Hardening & Verification",
-                badge = "SECURITY",
-                description = "Disabled OS cloud backups for private data, added background auto-lock for App Lock and Hidden Space, extended lock-screen capture protection, hardened links, backups, storage paths, and updater downloads, and kept SHA-256 + GPG release verification.",
-                icon = Icons.Default.OpenWith
+                title = "6 Ready-to-Use Note Templates",
+                badge = "TEMPLATES",
+                description = "Start notes faster from More Options with Daily Journal, Meeting Notes, To-Do List, Study Notes, Weekly Plan, and Project Brief—supporting replace or append modes and dated titles.",
+                icon = Icons.Default.CheckCircle
+            ),
+            WhatsNewFeatureItem(
+                title = "Droplet Undo Pill & Paper Style Picker",
+                badge = "UI",
+                description = "Moving notes now triggers a compact Undo droplet that swims up from behind the navigation bar, expands, and drops neatly back down. Handwriting Paper Style stays opaque when tapped and opens a redesigned Blank, Ruled, and Grid swatch card.",
+                icon = Icons.Default.Brush
+            ),
+            WhatsNewFeatureItem(
+                title = "Live Strikethrough & Reliable Numbered Lists",
+                badge = "EDITOR",
+                description = "Strikethrough formatting now renders immediately while typing instead of appearing as underline until focus changes, and numbered lists stay intact during rapid line breaks or center and right text alignment.",
+                icon = Icons.Default.Edit
             )
         )
     }
@@ -1706,7 +1667,15 @@ private fun AuroraFabHost(
 
     if (selectedTab == 0 && !isSelectionVisible) {
         val baseBottom = if (adaptive.isCompactHeightLandscape) 2.dp else if (adaptive.isTablet) 6.dp else 0.dp
-        val undoOffset = if (isUndoVisible && !adaptive.isTablet) 68.dp else 0.dp
+        val undoOffset by animateDpAsState(
+            targetValue = if (isUndoVisible && !adaptive.isTablet) {
+                if (adaptive.isCompactHeightLandscape) 40.dp else 46.dp
+            } else {
+                0.dp
+            },
+            animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+            label = "fab_undo_offset"
+        )
         Column(
             horizontalAlignment = Alignment.End,
             verticalArrangement = Arrangement.spacedBy(10.dp),

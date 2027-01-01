@@ -1,11 +1,13 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Note, ThemeOption, ActiveTab } from './types';
+import { normalizeNoteTheme } from './utils/noteThemes';
 import { LiquidHeader } from './components/LiquidHeader';
 import { CategoryFilterBar } from './components/CategoryFilterBar';
 import { NoteCard } from './components/NoteCard';
 import { MorphingNotesGrid } from './components/MorphingNotesGrid';
 import { LiquidNavbar } from './components/LiquidNavbar';
+import { UndoDropletToast } from './components/UndoDropletToast';
 import { TrashView } from './components/TrashView';
 import { NoteEditorModal } from './components/NoteEditorModal';
 import { SettingsPage } from './components/SettingsPage';
@@ -1579,7 +1581,7 @@ export default function App() {
       nonDeleted.forEach((n) => {
         const safeId = n.id.replace(/[^a-zA-Z0-9_-]/g, '_');
         const key = `${PRIVATE_EXTERNAL_FILE_PREFIX}${safeId}.json`;
-        const syncSignature = `${n.updatedAt}|${normalizeNoteCardColor(n.cardColor)}|${buildReminderSignature(n)}`;
+        const syncSignature = `${n.updatedAt}|${normalizeNoteCardColor(n.cardColor)}|${normalizeNoteTheme(n.noteTheme)}|${buildReminderSignature(n)}`;
         const prevSignature = lastSyncedPrivateMapRef.current.get(n.id);
         const existingVal = !forceRewriteAll && prevSignature === syncSignature ? localStorage.getItem(key) : null;
         if (existingVal && (!encryptFiles || existingVal.startsWith('ENCv1:'))) {
@@ -2004,6 +2006,7 @@ export default function App() {
         Boolean(existing.isHidden) === Boolean(savedNote.isHidden) &&
         (existing.noteType || 'TEXT') === (savedNote.noteType || 'TEXT') &&
         normalizeNoteCardColor(existing.cardColor) === normalizeNoteCardColor(savedNote.cardColor) &&
+        normalizeNoteTheme(existing.noteTheme) === normalizeNoteTheme(savedNote.noteTheme) &&
         normalizeReminderAt(existing.reminderAt) === normalizeReminderAt(savedNote.reminderAt) &&
         normalizeReminderRepeat(existing.reminderRepeat) === normalizeReminderRepeat(savedNote.reminderRepeat) &&
         JSON.stringify(existing.tags || []) === JSON.stringify(savedNote.tags || []) &&
@@ -3781,10 +3784,10 @@ export default function App() {
           } ${
             layoutMode.isCompactHeightLandscape
               ? pendingUndo
-                ? 'bottom-[74px] right-3 w-11 h-11'
+                ? 'bottom-[68px] right-3 w-11 h-11'
                 : 'bottom-2.5 right-3 w-11 h-11'
               : pendingUndo
-                ? 'bottom-[156px] right-4 sm:bottom-8 sm:right-8 w-14 h-14'
+                ? 'bottom-[134px] right-4 sm:bottom-8 sm:right-8 w-14 h-14'
                 : 'bottom-24 right-4 sm:bottom-8 sm:right-8 w-14 h-14'
           }`}
         >
@@ -3796,52 +3799,14 @@ export default function App() {
         </motion.button>
       )}
 
-      {/* Floating Undo Snackbar (sits cleanly above bottom navbar) */}
-      <AnimatePresence>
-        {pendingUndo && !activeNote && (
-          <motion.div
-            key={pendingUndo.id}
-            role="status"
-            aria-live="polite"
-            data-testid="undo-snackbar"
-            data-no-tab-swipe="true"
-            initial={{ opacity: 0, y: 16, scale: 0.96 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 14, scale: 0.96 }}
-            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-            className={`fixed left-1/2 -translate-x-1/2 z-50 w-[min(92vw,380px)] rounded-2xl px-3.5 py-2.5 bg-[#1E1828]/95 dark:bg-[#2A203A]/95 text-[#F7EEFC] border border-[var(--card-border)] shadow-[0_12px_32px_rgba(18,12,28,0.45)] backdrop-blur-md flex items-center justify-between gap-3 ${
-              layoutMode.isCompactHeightLandscape ? 'bottom-16' : 'bottom-[88px] sm:bottom-24'
-            }`}
-          >
-            <span className="text-[12.5px] font-medium truncate">{pendingUndo.message}</span>
-            <div className="flex items-center gap-1.5 shrink-0">
-              <button
-                type="button"
-                data-testid="undo-snackbar-action-btn"
-                onClick={handleUndoPendingAction}
-                className="px-2.5 py-1 rounded-xl bg-[var(--primary-purple)] hover:brightness-110 text-white text-[11.5px] font-bold flex items-center gap-1 cursor-pointer active:scale-95 transition-all"
-              >
-                <RotateCcw className="w-3 h-3" />
-                <span>Undo</span>
-              </button>
-              <button
-                type="button"
-                aria-label="Dismiss undo notice"
-                onClick={() => {
-                  if (undoTimerRef.current !== null) {
-                    window.clearTimeout(undoTimerRef.current);
-                    undoTimerRef.current = null;
-                  }
-                  setPendingUndo(null);
-                }}
-                className="p-1 rounded-lg text-[#B8AEC9] hover:text-white cursor-pointer"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {/* Compact Liquid Droplet Undo Pill (sits behind z-40 LiquidNavbar so it swims up from and drops under it) */}
+      <UndoDropletToast
+        undo={pendingUndo && !activeNote ? { id: pendingUndo.id, message: pendingUndo.message } : null}
+        compactLandscape={layoutMode.isCompactHeightLandscape}
+        isPerformanceMode={isPerformanceModeEnabled}
+        isNavbarHidden={isHiddenSpaceOpen && hiddenSelectedIds.length === 0}
+        onUndo={handleUndoPendingAction}
+      />
 
       {/* Liquid Navigation Bar & Selection Action Navbar */}
       <LiquidNavbar

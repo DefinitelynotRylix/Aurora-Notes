@@ -17,6 +17,12 @@ import {
   NotePngExportPalette,
 } from '../utils/editorRules';
 import { getAllowedShareFormats } from '../utils/handwriting';
+import {
+  buildNoteThemeSvgDataUrl,
+  getNoteThemePngPalette,
+  normalizeNoteTheme,
+  type NoteTheme,
+} from '../utils/noteThemes';
 import { renderInkPageToCanvasContext } from './HandwritingCanvas';
 
 export type ShareFormat = 'md' | 'png';
@@ -325,6 +331,8 @@ export async function renderNotesToFullLengthPngDataUrl(
 
   interface MeasuredCard {
     palette: NotePngExportPalette;
+    noteTheme: NoteTheme;
+    themeFooterBg?: string;
     titleLines: string[];
     dateStr: string;
     tagsStr: string;
@@ -449,9 +457,36 @@ export async function renderNotesToFullLengthPngDataUrl(
       }
     }
 
-    cardH += cardPad + 32; // footer watermark
+    const noteTheme = normalizeNoteTheme(note.noteTheme);
+    const themeExportPalette = getNoteThemePngPalette(noteTheme, isDark);
+    const extraScenicPad = themeExportPalette ? 64 : 0;
+    cardH += cardPad + 32 + extraScenicPad; // footer watermark + scenic bottom margin
+    if (themeExportPalette) {
+      cardH = Math.max(cardH, 420);
+    }
+    const cardPalette: NotePngExportPalette = themeExportPalette
+      ? {
+          outerBg: themeExportPalette.outerBg,
+          cardBg: themeExportPalette.cardBg,
+          cardBorder: themeExportPalette.cardBorder,
+          divider: themeExportPalette.divider,
+          tagBg: themeExportPalette.tagBg,
+          tagBorder: themeExportPalette.tagBorder,
+          tagText: themeExportPalette.tagText,
+          titleText: themeExportPalette.titleText,
+          dateText: themeExportPalette.dateText,
+          bodyText: themeExportPalette.bodyText,
+          checkedText: themeExportPalette.checkedText,
+          checkboxFill: themeExportPalette.checkboxFill,
+          checkboxStroke: themeExportPalette.checkboxStroke,
+          bullet: themeExportPalette.bullet,
+          footerText: themeExportPalette.footerText,
+        }
+      : getNotePngExportPalette(note.cardColor, isDark);
     measuredCards.push({
-      palette: getNotePngExportPalette(note.cardColor, isDark),
+      palette: cardPalette,
+      noteTheme,
+      themeFooterBg: themeExportPalette?.footerBg,
       titleLines,
       dateStr,
       tagsStr,
@@ -475,15 +510,34 @@ export async function renderNotesToFullLengthPngDataUrl(
   ctx.fillRect(0, 0, width, totalCanvasHeight);
 
   let curTop = outerPad;
+  const cardDrawWidth = width - outerPad * 2;
   for (const card of measuredCards) {
     const p = card.palette;
-    // Card background
+    // Card background (with full illustrated theme SVG when active)
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(outerPad, curTop, cardDrawWidth, card.cardHeight, 28);
     ctx.fillStyle = p.cardBg;
+    ctx.fill();
+    if (card.noteTheme !== 'plain') {
+      const svgUrl = buildNoteThemeSvgDataUrl(
+        card.noteTheme,
+        isDark,
+        cardDrawWidth,
+        card.cardHeight
+      );
+      const themeImg = svgUrl ? await loadHtmlImage(svgUrl) : null;
+      if (themeImg) {
+        ctx.clip();
+        ctx.drawImage(themeImg, outerPad, curTop, cardDrawWidth, card.cardHeight);
+      }
+    }
+    ctx.restore();
+
     ctx.strokeStyle = p.cardBorder;
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.roundRect(outerPad, curTop, width - outerPad * 2, card.cardHeight, 28);
-    ctx.fill();
+    ctx.roundRect(outerPad, curTop, cardDrawWidth, card.cardHeight, 28);
     ctx.stroke();
 
     let y = curTop + cardPad;
@@ -625,10 +679,23 @@ export async function renderNotesToFullLengthPngDataUrl(
       }
     }
 
-    // Footer watermark
-    ctx.fillStyle = p.footerText;
+    // Footer watermark (with subtle frosted backing pill on themed cards for legibility)
     ctx.font = 'bold 17px Inter, system-ui, sans-serif';
-    ctx.fillText('Aurora Notes', leftX, curTop + card.cardHeight - 18);
+    if (card.themeFooterBg) {
+      const label = 'Aurora Notes';
+      const tw = ctx.measureText(label).width;
+      const pillX = leftX - 10;
+      const pillY = curTop + card.cardHeight - 40;
+      ctx.fillStyle = card.themeFooterBg;
+      ctx.beginPath();
+      ctx.roundRect(pillX, pillY, tw + 20, 28, 14);
+      ctx.fill();
+      ctx.fillStyle = p.footerText;
+      ctx.fillText(label, leftX, pillY + 20);
+    } else {
+      ctx.fillStyle = p.footerText;
+      ctx.fillText('Aurora Notes', leftX, curTop + card.cardHeight - 18);
+    }
 
     curTop += card.cardHeight + 28;
   }

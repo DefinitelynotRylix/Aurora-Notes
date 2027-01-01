@@ -36,6 +36,7 @@ data class Note(
     val tags: List<String> = emptyList(),
     val category: String = "",
     val cardColor: String = "",
+    val noteTheme: String = "",
     val reminderAt: Long? = null,
     val reminderRepeat: String = "none",
     val isPinned: Boolean = false,

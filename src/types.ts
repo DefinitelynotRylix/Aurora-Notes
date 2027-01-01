@@ -1,5 +1,6 @@
 import type { InkPoint, NoteType, PageBackground, StrokeTool } from './utils/handwriting';
 import type { NoteCardColor, NoteHighlightColor } from './utils/editorRules';
+import type { NoteTheme } from './utils/noteThemes';
 import type { ReminderRepeat } from './utils/reminders';
 
 export type {
@@ -9,6 +10,7 @@ export type {
   StrokeTool,
   NoteCardColor,
   NoteHighlightColor,
+  NoteTheme,
   ReminderRepeat,
 };
 
@@ -56,6 +58,7 @@ export interface Note {
   tags: string[];
   category: string;
   cardColor?: NoteCardColor;
+  noteTheme?: NoteTheme;
   reminderAt?: number | null;
   reminderRepeat?: ReminderRepeat;
   isPinned: boolean;

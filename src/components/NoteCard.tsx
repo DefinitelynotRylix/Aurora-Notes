@@ -20,6 +20,8 @@ import {
 } from 'lucide-react';
 import { parseTextWithLinks, openUrlInDefaultBrowser } from '../utils/linkUtils';
 import { extractBoundedCardPreview, normalizeNoteCardColor } from '../utils/editorRules';
+import { getNoteThemePalette, normalizeNoteTheme } from '../utils/noteThemes';
+import { NoteThemeBackdrop } from './NoteThemeTemplatesUI';
 import { splitTextBySearchQuery } from '../utils/searchHighlight';
 import {
   formatReminderShortLabel,
@@ -154,7 +156,23 @@ const NoteCardInner: React.FC<NoteCardProps> = ({
   const [pendingDeleteTag, setPendingDeleteTag] = useState<string | null>(null);
   const [isHolding, setIsHolding] = useState(false);
   const isArchived = Boolean(note.isArchived);
-  const cardColor = normalizeNoteCardColor(note.cardColor);
+  const noteTheme = normalizeNoteTheme(note.noteTheme);
+  const isThemeActive = noteTheme !== 'plain';
+  const themePalette = isThemeActive ? getNoteThemePalette(noteTheme) : null;
+  const cardColor = isThemeActive ? 'default' : normalizeNoteCardColor(note.cardColor);
+  const [isDarkThemeActive, setIsDarkThemeActive] = useState<boolean>(() =>
+    typeof document !== 'undefined' && document.documentElement.classList.contains('dark')
+  );
+
+  useEffect(() => {
+    if (!isThemeActive || typeof document === 'undefined') return;
+    const html = document.documentElement;
+    const sync = () => setIsDarkThemeActive(html.classList.contains('dark'));
+    sync();
+    const observer = new MutationObserver(sync);
+    observer.observe(html, { attributes: true, attributeFilter: ['class'] });
+    return () => observer.disconnect();
+  }, [isThemeActive]);
 
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const startPosRef = useRef<{ x: number; y: number } | null>(null);
@@ -305,10 +323,31 @@ const NoteCardInner: React.FC<NoteCardProps> = ({
             setShowDeleteConfirm(true);
           }
         }}
-        data-card-color={cardColor !== 'default' ? cardColor : undefined}
+        data-card-color={!isThemeActive && cardColor !== 'default' ? cardColor : undefined}
+        data-note-theme={isThemeActive ? noteTheme : undefined}
+        style={
+          themePalette
+            ? ({
+                borderColor: isSelected
+                  ? undefined
+                  : isDarkThemeActive
+                    ? themePalette.borderDark
+                    : themePalette.borderLight,
+                '--accent-text': isDarkThemeActive
+                  ? themePalette.accentDark
+                  : themePalette.accentLight,
+                '--badge-bg': isDarkThemeActive
+                  ? themePalette.badgeDark
+                  : themePalette.badgeLight,
+                '--card-border': isDarkThemeActive
+                  ? themePalette.borderDark
+                  : themePalette.borderLight,
+              } as React.CSSProperties)
+            : undefined
+        }
         className={`w-full glass-card rounded-xl sm:rounded-2xl p-3 sm:p-3.5 cursor-pointer relative group flex flex-col justify-between select-none focus:outline-none focus:ring-2 focus:ring-[var(--primary-purple)]/30 active:scale-[0.98] ${
           isSelected
-            ? cardColor !== 'default'
+            ? isThemeActive || cardColor !== 'default'
               ? 'ring-2 ring-[var(--primary-purple)] shadow-md'
               : 'ring-2 ring-[var(--primary-purple)] bg-[var(--badge-bg)]/60 shadow-md'
             : ''
@@ -318,7 +357,15 @@ const NoteCardInner: React.FC<NoteCardProps> = ({
           animateMovement ? 'transition-transform duration-300 ease-out' : ''
         }`}
       >
-        <div>
+        {isThemeActive && (
+          <NoteThemeBackdrop
+            theme={noteTheme}
+            isDark={isDarkThemeActive}
+            variant="card"
+            className="rounded-xl sm:rounded-2xl"
+          />
+        )}
+        <div className="relative z-10">
           {isHandwritingNote && (
             <div className="flex flex-wrap items-center gap-1 mb-1.5">
               <div
@@ -745,18 +792,34 @@ const NoteCardInner: React.FC<NoteCardProps> = ({
         </div>
 
         {/* Bottom Metadata Row */}
-        <div className="flex items-center justify-between gap-1.5 pt-2 border-t border-[#EADBFC]/60 dark:border-[#322742]/60 mt-auto text-[10px] sm:text-[11px]">
+        <div
+          className={`relative z-10 flex items-center justify-between gap-1.5 pt-2 mt-auto text-[10px] sm:text-[11px] ${
+            isThemeActive
+              ? 'border-t border-black/10 dark:border-white/15'
+              : 'border-t border-[#EADBFC]/60 dark:border-[#322742]/60'
+          }`}
+        >
           <div className="flex items-center min-w-0">
-            <span className="px-2 py-0.5 rounded-full bg-[var(--badge-bg)] text-[var(--accent-text)] font-semibold text-[10px] tracking-wide truncate max-w-[80px]">
+            <span
+              className={`px-2 py-0.5 rounded-full font-semibold text-[10px] tracking-wide truncate max-w-[80px] ${
+                isThemeActive
+                  ? 'bg-white/75 dark:bg-[#120E17]/75 backdrop-blur-xs text-[var(--accent-text)]'
+                  : 'bg-[var(--badge-bg)] text-[var(--accent-text)]'
+              }`}
+            >
               {note.category || 'All'}
             </span>
           </div>
 
           <div
-            className="flex items-center gap-1 text-[#797487] dark:text-[#A39BAC] text-[9.5px] sm:text-[10px] font-medium shrink-0 whitespace-nowrap"
+            className={`flex items-center gap-1 text-[9.5px] sm:text-[10px] font-medium shrink-0 whitespace-nowrap ${
+              isThemeActive
+                ? 'px-1.5 py-0.5 rounded-full bg-white/72 dark:bg-[#120E17]/72 backdrop-blur-xs text-[#2B2435] dark:text-[#F3ECFB]'
+                : 'text-[#797487] dark:text-[#A39BAC]'
+            }`}
             title={`Last edited: ${new Date(note.updatedAt).toLocaleString()}`}
           >
-            <Clock className="w-2.5 h-2.5 opacity-60 shrink-0" />
+            <Clock className="w-2.5 h-2.5 opacity-70 shrink-0" />
             <span>{formattedDate}</span>
           </div>
         </div>
@@ -873,6 +936,7 @@ export const NoteCard = React.memo(NoteCardInner, (prev, next) => {
   return (
     prev.note === next.note &&
     prev.note.cardColor === next.note.cardColor &&
+    prev.note.noteTheme === next.note.noteTheme &&
     prev.note.reminderAt === next.note.reminderAt &&
     prev.note.reminderRepeat === next.note.reminderRepeat &&
     prev.note.noteType === next.note.noteType &&

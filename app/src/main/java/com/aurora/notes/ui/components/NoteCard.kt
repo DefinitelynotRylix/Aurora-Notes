@@ -1,7 +1,9 @@
 package com.aurora.notes.ui.components
 
 import android.graphics.BitmapFactory
+import android.graphics.RectF
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -36,6 +38,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
@@ -49,7 +53,9 @@ import com.aurora.notes.ui.theme.AuroraDangerRed
 import com.aurora.notes.ui.theme.AuroraRoyalViolet
 import com.aurora.notes.ui.theme.LocalAuroraDarkTheme
 import com.aurora.notes.ui.theme.NoteCardColor
+import com.aurora.notes.ui.theme.NoteTheme
 import com.aurora.notes.util.LinkHelper
+import com.aurora.notes.util.NoteThemeCanvasRenderer
 import com.aurora.notes.util.PrivateStorageManager
 import com.aurora.notes.util.ReminderHelper
 import com.aurora.notes.util.ReminderRepeat
@@ -62,7 +68,9 @@ import java.util.Date
 import java.util.Locale
 
 private val NOTE_CARD_IMAGE_MARKER_REGEX = Regex("\\[\\[AURORA_IMG:[^\\]]+\\]\\]")
+private val NOTE_CARD_UNCLOSED_IMAGE_MARKER_REGEX = Regex("\\[\\[AURORA_IMG:[^\\]]*$")
 private val NOTE_CARD_HTML_TAG_REGEX = Regex("<[^>]*>")
+private val NOTE_CARD_UNCLOSED_HTML_TAG_REGEX = Regex("<[^>]*$")
 private const val NOTE_CARD_PREVIEW_SCAN_LIMIT = 2048
 private const val NOTE_CARD_PREVIEW_MAX_CHARS = 260
 private const val NOTE_CARD_PREVIEW_MAX_LINES = 4
@@ -80,8 +88,15 @@ internal fun buildBoundedNoteCardPreview(rawContent: String): String {
     }
     val cleaned = head
         .replace(NOTE_CARD_IMAGE_MARKER_REGEX, "")
+        .replace(NOTE_CARD_UNCLOSED_IMAGE_MARKER_REGEX, "")
         .replace(NOTE_CARD_HTML_TAG_REGEX, "")
+        .replace(NOTE_CARD_UNCLOSED_HTML_TAG_REGEX, "")
         .replace("&nbsp;", " ")
+        .replace("&amp;", "&")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
         .replace("\r\n", "\n")
         .replace("\r", "\n")
 
@@ -154,13 +169,19 @@ fun NoteCard(
     val searchHighlightFg = remember(isDarkTheme) {
         if (isDarkTheme) Color(0xFFFFFBEB) else Color(0xFF1E1A24)
     }
-    val cardColorToken = remember(note.cardColor) { NoteCardColor.fromId(note.cardColor) }
+    val noteTheme = remember(note.noteTheme) { NoteTheme.fromId(note.noteTheme) }
+    val isThemeActive = noteTheme != NoteTheme.PLAIN
+    val themePalette = remember(noteTheme, isDarkTheme) { noteTheme.palette(isDarkTheme) }
+    val cardColorToken = remember(note.cardColor, isThemeActive) {
+        if (isThemeActive) NoteCardColor.DEFAULT else NoteCardColor.fromId(note.cardColor)
+    }
     val defaultOutlineColor = MaterialTheme.colorScheme.outline
     val defaultSurfaceColor = MaterialTheme.colorScheme.surface
     val cardShape = remember { RoundedCornerShape(16.dp) }
 
     val cardBorderColor = when {
         isSelected -> AuroraRoyalViolet
+        themePalette != null -> themePalette.chromeBorder
         cardColorToken != NoteCardColor.DEFAULT -> cardColorToken.cardBorder(isDarkTheme)
         else -> defaultOutlineColor
     }
@@ -168,7 +189,9 @@ fun NoteCard(
         BorderStroke(if (isSelected) 2.dp else 1.dp, cardBorderColor)
     }
 
-    val cardContainerColor = if (cardColorToken != NoteCardColor.DEFAULT) {
+    val cardContainerColor = if (themePalette != null) {
+        themePalette.bgMid
+    } else if (cardColorToken != NoteCardColor.DEFAULT) {
         cardColorToken.cardSurface(isDarkTheme)
     } else if (isSelected) {
         if (isDarkTheme) Color(0xFF281D3D) else Color(0xFFF3EBFF)
@@ -195,11 +218,24 @@ fun NoteCard(
         border = cardBorder,
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp)
-        ) {
+        Box(modifier = Modifier.fillMaxWidth()) {
+            if (isThemeActive) {
+                Canvas(modifier = Modifier.matchParentSize()) {
+                    drawIntoCanvas { canvas ->
+                        NoteThemeCanvasRenderer.drawThemeOnCanvas(
+                            canvas = canvas.nativeCanvas,
+                            rect = RectF(0f, 0f, size.width, size.height),
+                            theme = noteTheme,
+                            isDark = isDarkTheme
+                        )
+                    }
+                }
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp)
+            ) {
             // Header Row: Selection Indicator (if in multi-select mode), Title & Action icons
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -685,7 +721,14 @@ fun NoteCard(
                 Spacer(modifier = Modifier.height(6.dp))
             }
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), thickness = 1.dp)
+            HorizontalDivider(
+                color = if (isThemeActive) {
+                    if (isDarkTheme) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.10f)
+                } else {
+                    MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
+                },
+                thickness = 1.dp
+            )
             Spacer(modifier = Modifier.height(6.dp))
 
             // Footer Row: Updated Date
@@ -694,25 +737,48 @@ fun NoteCard(
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = if (isThemeActive) {
+                        if (isDarkTheme) Color(0xB8120E17) else Color(0xB8FFFFFF)
+                    } else {
+                        Color.Transparent
+                    }
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Schedule,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f),
-                        modifier = Modifier.size(10.dp)
-                    )
-                    Spacer(modifier = Modifier.width(3.dp))
-                    Text(
-                        text = formattedDate,
-                        maxLines = 1,
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 9.5.sp,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = if (isThemeActive) {
+                            Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                        } else {
+                            Modifier
+                        }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Schedule,
+                            contentDescription = null,
+                            tint = if (isThemeActive) {
+                                if (isDarkTheme) Color(0xFFF3ECFB).copy(alpha = 0.85f) else Color(0xFF2B2435).copy(alpha = 0.78f)
+                            } else {
+                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
+                            },
+                            modifier = Modifier.size(10.dp)
                         )
-                    )
+                        Spacer(modifier = Modifier.width(3.dp))
+                        Text(
+                            text = formattedDate,
+                            maxLines = 1,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 9.5.sp,
+                                color = if (isThemeActive) {
+                                    if (isDarkTheme) Color(0xFFF3ECFB) else Color(0xFF2B2435)
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
+                                }
+                            )
+                        )
+                    }
                 }
+            }
             }
         }
     }

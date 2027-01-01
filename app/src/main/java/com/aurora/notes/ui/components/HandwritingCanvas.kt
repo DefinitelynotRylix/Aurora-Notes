@@ -11,6 +11,7 @@ import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
@@ -54,6 +55,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -2255,6 +2257,74 @@ private fun BrushSizeButtonChip(
 }
 
 @Composable
+private fun PaperStyleSwatch(
+    background: PageBackground,
+    modifier: Modifier = Modifier,
+    isMini: Boolean = false
+) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val cornerPx = if (isMini) 2.5.dp.toPx() else 9.dp.toPx()
+        drawRoundRect(
+            color = InkStrokeRenderer.PAPER_BG_COLOR,
+            cornerRadius = CornerRadius(cornerPx, cornerPx)
+        )
+        when (background) {
+            PageBackground.BLANK -> Unit
+            PageBackground.RULED -> {
+                val marginX = if (isMini) w * 0.28f else 11.dp.toPx()
+                val strokeW = if (isMini) 0.75.dp.toPx() else 0.9.dp.toPx()
+                drawLine(
+                    color = InkStrokeRenderer.PAPER_MARGIN_COLOR,
+                    start = Offset(marginX, 0f),
+                    end = Offset(marginX, h),
+                    strokeWidth = strokeW
+                )
+                val rows = if (isMini) 3 else 5
+                for (i in 1..rows) {
+                    val y = h * (i.toFloat() / (rows + 1))
+                    drawLine(
+                        color = InkStrokeRenderer.PAPER_RULE_COLOR,
+                        start = Offset(0f, y),
+                        end = Offset(w, y),
+                        strokeWidth = strokeW
+                    )
+                }
+            }
+            PageBackground.GRID -> {
+                val strokeW = if (isMini) 0.65.dp.toPx() else 0.85.dp.toPx()
+                val rows = if (isMini) 3 else 4
+                val cols = if (isMini) 2 else 4
+                for (i in 1..rows) {
+                    val y = h * (i.toFloat() / (rows + 1))
+                    drawLine(
+                        color = InkStrokeRenderer.PAPER_GRID_COLOR,
+                        start = Offset(0f, y),
+                        end = Offset(w, y),
+                        strokeWidth = strokeW
+                    )
+                }
+                for (j in 1..cols) {
+                    val x = w * (j.toFloat() / (cols + 1))
+                    drawLine(
+                        color = InkStrokeRenderer.PAPER_GRID_COLOR,
+                        start = Offset(x, 0f),
+                        end = Offset(x, h),
+                        strokeWidth = strokeW
+                    )
+                }
+            }
+        }
+        drawRoundRect(
+            color = Color(0xFF1E1A24).copy(alpha = if (isMini) 0.20f else 0.12f),
+            cornerRadius = CornerRadius(cornerPx, cornerPx),
+            style = Stroke(width = if (isMini) 0.7.dp.toPx() else 0.85.dp.toPx())
+        )
+    }
+}
+
+@Composable
 private fun PaperBackgroundButtonChip(
     menuController: HandwritingRollableMenuController,
     currentPaperOption: Triple<PageBackground, String, ImageVector>,
@@ -2275,10 +2345,10 @@ private fun PaperBackgroundButtonChip(
     }
     Surface(
         shape = RoundedCornerShape(10.dp),
-        color = if (isMenuActive) accentPrimary.copy(alpha = 0.12f) else floatingPillBg,
+        color = floatingPillBg,
         border = BorderStroke(
-            0.8.dp,
-            if (isMenuActive) accentPrimary.copy(alpha = 0.55f) else floatingPillBorder
+            if (isMenuActive) 1.25.dp else 0.8.dp,
+            if (isMenuActive) accentPrimary.copy(alpha = 0.72f) else floatingPillBorder
         ),
         shadowElevation = 0.dp,
         modifier = Modifier
@@ -2293,18 +2363,19 @@ private fun PaperBackgroundButtonChip(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.padding(horizontal = 9.dp)
         ) {
-            Icon(
-                imageVector = currentPaperOption.third,
-                contentDescription = null,
-                tint = accentText,
-                modifier = Modifier.size(13.dp)
+            PaperStyleSwatch(
+                background = currentPaperOption.first,
+                isMini = true,
+                modifier = Modifier
+                    .size(width = 13.dp, height = 15.dp)
+                    .clip(RoundedCornerShape(2.5.dp))
             )
-            Spacer(modifier = Modifier.width(5.dp))
+            Spacer(modifier = Modifier.width(6.dp))
             Text(
                 text = currentPaperOption.second,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = if (isMenuActive) accentText else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f),
+                color = if (isMenuActive) accentText else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.88f),
                 maxLines = 1,
                 softWrap = false
             )
@@ -2312,7 +2383,7 @@ private fun PaperBackgroundButtonChip(
             Icon(
                 imageVector = Icons.Default.KeyboardArrowDown,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.62f),
+                tint = if (isMenuActive) accentText else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.62f),
                 modifier = Modifier
                     .size(14.dp)
                     .graphicsLayer { rotationZ = chevronAnim.value }
@@ -2399,7 +2470,7 @@ private fun HandwritingRollableMenuOverlay(
         HandwritingRollableMenu.ERASER -> 176.dp
         HandwritingRollableMenu.COLOR -> 248.dp
         HandwritingRollableMenu.WIDTH -> 164.dp
-        HandwritingRollableMenu.PAPER -> 168.dp
+        HandwritingRollableMenu.PAPER -> 240.dp
     }
 
     val marginPx = with(density) { 10.dp.toPx() }
@@ -2510,7 +2581,7 @@ private fun HandwritingRollableMenuOverlay(
                                     kotlin.math.abs(selectedWidthPx - it.widthPx) < 0.2f
                                 }?.label ?: "Medium"
                             )
-                            HandwritingRollableMenu.PAPER -> "Paper style" to currentPaperOption.second
+                            HandwritingRollableMenu.PAPER -> "Paper style" to "${currentPaperOption.second} sheet selected"
                         }
 
                         Column(modifier = Modifier.weight(1f)) {
@@ -3075,44 +3146,77 @@ private fun HandwritingRollableMenuOverlay(
                             }
 
                             HandwritingRollableMenu.PAPER -> {
-                                PAPER_MENU_OPTIONS.forEach { (bg, label, icon) ->
-                                    val isSelected = pageBackground == bg
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .background(if (isSelected) selectedRowTint else Color.Transparent)
-                                            .semantics { contentDescription = "$label paper" }
-                                            .clickable {
-                                                onSelectBackground(bg)
-                                                controller.close()
-                                            }
-                                            .padding(horizontal = 14.dp, vertical = rowVerticalPad),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    PAPER_MENU_OPTIONS.forEach { (bg, label, _) ->
+                                        val isSelected = pageBackground == bg
+                                        val cardTileBg = if (isSelected) {
+                                            if (isDarkTheme) Color(0xFF2B1E3E) else Color(0xFFF4EBFF)
+                                        } else {
+                                            if (isDarkTheme) Color(0xFF24202B) else Color(0xFFF8F7FA)
+                                        }
+                                        val cardTileBorder = if (isSelected) {
+                                            purpleAccent.copy(alpha = 0.78f)
+                                        } else {
+                                            if (isDarkTheme) Color.White.copy(alpha = 0.08f) else Color(0xFF1E1A24).copy(alpha = 0.07f)
+                                        }
+                                        Column(
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .background(cardTileBg)
+                                                .border(
+                                                    width = if (isSelected) 1.35.dp else 0.8.dp,
+                                                    color = cardTileBorder,
+                                                    shape = RoundedCornerShape(12.dp)
+                                                )
+                                                .semantics { contentDescription = "$label paper" }
+                                                .clickable {
+                                                    onSelectBackground(bg)
+                                                    controller.close()
+                                                }
+                                                .padding(6.dp)
                                         ) {
-                                            Icon(
-                                                imageVector = icon,
-                                                contentDescription = null,
-                                                tint = if (isSelected) purpleAccent else primaryText.copy(alpha = 0.72f),
-                                                modifier = Modifier.size(16.dp)
-                                            )
+                                            Box(modifier = Modifier.fillMaxWidth()) {
+                                                PaperStyleSwatch(
+                                                    background = bg,
+                                                    isMini = false,
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .height(54.dp)
+                                                        .clip(RoundedCornerShape(9.dp))
+                                                )
+                                                if (isSelected) {
+                                                    Box(
+                                                        contentAlignment = Alignment.Center,
+                                                        modifier = Modifier
+                                                            .align(Alignment.TopEnd)
+                                                            .padding(4.dp)
+                                                            .size(16.dp)
+                                                            .clip(CircleShape)
+                                                            .background(purpleAccent)
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.Default.Check,
+                                                            contentDescription = "Selected paper style",
+                                                            tint = Color.White,
+                                                            modifier = Modifier.size(10.dp)
+                                                        )
+                                                    }
+                                                }
+                                            }
                                             Text(
                                                 text = label,
-                                                fontSize = 13.5.sp,
+                                                fontSize = 11.5.sp,
                                                 fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                                                color = if (isSelected) purpleAccent else primaryText
-                                            )
-                                        }
-                                        if (isSelected) {
-                                            Icon(
-                                                imageVector = Icons.Default.Check,
-                                                contentDescription = "Selected paper style",
-                                                tint = purpleAccent,
-                                                modifier = Modifier.size(17.dp)
+                                                color = if (isSelected) purpleAccent else primaryText.copy(alpha = 0.86f),
+                                                maxLines = 1
                                             )
                                         }
                                     }

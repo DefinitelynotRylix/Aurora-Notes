@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import {
   Type,
   Brush,
-  Share2,
+  LayoutTemplate,
   Sparkles,
   Check,
   X,
@@ -33,32 +33,32 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({
 
   const highlights = [
     {
-      icon: <Type className="w-5 h-5 text-[#5925DC] dark:text-[#C296FD]" />,
-      title: 'Rich Formatting Toolbar & Auto-Scrolling Editor',
-      badge: 'EDITOR',
+      icon: <Sparkles className="w-5 h-5 text-[#5925DC] dark:text-[#C296FD]" />,
+      title: 'Scenic Note Themes & Export Previews',
+      badge: 'THEMES',
       description:
-        'Added Underline, Strikethrough, and auto-continuing Numbered Lists (1., 2., 3.) to the single-row formatting toolbar with gentle horizontal scrolling on compact screens, solid Highlight and Alignment popovers, refreshed Title & Tags dialog, and automatic scroll-while-typing so your cursor stays above the toolbar and keyboard.',
+        'Choose from Plain or 5 illustrated themes—Sunburst (beach lagoon, sunshades & lifeguard tower), Ocean (clouds & layered waves), Blossom (cherry blossom branches & petals), Meadow (alpine mountains, grounded pines, winding dirt trail & earthen bank), and Aurora (stars & northern lights)—shown across the editor, preview cards (clean of raw HTML), and PNG exports, with themes and flat colors mutually exclusive.',
+    },
+    {
+      icon: <LayoutTemplate className="w-5 h-5 text-[#5925DC] dark:text-[#C296FD]" />,
+      title: '6 Ready-to-Use Note Templates',
+      badge: 'TEMPLATES',
+      description:
+        'Start notes faster from More Options with Daily Journal, Meeting Notes, To-Do List, Study Notes, Weekly Plan, and Project Brief—supporting replace or append modes and dated titles.',
     },
     {
       icon: <Brush className="w-5 h-5 text-[#5925DC] dark:text-[#C296FD]" />,
-      title: 'Distinct Brushes & Single-Row Ink Palette',
-      badge: 'INK',
-      description:
-        'Reworked handwriting brushes so each stands apart: bold square-capped Marker, seamless translucent Highlighter without dark seams, textured graphite Pencil, and gap-free Calligraphy with updated previews—plus a streamlined single row of 6 basic colors above the custom color picker.',
-    },
-    {
-      icon: <Share2 className="w-5 h-5 text-[#5925DC] dark:text-[#C296FD]" />,
-      title: 'Frosted Controls & Redesigned Dialogs',
+      title: 'Droplet Undo Pill & Paper Style Picker',
       badge: 'UI',
       description:
-        'Frosted glass styling now covers view/sort dropdowns and Hidden Space create-note buttons while keeping calm matte note cards, alongside cleaner Share/Export and Reminder picker dialogs.',
+        'Moving notes now triggers a compact Undo droplet that swims up from behind the navigation bar, expands, and drops neatly back down. Handwriting Paper Style stays opaque when tapped and opens a redesigned Blank, Ruled, and Grid swatch card.',
     },
     {
-      icon: <Sparkles className="w-5 h-5 text-[#5925DC] dark:text-[#C296FD]" />,
-      title: 'Security Hardening & Verification',
-      badge: 'SECURITY',
+      icon: <Type className="w-5 h-5 text-[#5925DC] dark:text-[#C296FD]" />,
+      title: 'Live Strikethrough & Reliable Numbered Lists',
+      badge: 'EDITOR',
       description:
-        'Disabled OS cloud backups for private data, added background auto-lock for App Lock and Hidden Space, extended lock-screen capture protection, hardened links, backups, storage paths, and updater downloads, and kept SHA-256 + GPG release verification.',
+        'Strikethrough formatting now renders immediately while typing instead of appearing as underline until focus changes, and numbered lists stay intact during rapid line breaks or center and right text alignment.',
     },
   ];
 

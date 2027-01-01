@@ -682,6 +682,28 @@ test('extractBoundedCardPreview truncates 35K+ character notes fast and keeps ca
   assert.ok(!preview.includes('<div>'), 'HTML tags must be stripped');
 });
 
+test('extractBoundedCardPreview never leaks unclosed HTML tags from sliced checklist markup', () => {
+  const mkItem = (label: string) =>
+    `<div class="aurora-checklist-line flex items-center gap-2 my-0.5 group" data-checklist="true" data-bullet="false" data-numbered="false"><input type="checkbox" class="aurora-inline-checkbox cursor-pointer shrink-0 select-none" contenteditable="false"><div class="aurora-checklist-text flex-1 focus:outline-none min-w-[20px] text-sm sm:text-base leading-relaxed text-[#1E1A24] dark:text-[#F7EEFC] select-text">${label}</div></div>`;
+  const todoHtml = [
+    '<div class="font-bold">Top Priority</div>',
+    mkItem(''),
+    mkItem(''),
+    '<div class="font-bold">Today</div>',
+    mkItem(''),
+    mkItem(''),
+    mkItem(''),
+    mkItem(''),
+    mkItem(''),
+    mkItem('Buy groceries'),
+    '<div class="font-bold">Later</div>',
+  ].join('');
+  const preview = extractBoundedCardPreview(todoHtml, 240, 4);
+  assert.ok(!preview.includes('<div'), `raw tag leaked into preview: ${preview}`);
+  assert.ok(!preview.includes('aurora-checklist-text'), `class leaked into preview: ${preview}`);
+  assert.ok(preview.includes('Top Priority') && preview.includes('Today'));
+});
+
 test('parseMarkdownToNoteDraft parses Aurora-exported and generic .md files accurately', () => {
   const auroraExport = [
     '# Project Roadmap',

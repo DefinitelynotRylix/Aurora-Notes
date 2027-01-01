@@ -11,7 +11,7 @@ import com.aurora.notes.model.InkPage
 import com.aurora.notes.model.InkStroke
 import com.aurora.notes.model.Note
 
-@Database(entities = [Note::class, InkPage::class, InkStroke::class], version = 9, exportSchema = false)
+@Database(entities = [Note::class, InkPage::class, InkStroke::class], version = 10, exportSchema = false)
 @TypeConverters(Converters::class)
 abstract class AuroraDatabase : RoomDatabase() {
     abstract fun noteDao(): NoteDao
@@ -231,6 +231,27 @@ abstract class AuroraDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                val cursor = db.query("PRAGMA table_info(`notes`)")
+                var hasNoteThemeColumn = false
+                try {
+                    val nameIndex = cursor.getColumnIndex("name")
+                    while (cursor.moveToNext()) {
+                        if (nameIndex >= 0 && cursor.getString(nameIndex) == "noteTheme") {
+                            hasNoteThemeColumn = true
+                            break
+                        }
+                    }
+                } finally {
+                    cursor.close()
+                }
+                if (!hasNoteThemeColumn) {
+                    db.execSQL("ALTER TABLE `notes` ADD COLUMN `noteTheme` TEXT NOT NULL DEFAULT ''")
+                }
+            }
+        }
+
         fun getDatabase(context: Context): AuroraDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -246,7 +267,8 @@ abstract class AuroraDatabase : RoomDatabase() {
                         MIGRATION_5_6,
                         MIGRATION_6_7,
                         MIGRATION_7_8,
-                        MIGRATION_8_9
+                        MIGRATION_8_9,
+                        MIGRATION_9_10
                     )
                     .fallbackToDestructiveMigrationOnDowngrade(dropAllTables = true)
                     .build()
