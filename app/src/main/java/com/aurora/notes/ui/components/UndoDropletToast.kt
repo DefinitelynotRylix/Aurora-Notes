@@ -38,6 +38,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
@@ -466,10 +467,7 @@ fun UndoDropletToast(
                                     blurLayer.renderEffect = blurEffect
                                     blurLayer.record(size = IntSize(wPx, hPx)) {
                                         drawRect(color = backdropState.backgroundColor)
-                                        androidx.compose.ui.graphics.drawscope.translate(
-                                            left = dx,
-                                            top = dy
-                                        ) {
+                                        translate(left = dx, top = dy) {
                                             drawLayer(backdropState.layer)
                                         }
                                     }
