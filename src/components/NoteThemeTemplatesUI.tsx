@@ -184,14 +184,33 @@ export const NoteThemeMiniPreview: React.FC<{
         </svg>
       )}
 
-      {/* Ocean: breezy sky + cumulus clouds + asymmetrical layered swells */}
+      {/* Ocean: wispy sky (or left crescent moon in dark), headland + lighthouse, sailboat, swells */}
       {theme === 'ocean' && (
         <svg viewBox="0 0 96 42" className="absolute inset-0 w-full h-full" preserveAspectRatio="none">
-          <circle cx="76" cy="9" r="12" fill={isDark ? '#7DD3FC' : '#FFFFFF'} opacity="0.22" />
-          <circle cx="76" cy="9" r="4.8" fill={isDark ? '#EBF8FF' : '#FFFDF2'} opacity="0.88" />
-          <path d="M10 13 C10 10 13 8 16 9 C18 4 25 3 29 6 C32 4 38 6 38 10 C40 10 41 13 39 13 Z" fill={isDark ? '#7FAEC7' : '#FFFFFF'} opacity={isDark ? 0.45 : 0.9} />
-          <path d="M46 16 C46 14 48 12.5 51 13 C52 10 57 9.5 60 11.5 C62 10 66 11.5 66 14.5 C68 14.5 68 16 67 16 Z" fill={isDark ? '#72A0BA' : '#FFFFFF'} opacity={isDark ? 0.34 : 0.78} />
-          <path d="M0 24 C18 20 34 26 52 22 C68 19 82 25 96 22 L96 42 L0 42 Z" fill={isDark ? '#1A5576' : '#64C7EA'} />
+          {isDark ? (
+            <>
+              <circle cx="15" cy="9" r="4.4" fill="#E0F2FE" opacity="0.92" />
+              <circle cx="17.2" cy="7.6" r="3.8" fill="#061626" />
+              <circle cx="62" cy="8" r="0.8" fill="#E0F2FE" opacity="0.72" />
+              <circle cx="78" cy="11" r="0.7" fill="#E0F2FE" opacity="0.62" />
+            </>
+          ) : (
+            <>
+              <path d="M-2 10 Q24 6 52 10 Q32 8 10 12 Z" fill="#FFFFFF" opacity="0.62" />
+              <path d="M44 13 Q44 11 47 11.5 C48 8.5 53 8 56 10 C58 8.5 62 10 62 13 Z" fill="#FFFFFF" opacity="0.86" />
+            </>
+          )}
+          <path d="M0 24 Q10 19 20 22 Q26 23 30 25 L0 25 Z" fill={isDark ? '#0B2032' : '#5E9BB3'} opacity="0.85" />
+          <rect x="13" y="13.5" width="3" height="8" fill={isDark ? '#CBD5E1' : '#FFFDF8'} />
+          <rect x="13" y="16" width="3" height="2" fill="#DC4C46" />
+          <polygon points="12.5,13.5 14.5,11 16.5,13.5" fill="#DC4C46" />
+          {isDark && <polygon points="16,12.8 42,9 42,16.5" fill="#FDE68A" opacity="0.28" />}
+          <g transform="translate(66 20)">
+            <path d="M0 -6 L4 0 L0 0 Z" fill={isDark ? '#CBD5E1' : '#FFF9F0'} />
+            <path d="M-0.6 -5 L-3.6 0 L-0.6 0 Z" fill={isDark ? '#94A3B8' : '#DF7A5F'} />
+            <path d="M-4.2 0.6 L4.8 0.6 L3.2 2.4 L-2.6 2.4 Z" fill={isDark ? '#1E3A52' : '#335C75'} />
+          </g>
+          <path d="M0 24 C18 20 34 26 52 22 C68 19 82 25 96 22 L96 42 L0 42 Z" fill={isDark ? '#1A5373' : '#64C7EA'} />
           <path d="M0 29 C22 25 36 33 58 28 C72 25 84 31 96 28 L96 42 L0 42 Z" fill={isDark ? '#123F5C' : '#329CD1'} />
           <path d="M8 28.5 Q18 26.2 28 29" fill="none" stroke="#FFFFFF" strokeWidth="0.9" opacity="0.62" />
           <path d="M56 28 Q66 26 76 28.2" fill="none" stroke="#FFFFFF" strokeWidth="0.9" opacity="0.58" />
@@ -214,20 +233,32 @@ export const NoteThemeMiniPreview: React.FC<{
         </svg>
       )}
 
-      {/* Meadow: morning sky + mountains + grounded pine trees + dirt road & bottom dirt bank */}
+      {/* Meadow: snow-dusted alpine peaks (no top-right sun), grounded pines, trail, fence & dirt bank */}
       {theme === 'meadow' && (
         <svg viewBox="0 0 96 42" className="absolute inset-0 w-full h-full" preserveAspectRatio="none">
-          <circle cx="76" cy="9.5" r="5.5" fill={isDark ? '#FDE68A' : '#FFF7CE'} opacity={isDark ? 0.65 : 0.94} />
-          <path d="M0 24 L14 14 L26 20 L40 12 L55 21 L70 13 L84 20 L96 15 L96 42 L0 42 Z" fill={isDark ? '#1A3A3A' : '#85B8AE'} />
-          <path d="M0 28 Q22 20 44 27 T96 23 L96 42 L0 42 Z" fill={isDark ? '#173E30' : '#73C282'} />
+          {isDark ? (
+            <>
+              <circle cx="18" cy="7" r="0.8" fill="#E2E8F0" opacity="0.72" />
+              <circle cx="52" cy="5.5" r="0.9" fill="#E2E8F0" opacity="0.76" />
+              <circle cx="80" cy="9" r="0.7" fill="#E2E8F0" opacity="0.64" />
+            </>
+          ) : (
+            <path d="M-2 9 Q24 6 52 9 Q30 8 8 11 Z" fill="#FFFFFF" opacity="0.58" />
+          )}
+          <path d="M0 22 L14 13 L26 19 L40 11 L56 19 L71 12 L85 18 L96 14 L96 42 L0 42 Z" fill={isDark ? '#25394F' : '#9EC2CE'} />
+          <polygon points="40,11 45,14.5 40,14 36,14.5" fill={isDark ? '#47657A' : '#EEF8F9'} opacity="0.78" />
+          <polygon points="71,12 75,15 71,14.5 67,15" fill={isDark ? '#47657A' : '#EEF8F9'} opacity="0.78" />
+          <path d="M0 26 L16 17 L28 22 L42 15 L58 22 L72 16 L86 22 L96 18 L96 42 L0 42 Z" fill={isDark ? '#1A3A3A' : '#7BA8A5'} />
+          <path d="M0 28 Q22 20 44 27 T96 23 L96 42 L0 42 Z" fill={isDark ? '#163D30' : '#73C282'} />
           <PineTree x={18} baseY={25} scale={0.18} fill={isDark ? '#0D291F' : '#226E42'} trunkFill="#4E342E" />
           <PineTree x={78} baseY={24} scale={0.18} fill={isDark ? '#0D291F' : '#226E42'} trunkFill="#4E342E" />
-          <path d="M0 32 Q30 24 62 33 T96 29 L96 42 L0 42 Z" fill={isDark ? '#0E291F' : '#3B9654'} />
-          <path d="M47 30 C49 33 40 36 33 42 L57 42 C54 36 50 33 49 30 Z" fill={isDark ? '#5C4230' : '#D5AC78'} />
-          <PineTree x={13} baseY={37} scale={0.25} fill={isDark ? '#081B14' : '#1A6138'} trunkFill="#4E342E" groundShadowFill={isDark ? 'rgba(4,12,9,0.5)' : 'rgba(22,74,40,0.34)'} />
-          <PineTree x={25} baseY={38} scale={0.19} fill={isDark ? '#0F3022' : '#268049'} trunkFill="#4E342E" />
-          <PineTree x={80} baseY={36} scale={0.25} fill={isDark ? '#081B14' : '#1A6138'} trunkFill="#4E342E" groundShadowFill={isDark ? 'rgba(4,12,9,0.5)' : 'rgba(22,74,40,0.34)'} />
-          <PineTree x={68} baseY={38} scale={0.19} fill={isDark ? '#0F3022' : '#268049'} trunkFill="#4E342E" />
+          <path d="M0 32 Q30 24 62 33 T96 29 L96 42 L0 42 Z" fill={isDark ? '#0D251C' : '#389050'} />
+          <path d="M47.2 29.6 C46.8 32.8 40 36 33 42 L57 42 C54 36 52.6 33.0 50.8 30.4 Z" fill={isDark ? '#5C4432' : '#D5AC78'} />
+          <line x1="56" y1="32" x2="64" y2="37" stroke={isDark ? '#5A4637' : '#8C6239'} strokeWidth="0.9" />
+          <PineTree x={13} baseY={37} scale={0.25} fill={isDark ? '#071912' : '#185C35'} trunkFill="#4E342E" groundShadowFill={isDark ? 'rgba(4,12,9,0.5)' : 'rgba(22,74,40,0.34)'} />
+          <PineTree x={25} baseY={38} scale={0.19} fill={isDark ? '#0E2C20' : '#268049'} trunkFill="#4E342E" />
+          <PineTree x={80} baseY={36} scale={0.25} fill={isDark ? '#071912' : '#185C35'} trunkFill="#4E342E" groundShadowFill={isDark ? 'rgba(4,12,9,0.5)' : 'rgba(22,74,40,0.34)'} />
+          <PineTree x={68} baseY={38} scale={0.19} fill={isDark ? '#0E2C20' : '#268049'} trunkFill="#4E342E" />
           <path d="M0 38.5 Q24 37 48 39 T96 38 L96 42 L0 42 Z" fill={isDark ? '#463223' : '#A97845'} />
         </svg>
       )}
@@ -386,52 +417,86 @@ export const NoteThemeBackdrop: React.FC<{
           <>
             <svg viewBox="0 0 800 250" className="absolute top-0 inset-x-0 w-full h-[48%]" preserveAspectRatio="xMidYMin slice">
               <defs>
-                <radialGradient id={`${uid}-corb`} cx="50%" cy="50%" r="50%">
-                  <stop offset="0%" stopColor={isDark ? '#E0F2FE' : '#FFFFFF'} stopOpacity={isDark ? 0.85 : 0.92} />
-                  <stop offset="45%" stopColor={isDark ? '#7DD3FC' : '#E0F7FF'} stopOpacity="0.32" />
-                  <stop offset="100%" stopColor={isDark ? '#0D2C44' : '#BEEBFF'} stopOpacity="0" />
+                <radialGradient id={`${uid}-cshaze`} cx="0%" cy="0%" r="100%">
+                  <stop offset="0%" stopColor={isDark ? '#93C5FD' : '#FFFFFF'} stopOpacity={isDark ? 0.22 : 0.44} />
+                  <stop offset="55%" stopColor={isDark ? '#38BDF8' : '#E0F7FF'} stopOpacity={isDark ? 0.08 : 0.16} />
+                  <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0" />
                 </radialGradient>
+                <mask id={`${uid}-cardMoonMask`}>
+                  <rect x="0" y="0" width="800" height="250" fill="white" />
+                  <circle cx="144" cy="87" r="24" fill="black" />
+                </mask>
               </defs>
-              <circle cx="645" cy="96" r="140" fill={`url(#${uid}-corb)`} />
-              <circle cx="645" cy="96" r={isDark ? 34 : 38} fill={isDark ? '#EBF8FF' : '#FFFDF2'} opacity={isDark ? 0.9 : 0.92} />
-              <FluffyCloud x={172} y={96} scale={1.42} fill={isDark ? '#7FAEC7' : '#FFFFFF'} shadowFill={isDark ? '#193D57' : '#B7E5F8'} opacity={isDark ? 0.42 : 0.90} />
-              <FluffyCloud x={472} y={138} scale={0.98} fill={isDark ? '#72A0BA' : '#FFFFFF'} shadowFill={isDark ? '#163850' : '#C6ECFA'} opacity={isDark ? 0.34 : 0.80} />
-              <g fill="none" stroke={isDark ? '#BAE6FD' : '#0E6BA8'} strokeWidth="2.4" strokeLinecap="round" opacity={0.44}>
-                <path d="M352 92 Q364 81 376 92 Q388 81 400 92" />
-                <path d="M402 124 Q411 116 420 124 Q429 116 438 124" />
+              <rect x="0" y="0" width="460" height="250" fill={`url(#${uid}-cshaze)`} />
+              {isDark ? (
+                <>
+                  <circle cx="132" cy="96" r="28" fill="#E0F2FE" opacity="0.92" mask={`url(#${uid}-cardMoonMask)`} />
+                  <g fill="#E0F2FE">
+                    <circle cx="320" cy="64" r="2" opacity="0.72" />
+                    <circle cx="445" cy="92" r="1.6" opacity="0.62" />
+                    <circle cx="562" cy="52" r="2.2" opacity="0.82" />
+                    <circle cx="678" cy="112" r="1.7" opacity="0.68" />
+                  </g>
+                </>
+              ) : (
+                <>
+                  <path d="M-20 104 Q160 80 330 108 Q430 124 520 100 Q410 112 315 96 Q145 68 -20 88 Z" fill="#FFFFFF" opacity="0.56" />
+                  <path d="M360 66 Q520 44 695 76 Q755 86 820 70 Q742 72 680 62 Q510 32 360 66 Z" fill="#FFFFFF" opacity="0.48" />
+                </>
+              )}
+              <FluffyCloud x={590} y={136} scale={1.12} fill={isDark ? '#58819C' : '#FFFFFF'} shadowFill={isDark ? '#142F45' : '#BCE3F5'} opacity={isDark ? 0.30 : 0.84} />
+              <g fill="none" stroke={isDark ? '#BAE6FD' : '#2C6F99'} strokeWidth="2.2" strokeLinecap="round" opacity={isDark ? 0.38 : 0.42}>
+                <path d="M348 112 Q358 103 368 112 Q378 103 388 112" />
+                <path d="M394 140 Q401 133 408 140 Q415 133 422 140" />
               </g>
             </svg>
-            <svg viewBox="0 825 800 275" className="absolute bottom-0 inset-x-0 w-full h-[54%]" preserveAspectRatio="xMidYMax slice">
+            <svg viewBox="0 748 800 352" className="absolute bottom-0 inset-x-0 w-full h-[62%]" preserveAspectRatio="xMidYMax slice">
               <defs>
+                <linearGradient id={`${uid}-clhbeam`} x1="0" y1="0.5" x2="1" y2="0.5">
+                  <stop offset="0%" stopColor="#FEF3C7" stopOpacity={isDark ? 0.42 : 0.14} />
+                  <stop offset="100%" stopColor="#FEF3C7" stopOpacity="0" />
+                </linearGradient>
                 <linearGradient id={`${uid}-csw1`} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor={isDark ? '#1F5F82' : '#7FD3EE'} />
-                  <stop offset="100%" stopColor={isDark ? '#12415E' : '#4AB1DC'} />
+                  <stop offset="0%" stopColor={isDark ? '#1A5373' : '#73C9E8'} />
+                  <stop offset="100%" stopColor={isDark ? '#0F3853' : '#40A6D4'} />
                 </linearGradient>
                 <linearGradient id={`${uid}-csw2`} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor={isDark ? '#164C6D' : '#4BB3DC'} />
-                  <stop offset="100%" stopColor={isDark ? '#0E354F' : '#258AC4'} />
+                  <stop offset="0%" stopColor={isDark ? '#134260' : '#3DA4D2'} />
+                  <stop offset="100%" stopColor={isDark ? '#0B2D45' : '#1E7CB8'} />
                 </linearGradient>
                 <linearGradient id={`${uid}-csw3`} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor={isDark ? '#0F3A56' : '#2A90C9'} />
-                  <stop offset="100%" stopColor={isDark ? '#09273B' : '#1469A6'} />
+                  <stop offset="0%" stopColor={isDark ? '#0D3149' : '#2483BC'} />
+                  <stop offset="100%" stopColor={isDark ? '#072033' : '#115D96'} />
                 </linearGradient>
                 <linearGradient id={`${uid}-csw4`} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor={isDark ? '#0A2C43' : '#1870AE'} />
-                  <stop offset="100%" stopColor={isDark ? '#051A29' : '#0B4B80'} />
+                  <stop offset="0%" stopColor={isDark ? '#08253A' : '#14629B'} />
+                  <stop offset="100%" stopColor={isDark ? '#041422' : '#093D6B'} />
                 </linearGradient>
               </defs>
-              <path d="M0 862 Q140 832 270 852 Q350 866 420 868 L0 868 Z" fill={isDark ? '#143850' : '#96D5EA'} opacity="0.52" />
-              <path d="M0 864 C110 844 230 874 370 856 C510 838 655 868 800 850 L800 1100 L0 1100 Z" fill={`url(#${uid}-csw1)`} />
-              <g fill={isDark ? '#BAE6FD' : '#FFFFFF'} opacity={isDark ? 0.42 : 0.66}>
-                <rect x="604" y="872" width="84" height="3" rx="1.5" />
-                <rect x="626" y="883" width="54" height="2.6" rx="1.3" opacity="0.78" />
+              <path d="M0 862 L0 806 Q62 790 128 804 Q194 818 242 848 Q268 860 302 864 L0 864 Z" fill={isDark ? '#112B40' : '#78B2C9'} opacity="0.72" />
+              <path d="M0 866 L0 822 Q74 810 148 828 Q196 842 232 866 Z" fill={isDark ? '#0B2032' : '#538FA8'} opacity="0.82" />
+              <g transform="translate(132 762)">
+                {isDark && <polygon points="10,6 280,-34 280,46" fill={`url(#${uid}-clhbeam)`} />}
+                <polygon points="3,56 7,12 13,12 17,56" fill={isDark ? '#CBD5E1' : '#FFFDF8'} />
+                <polygon points="4.6,40 15.4,40 14.4,28 5.6,28" fill="#DC4C46" />
+                <polygon points="5.9,22 14.1,22 13.4,14 6.6,14" fill="#DC4C46" />
+                <rect x="4" y="10" width="12" height="3.5" rx="1" fill={isDark ? '#475569' : '#334155'} />
+                <rect x="6.5" y="4" width="7" height="6.5" fill={isDark ? '#FDE68A' : '#FFE89E'} />
+                <polygon points="5,4 10,-2 15,4" fill="#DC4C46" />
               </g>
-              <path d="M0 908 C140 876 250 926 415 898 C570 872 675 920 800 896 L800 1100 L0 1100 Z" fill={`url(#${uid}-csw2)`} />
-              <path d="M68 898 Q128 882 198 900" stroke="#FFFFFF" strokeWidth="4" fill="none" strokeLinecap="round" opacity={isDark ? 0.34 : 0.68} />
-              <path d="M476 896 Q545 880 624 894" stroke="#FFFFFF" strokeWidth="3.8" fill="none" strokeLinecap="round" opacity={isDark ? 0.30 : 0.62} />
-              <path d="M0 958 C165 926 310 978 490 948 C640 922 725 966 800 950 L800 1100 L0 1100 Z" fill={`url(#${uid}-csw3)`} />
-              <path d="M180 950 Q248 934 326 954" stroke="#FFFFFF" strokeWidth="4.2" fill="none" strokeLinecap="round" opacity={isDark ? 0.28 : 0.58} />
-              <path d="M0 1012 C195 978 360 1030 565 998 C680 980 745 1010 800 1002 L800 1100 L0 1100 Z" fill={`url(#${uid}-csw4)`} />
+              <g transform="translate(534 832)">
+                <line x1="0" y1="0" x2="0" y2="-40" stroke={isDark ? '#94A3B8' : '#475569'} strokeWidth="1.8" />
+                <path d="M1.5 -38 L22 -6 L1.5 -6 Z" fill={isDark ? '#CBD5E1' : '#FFF9F0'} opacity="0.95" />
+                <path d="M-1.5 -32 L-16 -6 L-1.5 -6 Z" fill={isDark ? '#94A3B8' : '#DF7A5F'} opacity="0.92" />
+                <path d="M-20 -3 L25 -3 L18 5 L-13 5 Z" fill={isDark ? '#1E3A52' : '#335C75'} />
+              </g>
+              <path d="M0 864 C118 844 235 874 378 856 C518 838 662 868 800 850 L800 1100 L0 1100 Z" fill={`url(#${uid}-csw1)`} />
+              <path d="M0 908 C142 878 265 926 426 898 C578 872 680 920 800 896 L800 1100 L0 1100 Z" fill={`url(#${uid}-csw2)`} />
+              <path d="M64 898 Q126 882 196 900" stroke="#FFFFFF" strokeWidth="3.6" fill="none" strokeLinecap="round" opacity={isDark ? 0.30 : 0.68} />
+              <path d="M472 894 Q544 878 628 894" stroke="#FFFFFF" strokeWidth="3.4" fill="none" strokeLinecap="round" opacity={isDark ? 0.26 : 0.62} />
+              <path d="M0 956 C168 924 316 978 498 948 C646 922 728 966 800 948 L800 1100 L0 1100 Z" fill={`url(#${uid}-csw3)`} />
+              <path d="M174 948 Q246 932 326 952" stroke="#FFFFFF" strokeWidth="3.8" fill="none" strokeLinecap="round" opacity={isDark ? 0.26 : 0.58} />
+              <path d="M0 1012 C198 978 364 1030 568 998 C684 980 746 1010 800 1002 L800 1100 L0 1100 Z" fill={`url(#${uid}-csw4)`} />
             </svg>
           </>
         )}
@@ -467,64 +532,76 @@ export const NoteThemeBackdrop: React.FC<{
         {theme === 'meadow' && (
           <>
             <svg viewBox="0 0 800 240" className="absolute top-0 inset-x-0 w-full h-[46%]" preserveAspectRatio="xMidYMin slice">
-              <defs>
-                <radialGradient id={`${uid}-cmsun`} cx="50%" cy="50%" r="50%">
-                  <stop offset="0%" stopColor={isDark ? '#FDE68A' : '#FFFFFF'} stopOpacity={isDark ? 0.85 : 0.94} />
-                  <stop offset="38%" stopColor={isDark ? '#FBBF24' : '#FFF0A8'} stopOpacity={isDark ? 0.36 : 0.60} />
-                  <stop offset="100%" stopColor={isDark ? '#122E29' : '#E6FAEE'} stopOpacity="0" />
-                </radialGradient>
-              </defs>
-              <circle cx="655" cy="102" r="136" fill={`url(#${uid}-cmsun)`} />
-              <circle cx="655" cy="102" r="40" fill={isDark ? '#FDE68A' : '#FFF7CE'} opacity={isDark ? 0.65 : 0.94} />
-              <FluffyCloud x={176} y={98} scale={1.25} fill={isDark ? '#4F7A70' : '#FFFFFF'} shadowFill={isDark ? '#1B3832' : '#C5ECF8'} opacity={isDark ? 0.36 : 0.90} />
-              <FluffyCloud x={462} y={142} scale={0.84} fill={isDark ? '#486E65' : '#FFFFFF'} shadowFill={isDark ? '#1B3832' : '#D4F2FB'} opacity={isDark ? 0.26 : 0.74} />
-              <g fill="none" stroke={isDark ? '#99F6E4' : '#3C7A6E'} strokeWidth="2" strokeLinecap="round" opacity={isDark ? 0.38 : 0.42}>
-                <path d="M538 106 Q547 97 556 106 Q565 97 574 106" />
-                <path d="M582 130 Q588 124 594 130 Q600 124 606 130" />
+              {isDark ? (
+                <g fill="#E2E8F0">
+                  <circle cx="96" cy="68" r="2" opacity="0.72" />
+                  <circle cx="212" cy="108" r="1.6" opacity="0.58" />
+                  <circle cx="388" cy="54" r="2.2" opacity="0.78" />
+                  <circle cx="546" cy="92" r="1.6" opacity="0.62" />
+                  <circle cx="668" cy="60" r="1.8" opacity="0.66" />
+                </g>
+              ) : (
+                <>
+                  <path d="M-24 118 Q165 88 360 114 Q455 128 545 102 Q440 116 348 100 Q158 74 -24 104 Z" fill="#FFFFFF" opacity="0.58" />
+                  <FluffyCloud x={608} y={114} scale={0.92} fill="#FFFFFF" shadowFill="#CCE9F4" opacity={0.80} />
+                </>
+              )}
+              <g fill="none" stroke={isDark ? '#94A3B8' : '#40756D'} strokeWidth="2" strokeLinecap="round" opacity={isDark ? 0.30 : 0.44}>
+                <path d="M312 132 Q321 124 330 132 Q339 124 348 132" />
               </g>
             </svg>
-            <svg viewBox="0 735 800 365" className="absolute bottom-0 inset-x-0 w-full h-[58%]" preserveAspectRatio="xMidYMax slice">
+            <svg viewBox="0 704 800 396" className="absolute bottom-0 inset-x-0 w-full h-[64%]" preserveAspectRatio="xMidYMax slice">
               <defs>
+                <linearGradient id={`${uid}-cfarmtn`} x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor={isDark ? '#25394F' : '#9EC2CE'} />
+                  <stop offset="100%" stopColor={isDark ? '#182A3B' : '#79AAB1'} />
+                </linearGradient>
                 <linearGradient id={`${uid}-cmtn`} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor={isDark ? '#1F4244' : '#96C3BF'} />
-                  <stop offset="100%" stopColor={isDark ? '#152F2E' : '#6DA496'} />
+                  <stop offset="0%" stopColor={isDark ? '#1F3B42' : '#7BA8A5'} />
+                  <stop offset="100%" stopColor={isDark ? '#132828' : '#588D82'} />
                 </linearGradient>
                 <linearGradient id={`${uid}-croad`} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor={isDark ? '#664B37' : '#DDB989'} />
-                  <stop offset="100%" stopColor={isDark ? '#463223' : '#BD8A54'} />
+                  <stop offset="0%" stopColor={isDark ? '#5C4432' : '#DFBE8E'} />
+                  <stop offset="100%" stopColor={isDark ? '#3E2B1E' : '#BA8852'} />
                 </linearGradient>
                 <linearGradient id={`${uid}-cbank`} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor={isDark ? '#543C2B' : '#B9844E'} />
-                  <stop offset="100%" stopColor={isDark ? '#38261B' : '#8F6034'} />
+                  <stop offset="0%" stopColor={isDark ? '#4E3727' : '#B57F49'} />
+                  <stop offset="100%" stopColor={isDark ? '#332218' : '#8A5B31'} />
                 </linearGradient>
               </defs>
-              <path d="M0 842 L92 776 L176 818 L274 754 L382 820 L496 770 L608 822 L704 760 L800 812 L800 1100 L0 1100 Z" fill={`url(#${uid}-cmtn)`} />
-              <g fill={isDark ? '#2B5654' : '#C3E3DC'} opacity={isDark ? 0.50 : 0.62}>
-                <polygon points="92,776 176,818 128,818" />
-                <polygon points="274,754 382,820 318,820" />
-                <polygon points="496,770 608,822 538,822" />
-                <polygon points="704,760 800,812 738,812" />
+              <path d="M0 806 L112 732 L212 780 L338 712 L462 778 L586 724 L696 774 L800 728 L800 1100 L0 1100 Z" fill={`url(#${uid}-cfarmtn)`} />
+              <g fill={isDark ? '#47657A' : '#EEF8F9'} opacity={isDark ? 0.42 : 0.78}>
+                <polygon points="112,732 142,750 124,748 112,758 96,749" />
+                <polygon points="338,712 376,736 352,734 336,746 318,733" />
+                <polygon points="586,724 620,746 598,744 584,756 566,742" />
               </g>
-              <path d="M0 870 Q140 812 290 858 Q455 898 615 838 Q715 804 800 842 L800 1100 L0 1100 Z" fill={isDark ? '#194535' : '#7EC88A'} />
-              <PineTree x={108} baseY={848} scale={0.78} fill={isDark ? '#103125' : '#2C7F4D'} highlightFill={isDark ? '#265944' : '#4BA36E'} trunkFill={isDark ? '#3B2820' : '#6D4C41'} />
-              <PineTree x={156} baseY={840} scale={0.94} fill={isDark ? '#0D291F' : '#226E42'} highlightFill={isDark ? '#265944' : '#4BA36E'} trunkFill={isDark ? '#3B2820' : '#6D4C41'} />
-              <PineTree x={672} baseY={838} scale={0.92} fill={isDark ? '#0D291F' : '#226E42'} highlightFill={isDark ? '#265944' : '#4BA36E'} trunkFill={isDark ? '#3B2820' : '#6D4C41'} />
-              <PineTree x={726} baseY={830} scale={0.80} fill={isDark ? '#103125' : '#2C7F4D'} trunkFill={isDark ? '#3B2820' : '#6D4C41'} />
-              <path d="M0 886 Q205 842 420 894 Q620 936 800 870 L800 1100 L0 1100 Z" fill={isDark ? '#133528' : '#56B46B'} />
-              <path d="M0 932 Q230 896 465 934 Q645 960 800 914 L800 1100 L0 1100 Z" fill={isDark ? '#0E291F' : '#3B9654'} />
-              <path d="M396 916 C428 944 332 978 264 1020 L210 1100 L535 1100 C512 1012 452 972 434 918 Z" fill={isDark ? '#2B1F16' : '#9B754B'} opacity="0.42" />
-              <path d="M404 916 C432 944 346 980 284 1022 L236 1100 L512 1100 C490 1014 442 972 426 918 Z" fill={`url(#${uid}-croad)`} />
-              <path d="M414 920 C436 946 364 982 314 1022 L288 1068" fill="none" stroke={isDark ? '#7B5E47' : '#EACCA0'} strokeWidth="6" strokeLinecap="round" opacity="0.42" />
-              <PineTree x={64} baseY={954} scale={1.32} fill={isDark ? '#081B14' : '#1A6138'} highlightFill={isDark ? '#2A634A' : '#4BA872'} trunkFill={isDark ? '#3B2820' : '#6D4C41'} groundShadowFill={isDark ? 'rgba(4,12,9,0.52)' : 'rgba(22,74,40,0.34)'} />
-              <PineTree x={128} baseY={970} scale={1.04} fill={isDark ? '#0B241B' : '#227444'} highlightFill={isDark ? '#387B5C' : '#68BF8B'} trunkFill={isDark ? '#3B2820' : '#6D4C41'} groundShadowFill={isDark ? 'rgba(4,12,9,0.52)' : 'rgba(22,74,40,0.34)'} />
-              <PineTree x={738} baseY={936} scale={1.36} fill={isDark ? '#081B14' : '#1A6138'} highlightFill={isDark ? '#2A634A' : '#4BA872'} trunkFill={isDark ? '#3B2820' : '#6D4C41'} groundShadowFill={isDark ? 'rgba(4,12,9,0.52)' : 'rgba(22,74,40,0.34)'} />
-              <PineTree x={668} baseY={954} scale={1.06} fill={isDark ? '#0B241B' : '#227444'} highlightFill={isDark ? '#387B5C' : '#68BF8B'} trunkFill={isDark ? '#3B2820' : '#6D4C41'} groundShadowFill={isDark ? 'rgba(4,12,9,0.52)' : 'rgba(22,74,40,0.34)'} />
+              <path d="M0 842 L84 786 L184 824 L274 762 L392 824 L498 776 L622 828 L718 772 L800 818 L800 1100 L0 1100 Z" fill={`url(#${uid}-cmtn)`} />
+              <path d="M0 870 Q140 812 290 858 Q455 898 615 838 Q715 804 800 842 L800 1100 L0 1100 Z" fill={isDark ? '#163D30' : '#7BC486'} />
+              <PineTree x={108} baseY={848} scale={0.78} fill={isDark ? '#0D2A20' : '#287A48'} highlightFill={isDark ? '#245240' : '#4BA36E'} trunkFill={isDark ? '#36241C' : '#68473C'} />
+              <PineTree x={156} baseY={840} scale={0.94} fill={isDark ? '#0B241B' : '#1F693E'} highlightFill={isDark ? '#245240' : '#4BA36E'} trunkFill={isDark ? '#36241C' : '#68473C'} />
+              <PineTree x={672} baseY={838} scale={0.92} fill={isDark ? '#0B241B' : '#1F693E'} highlightFill={isDark ? '#245240' : '#4BA36E'} trunkFill={isDark ? '#36241C' : '#68473C'} />
+              <PineTree x={726} baseY={830} scale={0.80} fill={isDark ? '#0D2A20' : '#287A48'} trunkFill={isDark ? '#36241C' : '#68473C'} />
+              <path d="M0 886 Q205 842 420 894 Q620 936 800 870 L800 1100 L0 1100 Z" fill={isDark ? '#113025' : '#53AF67'} />
+              <path d="M0 932 Q230 896 465 934 Q645 960 800 914 L800 1100 L0 1100 Z" fill={isDark ? '#0D251C' : '#389050'} />
+              <path d="M398 889.0 Q412 892.0 426 895.3 C448 932 496 994 535 1100 L210 1100 L264 1020 C332 964 388 928 398 889.0 Z" fill={isDark ? '#261B13' : '#966F46'} opacity="0.42" />
+              <path d="M401 889.6 Q412 892.0 421 894.2 C442 932 486 996 512 1100 L236 1100 L282 1022 C348 966 394 928 401 889.6 Z" fill={`url(#${uid}-croad)`} />
+              <g stroke={isDark ? '#5A4637' : '#8C6239'} strokeLinecap="round">
+                <line x1="466" y1="938" x2="465" y2="964" strokeWidth="3.6" />
+                <line x1="496" y1="958" x2="494" y2="988" strokeWidth="4.2" />
+                <line x1="532" y1="980" x2="529" y2="1014" strokeWidth="4.8" />
+                <line x1="465" y1="944" x2="531" y2="988" strokeWidth="2.6" />
+                <line x1="465" y1="955" x2="530" y2="1001" strokeWidth="2.6" />
+              </g>
+              <PineTree x={58} baseY={956} scale={1.36} fill={isDark ? '#071912' : '#185C35'} highlightFill={isDark ? '#245842' : '#49A26D'} trunkFill={isDark ? '#36241C' : '#68473C'} groundShadowFill={isDark ? 'rgba(4,12,9,0.56)' : 'rgba(20,66,34,0.34)'} />
+              <PineTree x={126} baseY={972} scale={1.02} fill={isDark ? '#0A2219' : '#207041'} highlightFill={isDark ? '#327054' : '#65BC87'} trunkFill={isDark ? '#36241C' : '#68473C'} groundShadowFill={isDark ? 'rgba(4,12,9,0.56)' : 'rgba(20,66,34,0.34)'} />
+              <PineTree x={742} baseY={938} scale={1.38} fill={isDark ? '#071912' : '#185C35'} highlightFill={isDark ? '#245842' : '#49A26D'} trunkFill={isDark ? '#36241C' : '#68473C'} groundShadowFill={isDark ? 'rgba(4,12,9,0.56)' : 'rgba(20,66,34,0.34)'} />
+              <PineTree x={672} baseY={954} scale={1.08} fill={isDark ? '#0A2219' : '#207041'} highlightFill={isDark ? '#327054' : '#65BC87'} trunkFill={isDark ? '#36241C' : '#68473C'} groundShadowFill={isDark ? 'rgba(4,12,9,0.56)' : 'rgba(20,66,34,0.34)'} />
               <path d="M0 1006 Q145 992 285 1010 Q480 1024 800 1000 L800 1100 L0 1100 Z" fill={`url(#${uid}-cbank)`} />
-              <path d="M0 1006 Q145 992 285 1010 Q480 1024 800 1000" fill="none" stroke={isDark ? '#1B3E2A' : '#4BA05C'} strokeWidth="4" strokeLinecap="round" opacity="0.72" />
-              <g fill={isDark ? '#785A43' : '#7B512B'} opacity={isDark ? 0.55 : 0.45}>
+              <path d="M0 1006 Q145 992 285 1010 Q480 1024 800 1000" fill="none" stroke={isDark ? '#1A3B28' : '#489C59'} strokeWidth="4" strokeLinecap="round" opacity="0.72" />
+              <g fill={isDark ? '#6D523D' : '#784E29'} opacity={isDark ? 0.56 : 0.44}>
                 <circle cx="95" cy="1028" r="3" /><circle cx="298" cy="1032" r="2.8" /><circle cx="445" cy="1038" r="3.2" /><circle cx="695" cy="1034" r="3" />
               </g>
-              <circle cx="218" cy="988" r="4.8" fill="#FFF8DC" />
+              <circle cx="218" cy="988" r="4.8" fill={isDark ? '#E2E8F0' : '#FFF8DC'} />
               <circle cx="218" cy="988" r="2" fill="#F59E0B" />
               <circle cx="520" cy="994" r="4.5" fill="#FFE066" />
               <circle cx="576" cy="1002" r="4" fill="#FFCCD5" />
@@ -710,68 +787,134 @@ export const NoteThemeBackdrop: React.FC<{
         </svg>
       )}
 
-      {/* 2. OCEAN: Breezy coastal sky, atmospheric glow, painterly cumulus clouds & asymmetrical gradient ocean swells */}
+      {/* 2. OCEAN: Breezy misty sky (or left crescent moon in dark), left headland lighthouse, distant sail & layered swells */}
       {theme === 'ocean' && (
-        <svg viewBox="0 0 800 1100" className="w-full h-full" preserveAspectRatio="none">
-          <defs>
-            <radialGradient id={`${uid}-orbGlow`} cx="50%" cy="50%" r="50%">
-              <stop offset="0%" stopColor={isDark ? '#E0F2FE' : '#FFFFFF'} stopOpacity={isDark ? 0.85 : 0.92} />
-              <stop offset="45%" stopColor={isDark ? '#7DD3FC' : '#E0F7FF'} stopOpacity="0.32" />
-              <stop offset="100%" stopColor={isDark ? '#0D2C44' : '#BEEBFF'} stopOpacity="0" />
-            </radialGradient>
-            <linearGradient id={`${uid}-sw1`} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor={isDark ? '#1F5F82' : '#7FD3EE'} />
-              <stop offset="100%" stopColor={isDark ? '#12415E' : '#4AB1DC'} />
-            </linearGradient>
-            <linearGradient id={`${uid}-sw2`} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor={isDark ? '#164C6D' : '#4BB3DC'} />
-              <stop offset="100%" stopColor={isDark ? '#0E354F' : '#258AC4'} />
-            </linearGradient>
-            <linearGradient id={`${uid}-sw3`} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor={isDark ? '#0F3A56' : '#2A90C9'} />
-              <stop offset="100%" stopColor={isDark ? '#09273B' : '#1469A6'} />
-            </linearGradient>
-            <linearGradient id={`${uid}-sw4`} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor={isDark ? '#0A2C43' : '#1870AE'} />
-              <stop offset="100%" stopColor={isDark ? '#051A29' : '#0B4B80'} />
-            </linearGradient>
-          </defs>
+        <>
+          <svg viewBox="0 0 800 1100" className="absolute inset-0 w-full h-full" preserveAspectRatio="xMidYMin slice">
+            <defs>
+              <radialGradient id={`${uid}-seaHaze`} cx="0%" cy="0%" r="100%">
+                <stop offset="0%" stopColor={isDark ? '#93C5FD' : '#FFFFFF'} stopOpacity={isDark ? 0.22 : 0.44} />
+                <stop offset="55%" stopColor={isDark ? '#38BDF8' : '#E0F7FF'} stopOpacity={isDark ? 0.08 : 0.16} />
+                <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0" />
+              </radialGradient>
+              <radialGradient id={`${uid}-moonGlow`} cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stopColor="#BAE6FD" stopOpacity="0.28" />
+                <stop offset="55%" stopColor="#38BDF8" stopOpacity="0.09" />
+                <stop offset="100%" stopColor="#38BDF8" stopOpacity="0" />
+              </radialGradient>
+              <mask id={`${uid}-moonMask`}>
+                <rect x="0" y="0" width="800" height="400" fill="white" />
+                <circle cx="144" cy="99" r="24" fill="black" />
+              </mask>
+            </defs>
 
-          <circle cx="645" cy="112" r="145" fill={`url(#${uid}-orbGlow)`} />
-          <circle cx="645" cy="112" r={isDark ? 36 : 40} fill={isDark ? '#EBF8FF' : '#FFFDF2'} opacity={isDark ? 0.90 : 0.92} />
+            <rect x="0" y="0" width="460" height="320" fill={`url(#${uid}-seaHaze)`} />
+            {isDark ? (
+              <>
+                <circle cx="132" cy="108" r="96" fill={`url(#${uid}-moonGlow)`} />
+                <circle cx="132" cy="108" r="28" fill="#E0F2FE" opacity="0.94" mask={`url(#${uid}-moonMask)`} />
+                <g fill="#E0F2FE">
+                  <circle cx="320" cy="64" r="1.8" opacity="0.72" />
+                  <circle cx="445" cy="96" r="1.5" opacity="0.62" />
+                  <circle cx="562" cy="52" r="2.1" opacity="0.82" />
+                  <circle cx="678" cy="118" r="1.6" opacity="0.68" />
+                  <circle cx="728" cy="68" r="1.4" opacity="0.58" />
+                  <circle cx="242" cy="148" r="1.3" opacity="0.52" />
+                </g>
+              </>
+            ) : (
+              <>
+                <path d="M-20 112 Q160 88 330 116 Q430 132 520 108 Q410 120 315 104 Q145 76 -20 96 Z" fill="#FFFFFF" opacity="0.56" />
+                <path d="M360 72 Q520 50 695 82 Q755 92 820 76 Q742 78 680 68 Q510 38 360 72 Z" fill="#FFFFFF" opacity="0.48" />
+              </>
+            )}
 
-          <FluffyCloud x={172} y={114} scale={1.48} fill={isDark ? '#7FAEC7' : '#FFFFFF'} shadowFill={isDark ? '#193D57' : '#B7E5F8'} opacity={isDark ? 0.42 : 0.90} />
-          <FluffyCloud x={472} y={162} scale={1.05} fill={isDark ? '#72A0BA' : '#FFFFFF'} shadowFill={isDark ? '#163850' : '#C6ECFA'} opacity={isDark ? 0.34 : 0.80} />
-          <FluffyCloud x={292} y={224} scale={0.72} fill={isDark ? '#6994AD' : '#FFFFFF'} shadowFill={isDark ? '#143349' : '#D5F2FC'} opacity={isDark ? 0.25 : 0.66} />
+            <FluffyCloud x={590} y={146} scale={1.18} fill={isDark ? '#58819C' : '#FFFFFF'} shadowFill={isDark ? '#142F45' : '#BCE3F5'} opacity={isDark ? 0.30 : 0.84} />
+            <FluffyCloud x={242} y={182} scale={0.78} fill={isDark ? '#4F7792' : '#FFFFFF'} shadowFill={isDark ? '#112A3E' : '#CAEBF9'} opacity={isDark ? 0.24 : 0.70} />
 
-          <g fill="none" stroke={isDark ? '#BAE6FD' : '#0E6BA8'} strokeWidth="2.2" strokeLinecap="round" opacity={isDark ? 0.45 : 0.44}>
-            <path d="M352 104 Q364 93 376 104 Q388 93 400 104" />
-            <path d="M402 138 Q411 130 420 138 Q429 130 438 138" />
-            <path d="M582 212 Q589 206 596 212 Q603 206 610 212" />
-          </g>
+            <g fill="none" stroke={isDark ? '#BAE6FD' : '#2C6F99'} strokeWidth="2.1" strokeLinecap="round" opacity={isDark ? 0.38 : 0.42}>
+              <path d="M348 118 Q358 109 368 118 Q378 109 388 118" />
+              <path d="M394 146 Q401 139 408 146 Q415 139 422 146" />
+              <path d="M442 128 Q447 123 452 128 Q457 123 462 128" />
+            </g>
+          </svg>
 
-          <path d="M0 860 Q140 826 270 848 Q350 862 420 864 L0 864 Z" fill={isDark ? '#143850' : '#96D5EA'} opacity="0.52" />
-          <path d="M0 862 C110 842 230 872 370 854 C510 836 655 866 800 848 L800 1100 L0 1100 Z" fill={`url(#${uid}-sw1)`} />
+          <svg viewBox="0 0 800 1100" className="absolute inset-0 w-full h-full" preserveAspectRatio="xMidYMax slice">
+            <defs>
+              <linearGradient id={`${uid}-lhBeam`} x1="0" y1="0.5" x2="1" y2="0.5">
+                <stop offset="0%" stopColor="#FEF3C7" stopOpacity={isDark ? 0.42 : 0.14} />
+                <stop offset="100%" stopColor="#FEF3C7" stopOpacity="0" />
+              </linearGradient>
+              <linearGradient id={`${uid}-sw1`} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor={isDark ? '#1A5373' : '#73C9E8'} />
+                <stop offset="100%" stopColor={isDark ? '#0F3853' : '#40A6D4'} />
+              </linearGradient>
+              <linearGradient id={`${uid}-sw2`} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor={isDark ? '#134260' : '#3DA4D2'} />
+                <stop offset="100%" stopColor={isDark ? '#0B2D45' : '#1E7CB8'} />
+              </linearGradient>
+              <linearGradient id={`${uid}-sw3`} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor={isDark ? '#0D3149' : '#2483BC'} />
+                <stop offset="100%" stopColor={isDark ? '#072033' : '#115D96'} />
+              </linearGradient>
+              <linearGradient id={`${uid}-sw4`} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor={isDark ? '#08253A' : '#14629B'} />
+                <stop offset="100%" stopColor={isDark ? '#041422' : '#093D6B'} />
+              </linearGradient>
+            </defs>
 
-          <g fill={isDark ? '#BAE6FD' : '#FFFFFF'} opacity={isDark ? 0.42 : 0.66}>
-            <rect x="604" y="870" width="84" height="3" rx="1.5" />
-            <rect x="626" y="881" width="54" height="2.6" rx="1.3" opacity="0.78" />
-            <rect x="592" y="892" width="102" height="3" rx="1.5" opacity="0.6" />
-          </g>
+            {/* Left coastal headland & striped lighthouse */}
+            <path d="M-120 862 L-120 806 Q62 790 128 804 Q194 818 242 848 Q268 860 302 864 L-120 864 Z" fill={isDark ? '#112B40' : '#78B2C9'} opacity="0.72" />
+            <path d="M-120 866 L-120 822 Q74 810 148 828 Q196 842 232 866 Z" fill={isDark ? '#0B2032' : '#538FA8'} opacity="0.82" />
+            <g transform="translate(132 762)">
+              {isDark && <polygon points="10,6 280,-34 280,46" fill={`url(#${uid}-lhBeam)`} />}
+              <polygon points="3,56 7,12 13,12 17,56" fill={isDark ? '#CBD5E1' : '#FFFDF8'} />
+              <polygon points="4.6,40 15.4,40 14.4,28 5.6,28" fill="#DC4C46" />
+              <polygon points="5.9,22 14.1,22 13.4,14 6.6,14" fill="#DC4C46" />
+              <rect x="4" y="10" width="12" height="3.5" rx="1" fill={isDark ? '#475569' : '#334155'} />
+              <rect x="6.5" y="4" width="7" height="6.5" fill={isDark ? '#FDE68A' : '#FFE89E'} />
+              <polygon points="5,4 10,-2 15,4" fill="#DC4C46" />
+              {isDark && <circle cx="10" cy="7" r="10" fill="#FDE68A" opacity="0.34" />}
+            </g>
 
-          <path d="M0 906 C140 874 250 924 415 896 C570 870 675 918 800 894 L800 1100 L0 1100 Z" fill={`url(#${uid}-sw2)`} />
-          <path d="M68 896 Q128 880 198 898" stroke="#FFFFFF" strokeWidth="4" fill="none" strokeLinecap="round" opacity={isDark ? 0.34 : 0.68} />
-          <path d="M476 894 Q545 878 624 892" stroke="#FFFFFF" strokeWidth="3.8" fill="none" strokeLinecap="round" opacity={isDark ? 0.30 : 0.62} />
+            {/* Tiny distant sailboat */}
+            <g transform="translate(534 832)">
+              <line x1="0" y1="0" x2="0" y2="-40" stroke={isDark ? '#94A3B8' : '#475569'} strokeWidth="1.8" />
+              <path d="M1.5 -38 L22 -6 L1.5 -6 Z" fill={isDark ? '#CBD5E1' : '#FFF9F0'} opacity="0.95" />
+              <path d="M-1.5 -32 L-16 -6 L-1.5 -6 Z" fill={isDark ? '#94A3B8' : '#DF7A5F'} opacity="0.92" />
+              <path d="M-20 -3 L25 -3 L18 5 L-13 5 Z" fill={isDark ? '#1E3A52' : '#335C75'} />
+            </g>
 
-          <path d="M0 956 C165 924 310 976 490 946 C640 920 725 964 800 948 L800 1100 L0 1100 Z" fill={`url(#${uid}-sw3)`} />
-          <path d="M180 948 Q248 932 326 952" stroke="#FFFFFF" strokeWidth="4.2" fill="none" strokeLinecap="round" opacity={isDark ? 0.28 : 0.58} />
-          <path d="M560 942 Q635 926 708 946" stroke="#FFFFFF" strokeWidth="3.6" fill="none" strokeLinecap="round" opacity={isDark ? 0.24 : 0.52} />
+            <path d="M0 864 C118 844 235 874 378 856 C518 838 662 868 800 850 L800 1100 L0 1100 Z" fill={`url(#${uid}-sw1)`} />
+            {isDark ? (
+              <g fill="#BAE6FD" opacity="0.34">
+                <rect x="92" y="870" width="76" height="2.8" rx="1.4" />
+                <rect x="108" y="881" width="52" height="2.4" rx="1.2" opacity="0.72" />
+                <rect x="84" y="892" width="90" height="2.8" rx="1.4" opacity="0.54" />
+              </g>
+            ) : (
+              <g stroke="#FFFFFF" strokeWidth="2.4" fill="none" strokeLinecap="round" opacity="0.55">
+                <path d="M510 856 Q536 850 562 856" />
+                <path d="M252 866 Q298 856 346 868" />
+              </g>
+            )}
 
-          <path d="M0 1012 C195 978 360 1030 565 998 C680 980 745 1010 800 1002 L800 1100 L0 1100 Z" fill={`url(#${uid}-sw4)`} />
-          <g stroke="#FFFFFF" strokeWidth="3" fill="none" strokeLinecap="round" opacity={isDark ? 0.22 : 0.44}>
-            <path d="M72 1016 Q130 1002 192 1018" /><path d="M412 1022 Q480 1006 552 1020" /><path d="M645 1044 Q702 1032 760 1046" />
-          </g>
-        </svg>
+            <path d="M0 908 C142 878 265 926 426 898 C578 872 680 920 800 896 L800 1100 L0 1100 Z" fill={`url(#${uid}-sw2)`} />
+            <path d="M64 898 Q126 882 196 900" stroke="#FFFFFF" strokeWidth="3.6" fill="none" strokeLinecap="round" opacity={isDark ? 0.30 : 0.68} />
+            <path d="M472 894 Q544 878 628 894" stroke="#FFFFFF" strokeWidth="3.4" fill="none" strokeLinecap="round" opacity={isDark ? 0.26 : 0.62} />
+
+            <path d="M0 956 C168 924 316 978 498 948 C646 922 728 966 800 948 L800 1100 L0 1100 Z" fill={`url(#${uid}-sw3)`} />
+            <path d="M174 948 Q246 932 326 952" stroke="#FFFFFF" strokeWidth="3.8" fill="none" strokeLinecap="round" opacity={isDark ? 0.26 : 0.58} />
+            <path d="M562 942 Q636 926 710 946" stroke="#FFFFFF" strokeWidth="3.2" fill="none" strokeLinecap="round" opacity={isDark ? 0.22 : 0.52} />
+
+            <path d="M0 1012 C198 978 364 1030 568 998 C684 980 746 1010 800 1002 L800 1100 L0 1100 Z" fill={`url(#${uid}-sw4)`} />
+            <g stroke="#FFFFFF" strokeWidth="2.8" fill="none" strokeLinecap="round" opacity={isDark ? 0.20 : 0.44}>
+              <path d="M72 1016 Q130 1002 192 1018" />
+              <path d="M412 1022 Q480 1006 552 1020" />
+              <path d="M645 1044 Q702 1032 760 1046" />
+            </g>
+          </svg>
+        </>
       )}
 
       {/* 3. BLOSSOM: Sweeping cherry tree branches + real 5-petal sakura flowers + drifting petals */}
@@ -821,172 +964,159 @@ export const NoteThemeBackdrop: React.FC<{
         </svg>
       )}
 
-      {/* 4. MEADOW: Morning sky + mountains + grounded pine trees + winding dirt road & bottom dirt bank */}
+      {/* 4. MEADOW: Snow-dusted alpine valley (no top-right sun), grounded spruce groves, split-rail fence, winding trail & lifted dirt bank */}
       {theme === 'meadow' && (
-        <svg viewBox="0 0 800 1100" className="w-full h-full" preserveAspectRatio="none">
-          <defs>
-            <radialGradient id={`${uid}-meadowSun`} cx="50%" cy="50%" r="50%">
-              <stop offset="0%" stopColor={isDark ? '#FDE68A' : '#FFFFFF'} stopOpacity={isDark ? 0.85 : 0.94} />
-              <stop offset="38%" stopColor={isDark ? '#FBBF24' : '#FFF0A8'} stopOpacity={isDark ? 0.36 : 0.60} />
-              <stop offset="100%" stopColor={isDark ? '#122E29' : '#E6FAEE'} stopOpacity="0" />
-            </radialGradient>
-            <linearGradient id={`${uid}-meadowMtn`} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor={isDark ? '#1F4244' : '#96C3BF'} />
-              <stop offset="100%" stopColor={isDark ? '#152F2E' : '#6DA496'} />
-            </linearGradient>
-            <linearGradient id={`${uid}-meadowRoad`} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor={isDark ? '#664B37' : '#DDB989'} />
-              <stop offset="100%" stopColor={isDark ? '#463223' : '#BD8A54'} />
-            </linearGradient>
-            <linearGradient id={`${uid}-meadowBank`} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor={isDark ? '#543C2B' : '#B9844E'} />
-              <stop offset="100%" stopColor={isDark ? '#38261B' : '#8F6034'} />
-            </linearGradient>
-          </defs>
+        <>
+          <svg viewBox="0 0 800 1100" className="absolute inset-0 w-full h-full" preserveAspectRatio="xMidYMin slice">
+            {isDark ? (
+              <g fill="#E2E8F0">
+                <circle cx="96" cy="72" r="1.7" opacity="0.72" />
+                <circle cx="212" cy="118" r="1.4" opacity="0.58" />
+                <circle cx="388" cy="58" r="1.9" opacity="0.78" />
+                <circle cx="546" cy="98" r="1.4" opacity="0.62" />
+                <circle cx="668" cy="64" r="1.6" opacity="0.66" />
+                <circle cx="742" cy="134" r="1.3" opacity="0.52" />
+              </g>
+            ) : (
+              <>
+                <path d="M-24 128 Q165 98 360 124 Q455 138 545 112 Q440 126 348 110 Q158 84 -24 114 Z" fill="#FFFFFF" opacity="0.58" />
+                <FluffyCloud x={608} y={126} scale={0.94} fill="#FFFFFF" shadowFill="#CCE9F4" opacity={0.80} />
+                <FluffyCloud x={186} y={174} scale={0.72} fill="#FFFFFF" shadowFill="#D8F1F8" opacity={0.66} />
+              </>
+            )}
+            <g fill="none" stroke={isDark ? '#94A3B8' : '#40756D'} strokeWidth="2" strokeLinecap="round" opacity={isDark ? 0.30 : 0.44}>
+              <path d="M312 142 Q321 134 330 142 Q339 134 348 142" />
+              <path d="M358 164 Q364 158 370 164 Q376 158 382 164" />
+            </g>
+          </svg>
 
-          <circle cx="655" cy="118" r="142" fill={`url(#${uid}-meadowSun)`} />
-          <circle cx="655" cy="118" r="42" fill={isDark ? '#FDE68A' : '#FFF7CE'} opacity={isDark ? 0.65 : 0.94} />
+          <svg viewBox="0 0 800 1100" className="absolute inset-0 w-full h-full" preserveAspectRatio="xMidYMax slice">
+            <defs>
+              <radialGradient id={`${uid}-valleyGlow`} cx="22%" cy="88%" r="65%">
+                <stop offset="0%" stopColor={isDark ? '#38BDF8' : '#FFF4C8'} stopOpacity={isDark ? 0.14 : 0.58} />
+                <stop offset="55%" stopColor={isDark ? '#1E3A5F' : '#EBFCE5'} stopOpacity={isDark ? 0.06 : 0.22} />
+                <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0" />
+              </radialGradient>
+              <linearGradient id={`${uid}-meadowFarMtn`} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor={isDark ? '#25394F' : '#9EC2CE'} />
+                <stop offset="100%" stopColor={isDark ? '#182A3B' : '#79AAB1'} />
+              </linearGradient>
+              <linearGradient id={`${uid}-meadowMtn`} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor={isDark ? '#1F3B42' : '#7BA8A5'} />
+                <stop offset="100%" stopColor={isDark ? '#132828' : '#588D82'} />
+              </linearGradient>
+              <linearGradient id={`${uid}-meadowRoad`} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor={isDark ? '#5C4432' : '#DFBE8E'} />
+                <stop offset="100%" stopColor={isDark ? '#3E2B1E' : '#BA8852'} />
+              </linearGradient>
+              <linearGradient id={`${uid}-meadowBank`} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor={isDark ? '#4E3727' : '#B57F49'} />
+                <stop offset="100%" stopColor={isDark ? '#332218' : '#8A5B31'} />
+              </linearGradient>
+            </defs>
 
-          <FluffyCloud
-            x={176}
-            y={116}
-            scale={1.28}
-            fill={isDark ? '#4F7A70' : '#FFFFFF'}
-            shadowFill={isDark ? '#1B3832' : '#C5ECF8'}
-            opacity={isDark ? 0.36 : 0.90}
-          />
-          <FluffyCloud
-            x={462}
-            y={168}
-            scale={0.86}
-            fill={isDark ? '#486E65' : '#FFFFFF'}
-            shadowFill={isDark ? '#1B3832' : '#D4F2FB'}
-            opacity={isDark ? 0.26 : 0.74}
-          />
-          <g fill="none" stroke={isDark ? '#99F6E4' : '#3C7A6E'} strokeWidth="2" strokeLinecap="round" opacity={isDark ? 0.38 : 0.42}>
-            <path d="M538 122 Q547 113 556 122 Q565 113 574 122" />
-            <path d="M582 146 Q588 140 594 146 Q600 140 606 146" />
-          </g>
+            {/* Soft horizon morning glow emerging behind left peaks */}
+            <ellipse cx="168" cy="780" rx="380" ry="185" fill={`url(#${uid}-valleyGlow)`} />
 
-          {/* Distant alpine mountain range with sunlit facets */}
-          <path
-            d="M0 842 L92 776 L176 818 L274 754 L382 820 L496 770 L608 822 L704 760 L800 812 L800 1100 L0 1100 Z"
-            fill={`url(#${uid}-meadowMtn)`}
-          />
-          <g fill={isDark ? '#2B5654' : '#C3E3DC'} opacity={isDark ? 0.50 : 0.62}>
-            <polygon points="92,776 176,818 128,818" />
-            <polygon points="274,754 382,820 318,820" />
-            <polygon points="496,770 608,822 538,822" />
-            <polygon points="704,760 800,812 738,812" />
-          </g>
+            {/* Far misty snow-dusted alpine peaks */}
+            <path d="M0 806 L112 732 L212 780 L338 712 L462 778 L586 724 L696 774 L800 728 L800 1100 L0 1100 Z" fill={`url(#${uid}-meadowFarMtn)`} />
+            <g fill={isDark ? '#47657A' : '#EEF8F9'} opacity={isDark ? 0.42 : 0.78}>
+              <polygon points="112,732 142,750 124,748 112,758 96,749" />
+              <polygon points="338,712 376,736 352,734 336,746 318,733" />
+              <polygon points="586,724 620,746 598,744 584,756 566,742" />
+              <polygon points="800,728 800,750 778,744" />
+            </g>
 
-          {/* Forested mountain foothills + pines seated right into the slopes */}
-          <path
-            d="M0 870 Q140 812 290 858 Q455 898 615 838 Q715 804 800 842 L800 1100 L0 1100 Z"
-            fill={isDark ? '#194535' : '#7EC88A'}
-          />
-          <PineTree x={108} baseY={848} scale={0.78} fill={isDark ? '#103125' : '#2C7F4D'} highlightFill={isDark ? '#265944' : '#4BA36E'} trunkFill={isDark ? '#3B2820' : '#6D4C41'} />
-          <PineTree x={156} baseY={840} scale={0.94} fill={isDark ? '#0D291F' : '#226E42'} highlightFill={isDark ? '#265944' : '#4BA36E'} trunkFill={isDark ? '#3B2820' : '#6D4C41'} />
-          <PineTree x={208} baseY={858} scale={0.68} fill={isDark ? '#12382A' : '#328B56'} trunkFill={isDark ? '#3B2820' : '#6D4C41'} />
-          <PineTree x={620} baseY={854} scale={0.72} fill={isDark ? '#12382A' : '#328B56'} trunkFill={isDark ? '#3B2820' : '#6D4C41'} />
-          <PineTree x={672} baseY={838} scale={0.92} fill={isDark ? '#0D291F' : '#226E42'} highlightFill={isDark ? '#265944' : '#4BA36E'} trunkFill={isDark ? '#3B2820' : '#6D4C41'} />
-          <PineTree x={726} baseY={830} scale={0.80} fill={isDark ? '#103125' : '#2C7F4D'} trunkFill={isDark ? '#3B2820' : '#6D4C41'} />
+            {/* Nearer alpine mountain range with faceted light */}
+            <path
+              d="M0 842 L84 786 L184 824 L274 762 L392 824 L498 776 L622 828 L718 772 L800 818 L800 1100 L0 1100 Z"
+              fill={`url(#${uid}-meadowMtn)`}
+            />
+            <g fill={isDark ? '#2B4E52' : '#BDDAD4'} opacity={isDark ? 0.44 : 0.62}>
+              <polygon points="84,786 184,824 148,864 118,864" />
+              <polygon points="274,762 392,824 348,874 304,874" />
+              <polygon points="498,776 622,828 576,874 528,874" />
+              <polygon points="718,772 800,818 800,864 736,864" />
+            </g>
 
-          {/* Rolling meadow hills tucking mountain pine trunks into terrain */}
-          <path
-            d="M0 886 Q205 842 420 894 Q620 936 800 870 L800 1100 L0 1100 Z"
-            fill={isDark ? '#133528' : '#56B46B'}
-          />
-          <path
-            d="M0 932 Q230 896 465 934 Q645 960 800 914 L800 1100 L0 1100 Z"
-            fill={isDark ? '#0E291F' : '#3B9654'}
-          />
+            {/* Forested foothills + pines seated right into the slopes */}
+            <path
+              d="M0 870 Q140 812 290 858 Q455 898 615 838 Q715 804 800 842 L800 1100 L0 1100 Z"
+              fill={isDark ? '#163D30' : '#7BC486'}
+            />
+            <PineTree x={94} baseY={850} scale={0.72} fill={isDark ? '#0D2A20' : '#287A48'} highlightFill={isDark ? '#245240' : '#4BA36E'} trunkFill={isDark ? '#36241C' : '#68473C'} />
+            <PineTree x={142} baseY={842} scale={0.92} fill={isDark ? '#0B241B' : '#1F693E'} highlightFill={isDark ? '#245240' : '#4BA36E'} trunkFill={isDark ? '#36241C' : '#68473C'} />
+            <PineTree x={188} baseY={854} scale={0.64} fill={isDark ? '#0F3226' : '#2F8752'} trunkFill={isDark ? '#36241C' : '#68473C'} />
+            <PineTree x={232} baseY={862} scale={0.56} fill={isDark ? '#123A2C' : '#35915A'} trunkFill={isDark ? '#36241C' : '#68473C'} />
+            <PineTree x={612} baseY={856} scale={0.66} fill={isDark ? '#0F3226' : '#2F8752'} trunkFill={isDark ? '#36241C' : '#68473C'} />
+            <PineTree x={658} baseY={840} scale={0.88} fill={isDark ? '#0B241B' : '#1F693E'} highlightFill={isDark ? '#245240' : '#4BA36E'} trunkFill={isDark ? '#36241C' : '#68473C'} />
+            <PineTree x={706} baseY={832} scale={0.78} fill={isDark ? '#0D2A20' : '#287A48'} trunkFill={isDark ? '#36241C' : '#68473C'} />
+            <PineTree x={754} baseY={842} scale={0.68} fill={isDark ? '#0F3226' : '#2F8752'} trunkFill={isDark ? '#36241C' : '#68473C'} />
 
-          {/* Winding dirt trail leading to the lower earth bank */}
-          <path d="M396 916 C428 944 332 978 264 1020 L210 1100 L535 1100 C512 1012 452 972 434 918 Z" fill={isDark ? '#2B1F16' : '#9B754B'} opacity="0.42" />
-          <path d="M404 916 C432 944 346 980 284 1022 L236 1100 L512 1100 C490 1014 442 972 426 918 Z" fill={`url(#${uid}-meadowRoad)`} />
-          <path d="M414 920 C436 946 364 982 314 1022 L288 1068" fill="none" stroke={isDark ? '#7B5E47' : '#EACCA0'} strokeWidth="6" strokeLinecap="round" opacity="0.42" />
+            {/* Rolling meadow hills tucking mountain pine trunks into terrain */}
+            <path d="M0 886 Q205 842 420 894 Q620 936 800 870 L800 1100 L0 1100 Z" fill={isDark ? '#113025' : '#53AF67'} />
+            <path d="M0 886 Q205 842 420 894" fill="none" stroke={isDark ? '#265E47' : '#8AD986'} strokeWidth="2.5" opacity="0.58" />
+            <path d="M0 932 Q230 896 465 934 Q645 960 800 914 L800 1100 L0 1100 Z" fill={isDark ? '#0D251C' : '#389050'} />
 
-          {/* Foreground pine trees planted in the ground with soft contact shadows */}
-          <PineTree
-            x={64}
-            baseY={954}
-            scale={1.32}
-            fill={isDark ? '#081B14' : '#1A6138'}
-            highlightFill={isDark ? '#2A634A' : '#4BA872'}
-            trunkFill={isDark ? '#3B2820' : '#6D4C41'}
-            groundShadowFill={isDark ? 'rgba(4,12,9,0.52)' : 'rgba(22,74,40,0.34)'}
-          />
-          <PineTree
-            x={128}
-            baseY={970}
-            scale={1.04}
-            fill={isDark ? '#0B241B' : '#227444'}
-            highlightFill={isDark ? '#387B5C' : '#68BF8B'}
-            trunkFill={isDark ? '#3B2820' : '#6D4C41'}
-            groundShadowFill={isDark ? 'rgba(4,12,9,0.52)' : 'rgba(22,74,40,0.34)'}
-          />
-          <PineTree
-            x={186}
-            baseY={960}
-            scale={0.78}
-            fill={isDark ? '#0F2E22' : '#2B834F'}
-            trunkFill={isDark ? '#3B2820' : '#6D4C41'}
-            groundShadowFill={isDark ? 'rgba(4,12,9,0.52)' : 'rgba(22,74,40,0.34)'}
-          />
-          <PineTree
-            x={738}
-            baseY={936}
-            scale={1.36}
-            fill={isDark ? '#081B14' : '#1A6138'}
-            highlightFill={isDark ? '#2A634A' : '#4BA872'}
-            trunkFill={isDark ? '#3B2820' : '#6D4C41'}
-            groundShadowFill={isDark ? 'rgba(4,12,9,0.52)' : 'rgba(22,74,40,0.34)'}
-          />
-          <PineTree
-            x={668}
-            baseY={954}
-            scale={1.06}
-            fill={isDark ? '#0B241B' : '#227444'}
-            highlightFill={isDark ? '#387B5C' : '#68BF8B'}
-            trunkFill={isDark ? '#3B2820' : '#6D4C41'}
-            groundShadowFill={isDark ? 'rgba(4,12,9,0.52)' : 'rgba(22,74,40,0.34)'}
-          />
-          <PineTree
-            x={606}
-            baseY={958}
-            scale={0.76}
-            fill={isDark ? '#0F2E22' : '#2B834F'}
-            trunkFill={isDark ? '#3B2820' : '#6D4C41'}
-            groundShadowFill={isDark ? 'rgba(4,12,9,0.52)' : 'rgba(22,74,40,0.34)'}
-          />
+            {/* Winding dirt trail disappearing over the rolling meadow hill before the mountains */}
+            <path d="M398 889.0 Q412 892.0 426 895.3 C448 932 496 994 535 1100 L210 1100 L264 1020 C332 964 388 928 398 889.0 Z" fill={isDark ? '#261B13' : '#966F46'} opacity="0.42" />
+            <path d="M401 889.6 Q412 892.0 421 894.2 C442 932 486 996 512 1100 L236 1100 L282 1022 C348 966 394 928 401 889.6 Z" fill={`url(#${uid}-meadowRoad)`} />
+            <path d="M409 892.0 C406 928 364 966 314 1022 L288 1068" fill="none" stroke={isDark ? '#70553E' : '#ECCFA5'} strokeWidth="4.2" strokeLinecap="round" opacity="0.40" />
 
-          {/* Warm earthen dirt layer at bottom + grass verge & pebbles */}
-          <path d="M0 1006 Q145 992 285 1010 Q480 1024 800 1000 L800 1100 L0 1100 Z" fill={`url(#${uid}-meadowBank)`} />
-          <path d="M0 1006 Q145 992 285 1010 Q480 1024 800 1000" fill="none" stroke={isDark ? '#1B3E2A' : '#4BA05C'} strokeWidth="4" strokeLinecap="round" opacity="0.72" />
-          <g fill={isDark ? '#785A43' : '#7B512B'} opacity={isDark ? 0.55 : 0.45}>
-            <circle cx="95" cy="1028" r="3" /><circle cx="176" cy="1040" r="2.4" /><circle cx="298" cy="1032" r="2.8" />
-            <circle cx="445" cy="1038" r="3.2" /><circle cx="562" cy="1028" r="2.5" /><circle cx="695" cy="1034" r="3" />
-            <circle cx="386" cy="988" r="2.2" /><circle cx="348" cy="1008" r="2.4" />
-          </g>
-          <g stroke={isDark ? '#2F6A4A' : '#3C8E4F'} strokeWidth="2.6" fill="none" strokeLinecap="round" opacity="0.82">
-            <path d="M44 1004 Q38 986 32 974" /><path d="M48 1004 Q50 982 56 970" />
-            <path d="M242 1004 Q236 988 228 978" /><path d="M248 1004 Q254 986 262 976" />
-            <path d="M542 1012 Q536 996 530 986" /><path d="M548 1012 Q554 994 562 984" />
-            <path d="M752 1002 Q746 984 740 972" /><path d="M758 1002 Q762 982 770 972" />
-          </g>
+            {/* Rustic split-rail wooden fence curving along trail */}
+            <g stroke={isDark ? '#5A4637' : '#8C6239'} strokeLinecap="round">
+              <line x1="466" y1="938" x2="465" y2="964" strokeWidth="3.6" />
+              <line x1="496" y1="958" x2="494" y2="988" strokeWidth="4.2" />
+              <line x1="532" y1="980" x2="529" y2="1014" strokeWidth="4.8" />
+              <line x1="465" y1="944" x2="531" y2="988" strokeWidth="2.6" />
+              <line x1="465" y1="955" x2="530" y2="1001" strokeWidth="2.6" />
+            </g>
 
-          {/* Wildflowers bordering the trail & grass */}
-          <g>
-            <circle cx="218" cy="988" r="4.5" fill="#FFF8DC" />
-            <circle cx="218" cy="988" r="1.8" fill="#F59E0B" />
-            <circle cx="256" cy="998" r="4" fill="#FFE066" />
-            <circle cx="520" cy="994" r="4.2" fill="#FFF8DC" />
-            <circle cx="520" cy="994" r="1.8" fill="#F59E0B" />
-            <circle cx="576" cy="1002" r="3.8" fill="#FFE066" />
-            <circle cx="628" cy="990" r="3.5" fill="#FFCCD5" />
-          </g>
-        </svg>
+            {/* Foreground pine trees planted in the ground with soft contact shadows */}
+            <PineTree x={58} baseY={956} scale={1.36} fill={isDark ? '#071912' : '#185C35'} highlightFill={isDark ? '#245842' : '#49A26D'} trunkFill={isDark ? '#36241C' : '#68473C'} groundShadowFill={isDark ? 'rgba(4,12,9,0.56)' : 'rgba(20,66,34,0.34)'} />
+            <PineTree x={126} baseY={972} scale={1.02} fill={isDark ? '#0A2219' : '#207041'} highlightFill={isDark ? '#327054' : '#65BC87'} trunkFill={isDark ? '#36241C' : '#68473C'} groundShadowFill={isDark ? 'rgba(4,12,9,0.56)' : 'rgba(20,66,34,0.34)'} />
+            <PineTree x={184} baseY={962} scale={0.74} fill={isDark ? '#0E2C20' : '#2A804D'} trunkFill={isDark ? '#36241C' : '#68473C'} groundShadowFill={isDark ? 'rgba(4,12,9,0.56)' : 'rgba(20,66,34,0.34)'} />
+            <PineTree x={742} baseY={938} scale={1.38} fill={isDark ? '#071912' : '#185C35'} highlightFill={isDark ? '#245842' : '#49A26D'} trunkFill={isDark ? '#36241C' : '#68473C'} groundShadowFill={isDark ? 'rgba(4,12,9,0.56)' : 'rgba(20,66,34,0.34)'} />
+            <PineTree x={672} baseY={954} scale={1.08} fill={isDark ? '#0A2219' : '#207041'} highlightFill={isDark ? '#327054' : '#65BC87'} trunkFill={isDark ? '#36241C' : '#68473C'} groundShadowFill={isDark ? 'rgba(4,12,9,0.56)' : 'rgba(20,66,34,0.34)'} />
+            <PineTree x={610} baseY={960} scale={0.74} fill={isDark ? '#0E2C20' : '#2A804D'} trunkFill={isDark ? '#36241C' : '#68473C'} groundShadowFill={isDark ? 'rgba(4,12,9,0.56)' : 'rgba(20,66,34,0.34)'} />
+
+            {/* Warm earthen dirt layer at bottom + grass verge & pebbles */}
+            <path d="M0 1006 Q145 992 285 1010 Q480 1024 800 1000 L800 1100 L0 1100 Z" fill={`url(#${uid}-meadowBank)`} />
+            <path d="M0 1006 Q145 992 285 1010 Q480 1024 800 1000" fill="none" stroke={isDark ? '#1A3B28' : '#489C59'} strokeWidth="4" strokeLinecap="round" opacity="0.72" />
+            <g fill={isDark ? '#6D523D' : '#784E29'} opacity={isDark ? 0.56 : 0.44}>
+              <circle cx="95" cy="1028" r="3" /><circle cx="176" cy="1040" r="2.4" /><circle cx="298" cy="1032" r="2.8" />
+              <circle cx="445" cy="1038" r="3.2" /><circle cx="562" cy="1028" r="2.5" /><circle cx="695" cy="1034" r="3" />
+              <circle cx="386" cy="988" r="2.2" /><circle cx="348" cy="1008" r="2.4" />
+            </g>
+            <g stroke={isDark ? '#2A6043' : '#3A8B4C'} strokeWidth="2.6" fill="none" strokeLinecap="round" opacity="0.82">
+              <path d="M44 1004 Q38 986 32 974" /><path d="M48 1004 Q50 982 56 970" />
+              <path d="M242 1004 Q236 988 228 978" /><path d="M248 1004 Q254 986 262 976" />
+              <path d="M542 1012 Q536 996 530 986" /><path d="M548 1012 Q554 994 562 984" />
+              <path d="M752 1002 Q746 984 740 972" /><path d="M758 1002 Q762 982 770 972" />
+            </g>
+
+            {/* Wildflowers bordering the trail & grass */}
+            <g>
+              <circle cx="218" cy="988" r="4.5" fill={isDark ? '#E2E8F0' : '#FFF8DC'} />
+              <circle cx="218" cy="988" r="1.8" fill="#F59E0B" />
+              <circle cx="256" cy="998" r="4" fill="#FFE066" />
+              <circle cx="520" cy="994" r="4.2" fill={isDark ? '#E2E8F0' : '#FFF8DC'} />
+              <circle cx="520" cy="994" r="1.8" fill="#F59E0B" />
+              <circle cx="576" cy="1002" r="3.8" fill="#FFE066" />
+              <circle cx="628" cy="990" r="3.5" fill="#FFCCD5" />
+            </g>
+
+            {isDark && (
+              <g fill="#FDE68A" opacity="0.82">
+                <circle cx="154" cy="924" r="2.2" />
+                <circle cx="210" cy="942" r="1.8" />
+                <circle cx="590" cy="926" r="2.1" />
+                <circle cx="642" cy="912" r="1.6" />
+                <circle cx="484" cy="974" r="1.9" />
+              </g>
+            )}
+          </svg>
+        </>
       )}
 
       {/* 5. AURORA: Twinkling starry sky + authentic green/cyan/violet Aurora Borealis curtains + pine ridge */}

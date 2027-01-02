@@ -38,21 +38,21 @@ export function splitTrailingPunctuation(rawMatch: string): { cleanUrl: string; 
  * or malformed URLs.
  */
 export function normalizeBrowserUrl(rawUrl: string): string {
-  const trimmed = rawUrl.trim().replace(/[\u0000-\u001F\u007F]/g, '');
-  if (!trimmed) return '';
+  const sanitized = rawUrl.trim().replace(/[\u0000-\u001F\u007F]/g, '');
+  if (!sanitized) return '';
 
-  const hasExplicitScheme = /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed);
-  if (hasExplicitScheme && !/^https?:\/\//i.test(trimmed)) {
+  const hasExplicitScheme = /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(sanitized);
+  if (hasExplicitScheme && !/^https?:\/\//i.test(sanitized)) {
     return '';
   }
 
-  const candidate = hasExplicitScheme ? trimmed : `https://${trimmed}`;
+  const candidate = hasExplicitScheme ? sanitized : `https://${sanitized}`;
   try {
     const parsed = new URL(candidate);
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
       return '';
     }
-    if (!parsed.hostname) {
+    if (!parsed.hostname || parsed.username || parsed.password) {
       return '';
     }
     return parsed.href;
@@ -148,8 +148,7 @@ export function openUrlInDefaultBrowser(rawUrl: string): void {
 }
 
 /**
- * Converts plain text (for example from a paste event) into safe HTML where URLs are wrapped in
- * purple clickable <a> elements.
+ * Converts plain text (for example from a paste event) into safe HTML where URLs are wrapped in purple clickable <a> elements.
  */
 export function convertPlainTextToLinkedHtml(plainText: string): string {
   const escapeHtml = (str: string) =>
@@ -179,11 +178,9 @@ export function convertPlainTextToLinkedHtml(plainText: string): string {
 }
 
 /**
- * Walks a contentEditable container and wraps any unlinked URLs in text nodes with purple clickable <a> tags,
- * while also ensuring existing <a> tags have the purple clickable styling.
+ * Walks a contentEditable container and wraps any unlinked URLs in text nodes with purple clickable <a> tags.
  */
 export function linkifyDomContainer(container: HTMLElement): void {
-  // Style any existing anchor tags first
   const existingAnchors = container.querySelectorAll('a');
   existingAnchors.forEach((a) => {
     const rawHref = a.getAttribute('href') || a.textContent || '';
@@ -193,12 +190,14 @@ export function linkifyDomContainer(container: HTMLElement): void {
       a.removeAttribute('target');
       a.removeAttribute('rel');
       a.removeAttribute('data-aurora-link');
+      a.removeAttribute('data-query-stripped');
       return;
     }
     a.setAttribute('href', safeHref);
     a.setAttribute('target', '_blank');
     a.setAttribute('rel', 'noopener noreferrer');
     a.setAttribute('data-aurora-link', 'true');
+    a.removeAttribute('data-query-stripped');
     a.className =
       'aurora-note-link text-[#8B3DFF] dark:text-[#C296FD] underline decoration-[#8B3DFF] dark:decoration-[#C296FD] font-semibold cursor-pointer';
   });

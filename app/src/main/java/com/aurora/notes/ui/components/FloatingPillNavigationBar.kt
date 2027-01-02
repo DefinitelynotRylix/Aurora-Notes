@@ -18,6 +18,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -844,24 +846,24 @@ fun FloatingPillNavigationBar(
     val glassTopColor = when {
         isPerformanceMode && isDarkTheme -> Color(0xFF1D152E)
         isPerformanceMode -> Color(0xFFFFFFFF)
-        supportsLiveBlur && isDarkTheme -> Color(0x61221836)
-        supportsLiveBlur -> Color(0x52FFFFFF)
+        supportsLiveBlur && isDarkTheme -> Color(0x4A221836)
+        supportsLiveBlur -> Color(0x40FFFFFF)
         isDarkTheme -> Color(0xEB1D152E)
         else -> Color(0xEEFFFFFF)
     }
     val glassMidColor = when {
         isPerformanceMode && isDarkTheme -> Color(0xFF1D152E)
         isPerformanceMode -> Color(0xFFFFFFFF)
-        supportsLiveBlur && isDarkTheme -> Color(0x36120D1D)
-        supportsLiveBlur -> Color(0x2EFFFFFF)
+        supportsLiveBlur && isDarkTheme -> Color(0x28120D1D)
+        supportsLiveBlur -> Color(0x22FFFFFF)
         isDarkTheme -> Color(0xE0140F20)
         else -> Color(0xE4FAF7FF)
     }
     val glassBottomColor = when {
         isPerformanceMode && isDarkTheme -> Color(0xFF1D152E)
         isPerformanceMode -> Color(0xFFFFFFFF)
-        supportsLiveBlur && isDarkTheme -> Color(0x4A1A122B)
-        supportsLiveBlur -> Color(0x42FBF8FF)
+        supportsLiveBlur && isDarkTheme -> Color(0x3A1A122B)
+        supportsLiveBlur -> Color(0x34FBF8FF)
         isDarkTheme -> Color(0xEB1A122B)
         else -> Color(0xEEF5EEFF)
     }
@@ -1144,15 +1146,32 @@ fun FloatingPillNavigationBar(
                 }
                 .clip(RoundedCornerShape(100.dp))
                 .drawBehind {
+                    val wPx = size.width.toInt().coerceAtLeast(1)
+                    val hPx = size.height.toInt().coerceAtLeast(1)
+                    val holdT = pillHoldExpandState.value
+                    val activeIdx = if (isHoldingPill) dragTabPos else dropAnim.value
+                    val tabFrac = (activeIdx + 0.5f) / items.size.coerceAtLeast(1).toFloat()
+                    val flowCenterX = (tabFrac * size.width).coerceIn(0f, size.width)
                     if (backdropState != null && backdropState.isReady && pillBlurEffect != null) {
                         @Suppress("UNUSED_VARIABLE")
                         val version = backdropState.frameVersion
-                        val wPx = size.width.toInt().coerceAtLeast(1)
-                        val hPx = size.height.toInt().coerceAtLeast(1)
                         val origin = backdropState.originInWindow
                         val dx = -(capsuleWindowOrigin[0] - origin.x)
                         val dy = -(capsuleWindowOrigin[1] - origin.y)
-                        pillBlurLayer.renderEffect = pillBlurEffect
+                        val activeEffect = if (!isPerformanceMode && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            createAuroraLiquidFlowRenderEffect(
+                                blurRadiusPx = blurRadiusPx,
+                                saturation = if (holdT > 0.02f) 1.56f else 1.48f,
+                                widthPx = size.width,
+                                heightPx = size.height,
+                                centerXPx = flowCenterX,
+                                phase = activeIdx * 1.9f + holdT * 2.4f,
+                                strength = 0.45f + 0.35f * holdT
+                            ) ?: pillBlurEffect
+                        } else {
+                            pillBlurEffect
+                        }
+                        pillBlurLayer.renderEffect = activeEffect
                         pillBlurLayer.record(size = IntSize(wPx, hPx)) {
                             drawRect(color = backdropState.backgroundColor)
                             translate(left = dx, top = dy) {
@@ -1589,13 +1608,9 @@ fun FrostedAuroraFab(
     }
 
     val glassColors = when {
-        isDynamicColors && isPerformanceMode -> listOf(
+        isDynamicColors -> listOf(
             dynamicPrimary,
             dynamicTertiary
-        )
-        isDynamicColors -> listOf(
-            dynamicPrimary.copy(alpha = if (supportsLiveBlur) 0.88f else 0.94f),
-            dynamicTertiary.copy(alpha = if (supportsLiveBlur) 0.82f else 0.88f)
         )
         isPerformanceMode && isDarkTheme -> listOf(
             Color(0xFF8347F0),
@@ -1605,69 +1620,73 @@ fun FrostedAuroraFab(
             Color(0xFF6929F5),
             Color(0xFF7B35E8)
         )
-        supportsLiveBlur && isDarkTheme -> listOf(
-            Color(0xDB6929F5),
-            Color(0xD17B35E8),
-            Color(0xD6B86BFF)
-        )
-        supportsLiveBlur -> listOf(
-            Color(0xD46929F5),
-            Color(0xCC7B35E8),
-            Color(0xD1B86BFF)
-        )
-        isDarkTheme -> listOf(
-            Color(0xE66929F5),
-            Color(0xDE7B35E8),
-            Color(0xE2A85DF5)
-        )
         else -> listOf(
-            Color(0xDE6929F5),
-            Color(0xD87B35E8),
-            Color(0xDE9D5AF5)
-        )
-    }
-
-    val sheenBrush = remember(isDarkTheme, isDynamicColors, dynamicTertiary) {
-        Brush.verticalGradient(
-            0.0f to Color.White.copy(alpha = if (isDarkTheme) 0.16f else 0.22f),
-            0.50f to Color.Transparent,
-            1.0f to (if (isDynamicColors) dynamicTertiary else Color(0xFFB86BFF)).copy(alpha = if (isDarkTheme) 0.18f else 0.16f)
+            Color(0xFF6929F5),
+            Color(0xFF7B35E8),
+            Color(0xFFB86BFF)
         )
     }
     val fillBrush = remember(glassColors) {
         Brush.linearGradient(colors = glassColors)
     }
-    val fabSpecularRimBrush = remember(isDarkTheme, isDynamicColors, dynamicTertiary) {
-        Brush.verticalGradient(
-            listOf(
-                Color.White.copy(alpha = if (isDarkTheme) 0.30f else 0.38f),
-                Color.Transparent,
-                (if (isDynamicColors) dynamicTertiary else Color(0xFFB86BFF)).copy(alpha = 0.22f)
-            )
-        )
-    }
 
+    val fabInteractionSource = remember { MutableInteractionSource() }
+    val isFabPressed by fabInteractionSource.collectIsPressedAsState()
+    val coroutineScope = rememberCoroutineScope()
+    val pressScale by animateFloatAsState(
+        targetValue = if (isFabPressed) 0.88f else 1f,
+        animationSpec = spring(
+            dampingRatio = 0.52f,
+            stiffness = 460f
+        ),
+        label = "fab_press_scale"
+    )
+    var iconSpinTarget by remember { mutableFloatStateOf(0f) }
+    val iconSpinAngle by animateFloatAsState(
+        targetValue = iconSpinTarget,
+        animationSpec = spring(
+            dampingRatio = 0.58f,
+            stiffness = 380f
+        ),
+        label = "fab_icon_spin"
+    )
+    val rippleProgress = remember { Animatable(0f) }
+    val rippleAlpha = remember { Animatable(0f) }
     val shadowBaseColor = if (isDynamicColors) dynamicPrimary else Color(0xFF6929F5)
 
     // Use a plain Box with a feathered Gaussian BlurMaskFilter glow instead of Surface(shadowElevation)
     // so no hardware shadow caster octagon bleeds through the translucent frosted violet circle.
     Box(
-        modifier = modifier.then(
-            if (isPerformanceMode) {
-                Modifier
-            } else {
-                Modifier.drawBehind {
-                    drawAuroraSoftGlow(
-                        shape = CircleShape,
-                        color = shadowBaseColor.copy(alpha = if (isDarkTheme) 0.50f else 0.42f),
-                        blurRadiusPx = fabGlowBlurPx,
-                        yOffsetPx = fabGlowYOffsetPx,
-                        cachedPaint = fabGlowPaint,
-                        cachedMaskFilter = fabGlowMaskFilter
-                    )
-                }
+        modifier = modifier
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
             }
-        ),
+            .then(
+                if (isPerformanceMode) {
+                    Modifier
+                } else {
+                    Modifier.drawBehind {
+                        drawAuroraSoftGlow(
+                            shape = CircleShape,
+                            color = shadowBaseColor.copy(alpha = if (isDarkTheme) 0.50f else 0.42f),
+                            blurRadiusPx = fabGlowBlurPx,
+                            yOffsetPx = fabGlowYOffsetPx,
+                            cachedPaint = fabGlowPaint,
+                            cachedMaskFilter = fabGlowMaskFilter
+                        )
+                        val rAlpha = rippleAlpha.value
+                        if (rAlpha > 0.01f) {
+                            val radius = (size.minDimension * 0.5f) * (0.90f + rippleProgress.value * 0.95f)
+                            drawCircle(
+                                color = Color(0xFFB86BFF).copy(alpha = rAlpha),
+                                radius = radius,
+                                style = Stroke(width = (2.2f * (1f - rippleProgress.value * 0.55f)).dp.toPx())
+                            )
+                        }
+                    }
+                }
+            ),
         contentAlignment = Alignment.Center
     ) {
         Box(
@@ -1706,22 +1725,35 @@ fun FrostedAuroraFab(
                     }
                 }
                 .background(fillBrush)
-                .let { base ->
-                    if (isPerformanceMode) {
-                        base
-                    } else {
-                        base
-                            .background(sheenBrush)
-                            .border(width = 1.dp, brush = fabSpecularRimBrush, shape = CircleShape)
+                .clickable(
+                    interactionSource = fabInteractionSource,
+                    indication = null,
+                    role = Role.Button
+                ) {
+                    if (!isPerformanceMode) {
+                        iconSpinTarget += 90f
+                        coroutineScope.launch {
+                            rippleProgress.snapTo(0f)
+                            rippleAlpha.snapTo(0.70f)
+                            launch {
+                                rippleProgress.animateTo(1f, tween(durationMillis = 480))
+                            }
+                            launch {
+                                rippleAlpha.animateTo(0f, tween(durationMillis = 480))
+                            }
+                        }
                     }
-                }
-                .clickable(role = Role.Button, onClick = onClick),
+                    onClick()
+                },
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = if (isExpanded) Icons.Default.Close else Icons.Default.Add,
                 contentDescription = contentDescription,
-                tint = Color.White
+                tint = Color.White,
+                modifier = Modifier.graphicsLayer {
+                    rotationZ = iconSpinAngle
+                }
             )
         }
     }

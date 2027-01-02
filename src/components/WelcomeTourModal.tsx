@@ -3,14 +3,13 @@ import {
   Sparkles,
   ShieldCheck,
   CheckCircle2,
-  CheckSquare,
+  FolderKanban,
   Smartphone,
-  Trash2,
+  LayoutTemplate,
   Paintbrush,
-  Eraser,
   ArrowRight,
   ArrowLeft,
-  X
+  X,
 } from 'lucide-react';
 
 interface WelcomeTourModalProps {
@@ -36,25 +35,25 @@ export const WelcomeTourModal: React.FC<WelcomeTourModalProps> = ({
     {
       id: 'welcome',
       title: 'Welcome to Aurora Notes',
-      subtitle: 'Adaptive Design, Swipe Menus & Smooth Morphing',
+      subtitle: 'Refined Frosted Interface & Fluid Navigation',
       icon: <Sparkles className="w-6 h-6 text-[#5925DC] dark:text-[#C296FD]" />,
-      badge: 'Design & Motion',
+      badge: 'Workspace',
       content: (
         <div className="space-y-4">
           <p className="text-sm text-[#484455] dark:text-[#C5BECD] leading-relaxed">
-            Aurora Notes is an atmospheric, privacy-first note-taking app built for phones and tablets with zero cloud bloat.
+            Aurora Notes is a private, offline-first workspace crafted for effortless capture, thoughtful organization, and distraction-free focus across phones and tablets.
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
             <div className="p-3.5 rounded-2xl bg-white dark:bg-[#1B1524] border border-[#EADBFC] dark:border-[#322742] shadow-xs">
-              <span className="font-bold text-[#1E1A24] dark:text-[#F7EEFC] block mb-1">Interactive Swipe &amp; Stretch Pill</span>
+              <span className="font-bold text-[#1E1A24] dark:text-[#F7EEFC] block mb-1">Frosted Navigation &amp; Refraction</span>
               <p className="text-[#797487] dark:text-[#A39BAC] leading-normal">
-                Swipe directly across Notes, Archive, Trash, and Settings with live page peeking and a hold-to-thicken floating navigation pill.
+                Swipe naturally between Notes, Archive, Trash, and Settings with a floating frosted navigation pill that refracts scrolling content beneath it.
               </p>
             </div>
             <div className="p-3.5 rounded-2xl bg-white dark:bg-[#1B1524] border border-[#EADBFC] dark:border-[#322742] shadow-xs">
-              <span className="font-bold text-[#1E1A24] dark:text-[#F7EEFC] block mb-1">Rollable Grid &amp; Column View</span>
+              <span className="font-bold text-[#1E1A24] dark:text-[#F7EEFC] block mb-1">Adaptive Grid &amp; Column Views</span>
               <p className="text-[#797487] dark:text-[#A39BAC] leading-normal">
-                Switch cleanly between Masonry Grid and Column views from the rollable header selector with smooth layout morphing.
+                Switch seamlessly between Masonry Grid and Column layouts from the header controls, with a frosted droplet Undo pill whenever notes are moved.
               </p>
             </div>
           </div>
@@ -63,40 +62,40 @@ export const WelcomeTourModal: React.FC<WelcomeTourModalProps> = ({
               ✦
             </div>
             <p className="text-xs text-[#5925DC] dark:text-[#C296FD] font-medium leading-relaxed">
-              No account creation or cloud login required. Everything stays locally encrypted on your device from first launch.
+              No account or cloud sign-in required. Your workspace stays strictly on your device from first launch.
             </p>
           </div>
         </div>
       ),
     },
     {
-      id: 'handwriting',
-      title: 'Handwriting Mode (Phone & Tablet)',
-      subtitle: 'Finger & Stylus Ink • 3-Size Circular Eraser',
+      id: 'compose',
+      title: 'Compose, Illustrate & Sketch',
+      subtitle: 'Rich Formatting, Scenic Themes, Templates & Precision Ink',
       icon: <Paintbrush className="w-6 h-6 text-[#5925DC] dark:text-[#C296FD]" />,
-      badge: 'Ink & Eraser',
+      badge: 'Editor & Ink',
       content: (
         <div className="space-y-4">
           <p className="text-sm text-[#484455] dark:text-[#C5BECD] leading-relaxed">
-            Tap the Paintbrush button in the note editor on any phone or tablet to turn your note into a paper-like ink canvas:
+            Capture structured thoughts, themed pages, or freehand diagrams inside one unified editor built for clarity and speed:
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
             <div className="p-3.5 rounded-2xl bg-white dark:bg-[#1B1524] border border-[#EADBFC] dark:border-[#322742] shadow-xs">
               <span className="font-bold text-[#1E1A24] dark:text-[#F7EEFC] block mb-1 flex items-center gap-1.5">
-                <Paintbrush className="w-3.5 h-3.5 text-[#5925DC] dark:text-[#C296FD]" />
-                Finger, Stylus &amp; Instant Save
+                <LayoutTemplate className="w-3.5 h-3.5 text-[#5925DC] dark:text-[#C296FD]" />
+                Formatting, Colors &amp; Themes
               </span>
               <p className="text-[#797487] dark:text-[#A39BAC] leading-normal">
-                Write naturally with human fingers or a stylus on Blank, Ruled, or Grid paper. Strokes save immediately on touch down with zero text conversion.
+                Format notes with headings, inline styles, checklists, clickable links, 6 ready-to-use templates, live-preview card colors, and 5 scenic themes.
               </p>
             </div>
             <div className="p-3.5 rounded-2xl bg-white dark:bg-[#1B1524] border border-[#EADBFC] dark:border-[#322742] shadow-xs">
               <span className="font-bold text-[#1E1A24] dark:text-[#F7EEFC] block mb-1 flex items-center gap-1.5">
-                <Eraser className="w-3.5 h-3.5 text-[#5925DC] dark:text-[#C296FD]" />
-                3-Size Circular Area Eraser
+                <Paintbrush className="w-3.5 h-3.5 text-[#5925DC] dark:text-[#C296FD]" />
+                Handwriting &amp; Ink Canvas
               </span>
               <p className="text-[#797487] dark:text-[#A39BAC] leading-normal">
-                Pick Small, Medium, or Large circular eraser sizes to erase exact parts of handwritten strokes cleanly, with full Undo/Redo and .png export.
+                Switch to Handwriting Mode anytime to draw with finger or stylus on Blank, Ruled, or Grid paper with instant stroke saving and a 3-size eraser.
               </p>
             </div>
           </div>
@@ -104,33 +103,27 @@ export const WelcomeTourModal: React.FC<WelcomeTourModalProps> = ({
       ),
     },
     {
-      id: 'productivity',
-      title: 'Fast Editor, Checklists & Reorder',
-      subtitle: 'Word-Aware Undo/Redo, .md Import & Drag Reordering',
-      icon: <CheckSquare className="w-6 h-6 text-[#9B51E0] dark:text-[#C296FD]" />,
-      badge: 'Editor & Productivity',
+      id: 'organization',
+      title: 'Organize With Clarity',
+      subtitle: 'Smart Sorting, Instant Search, Tags & On-Time Reminders',
+      icon: <FolderKanban className="w-6 h-6 text-[#9B51E0] dark:text-[#C296FD]" />,
+      badge: 'Organization',
       content: (
         <div className="space-y-4">
           <p className="text-sm text-[#484455] dark:text-[#C5BECD] leading-relaxed">
-            Write and organize fast with smart editing tools and instant organization:
+            Keep growing collections structured and effortless to browse with dedicated local organization tools:
           </p>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs text-center">
-            <div className="p-3.5 rounded-2xl bg-white dark:bg-[#1B1524] border border-[#EADBFC] dark:border-[#322742]">
-              <div className="w-8 h-8 rounded-full bg-[#F4EBFF] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD] flex items-center justify-center mx-auto mb-2">
-                <CheckSquare className="w-4 h-4" />
-              </div>
-              <span className="font-bold text-[#1E1A24] dark:text-[#F7EEFC] block mb-0.5">Rich Editor &amp; Undo/Redo</span>
-              <p className="text-[11px] text-[#797487] dark:text-[#A39BAC]">
-                3 text sizes, Bold/Italic, line-isolated checklists, clickable links, live word counts, and word-grouped Undo/Redo.
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            <div className="p-3.5 rounded-2xl bg-white dark:bg-[#1B1524] border border-[#EADBFC] dark:border-[#322742] shadow-xs">
+              <span className="font-bold text-[#1E1A24] dark:text-[#F7EEFC] block mb-1">Tags, Sorting &amp; Custom Order</span>
+              <p className="text-[#797487] dark:text-[#A39BAC] leading-normal">
+                Filter by custom tags, sort by edited date, creation date, title, or color, and press and hold cards to arrange notes in your preferred order.
               </p>
             </div>
-            <div className="p-3.5 rounded-2xl bg-white dark:bg-[#1B1524] border border-[#EADBFC] dark:border-[#322742]">
-              <div className="w-8 h-8 rounded-full bg-[#F4EBFF] dark:bg-[#2B1E3E] text-[#5925DC] dark:text-[#C296FD] flex items-center justify-center mx-auto mb-2">
-                <Trash2 className="w-4 h-4" />
-              </div>
-              <span className="font-bold text-[#1E1A24] dark:text-[#F7EEFC] block mb-0.5">Sort, Reorder &amp; Quick Undo</span>
-              <p className="text-[11px] text-[#797487] dark:text-[#A39BAC]">
-                Sort by manual order, updated date, created date, title A–Z, or card color, hold to drag notes into place, and undo trash or archive right from the snackbar.
+            <div className="p-3.5 rounded-2xl bg-white dark:bg-[#1B1524] border border-[#EADBFC] dark:border-[#322742] shadow-xs">
+              <span className="font-bold text-[#1E1A24] dark:text-[#F7EEFC] block mb-1">Reminders &amp; Highlighted Search</span>
+              <p className="text-[#797487] dark:text-[#A39BAC] leading-normal">
+                Attach one-time or repeating reminders to any note and locate details immediately with real-time highlighted search across titles, text, and tags.
               </p>
             </div>
           </div>
@@ -139,27 +132,27 @@ export const WelcomeTourModal: React.FC<WelcomeTourModalProps> = ({
     },
     {
       id: 'local-privacy',
-      title: 'Offline Encryption & Portable Backups',
-      subtitle: 'Optional Encrypted Backup • Auto Passphrase • Safe Exports',
+      title: 'Offline Storage & Network Privacy',
+      subtitle: 'Encrypted Backups, Clean Exports & GitHub-Only Updates',
       icon: <ShieldCheck className="w-6 h-6 text-emerald-600 dark:text-emerald-400" />,
       badge: 'Privacy & Backups',
       content: (
         <div className="space-y-4">
           <p className="text-sm text-[#484455] dark:text-[#C5BECD] leading-relaxed">
-            Every text note and vector ink drawing stays 100% offline with hardware-backed protection and portable backups:
+            Every note, checklist, and handwritten stroke remains stored locally on your device, giving you full ownership over your library:
           </p>
           <div className="space-y-2.5">
             <div className="p-3 rounded-xl bg-emerald-50/80 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 flex items-center gap-2.5 text-xs text-emerald-900 dark:text-emerald-200 font-medium">
               <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-              <span>Always-On Device Encryption: Notes, ink strokes, and tags stay encrypted at rest automatically.</span>
+              <span>On-Device Protection: Notes, tags, images, and ink strokes remain stored locally on your device at rest.</span>
             </div>
             <div className="p-3 rounded-xl bg-emerald-50/80 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 flex items-center gap-2.5 text-xs text-emerald-900 dark:text-emerald-200 font-medium">
               <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-              <span>Backup &amp; Restore: Export plain or encrypted backups in Settings using generated-only passphrases—save the passphrase file first to unlock Export Encrypted.</span>
+              <span>Portable Backups &amp; Exports: Export plain or encrypted backups with generated recovery passphrases, plus Markdown, text, and PNG shares.</span>
             </div>
             <div className="p-3 rounded-xl bg-emerald-50/80 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 flex items-center gap-2.5 text-xs text-emerald-900 dark:text-emerald-200 font-medium">
               <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-              <span>Safe Viewers &amp; Exports: Read-only Archive/Trash with one-tap Restore, plus .md/.txt and color-matched .png exports.</span>
+              <span>GitHub-Only Update Access: Outbound internet connections are strictly restricted to GitHub release servers for app updates.</span>
             </div>
           </div>
         </div>
@@ -167,26 +160,26 @@ export const WelcomeTourModal: React.FC<WelcomeTourModalProps> = ({
     },
     {
       id: 'native-security',
-      title: 'Biometric Lock & Manage Data Guard',
-      subtitle: 'Device Unlock + Collapsible Danger Zone Protection',
+      title: 'Hardware Lock & Hidden Space',
+      subtitle: 'Biometric Protection, Second Space & Safe Recovery',
       icon: <Smartphone className="w-6 h-6 text-[#5925DC] dark:text-[#C296FD]" />,
-      badge: 'Device Security',
+      badge: 'Security',
       content: (
         <div className="space-y-4">
           <p className="text-sm text-[#484455] dark:text-[#C5BECD] leading-relaxed">
-            Keep your notes locked behind your device&apos;s hardware security and safeguard destructive actions:
+            Protect sensitive entries with system-level authentication and thoughtful safeguards against accidental edits or deletion:
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
             <div className="p-3.5 rounded-2xl bg-white dark:bg-[#1B1524] border border-[#EADBFC] dark:border-[#322742]">
-              <span className="font-bold text-[#1E1A24] dark:text-[#F7EEFC] block mb-1">Biometric / System PIN Lock</span>
+              <span className="font-bold text-[#1E1A24] dark:text-[#F7EEFC] block mb-1">Biometric Lock &amp; Hidden Space</span>
               <p className="text-[#797487] dark:text-[#A39BAC]">
-                Require Fingerprint, Face unlock, or your lock screen PIN on launch—with zero extra passwords to remember.
+                Secure app launch with Fingerprint, Face unlock, or system PIN, and pull down on Notes to reveal your private Hidden Space.
               </p>
             </div>
             <div className="p-3.5 rounded-2xl bg-white dark:bg-[#1B1524] border border-[#EADBFC] dark:border-[#322742]">
-              <span className="font-bold text-[#1E1A24] dark:text-[#F7EEFC] block mb-1">Danger Zone Roll-Down Box</span>
+              <span className="font-bold text-[#1E1A24] dark:text-[#F7EEFC] block mb-1">Read-Only Archive &amp; Data Guard</span>
               <p className="text-[#797487] dark:text-[#A39BAC]">
-                Erase Everything stays tucked inside the Manage Data roll-down box in Settings and still requires biometric/PIN confirmation.
+                Archived and trashed notes stay read-only with one-tap restoration, while full library erasure remains protected inside Settings under Manage Data.
               </p>
             </div>
           </div>

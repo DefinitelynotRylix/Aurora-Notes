@@ -46,7 +46,7 @@ export const UndoDropletToast: React.FC<UndoDropletToastProps> = ({
 
   useLayoutEffect(() => {
     if (!renderedUndo || !contentMeasureRef.current) return;
-    const measured = Math.ceil(contentMeasureRef.current.scrollWidth);
+    const measured = Math.ceil(contentMeasureRef.current.scrollWidth) + 6;
     const clamped = Math.max(circleSize, Math.min(maxWidth, measured));
     setTargetWidth(clamped);
   }, [renderedUndo?.id, renderedUndo?.message, circleSize, maxWidth]);
@@ -113,10 +113,10 @@ export const UndoDropletToast: React.FC<UndoDropletToastProps> = ({
     switch (phase) {
       case 'swimming_up':
         return {
-          y: [swimOriginY, -5, 0],
-          scaleX: [0.84, 1.05, 1],
+          y: [swimOriginY, -6, 0],
+          scaleX: [0.84, 1.06, 1],
           scaleY: [1.14, 0.94, 1],
-          opacity: [0, 1, 1],
+          opacity: 1,
           width: circleSize,
         };
       case 'extended':
@@ -138,9 +138,11 @@ export const UndoDropletToast: React.FC<UndoDropletToastProps> = ({
       case 'dropping':
         return {
           y: [0, -4, dropTargetY],
-          scaleX: [1, 1.06, 0.82],
-          scaleY: [1, 0.92, 1.16],
-          opacity: [1, 0.95, 0],
+          scaleX: [1, 1.06, 0.84],
+          scaleY: [1, 0.92, 1.14],
+          // Keep opacity at 1 while visible above the nav bar so Chromium keeps
+          // backdrop-filter frosted blur active during the entire appear/disappear travel.
+          opacity: [1, 1, 0],
           width: circleSize,
         };
       default:
@@ -155,27 +157,27 @@ export const UndoDropletToast: React.FC<UndoDropletToastProps> = ({
           y: { duration: DROP_SWIM_UP_MS / 1000, times: [0, 0.72, 1], ease: [0.22, 1, 0.36, 1] as const },
           scaleX: { duration: DROP_SWIM_UP_MS / 1000, times: [0, 0.72, 1], ease: [0.22, 1, 0.36, 1] as const },
           scaleY: { duration: DROP_SWIM_UP_MS / 1000, times: [0, 0.72, 1], ease: [0.22, 1, 0.36, 1] as const },
-          opacity: { duration: 0.12, ease: 'easeOut' as const },
+          opacity: { duration: 0.01 },
           width: { duration: 0.18, ease: [0.22, 1, 0.36, 1] as const },
         };
       case 'extended':
         return {
           width: { duration: 0.28, ease: [0.22, 1.18, 0.36, 1] as const },
           y: { duration: 0.2, ease: [0.22, 1, 0.36, 1] as const },
-          opacity: { duration: 0.15 },
+          opacity: { duration: 0.01 },
         };
       case 'collapsing':
         return {
           width: { duration: DROP_COLLAPSE_MS / 1000, ease: [0.4, 0, 0.2, 1] as const },
           y: { duration: 0.16, ease: 'easeOut' as const },
-          opacity: { duration: 0.15 },
+          opacity: { duration: 0.01 },
         };
       case 'dropping':
         return {
           y: { duration: DROP_EXIT_MS / 1000, times: [0, 0.24, 1], ease: [0.55, 0.04, 0.76, 0.35] as const },
           scaleX: { duration: DROP_EXIT_MS / 1000, times: [0, 0.24, 1], ease: [0.4, 0, 0.6, 1] as const },
           scaleY: { duration: DROP_EXIT_MS / 1000, times: [0, 0.24, 1], ease: [0.4, 0, 0.6, 1] as const },
-          opacity: { duration: DROP_EXIT_MS / 1000, times: [0, 0.52, 1], ease: 'easeIn' as const },
+          opacity: { duration: DROP_EXIT_MS / 1000, times: [0, 0.80, 1], ease: 'easeIn' as const },
           width: { duration: 0.14 },
         };
       default:
@@ -184,8 +186,8 @@ export const UndoDropletToast: React.FC<UndoDropletToastProps> = ({
   })();
 
   const surfaceClass = isPerformanceMode
-    ? 'bg-[#211B2B] border border-[#8E52F5]/55 shadow-[0_3px_10px_rgba(16,10,24,0.35)]'
-    : 'bg-[linear-gradient(180deg,rgba(54,40,74,0.92)_0%,rgba(28,21,40,0.92)_100%)] border border-white/18 shadow-[inset_0_1px_0.5px_rgba(255,255,255,0.22),0_10px_24px_-4px_rgba(18,12,28,0.48),0_2px_10px_rgba(105,41,245,0.28)] backdrop-blur-[12px] backdrop-saturate-150';
+    ? 'bg-white dark:bg-[#211B2B] text-[#2B194D] dark:text-[#F7EEFC] border border-[#DFD3F3] dark:border-[#8E52F5]/55 shadow-[0_3px_10px_rgba(16,10,24,0.20)]'
+    : 'text-[#2B194D] dark:text-[#F7EEFC] bg-[linear-gradient(180deg,rgba(255,255,255,0.62)_0%,rgba(248,242,255,0.44)_54%,rgba(242,233,255,0.52)_100%)] dark:bg-[linear-gradient(180deg,rgba(44,32,64,0.58)_0%,rgba(24,17,38,0.42)_54%,rgba(34,23,52,0.52)_100%)] border border-white/75 dark:border-white/18 shadow-[inset_0_1px_1.5px_rgba(255,255,255,0.82),inset_0_-1px_1px_rgba(89,37,220,0.08),0_10px_24px_-4px_rgba(30,20,48,0.20),0_2px_10px_rgba(105,41,245,0.16)] dark:shadow-[inset_0_1px_1.5px_rgba(255,255,255,0.22),0_10px_24px_-4px_rgba(0,0,0,0.52),0_2px_10px_rgba(105,41,245,0.28)] backdrop-blur-[14px] backdrop-saturate-[160%]';
 
   return (
     <div
@@ -227,7 +229,7 @@ export const UndoDropletToast: React.FC<UndoDropletToastProps> = ({
           y: swimOriginY,
           scaleX: 0.84,
           scaleY: 1.14,
-          opacity: 0,
+          opacity: 1,
           width: circleSize,
         }}
         animate={pillAnimate}
@@ -237,10 +239,18 @@ export const UndoDropletToast: React.FC<UndoDropletToastProps> = ({
           borderRadius: 9999,
           willChange: 'transform, width, opacity',
         }}
-        className={`relative overflow-hidden flex items-center justify-center text-[#F7EEFC] ${surfaceClass} ${
+        className={`relative overflow-hidden isolate flex items-center justify-center ${surfaceClass} ${
           isDropping ? 'pointer-events-none' : 'pointer-events-auto'
         }`}
       >
+        {/* Top specular glass sheen consistent across all phases */}
+        {!isPerformanceMode && (
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-2 top-[1px] h-[42%] rounded-full bg-gradient-to-b from-white/55 to-transparent dark:from-white/16 dark:to-transparent"
+          />
+        )}
+
         {/* Droplet icon visible while condensed into a circle */}
         <motion.span
           aria-hidden="true"
@@ -253,7 +263,7 @@ export const UndoDropletToast: React.FC<UndoDropletToastProps> = ({
           className="absolute inset-0 flex items-center justify-center pointer-events-none"
         >
           <RotateCcw
-            className={`${compactLandscape ? 'w-3.5 h-3.5' : 'w-4 h-4'} text-[#D2B0FF]`}
+            className={`${compactLandscape ? 'w-3.5 h-3.5' : 'w-4 h-4'} text-[var(--accent-text)] dark:text-[#D2B0FF]`}
           />
         </motion.span>
 
@@ -274,7 +284,7 @@ export const UndoDropletToast: React.FC<UndoDropletToastProps> = ({
           } ${isExtended ? 'pointer-events-auto' : 'pointer-events-none'}`}
         >
           <span
-            className={`font-medium truncate max-w-[162px] text-[#F5EEFE] ${
+            className={`font-medium truncate max-w-[162px] text-[#2B194D] dark:text-[#F5EEFE] ${
               compactLandscape ? 'text-[11px]' : 'text-[11.5px]'
             }`}
           >

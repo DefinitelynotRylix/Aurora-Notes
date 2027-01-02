@@ -1155,8 +1155,8 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
       setTextAlignMode(firstDetectedAlign);
       textAlignModeRef.current = firstDetectedAlign;
       editorRef.current.style.textAlign = '';
-      syncBodyTextSnapshot(editorRef.current);
       linkifyDomContainer(editorRef.current);
+      syncBodyTextSnapshot(editorRef.current);
 
       const checkboxes = editorRef.current.querySelectorAll('input[type="checkbox"]');
       checkboxes.forEach((cb) => {
@@ -2751,7 +2751,6 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
     if (isThemeActive && nextColor !== 'default') return;
     setCardColor(nextColor);
     cardColorRef.current = nextColor;
-    setShowMoreMenu(false);
     markNoteDirty();
   };
 
@@ -4462,7 +4461,6 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
                               title={isThemeActive ? 'Clear theme to pick a note color' : option.label}
                               onClick={() => {
                                 handleSelectCardColor(option.id);
-                                setShowMoreMenu(false);
                               }}
                               className={`w-7 h-7 rounded-full border flex items-center justify-center transition-transform duration-150 ${
                                 option.swatchClass

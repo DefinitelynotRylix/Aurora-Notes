@@ -36,9 +36,9 @@ export interface NoteThemePalette {
 export const NOTE_THEMES: readonly NoteThemeOption[] = [
   { id: 'plain', label: 'Plain', tagline: 'Default clean page' },
   { id: 'sunburst', label: 'Sunburst', tagline: 'Sunny beach & tower' },
-  { id: 'ocean', label: 'Ocean', tagline: 'Waves & sea clouds' },
+  { id: 'ocean', label: 'Ocean', tagline: 'Lighthouse, sail & swells' },
   { id: 'blossom', label: 'Blossom', tagline: 'Sakura & drifting petals' },
-  { id: 'meadow', label: 'Meadow', tagline: 'Hills & pine trees' },
+  { id: 'meadow', label: 'Meadow', tagline: 'Alpine valley & trail' },
   { id: 'aurora', label: 'Aurora', tagline: 'Stars & northern lights' },
 ] as const;
 
@@ -64,24 +64,24 @@ export const NOTE_THEME_PALETTES: Record<Exclude<NoteTheme, 'plain'>, NoteThemeP
     swatchDark: 'linear-gradient(180deg, #1E1842 0%, #9E4B45 58%, #4F3120 100%)',
   },
   ocean: {
-    gradientLight: 'linear-gradient(180deg, #70C7F2 0%, #BEEBFF 42%, #EFFBFF 76%, #CBEFFF 100%)',
-    gradientDark: 'linear-gradient(180deg, #061526 0%, #0D2C44 46%, #15405B 76%, #072133 100%)',
-    chromeLight: 'rgba(206, 242, 255, 0.82)',
-    chromeDark: 'rgba(7, 26, 42, 0.84)',
-    borderLight: 'rgba(2, 132, 199, 0.26)',
-    borderDark: 'rgba(56, 189, 248, 0.28)',
+    gradientLight: 'linear-gradient(180deg, #83CBEB 0%, #C6EBFA 38%, #EAF9FF 72%, #C7EBF7 100%)',
+    gradientDark: 'linear-gradient(180deg, #051120 0%, #0B243B 42%, #123750 74%, #061B2B 100%)',
+    chromeLight: 'rgba(208, 240, 252, 0.84)',
+    chromeDark: 'rgba(7, 23, 38, 0.86)',
+    borderLight: 'rgba(2, 132, 199, 0.24)',
+    borderDark: 'rgba(56, 189, 248, 0.26)',
     accentLight: '#0369A1',
     accentDark: '#38BDF8',
-    accentSecondaryLight: '#0891B2',
+    accentSecondaryLight: '#0E7490',
     accentSecondaryDark: '#22D3EE',
-    badgeLight: 'rgba(14, 165, 233, 0.20)',
-    badgeDark: 'rgba(56, 189, 248, 0.22)',
-    decorPrimaryLight: 'rgba(255, 255, 255, 0.88)',
+    badgeLight: 'rgba(14, 165, 233, 0.18)',
+    badgeDark: 'rgba(56, 189, 248, 0.20)',
+    decorPrimaryLight: 'rgba(255, 255, 255, 0.86)',
     decorPrimaryDark: 'rgba(148, 210, 240, 0.22)',
-    decorSecondaryLight: 'rgba(14, 116, 144, 0.30)',
+    decorSecondaryLight: 'rgba(14, 116, 144, 0.28)',
     decorSecondaryDark: 'rgba(14, 116, 160, 0.42)',
-    swatchLight: 'linear-gradient(180deg, #6DC5F0 0%, #E7F9FF 56%, #0C5E8C 100%)',
-    swatchDark: 'linear-gradient(180deg, #07192C 0%, #164866 56%, #061F30 100%)',
+    swatchLight: 'linear-gradient(180deg, #7FC8EB 0%, #E7F8FF 54%, #105A86 100%)',
+    swatchDark: 'linear-gradient(180deg, #051324 0%, #123D5A 56%, #051B2C 100%)',
   },
   blossom: {
     gradientLight: 'linear-gradient(165deg, #FFD6E8 0%, #FFF2F7 48%, #FFE0ED 82%, #FFD0E3 100%)',
@@ -104,24 +104,24 @@ export const NOTE_THEME_PALETTES: Record<Exclude<NoteTheme, 'plain'>, NoteThemeP
     swatchDark: 'linear-gradient(135deg, #4D1935 0%, #831843 56%, #3A1529 100%)',
   },
   meadow: {
-    gradientLight: 'linear-gradient(180deg, #B8E7FA 0%, #E6FAEE 46%, #F1FBE4 76%, #CFECC4 100%)',
-    gradientDark: 'linear-gradient(180deg, #0C1E26 0%, #122E29 50%, #102921 80%, #0B1D17 100%)',
-    chromeLight: 'rgba(214, 247, 212, 0.84)',
-    chromeDark: 'rgba(14, 38, 28, 0.84)',
-    borderLight: 'rgba(22, 163, 74, 0.28)',
-    borderDark: 'rgba(74, 222, 128, 0.26)',
+    gradientLight: 'linear-gradient(180deg, #9ED9EC 0%, #D9F3EA 44%, #EEF9E2 74%, #CAE7BF 100%)',
+    gradientDark: 'linear-gradient(180deg, #0D182C 0%, #172A3D 44%, #132B27 78%, #0A1A15 100%)',
+    chromeLight: 'rgba(218, 244, 224, 0.84)',
+    chromeDark: 'rgba(16, 30, 38, 0.84)',
+    borderLight: 'rgba(22, 163, 74, 0.26)',
+    borderDark: 'rgba(74, 222, 128, 0.24)',
     accentLight: '#15803D',
     accentDark: '#4ADE80',
     accentSecondaryLight: '#10B981',
     accentSecondaryDark: '#2DD4BF',
-    badgeLight: 'rgba(34, 197, 94, 0.20)',
-    badgeDark: 'rgba(74, 222, 128, 0.22)',
+    badgeLight: 'rgba(34, 197, 94, 0.18)',
+    badgeDark: 'rgba(74, 222, 128, 0.20)',
     decorPrimaryLight: 'rgba(255, 255, 255, 0.82)',
     decorPrimaryDark: 'rgba(74, 222, 128, 0.16)',
     decorSecondaryLight: 'rgba(34, 139, 87, 0.34)',
     decorSecondaryDark: 'rgba(20, 83, 56, 0.55)',
-    swatchLight: 'linear-gradient(180deg, #A9E2F8 0%, #E9FBEB 56%, #4B8E56 100%)',
-    swatchDark: 'linear-gradient(180deg, #0D222C 0%, #184334 62%, #0B2118 100%)',
+    swatchLight: 'linear-gradient(180deg, #9ED9EC 0%, #E7F7E8 56%, #45804D 100%)',
+    swatchDark: 'linear-gradient(180deg, #0E1A30 0%, #193433 58%, #0B1D16 100%)',
   },
   aurora: {
     gradientLight: 'linear-gradient(180deg, #C7DCFF 0%, #DFFAF1 42%, #E8F0FF 72%, #C9ECE8 100%)',
@@ -565,62 +565,103 @@ export function buildNoteThemeSvgDataUrl(
   } else if (theme === 'ocean') {
     defs = `
       <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0%" stop-color="${isDark ? '#061526' : '#70C7F2'}"/>
-        <stop offset="42%" stop-color="${isDark ? '#0D2C44' : '#BEEBFF'}"/>
-        <stop offset="76%" stop-color="${isDark ? '#15405B' : '#EFFBFF'}"/>
-        <stop offset="100%" stop-color="${isDark ? '#072133' : '#CBEFFF'}"/>
+        <stop offset="0%" stop-color="${isDark ? '#051120' : '#83CBEB'}"/>
+        <stop offset="40%" stop-color="${isDark ? '#0B243B' : '#C6EBFA'}"/>
+        <stop offset="74%" stop-color="${isDark ? '#123750' : '#EAF9FF'}"/>
+        <stop offset="100%" stop-color="${isDark ? '#061B2B' : '#C7EBF7'}"/>
       </linearGradient>
-      <radialGradient id="orbGlow" cx="50%" cy="50%" r="50%">
-        <stop offset="0%" stop-color="${isDark ? '#E0F2FE' : '#FFFFFF'}" stop-opacity="${isDark ? 0.85 : 0.92}"/>
-        <stop offset="45%" stop-color="${isDark ? '#7DD3FC' : '#E0F7FF'}" stop-opacity="0.32"/>
-        <stop offset="100%" stop-color="${isDark ? '#0D2C44' : '#BEEBFF'}" stop-opacity="0"/>
+      <radialGradient id="seaHaze" cx="0%" cy="0%" r="100%">
+        <stop offset="0%" stop-color="${isDark ? '#93C5FD' : '#FFFFFF'}" stop-opacity="${isDark ? 0.22 : 0.44}"/>
+        <stop offset="55%" stop-color="${isDark ? '#38BDF8' : '#E0F7FF'}" stop-opacity="${isDark ? 0.08 : 0.16}"/>
+        <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
       </radialGradient>
+      <linearGradient id="lhBeam" x1="0" y1="0.5" x2="1" y2="0.5">
+        <stop offset="0%" stop-color="#FEF3C7" stop-opacity="${isDark ? 0.42 : 0.14}"/>
+        <stop offset="100%" stop-color="#FEF3C7" stop-opacity="0"/>
+      </linearGradient>
       <linearGradient id="sw1" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0%" stop-color="${isDark ? '#1F5F82' : '#7FD3EE'}"/>
-        <stop offset="100%" stop-color="${isDark ? '#12415E' : '#4AB1DC'}"/>
+        <stop offset="0%" stop-color="${isDark ? '#1A5373' : '#73C9E8'}"/>
+        <stop offset="100%" stop-color="${isDark ? '#0F3853' : '#40A6D4'}"/>
       </linearGradient>
       <linearGradient id="sw2" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0%" stop-color="${isDark ? '#164C6D' : '#4BB3DC'}"/>
-        <stop offset="100%" stop-color="${isDark ? '#0E354F' : '#258AC4'}"/>
+        <stop offset="0%" stop-color="${isDark ? '#134260' : '#3DA4D2'}"/>
+        <stop offset="100%" stop-color="${isDark ? '#0B2D45' : '#1E7CB8'}"/>
       </linearGradient>
       <linearGradient id="sw3" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0%" stop-color="${isDark ? '#0F3A56' : '#2A90C9'}"/>
-        <stop offset="100%" stop-color="${isDark ? '#09273B' : '#1469A6'}"/>
+        <stop offset="0%" stop-color="${isDark ? '#0D3149' : '#2483BC'}"/>
+        <stop offset="100%" stop-color="${isDark ? '#072033' : '#115D96'}"/>
       </linearGradient>
       <linearGradient id="sw4" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0%" stop-color="${isDark ? '#0A2C43' : '#1870AE'}"/>
-        <stop offset="100%" stop-color="${isDark ? '#051A29' : '#0B4B80'}"/>
+        <stop offset="0%" stop-color="${isDark ? '#08253A' : '#14629B'}"/>
+        <stop offset="100%" stop-color="${isDark ? '#041422' : '#093D6B'}"/>
       </linearGradient>`;
     const topGroup = `
       <g transform="scale(${s})">
-        <circle cx="645" cy="108" r="145" fill="url(#orbGlow)"/>
-        <circle cx="645" cy="108" r="${isDark ? 36 : 40}" fill="${isDark ? '#EBF8FF' : '#FFFDF2'}" opacity="${isDark ? 0.90 : 0.92}"/>
-        ${svgFluffyCloud(172, 108, 1.48, isDark ? '#7FAEC7' : '#FFFFFF', isDark ? '#193D57' : '#B7E5F8', isDark ? 0.42 : 0.90)}
-        ${svgFluffyCloud(472, 152, 1.05, isDark ? '#72A0BA' : '#FFFFFF', isDark ? '#163850' : '#C6ECFA', isDark ? 0.34 : 0.80)}
-        ${svgFluffyCloud(292, 206, 0.72, isDark ? '#6994AD' : '#FFFFFF', isDark ? '#143349' : '#D5F2FC', isDark ? 0.25 : 0.66)}
-        <g fill="none" stroke="${isDark ? '#BAE6FD' : '#0E6BA8'}" stroke-width="2.2" stroke-linecap="round" opacity="${isDark ? 0.45 : 0.44}">
-          <path d="M352 96 Q364 85 376 96 Q388 85 400 96"/>
-          <path d="M402 128 Q411 120 420 128 Q429 120 438 128"/>
-          <path d="M582 198 Q589 192 596 198 Q603 192 610 198"/>
+        <rect x="0" y="0" width="460" height="320" fill="url(#seaHaze)"/>
+        ${
+          isDark
+            ? `<circle cx="132" cy="108" r="96" fill="url(#seaHaze)" opacity="0.9"/>
+               <circle cx="132" cy="108" r="28" fill="#E0F2FE" opacity="0.92"/>
+               <circle cx="144" cy="99" r="24" fill="#07192C"/>
+               <g fill="#E0F2FE">
+                 <circle cx="320" cy="64" r="1.8" opacity="0.72"/><circle cx="445" cy="96" r="1.5" opacity="0.62"/>
+                 <circle cx="562" cy="52" r="2.1" opacity="0.82"/><circle cx="678" cy="118" r="1.6" opacity="0.68"/>
+                 <circle cx="728" cy="68" r="1.4" opacity="0.58"/><circle cx="242" cy="148" r="1.3" opacity="0.52"/>
+               </g>`
+            : `<path d="M-20 112 Q160 88 330 116 Q430 132 520 108 Q410 120 315 104 Q145 76 -20 96 Z" fill="#FFFFFF" opacity="0.56"/>
+               <path d="M360 72 Q520 50 695 82 Q755 92 820 76 Q742 78 680 68 Q510 38 360 72 Z" fill="#FFFFFF" opacity="0.48"/>`
+        }
+        ${svgFluffyCloud(590, 146, 1.18, isDark ? '#58819C' : '#FFFFFF', isDark ? '#142F45' : '#BCE3F5', isDark ? 0.30 : 0.84)}
+        ${svgFluffyCloud(242, 182, 0.78, isDark ? '#4F7792' : '#FFFFFF', isDark ? '#112A3E' : '#CAEBF9', isDark ? 0.24 : 0.70)}
+        <g fill="none" stroke="${isDark ? '#BAE6FD' : '#2C6F99'}" stroke-width="2.1" stroke-linecap="round" opacity="${isDark ? 0.38 : 0.42}">
+          <path d="M348 118 Q358 109 368 118 Q378 109 388 118"/>
+          <path d="M394 146 Q401 139 408 146 Q415 139 422 146"/>
+          <path d="M442 128 Q447 123 452 128 Q457 123 462 128"/>
         </g>
       </g>`;
     const botGroup = `
       <g transform="translate(0 ${bottomY(0).toFixed(2)}) scale(${s})">
-        <path d="M0 860 Q140 826 270 848 Q350 862 420 864 L0 864 Z" fill="${isDark ? '#143850' : '#96D5EA'}" opacity="0.52"/>
-        <path d="M0 862 C110 842 230 872 370 854 C510 836 655 866 800 848 L800 1100 L0 1100 Z" fill="url(#sw1)"/>
-        <g fill="${isDark ? '#BAE6FD' : '#FFFFFF'}" opacity="${isDark ? 0.42 : 0.66}">
-          <rect x="604" y="870" width="84" height="3" rx="1.5"/>
-          <rect x="626" y="881" width="54" height="2.6" rx="1.3" opacity="0.78"/>
-          <rect x="592" y="892" width="102" height="3" rx="1.5" opacity="0.6"/>
+        <!-- Left coastal headland & classic striped lighthouse -->
+        <path d="M0 862 L0 806 Q62 790 128 804 Q194 818 242 848 Q268 860 302 864 L0 864 Z" fill="${isDark ? '#112B40' : '#78B2C9'}" opacity="0.72"/>
+        <path d="M0 866 L0 822 Q74 810 148 828 Q196 842 232 866 Z" fill="${isDark ? '#0B2032' : '#538FA8'}" opacity="0.82"/>
+        <g transform="translate(132 762)">
+          ${isDark ? `<polygon points="10,6 280,-34 280,46" fill="url(#lhBeam)"/>` : ''}
+          <polygon points="3,56 7,12 13,12 17,56" fill="${isDark ? '#CBD5E1' : '#FFFDF8'}"/>
+          <polygon points="4.6,40 15.4,40 14.4,28 5.6,28" fill="#DC4C46"/>
+          <polygon points="5.9,22 14.1,22 13.4,14 6.6,14" fill="#DC4C46"/>
+          <rect x="4" y="10" width="12" height="3.5" rx="1" fill="${isDark ? '#475569' : '#334155'}"/>
+          <rect x="6.5" y="4" width="7" height="6.5" fill="${isDark ? '#FDE68A' : '#FFE89E'}"/>
+          <polygon points="5,4 10,-2 15,4" fill="#DC4C46"/>
+          ${isDark ? `<circle cx="10" cy="7" r="10" fill="#FDE68A" opacity="0.34"/>` : ''}
         </g>
-        <path d="M0 906 C140 874 250 924 415 896 C570 870 675 918 800 894 L800 1100 L0 1100 Z" fill="url(#sw2)"/>
-        <path d="M68 896 Q128 880 198 898" stroke="#FFFFFF" stroke-width="4" fill="none" stroke-linecap="round" opacity="${isDark ? 0.34 : 0.68}"/>
-        <path d="M476 894 Q545 878 624 892" stroke="#FFFFFF" stroke-width="3.8" fill="none" stroke-linecap="round" opacity="${isDark ? 0.30 : 0.62}"/>
-        <path d="M0 956 C165 924 310 976 490 946 C640 920 725 964 800 948 L800 1100 L0 1100 Z" fill="url(#sw3)"/>
-        <path d="M180 948 Q248 932 326 952" stroke="#FFFFFF" stroke-width="4.2" fill="none" stroke-linecap="round" opacity="${isDark ? 0.28 : 0.58}"/>
-        <path d="M560 942 Q635 926 708 946" stroke="#FFFFFF" stroke-width="3.6" fill="none" stroke-linecap="round" opacity="${isDark ? 0.24 : 0.52}"/>
-        <path d="M0 1012 C195 978 360 1030 565 998 C680 980 745 1010 800 1002 L800 1100 L0 1100 Z" fill="url(#sw4)"/>
-        <g stroke="#FFFFFF" stroke-width="3" fill="none" stroke-linecap="round" opacity="${isDark ? 0.22 : 0.44}">
+        <!-- Tiny distant sailboat -->
+        <g transform="translate(534 832)">
+          <line x1="0" y1="0" x2="0" y2="-40" stroke="${isDark ? '#94A3B8' : '#475569'}" stroke-width="1.8"/>
+          <path d="M1.5 -38 L22 -6 L1.5 -6 Z" fill="${isDark ? '#CBD5E1' : '#FFF9F0'}" opacity="0.95"/>
+          <path d="M-1.5 -32 L-16 -6 L-1.5 -6 Z" fill="${isDark ? '#94A3B8' : '#DF7A5F'}" opacity="0.92"/>
+          <path d="M-20 -3 L25 -3 L18 5 L-13 5 Z" fill="${isDark ? '#1E3A52' : '#335C75'}"/>
+        </g>
+        <path d="M0 864 C118 844 235 874 378 856 C518 838 662 868 800 850 L800 1100 L0 1100 Z" fill="url(#sw1)"/>
+        ${
+          isDark
+            ? `<g fill="#BAE6FD" opacity="0.34">
+                 <rect x="92" y="870" width="76" height="2.8" rx="1.4"/>
+                 <rect x="108" y="881" width="52" height="2.4" rx="1.2" opacity="0.72"/>
+                 <rect x="84" y="892" width="90" height="2.8" rx="1.4" opacity="0.54"/>
+               </g>`
+            : `<g stroke="#FFFFFF" stroke-width="2.4" fill="none" stroke-linecap="round" opacity="0.55">
+                 <path d="M510 856 Q536 850 562 856"/>
+                 <path d="M252 866 Q298 856 346 868"/>
+               </g>`
+        }
+        <path d="M0 908 C142 878 265 926 426 898 C578 872 680 920 800 896 L800 1100 L0 1100 Z" fill="url(#sw2)"/>
+        <path d="M64 898 Q126 882 196 900" stroke="#FFFFFF" stroke-width="3.6" fill="none" stroke-linecap="round" opacity="${isDark ? 0.30 : 0.68}"/>
+        <path d="M472 894 Q544 878 628 894" stroke="#FFFFFF" stroke-width="3.4" fill="none" stroke-linecap="round" opacity="${isDark ? 0.26 : 0.62}"/>
+        <path d="M0 956 C168 924 316 978 498 948 C646 922 728 966 800 948 L800 1100 L0 1100 Z" fill="url(#sw3)"/>
+        <path d="M174 948 Q246 932 326 952" stroke="#FFFFFF" stroke-width="3.8" fill="none" stroke-linecap="round" opacity="${isDark ? 0.26 : 0.58}"/>
+        <path d="M562 942 Q636 926 710 946" stroke="#FFFFFF" stroke-width="3.2" fill="none" stroke-linecap="round" opacity="${isDark ? 0.22 : 0.52}"/>
+        <path d="M0 1012 C198 978 364 1030 568 998 C684 980 746 1010 800 1002 L800 1100 L0 1100 Z" fill="url(#sw4)"/>
+        <g stroke="#FFFFFF" stroke-width="2.8" fill="none" stroke-linecap="round" opacity="${isDark ? 0.20 : 0.44}">
           <path d="M72 1016 Q130 1002 192 1018"/><path d="M412 1022 Q480 1006 552 1020"/><path d="M645 1044 Q702 1032 760 1046"/>
         </g>
       </g>`;
@@ -671,88 +712,137 @@ export function buildNoteThemeSvgDataUrl(
   } else if (theme === 'meadow') {
     defs = `
       <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0%" stop-color="${isDark ? '#0C1E26' : '#B8E7FA'}"/>
-        <stop offset="46%" stop-color="${isDark ? '#122E29' : '#E6FAEE'}"/>
-        <stop offset="76%" stop-color="${isDark ? '#102921' : '#F1FBE4'}"/>
-        <stop offset="100%" stop-color="${isDark ? '#0B1D17' : '#CFECC4'}"/>
+        <stop offset="0%" stop-color="${isDark ? '#0D182C' : '#9ED9EC'}"/>
+        <stop offset="44%" stop-color="${isDark ? '#172A3D' : '#D9F3EA'}"/>
+        <stop offset="76%" stop-color="${isDark ? '#132B27' : '#EEF9E2'}"/>
+        <stop offset="100%" stop-color="${isDark ? '#0A1A15' : '#CAE7BF'}"/>
       </linearGradient>
-      <radialGradient id="meadowSun" cx="50%" cy="50%" r="50%">
-        <stop offset="0%" stop-color="${isDark ? '#FDE68A' : '#FFFFFF'}" stop-opacity="${isDark ? 0.85 : 0.94}"/>
-        <stop offset="38%" stop-color="${isDark ? '#FBBF24' : '#FFF0A8'}" stop-opacity="${isDark ? 0.36 : 0.60}"/>
-        <stop offset="100%" stop-color="${isDark ? '#122E29' : '#E6FAEE'}" stop-opacity="0"/>
+      <radialGradient id="valleyGlow" cx="22%" cy="88%" r="65%">
+        <stop offset="0%" stop-color="${isDark ? '#38BDF8' : '#FFF4C8'}" stop-opacity="${isDark ? 0.14 : 0.58}"/>
+        <stop offset="55%" stop-color="${isDark ? '#1E3A5F' : '#EBFCE5'}" stop-opacity="${isDark ? 0.06 : 0.22}"/>
+        <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
       </radialGradient>
+      <linearGradient id="farMtn" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="${isDark ? '#25394F' : '#9EC2CE'}"/>
+        <stop offset="100%" stop-color="${isDark ? '#182A3B' : '#79AAB1'}"/>
+      </linearGradient>
       <linearGradient id="mtn" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0%" stop-color="${isDark ? '#1F4244' : '#96C3BF'}"/>
-        <stop offset="100%" stop-color="${isDark ? '#152F2E' : '#6DA496'}"/>
+        <stop offset="0%" stop-color="${isDark ? '#1F3B42' : '#7BA8A5'}"/>
+        <stop offset="100%" stop-color="${isDark ? '#132828' : '#588D82'}"/>
       </linearGradient>
       <linearGradient id="dirtRoad" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0%" stop-color="${isDark ? '#664B37' : '#DDB989'}"/>
-        <stop offset="100%" stop-color="${isDark ? '#463223' : '#BD8A54'}"/>
+        <stop offset="0%" stop-color="${isDark ? '#5C4432' : '#DFBE8E'}"/>
+        <stop offset="100%" stop-color="${isDark ? '#3E2B1E' : '#BA8852'}"/>
       </linearGradient>
       <linearGradient id="dirtBank" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0%" stop-color="${isDark ? '#543C2B' : '#B9844E'}"/>
-        <stop offset="100%" stop-color="${isDark ? '#38261B' : '#8F6034'}"/>
+        <stop offset="0%" stop-color="${isDark ? '#4E3727' : '#B57F49'}"/>
+        <stop offset="100%" stop-color="${isDark ? '#332218' : '#8A5B31'}"/>
       </linearGradient>`;
-    const trunk = isDark ? '#3B2820' : '#6D4C41';
-    const treeShadow = isDark ? 'rgba(4,12,9,0.52)' : 'rgba(22,74,40,0.34)';
+    const trunk = isDark ? '#36241C' : '#68473C';
+    const treeShadow = isDark ? 'rgba(4,12,9,0.56)' : 'rgba(20,66,34,0.34)';
+    const fenceCol = isDark ? '#5A4637' : '#8C6239';
     const topGroup = `
       <g transform="scale(${s})">
-        <circle cx="655" cy="114" r="142" fill="url(#meadowSun)"/>
-        <circle cx="655" cy="114" r="42" fill="${isDark ? '#FDE68A' : '#FFF7CE'}" opacity="${isDark ? 0.65 : 0.94}"/>
-        ${svgFluffyCloud(176, 112, 1.28, isDark ? '#4F7A70' : '#FFFFFF', isDark ? '#1B3832' : '#C5ECF8', isDark ? 0.36 : 0.90)}
-        ${svgFluffyCloud(462, 160, 0.86, isDark ? '#486E65' : '#FFFFFF', isDark ? '#1B3832' : '#D4F2FB', isDark ? 0.26 : 0.74)}
-        <g fill="none" stroke="${isDark ? '#99F6E4' : '#3C7A6E'}" stroke-width="2" stroke-linecap="round" opacity="${isDark ? 0.38 : 0.42}">
-          <path d="M538 118 Q547 109 556 118 Q565 109 574 118"/>
-          <path d="M582 142 Q588 136 594 142 Q600 136 606 142"/>
+        ${
+          isDark
+            ? `<g fill="#E2E8F0">
+                 <circle cx="96" cy="72" r="1.7" opacity="0.72"/><circle cx="212" cy="118" r="1.4" opacity="0.58"/>
+                 <circle cx="388" cy="58" r="1.9" opacity="0.78"/><circle cx="546" cy="98" r="1.4" opacity="0.62"/>
+                 <circle cx="668" cy="64" r="1.6" opacity="0.66"/><circle cx="742" cy="134" r="1.3" opacity="0.52"/>
+               </g>`
+            : `<path d="M-24 128 Q165 98 360 124 Q455 138 545 112 Q440 126 348 110 Q158 84 -24 114 Z" fill="#FFFFFF" opacity="0.58"/>
+               ${svgFluffyCloud(608, 126, 0.94, '#FFFFFF', '#CCE9F4', 0.80)}
+               ${svgFluffyCloud(186, 174, 0.72, '#FFFFFF', '#D8F1F8', 0.66)}`
+        }
+        <g fill="none" stroke="${isDark ? '#94A3B8' : '#40756D'}" stroke-width="2" stroke-linecap="round" opacity="${isDark ? 0.30 : 0.44}">
+          <path d="M312 142 Q321 134 330 142 Q339 134 348 142"/>
+          <path d="M358 164 Q364 158 370 164 Q376 158 382 164"/>
         </g>
       </g>`;
     const botGroup = `
       <g transform="translate(0 ${bottomY(0).toFixed(2)}) scale(${s})">
-        <path d="M0 842 L92 776 L176 818 L274 754 L382 820 L496 770 L608 822 L704 760 L800 812 L800 1100 L0 1100 Z" fill="url(#mtn)"/>
-        <g fill="${isDark ? '#2B5654' : '#C3E3DC'}" opacity="${isDark ? 0.50 : 0.62}">
-          <polygon points="92,776 176,818 128,818"/>
-          <polygon points="274,754 382,820 318,820"/>
-          <polygon points="496,770 608,822 538,822"/>
-          <polygon points="704,760 800,812 738,812"/>
+        <!-- Soft horizon morning glow emerging behind left peaks (NO top-right sun) -->
+        <ellipse cx="168" cy="780" rx="380" ry="185" fill="url(#valleyGlow)"/>
+        <!-- Far misty alpine range -->
+        <path d="M0 806 L112 732 L212 780 L338 712 L462 778 L586 724 L696 774 L800 728 L800 1100 L0 1100 Z" fill="url(#farMtn)"/>
+        <!-- Snow caps on distant peaks -->
+        <g fill="${isDark ? '#47657A' : '#EEF8F9'}" opacity="${isDark ? 0.42 : 0.78}">
+          <polygon points="112,732 142,750 124,748 112,758 96,749"/>
+          <polygon points="338,712 376,736 352,734 336,746 318,733"/>
+          <polygon points="586,724 620,746 598,744 584,756 566,742"/>
+          <polygon points="800,728 800,750 778,744"/>
         </g>
-        <path d="M0 870 Q140 812 290 858 Q455 898 615 838 Q715 804 800 842 L800 1100 L0 1100 Z" fill="${isDark ? '#194535' : '#7EC88A'}"/>
-        ${svgPineTree(108, 848, 0.78, isDark ? '#103125' : '#2C7F4D', trunk, isDark ? '#265944' : '#4BA36E')}
-        ${svgPineTree(156, 840, 0.94, isDark ? '#0D291F' : '#226E42', trunk, isDark ? '#265944' : '#4BA36E')}
-        ${svgPineTree(208, 858, 0.68, isDark ? '#12382A' : '#328B56', trunk)}
-        ${svgPineTree(620, 854, 0.72, isDark ? '#12382A' : '#328B56', trunk)}
-        ${svgPineTree(672, 838, 0.92, isDark ? '#0D291F' : '#226E42', trunk, isDark ? '#265944' : '#4BA36E')}
-        ${svgPineTree(726, 830, 0.80, isDark ? '#103125' : '#2C7F4D', trunk)}
-        <path d="M0 886 Q205 842 420 894 Q620 936 800 870 L800 1100 L0 1100 Z" fill="${isDark ? '#133528' : '#56B46B'}"/>
-        <path d="M0 932 Q230 896 465 934 Q645 960 800 914 L800 1100 L0 1100 Z" fill="${isDark ? '#0E291F' : '#3B9654'}"/>
-        <path d="M396 916 C428 944 332 978 264 1020 L210 1100 L535 1100 C512 1012 452 972 434 918 Z" fill="${isDark ? '#2B1F16' : '#9B754B'}" opacity="0.42"/>
-        <path d="M404 916 C432 944 346 980 284 1022 L236 1100 L512 1100 C490 1014 442 972 426 918 Z" fill="url(#dirtRoad)"/>
-        <path d="M414 920 C436 946 364 982 314 1022 L288 1068" fill="none" stroke="${isDark ? '#7B5E47' : '#EACCA0'}" stroke-width="6" stroke-linecap="round" opacity="0.42"/>
-        ${svgPineTree(64, 954, 1.32, isDark ? '#081B14' : '#1A6138', trunk, isDark ? '#2A634A' : '#4BA872', treeShadow)}
-        ${svgPineTree(128, 970, 1.04, isDark ? '#0B241B' : '#227444', trunk, isDark ? '#387B5C' : '#68BF8B', treeShadow)}
-        ${svgPineTree(186, 960, 0.78, isDark ? '#0F2E22' : '#2B834F', trunk, undefined, treeShadow)}
-        ${svgPineTree(738, 936, 1.36, isDark ? '#081B14' : '#1A6138', trunk, isDark ? '#2A634A' : '#4BA872', treeShadow)}
-        ${svgPineTree(668, 954, 1.06, isDark ? '#0B241B' : '#227444', trunk, isDark ? '#387B5C' : '#68BF8B', treeShadow)}
-        ${svgPineTree(606, 958, 0.76, isDark ? '#0F2E22' : '#2B834F', trunk, undefined, treeShadow)}
+        <!-- Nearer ridge with sunlit/shadowed facets -->
+        <path d="M0 842 L84 786 L184 824 L274 762 L392 824 L498 776 L622 828 L718 772 L800 818 L800 1100 L0 1100 Z" fill="url(#mtn)"/>
+        <g fill="${isDark ? '#2B4E52' : '#BDDAD4'}" opacity="${isDark ? 0.44 : 0.62}">
+          <polygon points="84,786 184,824 148,864 118,864"/>
+          <polygon points="274,762 392,824 348,874 304,874"/>
+          <polygon points="498,776 622,828 576,874 528,874"/>
+          <polygon points="718,772 800,818 800,864 736,864"/>
+        </g>
+        <!-- Forested foothills + pines seated behind midground hill -->
+        <path d="M0 870 Q140 812 290 858 Q455 898 615 838 Q715 804 800 842 L800 1100 L0 1100 Z" fill="${isDark ? '#163D30' : '#7BC486'}"/>
+        ${svgPineTree(94, 850, 0.72, isDark ? '#0D2A20' : '#287A48', trunk, isDark ? '#245240' : '#4BA36E')}
+        ${svgPineTree(142, 842, 0.92, isDark ? '#0B241B' : '#1F693E', trunk, isDark ? '#245240' : '#4BA36E')}
+        ${svgPineTree(188, 854, 0.64, isDark ? '#0F3226' : '#2F8752', trunk)}
+        ${svgPineTree(232, 862, 0.56, isDark ? '#123A2C' : '#35915A', trunk)}
+        ${svgPineTree(612, 856, 0.66, isDark ? '#0F3226' : '#2F8752', trunk)}
+        ${svgPineTree(658, 840, 0.88, isDark ? '#0B241B' : '#1F693E', trunk, isDark ? '#245240' : '#4BA36E')}
+        ${svgPineTree(706, 832, 0.78, isDark ? '#0D2A20' : '#287A48', trunk)}
+        ${svgPineTree(754, 842, 0.68, isDark ? '#0F3226' : '#2F8752', trunk)}
+        <!-- Overlapping rolling hills hiding lower trunks cleanly -->
+        <path d="M0 886 Q205 842 420 894 Q620 936 800 870 L800 1100 L0 1100 Z" fill="${isDark ? '#113025' : '#53AF67'}"/>
+        <path d="M0 886 Q205 842 420 894" fill="none" stroke="${isDark ? '#265E47' : '#8AD986'}" stroke-width="2.5" opacity="0.58"/>
+        <path d="M0 932 Q230 896 465 934 Q645 960 800 914 L800 1100 L0 1100 Z" fill="${isDark ? '#0D251C' : '#389050'}"/>
+        <!-- Winding rustic dirt road disappearing over the rolling meadow hill before the mountains -->
+        <path d="M398 889.0 Q412 892.0 426 895.3 C448 932 496 994 535 1100 L210 1100 L264 1020 C332 964 388 928 398 889.0 Z" fill="${isDark ? '#261B13' : '#966F46'}" opacity="0.42"/>
+        <path d="M401 889.6 Q412 892.0 421 894.2 C442 932 486 996 512 1100 L236 1100 L282 1022 C348 966 394 928 401 889.6 Z" fill="url(#dirtRoad)"/>
+        <path d="M409 892.0 C406 928 364 966 314 1022 L288 1068" fill="none" stroke="${isDark ? '#70553E' : '#ECCFA5'}" stroke-width="4.2" stroke-linecap="round" opacity="0.40"/>
+        <!-- Rustic split-rail fence curving along right side of trail -->
+        <g stroke="${fenceCol}" stroke-linecap="round">
+          <line x1="466" y1="938" x2="465" y2="964" stroke-width="3.6"/>
+          <line x1="496" y1="958" x2="494" y2="988" stroke-width="4.2"/>
+          <line x1="532" y1="980" x2="529" y2="1014" stroke-width="4.8"/>
+          <line x1="465" y1="944" x2="531" y2="988" stroke-width="2.6"/>
+          <line x1="465" y1="955" x2="530" y2="1001" stroke-width="2.6"/>
+        </g>
+        <!-- Foreground asymmetrical spruce/pines grounded in terrain -->
+        ${svgPineTree(58, 956, 1.36, isDark ? '#071912' : '#185C35', trunk, isDark ? '#245842' : '#49A26D', treeShadow)}
+        ${svgPineTree(126, 972, 1.02, isDark ? '#0A2219' : '#207041', trunk, isDark ? '#327054' : '#65BC87', treeShadow)}
+        ${svgPineTree(184, 962, 0.74, isDark ? '#0E2C20' : '#2A804D', trunk, undefined, treeShadow)}
+        ${svgPineTree(742, 938, 1.38, isDark ? '#071912' : '#185C35', trunk, isDark ? '#245842' : '#49A26D', treeShadow)}
+        ${svgPineTree(672, 954, 1.08, isDark ? '#0A2219' : '#207041', trunk, isDark ? '#327054' : '#65BC87', treeShadow)}
+        ${svgPineTree(610, 960, 0.74, isDark ? '#0E2C20' : '#2A804D', trunk, undefined, treeShadow)}
+        <!-- Warm earthen dirt bank lifted cleanly above editor toolbar -->
         <path d="M0 1006 Q145 992 285 1010 Q480 1024 800 1000 L800 1100 L0 1100 Z" fill="url(#dirtBank)"/>
-        <path d="M0 1006 Q145 992 285 1010 Q480 1024 800 1000" fill="none" stroke="${isDark ? '#1B3E2A' : '#4BA05C'}" stroke-width="4" stroke-linecap="round" opacity="0.72"/>
-        <g fill="${isDark ? '#785A43' : '#7B512B'}" opacity="${isDark ? 0.55 : 0.45}">
+        <path d="M0 1006 Q145 992 285 1010 Q480 1024 800 1000" fill="none" stroke="${isDark ? '#1A3B28' : '#489C59'}" stroke-width="4" stroke-linecap="round" opacity="0.72"/>
+        <g fill="${isDark ? '#6D523D' : '#784E29'}" opacity="${isDark ? 0.56 : 0.44}">
           <circle cx="95" cy="1028" r="3"/><circle cx="176" cy="1040" r="2.4"/><circle cx="298" cy="1032" r="2.8"/>
           <circle cx="445" cy="1038" r="3.2"/><circle cx="562" cy="1028" r="2.5"/><circle cx="695" cy="1034" r="3"/>
           <circle cx="386" cy="988" r="2.2"/><circle cx="348" cy="1008" r="2.4"/>
         </g>
-        <g stroke="${isDark ? '#2F6A4A' : '#3C8E4F'}" stroke-width="2.6" fill="none" stroke-linecap="round" opacity="0.82">
+        <g stroke="${isDark ? '#2A6043' : '#3A8B4C'}" stroke-width="2.6" fill="none" stroke-linecap="round" opacity="0.82">
           <path d="M44 1004 Q38 986 32 974"/><path d="M48 1004 Q50 982 56 970"/>
           <path d="M242 1004 Q236 988 228 978"/><path d="M248 1004 Q254 986 262 976"/>
           <path d="M542 1012 Q536 996 530 986"/><path d="M548 1012 Q554 994 562 984"/>
           <path d="M752 1002 Q746 984 740 972"/><path d="M758 1002 Q762 982 770 972"/>
         </g>
         <g>
-          <circle cx="218" cy="988" r="4.5" fill="#FFF8DC"/><circle cx="218" cy="988" r="1.8" fill="#F59E0B"/>
+          <circle cx="218" cy="988" r="4.5" fill="${isDark ? '#E2E8F0' : '#FFF8DC'}"/><circle cx="218" cy="988" r="1.8" fill="#F59E0B"/>
           <circle cx="256" cy="998" r="4" fill="#FFE066"/>
-          <circle cx="520" cy="994" r="4.2" fill="#FFF8DC"/><circle cx="520" cy="994" r="1.8" fill="#F59E0B"/>
+          <circle cx="520" cy="994" r="4.2" fill="${isDark ? '#E2E8F0' : '#FFF8DC'}"/><circle cx="520" cy="994" r="1.8" fill="#F59E0B"/>
           <circle cx="576" cy="1002" r="3.8" fill="#FFE066"/>
           <circle cx="628" cy="990" r="3.5" fill="#FFCCD5"/>
         </g>
+        ${
+          isDark
+            ? `<g fill="#FDE68A" opacity="0.82">
+                 <circle cx="154" cy="924" r="2.2"/><circle cx="210" cy="942" r="1.8"/>
+                 <circle cx="590" cy="926" r="2.1"/><circle cx="642" cy="912" r="1.6"/>
+                 <circle cx="484" cy="974" r="1.9"/>
+               </g>`
+            : ''
+        }
       </g>`;
     content = `${topGroup}${botGroup}`;
   } else if (theme === 'aurora') {

@@ -879,4 +879,48 @@ html[data-performance-mode="true"] input[type="checkbox"].aurora-inline-checkbox
   input[type="checkbox"].aurora-inline-checkbox.aurora-just-unchecked {
     animation: none !important;
   }
+  .aurora-navbar-scroll-distortion,
+  .aurora-navbar-scroll-distortion[data-flow-active="true"] {
+    display: none !important;
+  }
+  [data-testid="navbar-pill-shell"],
+  [data-testid="navbar-pill-shell"]:hover,
+  [data-testid="navbar-pill-shell"][data-flow-active="true"] {
+    backdrop-filter: blur(8px) saturate(150%) !important;
+    -webkit-backdrop-filter: blur(8px) saturate(150%) !important;
+  }
+}
+
+/* Pure frosted glass across navigation bar and controls (matching pre-update 8px/150% finish) */
+[data-testid="navbar-pill-shell"] {
+  backdrop-filter: blur(8px) saturate(150%);
+  -webkit-backdrop-filter: blur(8px) saturate(150%);
+  transition: box-shadow 240ms ease, background-color 240ms ease;
+}
+
+/* Feathered distortion underlay: subtly warps scrolling UI while inside the navbar capsule,
+   then fades cleanly back to normal as elements leave the navigation bar. */
+.aurora-navbar-scroll-distortion {
+  backdrop-filter: url(#aurora-liquid-flow);
+  -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 22%, #000 78%, transparent 100%);
+  mask-image: linear-gradient(180deg, transparent 0%, #000 22%, #000 78%, transparent 100%);
+  transition: opacity 220ms ease;
+}
+
+.aurora-navbar-scroll-distortion[data-flow-active="true"] {
+  backdrop-filter: url(#aurora-liquid-flow-hover);
+}
+
+html[data-performance-mode="true"] .aurora-navbar-scroll-distortion {
+  display: none !important;
+}
+
+html[data-performance-mode="true"] [data-testid="navbar-pill-shell"],
+html[data-performance-mode="true"] [data-testid="navbar-pill-shell"]:hover,
+html[data-performance-mode="true"] .aurora-glass-neutral,
+html[data-performance-mode="true"] .aurora-glass-tinted,
+html[data-performance-mode="true"] .aurora-glass-overlay-tinted,
+html[data-performance-mode="true"] .aurora-glass-accent {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }

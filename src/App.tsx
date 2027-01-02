@@ -8,6 +8,7 @@ import { NoteCard } from './components/NoteCard';
 import { MorphingNotesGrid } from './components/MorphingNotesGrid';
 import { LiquidNavbar } from './components/LiquidNavbar';
 import { UndoDropletToast } from './components/UndoDropletToast';
+import { CreateNoteFab } from './components/CreateNoteFab';
 import { TrashView } from './components/TrashView';
 import { NoteEditorModal } from './components/NoteEditorModal';
 import { SettingsPage } from './components/SettingsPage';
@@ -3769,34 +3770,13 @@ export default function App() {
 
       {/* Floating Circular UI Element in the Down Right Corner (only on active regular Notes tab when not holding/selecting a note) */}
       {!isHiddenSpaceOpen && activeTab === 'notes' && selectedNoteIds.length === 0 && (
-        <motion.button
-          ref={fabButtonRef}
-          type="button"
-          onClick={(e) => handleCreateNote(e)}
-          whileHover={{ scale: 1.1 }}
-          whileTap={{ scale: 0.92 }}
-          aria-label="Create note"
-          data-testid="fab-create-note"
-          className={`fixed z-40 rounded-full text-white border-0 flex items-center justify-center cursor-pointer transition-all duration-200 group ${
-            isPerformanceModeEnabled
-              ? 'bg-[#6929F5] dark:bg-[#8347F0] shadow-[0_2px_6px_rgba(30,26,36,0.20)] hover:bg-[#5925DC] dark:hover:bg-[#7839EE]'
-              : 'bg-[linear-gradient(180deg,rgba(255,255,255,0.14)_0%,rgba(255,255,255,0)_52%,rgba(184,107,255,0.14)_100%),linear-gradient(135deg,rgba(105,41,245,0.86)_0%,rgba(123,53,232,0.84)_50%,rgba(184,107,255,0.86)_100%)] dark:bg-[linear-gradient(180deg,rgba(255,255,255,0.12)_0%,rgba(255,255,255,0)_52%,rgba(184,107,255,0.16)_100%),linear-gradient(135deg,rgba(105,41,245,0.88)_0%,rgba(123,53,232,0.84)_50%,rgba(184,107,255,0.86)_100%)] backdrop-blur-[10px] backdrop-saturate-150 shadow-[inset_0_1px_1.5px_rgba(255,255,255,0.22),0_8px_24px_-4px_rgba(105,41,245,0.44)] dark:shadow-[inset_0_1px_1.5px_rgba(255,255,255,0.20),0_10px_28px_-4px_rgba(105,41,245,0.52)] hover:shadow-[inset_0_1px_1.5px_rgba(255,255,255,0.28),0_12px_30px_-4px_rgba(105,41,245,0.58)]'
-          } ${
-            layoutMode.isCompactHeightLandscape
-              ? pendingUndo
-                ? 'bottom-[68px] right-3 w-11 h-11'
-                : 'bottom-2.5 right-3 w-11 h-11'
-              : pendingUndo
-                ? 'bottom-[134px] right-4 sm:bottom-8 sm:right-8 w-14 h-14'
-                : 'bottom-24 right-4 sm:bottom-8 sm:right-8 w-14 h-14'
-          }`}
-        >
-          <Plus
-            className={`${
-              layoutMode.isCompactHeightLandscape ? 'w-5 h-5' : 'w-7 h-7'
-            } stroke-[2.5] transition-transform duration-300 group-hover:rotate-90`}
-          />
-        </motion.button>
+        <CreateNoteFab
+          buttonRef={fabButtonRef}
+          isPerformanceMode={isPerformanceModeEnabled}
+          compactLandscape={layoutMode.isCompactHeightLandscape}
+          hasPendingUndo={Boolean(pendingUndo)}
+          onCreate={(e) => handleCreateNote(e)}
+        />
       )}
 
       {/* Compact Liquid Droplet Undo Pill (sits behind z-40 LiquidNavbar so it swims up from and drops under it) */}
@@ -3924,6 +3904,70 @@ export default function App() {
         isOpen={!isWelcomeOpen && isWhatsNewOpen}
         onClose={handleCloseWhatsNew}
       />
+
+      {/* Global SVG liquid-glass refraction filters (disabled automatically in Performance Mode via CSS) */}
+      <svg
+        aria-hidden="true"
+        width="0"
+        height="0"
+        className="fixed -left-[9999px] top-0 pointer-events-none"
+      >
+        <defs>
+          <filter
+            id="aurora-liquid-flow"
+            x="-8%"
+            y="-8%"
+            width="116%"
+            height="116%"
+            colorInterpolationFilters="sRGB"
+          >
+            <feTurbulence
+              type="fractalNoise"
+              baseFrequency="0.007 0.015"
+              numOctaves="2"
+              seed="7"
+              result="auroraNoise"
+            />
+            <feDisplacementMap
+              in="SourceGraphic"
+              in2="auroraNoise"
+              scale="7"
+              xChannelSelector="R"
+              yChannelSelector="G"
+            />
+          </filter>
+          <filter
+            id="aurora-liquid-flow-hover"
+            x="-10%"
+            y="-10%"
+            width="120%"
+            height="120%"
+            colorInterpolationFilters="sRGB"
+          >
+            <feTurbulence
+              type="fractalNoise"
+              baseFrequency="0.008 0.018"
+              numOctaves="2"
+              seed="11"
+              result="auroraHoverNoise"
+            >
+              <animate
+                attributeName="baseFrequency"
+                dur="6s"
+                values="0.008 0.018;0.012 0.014;0.007 0.021;0.008 0.018"
+                repeatCount="indefinite"
+              />
+            </feTurbulence>
+            <feDisplacementMap
+              in="SourceGraphic"
+              in2="auroraHoverNoise"
+              scale="11"
+              xChannelSelector="R"
+              yChannelSelector="G"
+            />
+          </filter>
+        </defs>
+      </svg>
     </div>
   );
 }

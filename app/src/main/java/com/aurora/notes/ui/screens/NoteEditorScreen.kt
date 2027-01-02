@@ -3876,7 +3876,6 @@ fun NoteEditorScreen(
                                                         .clickable(enabled = !isThemeActive) {
                                                             if (isThemeActive && option != NoteCardColor.DEFAULT) return@clickable
                                                             cardColorId = option.id
-                                                            showEditorMoreMenu = false
                                                             markNoteDirty()
                                                         }
                                                 ) {
@@ -6600,6 +6599,7 @@ fun NoteEditorScreen(
                             .height(420.dp)
                     )
                 }
+
 
                 // Extra bottom space so the scroll container can always push the cursor and
                 // surrounding lines up well above the bottom formatting bar and keyboard

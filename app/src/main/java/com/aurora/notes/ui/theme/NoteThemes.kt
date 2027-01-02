@@ -82,31 +82,31 @@ enum class NoteTheme(
         }
         OCEAN -> if (isDark) {
             NoteThemePalette(
-                bgTop = Color(0xFF061526),
-                bgMid = Color(0xFF0D2C44),
-                bgBottom = Color(0xFF072133),
-                chromeBg = Color(0xD6071A2A),
-                chromeBorder = Color(0x4738BDF8),
+                bgTop = Color(0xFF051120),
+                bgMid = Color(0xFF0B243B),
+                bgBottom = Color(0xFF061B2B),
+                chromeBg = Color(0xDB071726),
+                chromeBorder = Color(0x4238BDF8),
                 accent = Color(0xFF38BDF8),
                 decorPrimary = Color(0x3894D2F0),
                 decorSecondary = Color(0x6B0E74A0),
-                swatchTop = Color(0xFF07192C),
-                swatchMid = Color(0xFF164866),
-                swatchBottom = Color(0xFF061F30)
+                swatchTop = Color(0xFF051324),
+                swatchMid = Color(0xFF123D5A),
+                swatchBottom = Color(0xFF051B2C)
             )
         } else {
             NoteThemePalette(
-                bgTop = Color(0xFF70C7F2),
-                bgMid = Color(0xFFEFFBFF),
-                bgBottom = Color(0xFFCBEFFF),
-                chromeBg = Color(0xD1CEF2FF),
-                chromeBorder = Color(0x420284C7),
+                bgTop = Color(0xFF83CBEB),
+                bgMid = Color(0xFFEAF9FF),
+                bgBottom = Color(0xFFC7EBF7),
+                chromeBg = Color(0xD6D0F0FC),
+                chromeBorder = Color(0x3D0284C7),
                 accent = Color(0xFF0369A1),
-                decorPrimary = Color(0xE0FFFFFF),
-                decorSecondary = Color(0x4D0E7490),
-                swatchTop = Color(0xFF6DC5F0),
-                swatchMid = Color(0xFFE7F9FF),
-                swatchBottom = Color(0xFF0C5E8C)
+                decorPrimary = Color(0xDBFFFFFF),
+                decorSecondary = Color(0x470E7490),
+                swatchTop = Color(0xFF7FC8EB),
+                swatchMid = Color(0xFFE7F8FF),
+                swatchBottom = Color(0xFF105A86)
             )
         }
         BLOSSOM -> if (isDark) {
@@ -140,31 +140,31 @@ enum class NoteTheme(
         }
         MEADOW -> if (isDark) {
             NoteThemePalette(
-                bgTop = Color(0xFF0C1E26),
-                bgMid = Color(0xFF122E29),
-                bgBottom = Color(0xFF0B1D17),
-                chromeBg = Color(0xD60E261C),
-                chromeBorder = Color(0x424ADE80),
+                bgTop = Color(0xFF0D182C),
+                bgMid = Color(0xFF172A3D),
+                bgBottom = Color(0xFF0A1A15),
+                chromeBg = Color(0xD6101E26),
+                chromeBorder = Color(0x3D4ADE80),
                 accent = Color(0xFF4ADE80),
                 decorPrimary = Color(0x294ADE80),
                 decorSecondary = Color(0x8C145338),
-                swatchTop = Color(0xFF0D222C),
-                swatchMid = Color(0xFF184334),
-                swatchBottom = Color(0xFF0B2118)
+                swatchTop = Color(0xFF0E1A30),
+                swatchMid = Color(0xFF193433),
+                swatchBottom = Color(0xFF0B1D16)
             )
         } else {
             NoteThemePalette(
-                bgTop = Color(0xFFB8E7FA),
-                bgMid = Color(0xFFE6FAEE),
-                bgBottom = Color(0xFFCFECC4),
-                chromeBg = Color(0xD6D6F7D4),
-                chromeBorder = Color(0x4716A34A),
+                bgTop = Color(0xFF9ED9EC),
+                bgMid = Color(0xFFEEF9E2),
+                bgBottom = Color(0xFFCAE7BF),
+                chromeBg = Color(0xD6DAF4E0),
+                chromeBorder = Color(0x4216A34A),
                 accent = Color(0xFF15803D),
                 decorPrimary = Color(0xD1FFFFFF),
                 decorSecondary = Color(0x57228B57),
-                swatchTop = Color(0xFFA9E2F8),
-                swatchMid = Color(0xFFE9FBEB),
-                swatchBottom = Color(0xFF4B8E56)
+                swatchTop = Color(0xFF9ED9EC),
+                swatchMid = Color(0xFFE7F7E8),
+                swatchBottom = Color(0xFF45804D)
             )
         }
         AURORA -> if (isDark) {

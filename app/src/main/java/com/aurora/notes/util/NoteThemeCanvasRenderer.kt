@@ -54,9 +54,9 @@ object NoteThemeCanvasRenderer {
                 intArrayOf(argb(0xFF7AD7F7), argb(0xFFC8F1FF), argb(0xFFFFF4CF), argb(0xFFFFDFB0))
             }
             NoteTheme.OCEAN -> if (isDark) {
-                intArrayOf(argb(0xFF061526), argb(0xFF0D2C44), argb(0xFF15405B), argb(0xFF072133))
+                intArrayOf(argb(0xFF051120), argb(0xFF0B243B), argb(0xFF123750), argb(0xFF061B2B))
             } else {
-                intArrayOf(argb(0xFF70C7F2), argb(0xFFBEEBFF), argb(0xFFEFFBFF), argb(0xFFCBEFFF))
+                intArrayOf(argb(0xFF83CBEB), argb(0xFFC6EBFA), argb(0xFFEAF9FF), argb(0xFFC7EBF7))
             }
             NoteTheme.BLOSSOM -> if (isDark) {
                 intArrayOf(argb(0xFF2C1222), argb(0xFF3E1A30), argb(0xFF2D1526))
@@ -64,9 +64,9 @@ object NoteThemeCanvasRenderer {
                 intArrayOf(argb(0xFFFFD6E8), argb(0xFFFFF2F7), argb(0xFFFFE0ED), argb(0xFFFFD0E3))
             }
             NoteTheme.MEADOW -> if (isDark) {
-                intArrayOf(argb(0xFF0C1E26), argb(0xFF122E29), argb(0xFF102921), argb(0xFF0B1D17))
+                intArrayOf(argb(0xFF0D182C), argb(0xFF172A3D), argb(0xFF132B27), argb(0xFF0A1A15))
             } else {
-                intArrayOf(argb(0xFFB8E7FA), argb(0xFFE6FAEE), argb(0xFFF1FBE4), argb(0xFFCFECC4))
+                intArrayOf(argb(0xFF9ED9EC), argb(0xFFD9F3EA), argb(0xFFEEF9E2), argb(0xFFCAE7BF))
             }
             NoteTheme.AURORA -> if (isDark) {
                 intArrayOf(argb(0xFF060D21), argb(0xFF0A1B33), argb(0xFF082330), argb(0xFF071422))
@@ -609,131 +609,238 @@ object NoteThemeCanvasRenderer {
         fillPaint: Paint,
         strokePaint: Paint
     ) {
+        // Upper breezy sea haze (or left crescent moon + stars in Dark mode — NO top-right sun)
         canvas.save()
         canvas.scale(s, s)
         fillPaint.shader = RadialGradient(
-            645f,
-            108f,
-            145f,
+            0f,
+            0f,
+            460f,
             intArrayOf(
-                if (isDark) argb(0xD9E0F2FE) else argb(0xEBFFFFFF),
-                if (isDark) argb(0x527DD3FC) else argb(0x52E0F7FF),
-                if (isDark) argb(0x000D2C44) else argb(0x00BEEBFF)
+                if (isDark) argb(0x3893C5FD) else argb(0x70FFFFFF),
+                if (isDark) argb(0x1438BDF8) else argb(0x29E0F7FF),
+                argb(0x00FFFFFF)
             ),
-            floatArrayOf(0f, 0.45f, 1f),
+            floatArrayOf(0f, 0.55f, 1f),
             Shader.TileMode.CLAMP
         )
-        canvas.drawCircle(645f, 108f, 145f, fillPaint)
+        canvas.drawRect(0f, 0f, 460f, 320f, fillPaint)
         fillPaint.shader = null
-        fillPaint.color = if (isDark) argb(0xE6EBF8FF) else argb(0xEBFFFDF2)
-        canvas.drawCircle(645f, 108f, if (isDark) 36f else 40f, fillPaint)
 
-        val cf = if (isDark) argb(0xFF7FAEC7) else Color.WHITE
-        val cs = if (isDark) argb(0xFF193D57) else argb(0xFFB7E5F8)
-        drawFluffyCloud(canvas, 172f, 108f, 1.48f, cf, cs, if (isDark) 107 else 230, fillPaint)
-        drawFluffyCloud(canvas, 472f, 152f, 1.05f, if (isDark) argb(0xFF72A0BA) else Color.WHITE, if (isDark) argb(0xFF163850) else argb(0xFFC6ECFA), if (isDark) 87 else 204, fillPaint)
-        drawFluffyCloud(canvas, 292f, 206f, 0.72f, if (isDark) argb(0xFF6994AD) else Color.WHITE, if (isDark) argb(0xFF143349) else argb(0xFFD5F2FC), if (isDark) 64 else 168, fillPaint)
+        if (isDark) {
+            fillPaint.shader = RadialGradient(
+                132f,
+                108f,
+                96f,
+                intArrayOf(argb(0x3893C5FD), argb(0x1438BDF8), argb(0x00FFFFFF)),
+                floatArrayOf(0f, 0.55f, 1f),
+                Shader.TileMode.CLAMP
+            )
+            canvas.drawCircle(132f, 108f, 96f, fillPaint)
+            fillPaint.shader = null
+            fillPaint.color = argb(0xEBE0F2FE)
+            canvas.drawCircle(132f, 108f, 28f, fillPaint)
+            fillPaint.color = argb(0xFF07192C)
+            canvas.drawCircle(144f, 99f, 24f, fillPaint)
 
-        strokePaint.color = if (isDark) argb(0x73BAE6FD) else argb(0x700E6BA8)
-        strokePaint.strokeWidth = 2.2f
+            fillPaint.color = argb(0xFFE0F2FE)
+            fillPaint.alpha = 184; canvas.drawCircle(320f, 64f, 1.8f, fillPaint)
+            fillPaint.alpha = 158; canvas.drawCircle(445f, 96f, 1.5f, fillPaint)
+            fillPaint.alpha = 209; canvas.drawCircle(562f, 52f, 2.1f, fillPaint)
+            fillPaint.alpha = 173; canvas.drawCircle(678f, 118f, 1.6f, fillPaint)
+            fillPaint.alpha = 148; canvas.drawCircle(728f, 68f, 1.4f, fillPaint)
+            fillPaint.alpha = 133; canvas.drawCircle(242f, 148f, 1.3f, fillPaint)
+            fillPaint.alpha = 255
+        } else {
+            fillPaint.color = argb(0x8FFFFFFF)
+            canvas.drawPath(Path().apply {
+                moveTo(-20f, 112f); quadTo(160f, 88f, 330f, 116f); quadTo(430f, 132f, 520f, 108f)
+                quadTo(410f, 120f, 315f, 104f); quadTo(145f, 76f, -20f, 96f); close()
+            }, fillPaint)
+            fillPaint.color = argb(0x7AFFFFFF)
+            canvas.drawPath(Path().apply {
+                moveTo(360f, 72f); quadTo(520f, 50f, 695f, 82f); quadTo(755f, 92f, 820f, 76f)
+                quadTo(742f, 78f, 680f, 68f); quadTo(510f, 38f, 360f, 72f); close()
+            }, fillPaint)
+        }
+
+        drawFluffyCloud(
+            canvas, 590f, 146f, 1.18f,
+            if (isDark) argb(0xFF58819C) else Color.WHITE,
+            if (isDark) argb(0xFF142F45) else argb(0xFFBCE3F5),
+            if (isDark) 77 else 214, fillPaint
+        )
+        drawFluffyCloud(
+            canvas, 242f, 182f, 0.78f,
+            if (isDark) argb(0xFF4F7792) else Color.WHITE,
+            if (isDark) argb(0xFF112A3E) else argb(0xFFCAEBF9),
+            if (isDark) 61 else 179, fillPaint
+        )
+
+        strokePaint.color = if (isDark) argb(0x61BAE6FD) else argb(0x6B2C6F99)
+        strokePaint.strokeWidth = 2.1f
         canvas.drawPath(Path().apply {
-            moveTo(352f, 96f); quadTo(364f, 85f, 376f, 96f); quadTo(388f, 85f, 400f, 96f)
+            moveTo(348f, 118f); quadTo(358f, 109f, 368f, 118f); quadTo(378f, 109f, 388f, 118f)
         }, strokePaint)
         canvas.drawPath(Path().apply {
-            moveTo(402f, 128f); quadTo(411f, 120f, 420f, 128f); quadTo(429f, 120f, 438f, 128f)
+            moveTo(394f, 146f); quadTo(401f, 139f, 408f, 146f); quadTo(415f, 139f, 422f, 146f)
         }, strokePaint)
         canvas.drawPath(Path().apply {
-            moveTo(582f, 198f); quadTo(589f, 192f, 596f, 198f); quadTo(603f, 192f, 610f, 198f)
+            moveTo(442f, 128f); quadTo(447f, 123f, 452f, 128f); quadTo(457f, 123f, 462f, 128f)
         }, strokePaint)
         canvas.restore()
 
+        // Lower horizon headland, lighthouse, sailboat & layered rolling swells
         canvas.save()
         canvas.translate(0f, bottomOffsetY)
         canvas.scale(s, s)
 
-        // Distant misty headland
-        fillPaint.color = if (isDark) argb(0x85143850) else argb(0x8596D5EA)
+        // Left coastal headland (two depth planes)
+        fillPaint.color = if (isDark) argb(0xB8112B40) else argb(0xB878B2C9)
         canvas.drawPath(Path().apply {
-            moveTo(0f, 860f); quadTo(140f, 826f, 270f, 848f); quadTo(350f, 862f, 420f, 864f)
+            moveTo(0f, 862f); lineTo(0f, 806f); quadTo(62f, 790f, 128f, 804f)
+            quadTo(194f, 818f, 242f, 848f); quadTo(268f, 860f, 302f, 864f)
             lineTo(0f, 864f); close()
         }, fillPaint)
+        fillPaint.color = if (isDark) argb(0xD10B2032) else argb(0xD1538FA8)
+        canvas.drawPath(Path().apply {
+            moveTo(0f, 866f); lineTo(0f, 822f); quadTo(74f, 810f, 148f, 828f)
+            quadTo(196f, 842f, 232f, 866f); close()
+        }, fillPaint)
+
+        // Red-and-white striped lighthouse with soft Dark-mode beam
+        canvas.save()
+        canvas.translate(132f, 762f)
+        if (isDark) {
+            fillPaint.shader = LinearGradient(
+                10f, 6f, 280f, 6f,
+                argb(0x6BFEF3C7),
+                argb(0x00FEF3C7),
+                Shader.TileMode.CLAMP
+            )
+            canvas.drawPath(Path().apply {
+                moveTo(10f, 6f); lineTo(280f, -34f); lineTo(280f, 46f); close()
+            }, fillPaint)
+            fillPaint.shader = null
+        }
+        fillPaint.color = if (isDark) argb(0xFFCBD5E1) else argb(0xFFFFFDF8)
+        canvas.drawPath(Path().apply {
+            moveTo(3f, 56f); lineTo(7f, 12f); lineTo(13f, 12f); lineTo(17f, 56f); close()
+        }, fillPaint)
+        fillPaint.color = argb(0xFFDC4C46)
+        canvas.drawPath(Path().apply {
+            moveTo(4.6f, 40f); lineTo(15.4f, 40f); lineTo(14.4f, 28f); lineTo(5.6f, 28f); close()
+        }, fillPaint)
+        canvas.drawPath(Path().apply {
+            moveTo(5.9f, 22f); lineTo(14.1f, 22f); lineTo(13.4f, 14f); lineTo(6.6f, 14f); close()
+        }, fillPaint)
+        fillPaint.color = if (isDark) argb(0xFF475569) else argb(0xFF334155)
+        canvas.drawRoundRect(RectF(4f, 10f, 16f, 13.5f), 1f, 1f, fillPaint)
+        fillPaint.color = if (isDark) argb(0xFFFDE68A) else argb(0xFFFFE89E)
+        canvas.drawRect(6.5f, 4f, 13.5f, 10.5f, fillPaint)
+        fillPaint.color = argb(0xFFDC4C46)
+        canvas.drawPath(Path().apply { moveTo(5f, 4f); lineTo(10f, -2f); lineTo(15f, 4f); close() }, fillPaint)
+        if (isDark) {
+            fillPaint.color = argb(0x57FDE68A)
+            canvas.drawCircle(10f, 7f, 10f, fillPaint)
+        }
+        canvas.restore()
+
+        // Tiny distant sailboat
+        canvas.save()
+        canvas.translate(534f, 832f)
+        strokePaint.color = if (isDark) argb(0xFF94A3B8) else argb(0xFF475569)
+        strokePaint.strokeWidth = 1.8f
+        canvas.drawLine(0f, 0f, 0f, -40f, strokePaint)
+        fillPaint.color = if (isDark) argb(0xF2CBD5E1) else argb(0xF2FFF9F0)
+        canvas.drawPath(Path().apply { moveTo(1.5f, -38f); lineTo(22f, -6f); lineTo(1.5f, -6f); close() }, fillPaint)
+        fillPaint.color = if (isDark) argb(0xEB94A3B8) else argb(0xEBDF7A5F)
+        canvas.drawPath(Path().apply { moveTo(-1.5f, -32f); lineTo(-16f, -6f); lineTo(-1.5f, -6f); close() }, fillPaint)
+        fillPaint.color = if (isDark) argb(0xFF1E3A52) else argb(0xFF335C75)
+        canvas.drawPath(Path().apply {
+            moveTo(-20f, -3f); lineTo(25f, -3f); lineTo(18f, 5f); lineTo(-13f, 5f); close()
+        }, fillPaint)
+        canvas.restore()
 
         // Swell 1
         fillPaint.shader = LinearGradient(
-            0f, 836f, 0f, 1100f,
-            if (isDark) argb(0xFF1F5F82) else argb(0xFF7FD3EE),
-            if (isDark) argb(0xFF12415E) else argb(0xFF4AB1DC),
+            0f, 838f, 0f, 1100f,
+            if (isDark) argb(0xFF1A5373) else argb(0xFF73C9E8),
+            if (isDark) argb(0xFF0F3853) else argb(0xFF40A6D4),
             Shader.TileMode.CLAMP
         )
         canvas.drawPath(Path().apply {
-            moveTo(0f, 862f); cubicTo(110f, 842f, 230f, 872f, 370f, 854f)
-            cubicTo(510f, 836f, 655f, 866f, 800f, 848f); lineTo(800f, 1100f); lineTo(0f, 1100f); close()
+            moveTo(0f, 864f); cubicTo(118f, 844f, 235f, 874f, 378f, 856f)
+            cubicTo(518f, 838f, 662f, 868f, 800f, 850f); lineTo(800f, 1100f); lineTo(0f, 1100f); close()
         }, fillPaint)
         fillPaint.shader = null
 
-        // Sunlit/moonlit water reflection glints
-        fillPaint.color = if (isDark) argb(0xFFBAE6FD) else Color.WHITE
-        fillPaint.alpha = if (isDark) 107 else 168
-        canvas.drawRoundRect(RectF(604f, 870f, 688f, 873f), 1.5f, 1.5f, fillPaint)
-        fillPaint.alpha = if (isDark) 84 else 131
-        canvas.drawRoundRect(RectF(626f, 881f, 680f, 883.6f), 1.3f, 1.3f, fillPaint)
-        fillPaint.alpha = if (isDark) 64 else 101
-        canvas.drawRoundRect(RectF(592f, 892f, 694f, 895f), 1.5f, 1.5f, fillPaint)
-        fillPaint.alpha = 255
+        if (isDark) {
+            fillPaint.color = argb(0xFFBAE6FD)
+            fillPaint.alpha = 87; canvas.drawRoundRect(RectF(92f, 870f, 168f, 872.8f), 1.4f, 1.4f, fillPaint)
+            fillPaint.alpha = 62; canvas.drawRoundRect(RectF(108f, 881f, 160f, 883.4f), 1.2f, 1.2f, fillPaint)
+            fillPaint.alpha = 47; canvas.drawRoundRect(RectF(84f, 892f, 174f, 894.8f), 1.4f, 1.4f, fillPaint)
+            fillPaint.alpha = 255
+        } else {
+            strokePaint.color = argb(0x8CFFFFFF)
+            strokePaint.strokeWidth = 2.4f
+            canvas.drawPath(Path().apply { moveTo(510f, 856f); quadTo(536f, 850f, 562f, 856f) }, strokePaint)
+            canvas.drawPath(Path().apply { moveTo(252f, 866f); quadTo(298f, 856f, 346f, 868f) }, strokePaint)
+        }
 
-        // Swell 2 + crest-only seafoam
+        // Swell 2 + crest-only whitecap arcs
         fillPaint.shader = LinearGradient(
-            0f, 870f, 0f, 1100f,
-            if (isDark) argb(0xFF164C6D) else argb(0xFF4BB3DC),
-            if (isDark) argb(0xFF0E354F) else argb(0xFF258AC4),
+            0f, 872f, 0f, 1100f,
+            if (isDark) argb(0xFF134260) else argb(0xFF3DA4D2),
+            if (isDark) argb(0xFF0B2D45) else argb(0xFF1E7CB8),
             Shader.TileMode.CLAMP
         )
         canvas.drawPath(Path().apply {
-            moveTo(0f, 906f); cubicTo(140f, 874f, 250f, 924f, 415f, 896f)
-            cubicTo(570f, 870f, 675f, 918f, 800f, 894f); lineTo(800f, 1100f); lineTo(0f, 1100f); close()
+            moveTo(0f, 908f); cubicTo(142f, 878f, 265f, 926f, 426f, 898f)
+            cubicTo(578f, 872f, 680f, 920f, 800f, 896f); lineTo(800f, 1100f); lineTo(0f, 1100f); close()
         }, fillPaint)
         fillPaint.shader = null
         strokePaint.color = Color.WHITE
-        strokePaint.alpha = if (isDark) 87 else 173
-        strokePaint.strokeWidth = 4f
-        canvas.drawPath(Path().apply { moveTo(68f, 896f); quadTo(128f, 880f, 198f, 898f) }, strokePaint)
-        strokePaint.alpha = if (isDark) 77 else 158
-        strokePaint.strokeWidth = 3.8f
-        canvas.drawPath(Path().apply { moveTo(476f, 894f); quadTo(545f, 878f, 624f, 892f) }, strokePaint)
+        strokePaint.alpha = if (isDark) 77 else 173
+        strokePaint.strokeWidth = 3.6f
+        canvas.drawPath(Path().apply { moveTo(64f, 898f); quadTo(126f, 882f, 196f, 900f) }, strokePaint)
+        strokePaint.alpha = if (isDark) 66 else 158
+        strokePaint.strokeWidth = 3.4f
+        canvas.drawPath(Path().apply { moveTo(472f, 894f); quadTo(544f, 878f, 628f, 894f) }, strokePaint)
 
-        // Swell 3 + crest-only seafoam
+        // Swell 3 + crest-only whitecap arcs
         fillPaint.shader = LinearGradient(
-            0f, 920f, 0f, 1100f,
-            if (isDark) argb(0xFF0F3A56) else argb(0xFF2A90C9),
-            if (isDark) argb(0xFF09273B) else argb(0xFF1469A6),
+            0f, 922f, 0f, 1100f,
+            if (isDark) argb(0xFF0D3149) else argb(0xFF2483BC),
+            if (isDark) argb(0xFF072033) else argb(0xFF115D96),
             Shader.TileMode.CLAMP
         )
         canvas.drawPath(Path().apply {
-            moveTo(0f, 956f); cubicTo(165f, 924f, 310f, 976f, 490f, 946f)
-            cubicTo(640f, 920f, 725f, 964f, 800f, 948f); lineTo(800f, 1100f); lineTo(0f, 1100f); close()
+            moveTo(0f, 956f); cubicTo(168f, 924f, 316f, 978f, 498f, 948f)
+            cubicTo(646f, 922f, 728f, 966f, 800f, 948f); lineTo(800f, 1100f); lineTo(0f, 1100f); close()
         }, fillPaint)
         fillPaint.shader = null
-        strokePaint.alpha = if (isDark) 71 else 148
-        strokePaint.strokeWidth = 4.2f
-        canvas.drawPath(Path().apply { moveTo(180f, 948f); quadTo(248f, 932f, 326f, 952f) }, strokePaint)
-        strokePaint.alpha = if (isDark) 61 else 133
-        strokePaint.strokeWidth = 3.6f
-        canvas.drawPath(Path().apply { moveTo(560f, 942f); quadTo(635f, 926f, 708f, 946f) }, strokePaint)
+        strokePaint.alpha = if (isDark) 66 else 148
+        strokePaint.strokeWidth = 3.8f
+        canvas.drawPath(Path().apply { moveTo(174f, 948f); quadTo(246f, 932f, 326f, 952f) }, strokePaint)
+        strokePaint.alpha = if (isDark) 56 else 133
+        strokePaint.strokeWidth = 3.2f
+        canvas.drawPath(Path().apply { moveTo(562f, 942f); quadTo(636f, 926f, 710f, 946f) }, strokePaint)
 
         // Swell 4 + soft crest highlights
         fillPaint.shader = LinearGradient(
             0f, 978f, 0f, 1100f,
-            if (isDark) argb(0xFF0A2C43) else argb(0xFF1870AE),
-            if (isDark) argb(0xFF051A29) else argb(0xFF0B4B80),
+            if (isDark) argb(0xFF08253A) else argb(0xFF14629B),
+            if (isDark) argb(0xFF041422) else argb(0xFF093D6B),
             Shader.TileMode.CLAMP
         )
         canvas.drawPath(Path().apply {
-            moveTo(0f, 1012f); cubicTo(195f, 978f, 360f, 1030f, 565f, 998f)
-            cubicTo(680f, 980f, 745f, 1010f, 800f, 1002f); lineTo(800f, 1100f); lineTo(0f, 1100f); close()
+            moveTo(0f, 1012f); cubicTo(198f, 978f, 364f, 1030f, 568f, 998f)
+            cubicTo(684f, 980f, 746f, 1010f, 800f, 1002f); lineTo(800f, 1100f); lineTo(0f, 1100f); close()
         }, fillPaint)
         fillPaint.shader = null
-        strokePaint.alpha = if (isDark) 56 else 112
-        strokePaint.strokeWidth = 3f
+        strokePaint.alpha = if (isDark) 51 else 112
+        strokePaint.strokeWidth = 2.8f
         canvas.drawPath(Path().apply { moveTo(72f, 1016f); quadTo(130f, 1002f, 192f, 1018f) }, strokePaint)
         canvas.drawPath(Path().apply { moveTo(412f, 1022f); quadTo(480f, 1006f, 552f, 1020f) }, strokePaint)
         canvas.drawPath(Path().apply { moveTo(645f, 1044f); quadTo(702f, 1032f, 760f, 1046f) }, strokePaint)
@@ -807,45 +914,35 @@ object NoteThemeCanvasRenderer {
         fillPaint: Paint,
         strokePaint: Paint
     ) {
+        // Upper twilight stars or wispy cirrus clouds (NO top-right sun)
         canvas.save()
         canvas.scale(s, s)
-        fillPaint.shader = RadialGradient(
-            655f,
-            114f,
-            142f,
-            intArrayOf(
-                if (isDark) argb(0xD9FDE68A) else argb(0xF0FFFFFF),
-                if (isDark) argb(0x5CFBBF24) else argb(0x99FFF0A8),
-                if (isDark) argb(0x00122E29) else argb(0x00E6FAEE)
-            ),
-            floatArrayOf(0f, 0.38f, 1f),
-            Shader.TileMode.CLAMP
-        )
-        canvas.drawCircle(655f, 114f, 142f, fillPaint)
-        fillPaint.shader = null
-        fillPaint.color = if (isDark) argb(0xA6FDE68A) else argb(0xF0FFF7CE)
-        canvas.drawCircle(655f, 114f, 42f, fillPaint)
+        if (isDark) {
+            fillPaint.color = argb(0xFFE2E8F0)
+            fillPaint.alpha = 184; canvas.drawCircle(96f, 72f, 1.7f, fillPaint)
+            fillPaint.alpha = 148; canvas.drawCircle(212f, 118f, 1.4f, fillPaint)
+            fillPaint.alpha = 199; canvas.drawCircle(388f, 58f, 1.9f, fillPaint)
+            fillPaint.alpha = 158; canvas.drawCircle(546f, 98f, 1.4f, fillPaint)
+            fillPaint.alpha = 168; canvas.drawCircle(668f, 64f, 1.6f, fillPaint)
+            fillPaint.alpha = 133; canvas.drawCircle(742f, 134f, 1.3f, fillPaint)
+            fillPaint.alpha = 255
+        } else {
+            fillPaint.color = argb(0x94FFFFFF)
+            canvas.drawPath(Path().apply {
+                moveTo(-24f, 128f); quadTo(165f, 98f, 360f, 124f); quadTo(455f, 138f, 545f, 112f)
+                quadTo(440f, 126f, 348f, 110f); quadTo(158f, 84f, -24f, 114f); close()
+            }, fillPaint)
+            drawFluffyCloud(canvas, 608f, 126f, 0.94f, Color.WHITE, argb(0xFFCCE9F4), 204, fillPaint)
+            drawFluffyCloud(canvas, 186f, 174f, 0.72f, Color.WHITE, argb(0xFFD8F1F8), 168, fillPaint)
+        }
 
-        drawFluffyCloud(
-            canvas, 176f, 112f, 1.28f,
-            if (isDark) argb(0xFF4F7A70) else Color.WHITE,
-            if (isDark) argb(0xFF1B3832) else argb(0xFFC5ECF8),
-            if (isDark) 92 else 230, fillPaint
-        )
-        drawFluffyCloud(
-            canvas, 462f, 160f, 0.86f,
-            if (isDark) argb(0xFF486E65) else Color.WHITE,
-            if (isDark) argb(0xFF1B3832) else argb(0xFFD4F2FB),
-            if (isDark) 66 else 189, fillPaint
-        )
-
-        strokePaint.color = if (isDark) argb(0x6199F6E4) else argb(0x6B3C7A6E)
+        strokePaint.color = if (isDark) argb(0x4D94A3B8) else argb(0x7040756D)
         strokePaint.strokeWidth = 2f
         canvas.drawPath(Path().apply {
-            moveTo(538f, 118f); quadTo(547f, 109f, 556f, 118f); quadTo(565f, 109f, 574f, 118f)
+            moveTo(312f, 142f); quadTo(321f, 134f, 330f, 142f); quadTo(339f, 134f, 348f, 142f)
         }, strokePaint)
         canvas.drawPath(Path().apply {
-            moveTo(582f, 142f); quadTo(588f, 136f, 594f, 142f); quadTo(600f, 136f, 606f, 142f)
+            moveTo(358f, 164f); quadTo(364f, 158f, 370f, 164f); quadTo(376f, 158f, 382f, 164f)
         }, strokePaint)
         canvas.restore()
 
@@ -853,92 +950,155 @@ object NoteThemeCanvasRenderer {
         canvas.translate(0f, bottomOffsetY)
         canvas.scale(s, s)
 
-        // Distant alpine mountain range with sunlit facets
+        // Soft horizon morning glow emerging behind left distant peaks
+        canvas.save()
+        canvas.translate(168f, 780f)
+        canvas.scale(1f, 185f / 380f)
+        fillPaint.shader = RadialGradient(
+            0f,
+            0f,
+            380f,
+            intArrayOf(
+                if (isDark) argb(0x2438BDF8) else argb(0x94FFF4C8),
+                if (isDark) argb(0x0F1E3A5F) else argb(0x38EBFCE5),
+                argb(0x00FFFFFF)
+            ),
+            floatArrayOf(0f, 0.55f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawCircle(0f, 0f, 380f, fillPaint)
+        fillPaint.shader = null
+        canvas.restore()
+
+        // Far misty snow-dusted alpine peaks
         fillPaint.shader = LinearGradient(
-            0f, 754f, 0f, 1100f,
-            if (isDark) argb(0xFF1F4244) else argb(0xFF96C3BF),
-            if (isDark) argb(0xFF152F2E) else argb(0xFF6DA496),
+            0f, 712f, 0f, 1100f,
+            if (isDark) argb(0xFF25394F) else argb(0xFF9EC2CE),
+            if (isDark) argb(0xFF182A3B) else argb(0xFF79AAB1),
             Shader.TileMode.CLAMP
         )
         canvas.drawPath(Path().apply {
-            moveTo(0f, 842f); lineTo(92f, 776f); lineTo(176f, 818f); lineTo(274f, 754f)
-            lineTo(382f, 820f); lineTo(496f, 770f); lineTo(608f, 822f); lineTo(704f, 760f)
-            lineTo(800f, 812f); lineTo(800f, 1100f); lineTo(0f, 1100f); close()
+            moveTo(0f, 806f); lineTo(112f, 732f); lineTo(212f, 780f); lineTo(338f, 712f)
+            lineTo(462f, 778f); lineTo(586f, 724f); lineTo(696f, 774f); lineTo(800f, 728f)
+            lineTo(800f, 1100f); lineTo(0f, 1100f); close()
         }, fillPaint)
         fillPaint.shader = null
 
-        fillPaint.color = if (isDark) argb(0xFF2B5654) else argb(0xFFC3E3DC)
-        fillPaint.alpha = if (isDark) 128 else 158
-        canvas.drawPath(Path().apply { moveTo(92f, 776f); lineTo(176f, 818f); lineTo(128f, 818f); close() }, fillPaint)
-        canvas.drawPath(Path().apply { moveTo(274f, 754f); lineTo(382f, 820f); lineTo(318f, 820f); close() }, fillPaint)
-        canvas.drawPath(Path().apply { moveTo(496f, 770f); lineTo(608f, 822f); lineTo(538f, 822f); close() }, fillPaint)
-        canvas.drawPath(Path().apply { moveTo(704f, 760f); lineTo(800f, 812f); lineTo(738f, 812f); close() }, fillPaint)
+        fillPaint.color = if (isDark) argb(0xFF47657A) else argb(0xFFEEF8F9)
+        fillPaint.alpha = if (isDark) 107 else 199
+        canvas.drawPath(Path().apply { moveTo(112f, 732f); lineTo(142f, 750f); lineTo(124f, 748f); lineTo(112f, 758f); lineTo(96f, 749f); close() }, fillPaint)
+        canvas.drawPath(Path().apply { moveTo(338f, 712f); lineTo(376f, 736f); lineTo(352f, 734f); lineTo(336f, 746f); lineTo(318f, 733f); close() }, fillPaint)
+        canvas.drawPath(Path().apply { moveTo(586f, 724f); lineTo(620f, 746f); lineTo(598f, 744f); lineTo(584f, 756f); lineTo(566f, 742f); close() }, fillPaint)
+        canvas.drawPath(Path().apply { moveTo(800f, 728f); lineTo(800f, 750f); lineTo(778f, 744f); close() }, fillPaint)
         fillPaint.alpha = 255
 
-        // Forested mountain foothills + pines tucked into mountain slopes behind foreground hills
-        fillPaint.color = if (isDark) argb(0xFF194535) else argb(0xFF7EC88A)
+        // Nearer alpine mountain range with faceted light
+        fillPaint.shader = LinearGradient(
+            0f, 762f, 0f, 1100f,
+            if (isDark) argb(0xFF1F3B42) else argb(0xFF7BA8A5),
+            if (isDark) argb(0xFF132828) else argb(0xFF588D82),
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawPath(Path().apply {
+            moveTo(0f, 842f); lineTo(84f, 786f); lineTo(184f, 824f); lineTo(274f, 762f)
+            lineTo(392f, 824f); lineTo(498f, 776f); lineTo(622f, 828f); lineTo(718f, 772f)
+            lineTo(800f, 818f); lineTo(800f, 1100f); lineTo(0f, 1100f); close()
+        }, fillPaint)
+        fillPaint.shader = null
+
+        fillPaint.color = if (isDark) argb(0xFF2B4E52) else argb(0xFFBDDAD4)
+        fillPaint.alpha = if (isDark) 112 else 158
+        canvas.drawPath(Path().apply { moveTo(84f, 786f); lineTo(184f, 824f); lineTo(148f, 864f); lineTo(118f, 864f); close() }, fillPaint)
+        canvas.drawPath(Path().apply { moveTo(274f, 762f); lineTo(392f, 824f); lineTo(348f, 874f); lineTo(304f, 874f); close() }, fillPaint)
+        canvas.drawPath(Path().apply { moveTo(498f, 776f); lineTo(622f, 828f); lineTo(576f, 874f); lineTo(528f, 874f); close() }, fillPaint)
+        canvas.drawPath(Path().apply { moveTo(718f, 772f); lineTo(800f, 818f); lineTo(800f, 864f); lineTo(736f, 864f); close() }, fillPaint)
+        fillPaint.alpha = 255
+
+        // Forested foothills + pines seated deeply into mountain slopes
+        fillPaint.color = if (isDark) argb(0xFF163D30) else argb(0xFF7BC486)
         canvas.drawPath(Path().apply {
             moveTo(0f, 870f); quadTo(140f, 812f, 290f, 858f); quadTo(455f, 898f, 615f, 838f)
             quadTo(715f, 804f, 800f, 842f); lineTo(800f, 1100f); lineTo(0f, 1100f); close()
         }, fillPaint)
 
-        val trunk = if (isDark) argb(0xFF3B2820) else argb(0xFF6D4C41)
-        val treeShadow = if (isDark) argb(0x85040C09) else argb(0x57164A28)
-        drawPineTree(canvas, 108f, 848f, 0.78f, if (isDark) argb(0xFF103125) else argb(0xFF2C7F4D), trunk, if (isDark) argb(0xFF265944) else argb(0xFF4BA36E), fillPaint)
-        drawPineTree(canvas, 156f, 840f, 0.94f, if (isDark) argb(0xFF0D291F) else argb(0xFF226E42), trunk, if (isDark) argb(0xFF265944) else argb(0xFF4BA36E), fillPaint)
-        drawPineTree(canvas, 208f, 858f, 0.68f, if (isDark) argb(0xFF12382A) else argb(0xFF328B56), trunk, null, fillPaint)
-        drawPineTree(canvas, 620f, 854f, 0.72f, if (isDark) argb(0xFF12382A) else argb(0xFF328B56), trunk, null, fillPaint)
-        drawPineTree(canvas, 672f, 838f, 0.92f, if (isDark) argb(0xFF0D291F) else argb(0xFF226E42), trunk, if (isDark) argb(0xFF265944) else argb(0xFF4BA36E), fillPaint)
-        drawPineTree(canvas, 726f, 830f, 0.80f, if (isDark) argb(0xFF103125) else argb(0xFF2C7F4D), trunk, null, fillPaint)
+        val trunk = if (isDark) argb(0xFF36241C) else argb(0xFF68473C)
+        val treeShadow = if (isDark) argb(0x8F040C09) else argb(0x57144222)
+        drawPineTree(canvas, 94f, 850f, 0.72f, if (isDark) argb(0xFF0D2A20) else argb(0xFF287A48), trunk, if (isDark) argb(0xFF245240) else argb(0xFF4BA36E), fillPaint)
+        drawPineTree(canvas, 142f, 842f, 0.92f, if (isDark) argb(0xFF0B241B) else argb(0xFF1F693E), trunk, if (isDark) argb(0xFF245240) else argb(0xFF4BA36E), fillPaint)
+        drawPineTree(canvas, 188f, 854f, 0.64f, if (isDark) argb(0xFF0F3226) else argb(0xFF2F8752), trunk, null, fillPaint)
+        drawPineTree(canvas, 232f, 862f, 0.56f, if (isDark) argb(0xFF123A2C) else argb(0xFF35915A), trunk, null, fillPaint)
+        drawPineTree(canvas, 612f, 856f, 0.66f, if (isDark) argb(0xFF0F3226) else argb(0xFF2F8752), trunk, null, fillPaint)
+        drawPineTree(canvas, 658f, 840f, 0.88f, if (isDark) argb(0xFF0B241B) else argb(0xFF1F693E), trunk, if (isDark) argb(0xFF245240) else argb(0xFF4BA36E), fillPaint)
+        drawPineTree(canvas, 706f, 832f, 0.78f, if (isDark) argb(0xFF0D2A20) else argb(0xFF287A48), trunk, null, fillPaint)
+        drawPineTree(canvas, 754f, 842f, 0.68f, if (isDark) argb(0xFF0F3226) else argb(0xFF2F8752), trunk, null, fillPaint)
 
-        // Rolling foreground meadow hills overlapping hillside tree bases
-        fillPaint.color = if (isDark) argb(0xFF133528) else argb(0xFF56B46B)
+        // Rolling foreground meadow hills + sunlit ridge highlight
+        fillPaint.color = if (isDark) argb(0xFF113025) else argb(0xFF53AF67)
         canvas.drawPath(Path().apply {
             moveTo(0f, 886f); quadTo(205f, 842f, 420f, 894f); quadTo(620f, 936f, 800f, 870f)
             lineTo(800f, 1100f); lineTo(0f, 1100f); close()
         }, fillPaint)
-        fillPaint.color = if (isDark) argb(0xFF0E291F) else argb(0xFF3B9654)
+        strokePaint.color = if (isDark) argb(0x94265E47) else argb(0x948AD986)
+        strokePaint.strokeWidth = 2.5f
+        canvas.drawPath(Path().apply { moveTo(0f, 886f); quadTo(205f, 842f, 420f, 894f) }, strokePaint)
+        fillPaint.color = if (isDark) argb(0xFF0D251C) else argb(0xFF389050)
         canvas.drawPath(Path().apply {
             moveTo(0f, 932f); quadTo(230f, 896f, 465f, 934f); quadTo(645f, 960f, 800f, 914f)
             lineTo(800f, 1100f); lineTo(0f, 1100f); close()
         }, fillPaint)
 
-        // Winding dirt road leading into bottom earthen dirt bank
-        fillPaint.color = if (isDark) argb(0x6B2B1F16) else argb(0x6B9B754B)
+        // Winding dirt trail disappearing over the rolling meadow hill before the mountains
+        fillPaint.color = if (isDark) argb(0x6B261B13) else argb(0x6B966F46)
         canvas.drawPath(Path().apply {
-            moveTo(396f, 916f); cubicTo(428f, 944f, 332f, 978f, 264f, 1020f)
-            lineTo(210f, 1100f); lineTo(535f, 1100f); cubicTo(512f, 1012f, 452f, 972f, 434f, 918f); close()
+            moveTo(398f, 889.0f)
+            quadTo(412f, 892.0f, 426f, 895.3f)
+            cubicTo(448f, 932f, 496f, 994f, 535f, 1100f)
+            lineTo(210f, 1100f); lineTo(264f, 1020f)
+            cubicTo(332f, 964f, 388f, 928f, 398f, 889.0f); close()
         }, fillPaint)
         fillPaint.shader = LinearGradient(
-            0f, 916f, 0f, 1100f,
-            if (isDark) argb(0xFF664B37) else argb(0xFFDDB989),
-            if (isDark) argb(0xFF463223) else argb(0xFFBD8A54),
+            0f, 889.0f, 0f, 1100f,
+            if (isDark) argb(0xFF5C4432) else argb(0xFFDFBE8E),
+            if (isDark) argb(0xFF3E2B1E) else argb(0xFFBA8852),
             Shader.TileMode.CLAMP
         )
         canvas.drawPath(Path().apply {
-            moveTo(404f, 916f); cubicTo(432f, 944f, 346f, 980f, 284f, 1022f)
-            lineTo(236f, 1100f); lineTo(512f, 1100f); cubicTo(490f, 1014f, 442f, 972f, 426f, 918f); close()
+            moveTo(401f, 889.6f)
+            quadTo(412f, 892.0f, 421f, 894.2f)
+            cubicTo(442f, 932f, 486f, 996f, 512f, 1100f)
+            lineTo(236f, 1100f); lineTo(282f, 1022f)
+            cubicTo(348f, 966f, 394f, 928f, 401f, 889.6f); close()
         }, fillPaint)
         fillPaint.shader = null
-        strokePaint.color = if (isDark) argb(0x6B7B5E47) else argb(0x6BEACCA0)
-        strokePaint.strokeWidth = 6f
+        strokePaint.color = if (isDark) argb(0x6670553E) else argb(0x66ECCFA5)
+        strokePaint.strokeWidth = 4.2f
         canvas.drawPath(Path().apply {
-            moveTo(414f, 920f); cubicTo(436f, 946f, 364f, 982f, 314f, 1022f); lineTo(288f, 1068f)
+            moveTo(409f, 892.0f)
+            cubicTo(406f, 928f, 364f, 966f, 314f, 1022f); lineTo(288f, 1068f)
         }, strokePaint)
 
-        // Foreground pines seated in the meadow ground with contact shadows
-        drawPineTree(canvas, 64f, 954f, 1.32f, if (isDark) argb(0xFF081B14) else argb(0xFF1A6138), trunk, if (isDark) argb(0xFF2A634A) else argb(0xFF4BA872), fillPaint, treeShadow)
-        drawPineTree(canvas, 128f, 970f, 1.04f, if (isDark) argb(0xFF0B241B) else argb(0xFF227444), trunk, if (isDark) argb(0xFF387B5C) else argb(0xFF68BF8B), fillPaint, treeShadow)
-        drawPineTree(canvas, 186f, 960f, 0.78f, if (isDark) argb(0xFF0F2E22) else argb(0xFF2B834F), trunk, null, fillPaint, treeShadow)
-        drawPineTree(canvas, 738f, 936f, 1.36f, if (isDark) argb(0xFF081B14) else argb(0xFF1A6138), trunk, if (isDark) argb(0xFF2A634A) else argb(0xFF4BA872), fillPaint, treeShadow)
-        drawPineTree(canvas, 668f, 954f, 1.06f, if (isDark) argb(0xFF0B241B) else argb(0xFF227444), trunk, if (isDark) argb(0xFF387B5C) else argb(0xFF68BF8B), fillPaint, treeShadow)
-        drawPineTree(canvas, 606f, 958f, 0.76f, if (isDark) argb(0xFF0F2E22) else argb(0xFF2B834F), trunk, null, fillPaint, treeShadow)
+        // Rustic split-rail wooden fence curving along trail
+        strokePaint.color = if (isDark) argb(0xFF5A4637) else argb(0xFF8C6239)
+        strokePaint.strokeWidth = 3.6f; canvas.drawLine(466f, 938f, 465f, 964f, strokePaint)
+        strokePaint.strokeWidth = 4.2f; canvas.drawLine(496f, 958f, 494f, 988f, strokePaint)
+        strokePaint.strokeWidth = 4.8f; canvas.drawLine(532f, 980f, 529f, 1014f, strokePaint)
+        strokePaint.strokeWidth = 2.6f
+        canvas.drawLine(465f, 944f, 531f, 988f, strokePaint)
+        canvas.drawLine(465f, 955f, 530f, 1001f, strokePaint)
+
+        // Foreground pines planted in ground with contact shadows & turf collars
+        drawPineTree(canvas, 58f, 956f, 1.36f, if (isDark) argb(0xFF071912) else argb(0xFF185C35), trunk, if (isDark) argb(0xFF245842) else argb(0xFF49A26D), fillPaint, treeShadow)
+        drawPineTree(canvas, 126f, 972f, 1.02f, if (isDark) argb(0xFF0A2219) else argb(0xFF207041), trunk, if (isDark) argb(0xFF327054) else argb(0xFF65BC87), fillPaint, treeShadow)
+        drawPineTree(canvas, 184f, 962f, 0.74f, if (isDark) argb(0xFF0E2C20) else argb(0xFF2A804D), trunk, null, fillPaint, treeShadow)
+        drawPineTree(canvas, 742f, 938f, 1.38f, if (isDark) argb(0xFF071912) else argb(0xFF185C35), trunk, if (isDark) argb(0xFF245842) else argb(0xFF49A26D), fillPaint, treeShadow)
+        drawPineTree(canvas, 672f, 954f, 1.08f, if (isDark) argb(0xFF0A2219) else argb(0xFF207041), trunk, if (isDark) argb(0xFF327054) else argb(0xFF65BC87), fillPaint, treeShadow)
+        drawPineTree(canvas, 610f, 960f, 0.74f, if (isDark) argb(0xFF0E2C20) else argb(0xFF2A804D), trunk, null, fillPaint, treeShadow)
 
         // Bottom earthen dirt bank + grass verge & pebbles
         fillPaint.shader = LinearGradient(
             0f, 992f, 0f, 1100f,
-            if (isDark) argb(0xFF543C2B) else argb(0xFFB9844E),
-            if (isDark) argb(0xFF38261B) else argb(0xFF8F6034),
+            if (isDark) argb(0xFF4E3727) else argb(0xFFB57F49),
+            if (isDark) argb(0xFF332218) else argb(0xFF8A5B31),
             Shader.TileMode.CLAMP
         )
         canvas.drawPath(Path().apply {
@@ -946,14 +1106,14 @@ object NoteThemeCanvasRenderer {
             lineTo(800f, 1100f); lineTo(0f, 1100f); close()
         }, fillPaint)
         fillPaint.shader = null
-        strokePaint.color = if (isDark) argb(0xB81B3E2A) else argb(0xB84BA05C)
+        strokePaint.color = if (isDark) argb(0xB81A3B28) else argb(0xB8489C59)
         strokePaint.strokeWidth = 4f
         canvas.drawPath(Path().apply {
             moveTo(0f, 1006f); quadTo(145f, 992f, 285f, 1010f); quadTo(480f, 1024f, 800f, 1000f)
         }, strokePaint)
 
-        fillPaint.color = if (isDark) argb(0xFF785A43) else argb(0xFF7B512B)
-        fillPaint.alpha = if (isDark) 140 else 115
+        fillPaint.color = if (isDark) argb(0xFF6D523D) else argb(0xFF784E29)
+        fillPaint.alpha = if (isDark) 143 else 112
         canvas.drawCircle(95f, 1028f, 3f, fillPaint)
         canvas.drawCircle(176f, 1040f, 2.4f, fillPaint)
         canvas.drawCircle(298f, 1032f, 2.8f, fillPaint)
@@ -965,7 +1125,7 @@ object NoteThemeCanvasRenderer {
         fillPaint.alpha = 255
 
         // Grass tufts along dirt verge
-        strokePaint.color = if (isDark) argb(0xD12F6A4A) else argb(0xD13C8E4F)
+        strokePaint.color = if (isDark) argb(0xD12A6043) else argb(0xD13A8B4C)
         strokePaint.strokeWidth = 2.6f
         canvas.drawPath(Path().apply { moveTo(44f, 1004f); quadTo(38f, 986f, 32f, 974f) }, strokePaint)
         canvas.drawPath(Path().apply { moveTo(48f, 1004f); quadTo(50f, 982f, 56f, 970f) }, strokePaint)
@@ -977,7 +1137,7 @@ object NoteThemeCanvasRenderer {
         canvas.drawPath(Path().apply { moveTo(758f, 1002f); quadTo(762f, 982f, 770f, 972f) }, strokePaint)
 
         // Roadside wildflowers
-        fillPaint.color = argb(0xFFFFF8DC)
+        fillPaint.color = if (isDark) argb(0xFFE2E8F0) else argb(0xFFFFF8DC)
         canvas.drawCircle(218f, 988f, 4.5f, fillPaint)
         canvas.drawCircle(520f, 994f, 4.2f, fillPaint)
         fillPaint.color = argb(0xFFF59E0B)
@@ -988,6 +1148,16 @@ object NoteThemeCanvasRenderer {
         canvas.drawCircle(576f, 1002f, 3.8f, fillPaint)
         fillPaint.color = argb(0xFFFFCCD5)
         canvas.drawCircle(628f, 990f, 3.5f, fillPaint)
+
+        // Dusk fireflies in Dark mode
+        if (isDark) {
+            fillPaint.color = argb(0xD1FDE68A)
+            canvas.drawCircle(154f, 924f, 2.2f, fillPaint)
+            canvas.drawCircle(210f, 942f, 1.8f, fillPaint)
+            canvas.drawCircle(590f, 926f, 2.1f, fillPaint)
+            canvas.drawCircle(642f, 912f, 1.6f, fillPaint)
+            canvas.drawCircle(484f, 974f, 1.9f, fillPaint)
+        }
         canvas.restore()
     }
 

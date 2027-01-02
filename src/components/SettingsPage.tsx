@@ -36,7 +36,11 @@ import {
   getAppBuildCode,
   setAppVersion,
   VERSION_CHANGE_EVENT,
-  GITHUB_REPO as DEFAULT_GITHUB_REPO
+  GITHUB_REPO as DEFAULT_GITHUB_REPO,
+  sanitizeGitHubRepoSlug,
+  buildGitHubReleasesApiUrl,
+  fetchGitHubReleasesApi,
+  isAllowedGitHubDownloadUrl,
 } from '../utils/appVersion';
 
 interface SettingsPageProps {
@@ -150,12 +154,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const handleScanForUpdates = async () => {
     if (isScanningUpdate || isPullingUpdate) return;
     triggerSettingsHaptic();
-    const storedRepo = (localStorage.getItem('aurora-github-repo-slug-v1') || DEFAULT_GITHUB_REPO)
-      .trim()
-      .replace(/^https?:\/\/github\.com\//i, '')
-      .replace(/^\/+|\/+$/g, '');
-
-    const activeRepo = storedRepo && storedRepo.includes('/') ? storedRepo : DEFAULT_GITHUB_REPO;
+    const activeRepo = sanitizeGitHubRepoSlug(
+      localStorage.getItem('aurora-github-repo-slug-v1') || DEFAULT_GITHUB_REPO
+    );
 
     setIsScanningUpdate(true);
     setUpdateStatus(null);
@@ -170,9 +171,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         assets?: Array<{ name?: string; browser_download_url?: string }>;
       } | null = null;
 
-      const listResp = await fetch(`https://api.github.com/repos/${activeRepo}/releases?per_page=10`, {
-        headers: { Accept: 'application/vnd.github+json' },
-      });
+      const listResp = await fetchGitHubReleasesApi(
+        buildGitHubReleasesApiUrl(activeRepo, 'list', 10)
+      );
 
       if (listResp.ok) {
         const listJson = await listResp.json();
@@ -182,7 +183,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             (r) =>
               Array.isArray(r.assets) &&
               r.assets.some((a: { name?: string; browser_download_url?: string }) =>
-                String(a?.name || '').toLowerCase().endsWith('.apk') && Boolean(a?.browser_download_url)
+                String(a?.name || '').toLowerCase().endsWith('.apk') &&
+                isAllowedGitHubDownloadUrl(String(a?.browser_download_url || ''))
               )
           );
           const pool = withApk.length > 0 ? withApk : nonDrafts;
@@ -198,9 +200,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       }
 
       if (!releaseData) {
-        const latestResp = await fetch(`https://api.github.com/repos/${activeRepo}/releases/latest`, {
-          headers: { Accept: 'application/vnd.github+json' },
-        });
+        const latestResp = await fetchGitHubReleasesApi(
+          buildGitHubReleasesApiUrl(activeRepo, 'latest')
+        );
         if (latestResp.ok) {
           releaseData = await latestResp.json();
         }
@@ -225,8 +227,15 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
       const assets = Array.isArray(releaseData.assets) ? releaseData.assets : [];
       const apkAsset = assets.find((a: { name?: string; browser_download_url?: string }) =>
-        String(a?.name || '').toLowerCase().endsWith('.apk')
+        String(a?.name || '').toLowerCase().endsWith('.apk') &&
+        isAllowedGitHubDownloadUrl(String(a?.browser_download_url || ''))
       );
+      const rawFallbackHtml = String(releaseData.html_url || '');
+      const safeDownloadUrl =
+        (apkAsset?.browser_download_url && isAllowedGitHubDownloadUrl(apkAsset.browser_download_url)
+          ? apkAsset.browser_download_url
+          : '') ||
+        (isAllowedGitHubDownloadUrl(rawFallbackHtml) ? rawFallbackHtml : '');
 
       setIsScanningUpdate(false);
 
@@ -241,11 +250,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         setUpdateStatus({
           type: 'uptodate',
           latestVersion: latestVer,
-          apkUrl: apkAsset?.browser_download_url || releaseData.html_url || '',
+          apkUrl: safeDownloadUrl,
           message: `Up to date (v${installedVersion}).`,
         });
       } else {
-        const downloadUrl = apkAsset?.browser_download_url || releaseData.html_url || '';
+        const downloadUrl = safeDownloadUrl;
         const nextBuildCode = remoteRunNum ? 100 + remoteRunNum : installedBuildCode + 1;
         setUpdateStatus({
           type: 'available',
@@ -387,7 +396,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 Follow System Colors
               </div>
               <div className="text-[11px] text-[#797487] dark:text-[#A39BAC] truncate">
-                Uses system colors for background &amp; buttons; keeps note colors
+                Uses system colors for background &amp; buttons
               </div>
             </div>
 

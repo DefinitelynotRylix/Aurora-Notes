@@ -107,6 +107,7 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
   );
 
   const trackRef = useRef<HTMLDivElement>(null);
+  const pillShellRef = useRef<HTMLDivElement>(null);
   const pillRef = useRef<HTMLDivElement>(null);
   const borderGlowRef = useRef<HTMLDivElement>(null);
   const lineGlowRef = useRef<HTMLDivElement>(null);
@@ -114,6 +115,7 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
   const isPillHeldRef = useRef<boolean>(false);
   const [isPillPressed, setIsPillPressed] = useState(false);
   const [isHoldingPill, setIsHoldingPill] = useState(false);
+  const [isNavbarHovered, setIsNavbarHovered] = useState(false);
   const [dragTabPos, setDragTabPos] = useState(targetIndex);
   const [swipeHighlightIndex, setSwipeHighlightIndex] = useState<number | null>(null);
   const externalSwipePosRef = useRef<number | null>(null);
@@ -726,12 +728,30 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
               </div>
             )}
 
+            {/* Subtle faded scroll-distortion underlay strictly beneath the frosted glass capsule */}
+            {!isPerformanceMode && (
+              <div
+                aria-hidden="true"
+                data-testid="navbar-scroll-distortion"
+                data-flow-active={isNavbarHovered || isPillPressed || isHoldingPill ? 'true' : undefined}
+                className="aurora-navbar-scroll-distortion pointer-events-none absolute inset-[1.5px] z-[9] rounded-full"
+              />
+            )}
+
             <div
+              ref={pillShellRef}
               data-testid="navbar-pill-shell"
+              onPointerEnter={() => {
+                if (isPerformanceMode) return;
+                setIsNavbarHovered(true);
+              }}
+              onPointerLeave={() => {
+                setIsNavbarHovered(false);
+              }}
               className={`absolute inset-[1.5px] z-10 rounded-full flex items-center justify-between overflow-hidden ${
                 isPerformanceMode
                   ? 'bg-white dark:bg-[#1D152E] border border-[#DFD3F3] dark:border-[#3A2D50] shadow-[0_2px_6px_rgba(30,26,36,0.08)] dark:shadow-[0_2px_8px_rgba(0,0,0,0.32)]'
-                  : 'bg-gradient-to-b from-white/32 via-white/16 to-white/24 dark:from-[#1E1530]/38 dark:via-[#120D1D]/20 dark:to-[#1A1229]/30 backdrop-blur-[8px] backdrop-saturate-150 shadow-[inset_0_1px_1.5px_rgba(255,255,255,0.72),inset_0_-1px_1.5px_rgba(89,37,220,0.08),0_4px_16px_-6px_rgba(30,26,36,0.12)] dark:shadow-[inset_0_1px_1.5px_rgba(255,255,255,0.16),inset_0_-1px_1.5px_rgba(0,0,0,0.28),0_6px_18px_-6px_rgba(0,0,0,0.45)]'
+                  : 'bg-gradient-to-b from-white/24 via-white/12 to-white/18 dark:from-[#1E1530]/30 dark:via-[#120D1D]/16 dark:to-[#1A1229]/22 backdrop-blur-[8px] backdrop-saturate-150 shadow-[inset_0_1px_1.5px_rgba(255,255,255,0.68),inset_0_-1px_1.5px_rgba(89,37,220,0.08),0_4px_16px_-6px_rgba(30,26,36,0.12)] dark:shadow-[inset_0_1px_1.5px_rgba(255,255,255,0.16),inset_0_-1px_1.5px_rgba(0,0,0,0.28),0_6px_18px_-6px_rgba(0,0,0,0.45)]'
               } ${
                 compactLandscape ? 'p-0.5' : 'p-1'
               }`}
@@ -853,7 +873,7 @@ export const LiquidNavbar: React.FC<LiquidNavbarProps> = ({
             className={`w-full rounded-full flex items-center justify-between gap-1 overflow-hidden transition-[max-width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
               isPerformanceMode
                 ? 'border border-[#DFD3F3] dark:border-[#3A2D50] bg-white dark:bg-[#1D152E] shadow-[0_2px_6px_rgba(30,26,36,0.08)] dark:shadow-[0_2px_8px_rgba(0,0,0,0.32)]'
-                : 'border border-[#5925DC]/45 dark:border-[#9D5AF5]/45 bg-gradient-to-b from-white/36 via-white/22 to-white/30 dark:from-[#1E1530]/42 dark:via-[#120D1D]/26 dark:to-[#1A1229]/34 backdrop-blur-[8px] backdrop-saturate-150 shadow-[inset_0_1px_1.5px_rgba(255,255,255,0.72),0_10px_24px_-6px_rgba(89,37,220,0.18)] dark:shadow-[inset_0_1px_1.5px_rgba(255,255,255,0.16),0_12px_26px_-6px_rgba(0,0,0,0.58)]'
+                : 'border border-[#5925DC]/45 dark:border-[#9D5AF5]/45 bg-gradient-to-b from-white/28 via-white/16 to-white/22 dark:from-[#1E1530]/34 dark:via-[#120D1D]/20 dark:to-[#1A1229]/26 backdrop-blur-[8px] backdrop-saturate-150 shadow-[inset_0_1px_1.5px_rgba(255,255,255,0.68),0_10px_24px_-6px_rgba(89,37,220,0.18)] dark:shadow-[inset_0_1px_1.5px_rgba(255,255,255,0.16),0_12px_26px_-6px_rgba(0,0,0,0.58)]'
             } ${
               compactLandscape ? 'h-[44px] p-1' : 'p-1.5'
             } ${showEditButton ? (showHideButton ? 'max-w-[430px]' : 'max-w-[396px]') : showHideButton ? 'max-w-[360px]' : 'max-w-[316px]'}`}

@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import {
-  Type,
   Brush,
-  LayoutTemplate,
+  Palette,
+  Shield,
   Sparkles,
   Check,
   X,
@@ -34,31 +34,31 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({
   const highlights = [
     {
       icon: <Sparkles className="w-5 h-5 text-[#5925DC] dark:text-[#C296FD]" />,
-      title: 'Scenic Note Themes & Export Previews',
-      badge: 'THEMES',
+      title: 'Frosted Glass Flow & Undo Droplet',
+      badge: 'GLASS UI',
       description:
-        'Choose from Plain or 5 illustrated themes—Sunburst (beach lagoon, sunshades & lifeguard tower), Ocean (clouds & layered waves), Blossom (cherry blossom branches & petals), Meadow (alpine mountains, grounded pines, winding dirt trail & earthen bank), and Aurora (stars & northern lights)—shown across the editor, preview cards (clean of raw HTML), and PNG exports, with themes and flat colors mutually exclusive.',
-    },
-    {
-      icon: <LayoutTemplate className="w-5 h-5 text-[#5925DC] dark:text-[#C296FD]" />,
-      title: '6 Ready-to-Use Note Templates',
-      badge: 'TEMPLATES',
-      description:
-        'Start notes faster from More Options with Daily Journal, Meeting Notes, To-Do List, Study Notes, Weekly Plan, and Project Brief—supporting replace or append modes and dated titles.',
+        'More translucent frosted glass controls with subtle distortion as notes scroll beneath the navigation bar, a matching frosted Undo droplet pill, and a crisp 2D press animation on the Create Note button.',
     },
     {
       icon: <Brush className="w-5 h-5 text-[#5925DC] dark:text-[#C296FD]" />,
-      title: 'Droplet Undo Pill & Paper Style Picker',
-      badge: 'UI',
+      title: 'Redesigned Ocean & Meadow Themes',
+      badge: 'THEMES',
       description:
-        'Moving notes now triggers a compact Undo droplet that swims up from behind the navigation bar, expands, and drops neatly back down. Handwriting Paper Style stays opaque when tapped and opens a redesigned Blank, Ruled, and Grid swatch card.',
+        'Ocean and Meadow note themes feature fresh artwork—clouds and layered ocean waves for Ocean, and alpine mountains, grounded pines, and a winding dirt trail that stops naturally before the mountain for Meadow.',
     },
     {
-      icon: <Type className="w-5 h-5 text-[#5925DC] dark:text-[#C296FD]" />,
-      title: 'Live Strikethrough & Reliable Numbered Lists',
+      icon: <Palette className="w-5 h-5 text-[#5925DC] dark:text-[#C296FD]" />,
+      title: 'Live Note Color Picker & Settings Polish',
       badge: 'EDITOR',
       description:
-        'Strikethrough formatting now renders immediately while typing instead of appearing as underline until focus changes, and numbered lists stay intact during rapid line breaks or center and right text alignment.',
+        'Picking a note color now keeps the color selector open just like Themes so you can try every shade without reopening the menu, paired with a cleaner Follow System Colors description.',
+    },
+    {
+      icon: <Shield className="w-5 h-5 text-[#5925DC] dark:text-[#C296FD]" />,
+      title: 'GitHub-Only Update Network Lock',
+      badge: 'PRIVACY',
+      description:
+        'All app internet access is strictly limited to GitHub release servers for checking and downloading app updates, while clicked links in notes open cleanly in your default browser.',
     },
   ];
 

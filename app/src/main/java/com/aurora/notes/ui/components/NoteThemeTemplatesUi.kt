@@ -568,163 +568,282 @@ fun NoteThemeBackdropCanvas(
                 )
             }
             NoteTheme.OCEAN -> {
-                // Soft luminous sun / moon radial glow
-                val orbX = w * 0.806f
-                val orbY = h * 0.098f
-                drawCircle(
+                // Upper sea haze (or left crescent moon + stars in Dark mode — NO top-right sun)
+                drawRect(
                     brush = Brush.radialGradient(
-                        0.0f to if (isDarkTheme) Color(0xD9E0F2FE) else Color(0xEBFFFFFF),
-                        0.45f to if (isDarkTheme) Color(0x527DD3FC) else Color(0x52E0F7FF),
+                        0.0f to if (isDarkTheme) Color(0x3893C5FD) else Color(0x70FFFFFF),
+                        0.55f to if (isDarkTheme) Color(0x1438BDF8) else Color(0x29E0F7FF),
                         1.0f to Color.Transparent,
-                        center = Offset(orbX, orbY),
-                        radius = w * 0.18f
+                        center = Offset.Zero,
+                        radius = w * 0.575f
                     ),
-                    radius = w * 0.18f,
-                    center = Offset(orbX, orbY)
-                )
-                drawCircle(
-                    color = if (isDarkTheme) Color(0xE6EBF8FF) else Color(0xEBFFFDF2),
-                    radius = w * (if (isDarkTheme) 0.045f else 0.050f),
-                    center = Offset(orbX, orbY)
+                    topLeft = Offset.Zero,
+                    size = Size(w * 0.575f, h * 0.291f)
                 )
 
-                // Painterly flat-bottomed cumulus clouds
+                if (isDarkTheme) {
+                    val moonX = w * 0.165f
+                    val moonY = h * 0.098f
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            0.0f to Color(0x3893C5FD),
+                            0.55f to Color(0x1438BDF8),
+                            1.0f to Color.Transparent,
+                            center = Offset(moonX, moonY),
+                            radius = w * 0.120f
+                        ),
+                        radius = w * 0.120f,
+                        center = Offset(moonX, moonY)
+                    )
+                    drawCircle(Color(0xEBE0F2FE), radius = 28f * s, center = Offset(moonX, moonY))
+                    drawCircle(Color(0xFF07192C), radius = 24f * s, center = Offset(w * 0.180f, h * 0.090f))
+                    listOf(
+                        Triple(0.400f, 0.058f, 1.8f to 0.72f),
+                        Triple(0.556f, 0.087f, 1.5f to 0.62f),
+                        Triple(0.702f, 0.047f, 2.1f to 0.82f),
+                        Triple(0.848f, 0.107f, 1.6f to 0.68f),
+                        Triple(0.910f, 0.062f, 1.4f to 0.58f),
+                        Triple(0.302f, 0.135f, 1.3f to 0.52f)
+                    ).forEach { (sx, sy, ra) ->
+                        drawCircle(Color(0xFFE0F2FE).copy(alpha = ra.second), radius = ra.first * s, center = Offset(w * sx, h * sy))
+                    }
+                } else {
+                    drawPath(
+                        Path().apply {
+                            moveTo(-20f * s, h * 0.102f)
+                            quadraticBezierTo(w * 0.200f, h * 0.080f, w * 0.412f, h * 0.105f)
+                            quadraticBezierTo(w * 0.538f, h * 0.120f, w * 0.650f, h * 0.098f)
+                            quadraticBezierTo(w * 0.512f, h * 0.109f, w * 0.394f, h * 0.095f)
+                            quadraticBezierTo(w * 0.181f, h * 0.069f, -20f * s, h * 0.087f)
+                            close()
+                        },
+                        Color.White.copy(alpha = 0.56f)
+                    )
+                    drawPath(
+                        Path().apply {
+                            moveTo(w * 0.450f, h * 0.065f)
+                            quadraticBezierTo(w * 0.650f, h * 0.045f, w * 0.869f, h * 0.075f)
+                            quadraticBezierTo(w * 0.944f, h * 0.084f, w * 1.025f, h * 0.069f)
+                            quadraticBezierTo(w * 0.928f, h * 0.071f, w * 0.850f, h * 0.062f)
+                            quadraticBezierTo(w * 0.638f, h * 0.035f, w * 0.450f, h * 0.065f)
+                            close()
+                        },
+                        Color.White.copy(alpha = 0.48f)
+                    )
+                }
+
+                // Soft coastal clouds
                 drawFluffyCloud(
-                    cx = w * 0.215f,
-                    cy = h * 0.098f,
-                    scaleFactor = s * 1.48f,
-                    fill = if (isDarkTheme) Color(0x6B7FAEC7) else Color(0xE6FFFFFF),
-                    shadowFill = if (isDarkTheme) Color(0xFF193D57) else Color(0xFFB7E5F8)
+                    cx = w * 0.738f,
+                    cy = h * 0.133f,
+                    scaleFactor = s * 1.18f,
+                    fill = if (isDarkTheme) Color(0x4D58819C) else Color(0xD6FFFFFF),
+                    shadowFill = if (isDarkTheme) Color(0xFF142F45) else Color(0xFFBCE3F5)
                 )
                 drawFluffyCloud(
-                    cx = w * 0.590f,
-                    cy = h * 0.138f,
-                    scaleFactor = s * 1.05f,
-                    fill = if (isDarkTheme) Color(0x5772A0BA) else Color(0xCCFFFFFF),
-                    shadowFill = if (isDarkTheme) Color(0xFF163850) else Color(0xFFC6ECFA)
-                )
-                drawFluffyCloud(
-                    cx = w * 0.365f,
-                    cy = h * 0.187f,
-                    scaleFactor = s * 0.72f,
-                    fill = if (isDarkTheme) Color(0x406994AD) else Color(0xA8FFFFFF),
-                    shadowFill = if (isDarkTheme) Color(0xFF143349) else Color(0xFFD5F2FC)
+                    cx = w * 0.302f,
+                    cy = h * 0.165f,
+                    scaleFactor = s * 0.78f,
+                    fill = if (isDarkTheme) Color(0x3D4F7792) else Color(0xB3FFFFFF),
+                    shadowFill = if (isDarkTheme) Color(0xFF112A3E) else Color(0xFFCAEBF9)
                 )
 
                 // Soaring seagulls
-                val birdColor = if (isDarkTheme) Color(0x73BAE6FD) else Color(0x700E6BA8)
+                val birdColor = if (isDarkTheme) Color(0x61BAE6FD) else Color(0x6B2C6F99)
                 listOf(
-                    Triple(0.440f, 0.087f, 0.030f),
-                    Triple(0.502f, 0.116f, 0.022f),
-                    Triple(0.728f, 0.180f, 0.018f)
+                    Triple(0.435f, 0.107f, 0.025f),
+                    Triple(0.492f, 0.133f, 0.0175f),
+                    Triple(0.552f, 0.116f, 0.0125f)
                 ).forEach { (bx, by, bw) ->
                     val bp = Path().apply {
                         moveTo(w * bx, h * by)
-                        quadraticBezierTo(w * (bx + bw * 0.5f), h * (by - 0.010f), w * (bx + bw), h * by)
-                        quadraticBezierTo(w * (bx + bw * 1.5f), h * (by - 0.010f), w * (bx + bw * 2f), h * by)
+                        quadraticBezierTo(w * (bx + bw * 0.5f), h * (by - 0.008f), w * (bx + bw), h * by)
+                        quadraticBezierTo(w * (bx + bw * 1.5f), h * (by - 0.008f), w * (bx + bw * 2f), h * by)
                     }
-                    drawPath(bp, birdColor, style = Stroke(width = 2.2f * s, cap = StrokeCap.Round))
+                    drawPath(bp, birdColor, style = Stroke(width = 2.1f * s, cap = StrokeCap.Round))
                 }
 
-                // Distant misty headland
-                val headland = Path().apply {
-                    moveTo(0f, h * 0.782f)
-                    quadraticBezierTo(w * 0.175f, h * 0.751f, w * 0.338f, h * 0.771f)
-                    quadraticBezierTo(w * 0.438f, h * 0.784f, w * 0.525f, h * 0.785f)
-                    lineTo(0f, h * 0.785f)
-                    close()
-                }
-                drawPath(headland, color = if (isDarkTheme) Color(0x85143850) else Color(0x8596D5EA))
+                // Left coastal headland (two depth planes)
+                drawPath(
+                    Path().apply {
+                        moveTo(0f, h * 0.784f); lineTo(0f, h * 0.733f)
+                        quadraticBezierTo(w * 0.078f, h * 0.718f, w * 0.160f, h * 0.731f)
+                        quadraticBezierTo(w * 0.242f, h * 0.744f, w * 0.302f, h * 0.771f)
+                        quadraticBezierTo(w * 0.335f, h * 0.782f, w * 0.378f, h * 0.785f)
+                        lineTo(0f, h * 0.785f); close()
+                    },
+                    color = if (isDarkTheme) Color(0xB8112B40) else Color(0xB878B2C9)
+                )
+                drawPath(
+                    Path().apply {
+                        moveTo(0f, h * 0.787f); lineTo(0f, h * 0.747f)
+                        quadraticBezierTo(w * 0.092f, h * 0.736f, w * 0.185f, h * 0.753f)
+                        quadraticBezierTo(w * 0.245f, h * 0.765f, w * 0.290f, h * 0.787f); close()
+                    },
+                    color = if (isDarkTheme) Color(0xD10B2032) else Color(0xD1538FA8)
+                )
 
-                // 4 asymmetrical cubic-Bezier ocean swells with individual vertical gradients
+                // Striped coastal lighthouse with Dark-mode beam
+                translate(left = w * 0.165f, top = h * 0.693f) {
+                    scale(scale = s, pivot = Offset.Zero) {
+                        if (isDarkTheme) {
+                            drawPath(
+                                Path().apply { moveTo(10f, 6f); lineTo(280f, -34f); lineTo(280f, 46f); close() },
+                                brush = Brush.horizontalGradient(
+                                    colors = listOf(Color(0x6BFEF3C7), Color.Transparent),
+                                    startX = 10f,
+                                    endX = 280f
+                                )
+                            )
+                        }
+                        drawPath(
+                            Path().apply { moveTo(3f, 56f); lineTo(7f, 12f); lineTo(13f, 12f); lineTo(17f, 56f); close() },
+                            color = if (isDarkTheme) Color(0xFFCBD5E1) else Color(0xFFFFFDF8)
+                        )
+                        drawPath(
+                            Path().apply { moveTo(4.6f, 40f); lineTo(15.4f, 40f); lineTo(14.4f, 28f); lineTo(5.6f, 28f); close() },
+                            color = Color(0xFFDC4C46)
+                        )
+                        drawPath(
+                            Path().apply { moveTo(5.9f, 22f); lineTo(14.1f, 22f); lineTo(13.4f, 14f); lineTo(6.6f, 14f); close() },
+                            color = Color(0xFFDC4C46)
+                        )
+                        drawRoundRect(
+                            color = if (isDarkTheme) Color(0xFF475569) else Color(0xFF334155),
+                            topLeft = Offset(4f, 10f),
+                            size = Size(12f, 3.5f),
+                            cornerRadius = CornerRadius(1f, 1f)
+                        )
+                        drawRect(
+                            color = if (isDarkTheme) Color(0xFFFDE68A) else Color(0xFFFFE89E),
+                            topLeft = Offset(6.5f, 4f),
+                            size = Size(7f, 6.5f)
+                        )
+                        drawPath(
+                            Path().apply { moveTo(5f, 4f); lineTo(10f, -2f); lineTo(15f, 4f); close() },
+                            color = Color(0xFFDC4C46)
+                        )
+                        if (isDarkTheme) {
+                            drawCircle(Color(0x57FDE68A), radius = 10f, center = Offset(10f, 7f))
+                        }
+                    }
+                }
+
+                // Tiny distant sailboat
+                translate(left = w * 0.668f, top = h * 0.756f) {
+                    scale(scale = s, pivot = Offset.Zero) {
+                        drawLine(
+                            color = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF475569),
+                            start = Offset(0f, 0f),
+                            end = Offset(0f, -40f),
+                            strokeWidth = 1.8f
+                        )
+                        drawPath(
+                            Path().apply { moveTo(1.5f, -38f); lineTo(22f, -6f); lineTo(1.5f, -6f); close() },
+                            color = (if (isDarkTheme) Color(0xFFCBD5E1) else Color(0xFFFFF9F0)).copy(alpha = 0.95f)
+                        )
+                        drawPath(
+                            Path().apply { moveTo(-1.5f, -32f); lineTo(-16f, -6f); lineTo(-1.5f, -6f); close() },
+                            color = (if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFFDF7A5F)).copy(alpha = 0.92f)
+                        )
+                        drawPath(
+                            Path().apply { moveTo(-20f, -3f); lineTo(25f, -3f); lineTo(18f, 5f); lineTo(-13f, 5f); close() },
+                            color = if (isDarkTheme) Color(0xFF1E3A52) else Color(0xFF335C75)
+                        )
+                    }
+                }
+
+                // 4 asymmetrical cubic-Bezier ocean swells with crisp broken whitecap arcs
                 val w1 = Path().apply {
-                    moveTo(0f, h * 0.784f)
-                    cubicTo(w * 0.138f, h * 0.765f, w * 0.288f, h * 0.793f, w * 0.462f, h * 0.776f)
-                    cubicTo(w * 0.638f, h * 0.760f, w * 0.819f, h * 0.787f, w, h * 0.771f)
+                    moveTo(0f, h * 0.785f)
+                    cubicTo(w * 0.148f, h * 0.767f, w * 0.294f, h * 0.795f, w * 0.472f, h * 0.778f)
+                    cubicTo(w * 0.648f, h * 0.762f, w * 0.828f, h * 0.789f, w, h * 0.773f)
                     lineTo(w, h); lineTo(0f, h); close()
                 }
                 drawPath(
                     w1,
                     brush = Brush.verticalGradient(
-                        colors = if (isDarkTheme) listOf(Color(0xFF1F5F82), Color(0xFF12415E)) else listOf(Color(0xFF7FD3EE), Color(0xFF4AB1DC)),
-                        startY = h * 0.760f,
+                        colors = if (isDarkTheme) listOf(Color(0xFF1A5373), Color(0xFF0F3853)) else listOf(Color(0xFF73C9E8), Color(0xFF40A6D4)),
+                        startY = h * 0.762f,
                         endY = h
                     )
                 )
-
-                // Sunlit / moonlit water glints
-                val glintCol = if (isDarkTheme) Color(0xFFBAE6FD) else Color.White
-                val glintAlpha = if (isDarkTheme) 0.42f else 0.66f
-                drawRoundRect(glintCol.copy(alpha = glintAlpha), Offset(w * 0.755f, h * 0.791f), Size(w * 0.105f, 3f * s), CornerRadius(1.5f * s, 1.5f * s))
-                drawRoundRect(glintCol.copy(alpha = glintAlpha * 0.78f), Offset(w * 0.782f, h * 0.801f), Size(w * 0.068f, 2.6f * s), CornerRadius(1.3f * s, 1.3f * s))
-                drawRoundRect(glintCol.copy(alpha = glintAlpha * 0.60f), Offset(w * 0.740f, h * 0.811f), Size(w * 0.128f, 3f * s), CornerRadius(1.5f * s, 1.5f * s))
+                if (isDarkTheme) {
+                    drawRoundRect(Color(0x57BAE6FD), Offset(w * 0.115f, h * 0.791f), Size(w * 0.095f, 2.8f * s), CornerRadius(1.4f * s, 1.4f * s))
+                    drawRoundRect(Color(0x3EBAE6FD), Offset(w * 0.135f, h * 0.801f), Size(w * 0.065f, 2.4f * s), CornerRadius(1.2f * s, 1.2f * s))
+                    drawRoundRect(Color(0x2FBAE6FD), Offset(w * 0.105f, h * 0.811f), Size(w * 0.112f, 2.8f * s), CornerRadius(1.4f * s, 1.4f * s))
+                } else {
+                    val ripStroke = Stroke(width = 2.4f * s, cap = StrokeCap.Round)
+                    drawPath(Path().apply { moveTo(w * 0.638f, h * 0.778f); quadraticBezierTo(w * 0.670f, h * 0.773f, w * 0.702f, h * 0.778f) }, Color.White.copy(alpha = 0.55f), style = ripStroke)
+                    drawPath(Path().apply { moveTo(w * 0.315f, h * 0.787f); quadraticBezierTo(w * 0.372f, h * 0.778f, w * 0.432f, h * 0.789f) }, Color.White.copy(alpha = 0.55f), style = ripStroke)
+                }
 
                 val w2 = Path().apply {
-                    moveTo(0f, h * 0.824f)
-                    cubicTo(w * 0.175f, h * 0.795f, w * 0.312f, h * 0.840f, w * 0.519f, h * 0.815f)
-                    cubicTo(w * 0.712f, h * 0.791f, w * 0.844f, h * 0.835f, w, h * 0.813f)
+                    moveTo(0f, h * 0.825f)
+                    cubicTo(w * 0.178f, h * 0.798f, w * 0.331f, h * 0.842f, w * 0.532f, h * 0.816f)
+                    cubicTo(w * 0.722f, h * 0.793f, w * 0.850f, h * 0.836f, w, h * 0.815f)
                     lineTo(w, h); lineTo(0f, h); close()
                 }
                 drawPath(
                     w2,
                     brush = Brush.verticalGradient(
-                        colors = if (isDarkTheme) listOf(Color(0xFF164C6D), Color(0xFF0E354F)) else listOf(Color(0xFF4BB3DC), Color(0xFF258AC4)),
-                        startY = h * 0.791f,
+                        colors = if (isDarkTheme) listOf(Color(0xFF134260), Color(0xFF0B2D45)) else listOf(Color(0xFF3DA4D2), Color(0xFF1E7CB8)),
+                        startY = h * 0.793f,
                         endY = h
                     )
                 )
                 drawPath(
-                    Path().apply { moveTo(w * 0.085f, h * 0.815f); quadraticBezierTo(w * 0.160f, h * 0.800f, w * 0.248f, h * 0.816f) },
-                    Color.White.copy(alpha = if (isDarkTheme) 0.34f else 0.68f),
-                    style = Stroke(width = 4f * s, cap = StrokeCap.Round)
+                    Path().apply { moveTo(w * 0.080f, h * 0.816f); quadraticBezierTo(w * 0.158f, h * 0.802f, w * 0.245f, h * 0.818f) },
+                    Color.White.copy(alpha = if (isDarkTheme) 0.30f else 0.68f),
+                    style = Stroke(width = 3.6f * s, cap = StrokeCap.Round)
                 )
                 drawPath(
-                    Path().apply { moveTo(w * 0.595f, h * 0.813f); quadraticBezierTo(w * 0.681f, h * 0.798f, w * 0.780f, h * 0.811f) },
-                    Color.White.copy(alpha = if (isDarkTheme) 0.30f else 0.62f),
-                    style = Stroke(width = 3.8f * s, cap = StrokeCap.Round)
+                    Path().apply { moveTo(w * 0.590f, h * 0.813f); quadraticBezierTo(w * 0.680f, h * 0.798f, w * 0.785f, h * 0.813f) },
+                    Color.White.copy(alpha = if (isDarkTheme) 0.26f else 0.62f),
+                    style = Stroke(width = 3.4f * s, cap = StrokeCap.Round)
                 )
 
                 val w3 = Path().apply {
                     moveTo(0f, h * 0.869f)
-                    cubicTo(w * 0.206f, h * 0.840f, w * 0.388f, h * 0.887f, w * 0.612f, h * 0.860f)
-                    cubicTo(w * 0.800f, h * 0.836f, w * 0.906f, h * 0.876f, w, h * 0.862f)
+                    cubicTo(w * 0.210f, h * 0.840f, w * 0.395f, h * 0.889f, w * 0.622f, h * 0.862f)
+                    cubicTo(w * 0.808f, h * 0.838f, w * 0.910f, h * 0.878f, w, h * 0.862f)
                     lineTo(w, h); lineTo(0f, h); close()
                 }
                 drawPath(
                     w3,
                     brush = Brush.verticalGradient(
-                        colors = if (isDarkTheme) listOf(Color(0xFF0F3A56), Color(0xFF09273B)) else listOf(Color(0xFF2A90C9), Color(0xFF1469A6)),
-                        startY = h * 0.836f,
+                        colors = if (isDarkTheme) listOf(Color(0xFF0D3149), Color(0xFF072033)) else listOf(Color(0xFF2483BC), Color(0xFF115D96)),
+                        startY = h * 0.838f,
                         endY = h
                     )
                 )
                 drawPath(
-                    Path().apply { moveTo(w * 0.225f, h * 0.862f); quadraticBezierTo(w * 0.310f, h * 0.847f, w * 0.408f, h * 0.865f) },
-                    Color.White.copy(alpha = if (isDarkTheme) 0.28f else 0.58f),
-                    style = Stroke(width = 4.2f * s, cap = StrokeCap.Round)
+                    Path().apply { moveTo(w * 0.218f, h * 0.862f); quadraticBezierTo(w * 0.308f, h * 0.847f, w * 0.408f, h * 0.865f) },
+                    Color.White.copy(alpha = if (isDarkTheme) 0.26f else 0.58f),
+                    style = Stroke(width = 3.8f * s, cap = StrokeCap.Round)
                 )
                 drawPath(
-                    Path().apply { moveTo(w * 0.700f, h * 0.856f); quadraticBezierTo(w * 0.794f, h * 0.842f, w * 0.885f, h * 0.860f) },
-                    Color.White.copy(alpha = if (isDarkTheme) 0.24f else 0.52f),
-                    style = Stroke(width = 3.6f * s, cap = StrokeCap.Round)
+                    Path().apply { moveTo(w * 0.702f, h * 0.856f); quadraticBezierTo(w * 0.795f, h * 0.842f, w * 0.888f, h * 0.860f) },
+                    Color.White.copy(alpha = if (isDarkTheme) 0.22f else 0.52f),
+                    style = Stroke(width = 3.2f * s, cap = StrokeCap.Round)
                 )
 
                 val w4 = Path().apply {
                     moveTo(0f, h * 0.920f)
-                    cubicTo(w * 0.244f, h * 0.889f, w * 0.450f, h * 0.936f, w * 0.706f, h * 0.907f)
-                    cubicTo(w * 0.850f, h * 0.891f, w * 0.931f, h * 0.918f, w, h * 0.911f)
+                    cubicTo(w * 0.248f, h * 0.889f, w * 0.455f, h * 0.936f, w * 0.710f, h * 0.907f)
+                    cubicTo(w * 0.855f, h * 0.891f, w * 0.932f, h * 0.918f, w, h * 0.911f)
                     lineTo(w, h); lineTo(0f, h); close()
                 }
                 drawPath(
                     w4,
                     brush = Brush.verticalGradient(
-                        colors = if (isDarkTheme) listOf(Color(0xFF0A2C43), Color(0xFF051A29)) else listOf(Color(0xFF1870AE), Color(0xFF0B4B80)),
+                        colors = if (isDarkTheme) listOf(Color(0xFF08253A), Color(0xFF041422)) else listOf(Color(0xFF14629B), Color(0xFF093D6B)),
                         startY = h * 0.889f,
                         endY = h
                     )
                 )
-                val crestStroke = Stroke(width = 3f * s, cap = StrokeCap.Round)
-                val crestAlpha = if (isDarkTheme) 0.22f else 0.44f
+                val crestStroke = Stroke(width = 2.8f * s, cap = StrokeCap.Round)
+                val crestAlpha = if (isDarkTheme) 0.20f else 0.44f
                 drawPath(Path().apply { moveTo(w * 0.090f, h * 0.924f); quadraticBezierTo(w * 0.162f, h * 0.911f, w * 0.240f, h * 0.925f) }, Color.White.copy(alpha = crestAlpha), style = crestStroke)
                 drawPath(Path().apply { moveTo(w * 0.515f, h * 0.929f); quadraticBezierTo(w * 0.600f, h * 0.915f, w * 0.690f, h * 0.927f) }, Color.White.copy(alpha = crestAlpha), style = crestStroke)
                 drawPath(Path().apply { moveTo(w * 0.806f, h * 0.949f); quadraticBezierTo(w * 0.878f, h * 0.938f, w * 0.950f, h * 0.951f) }, Color.White.copy(alpha = crestAlpha), style = crestStroke)
@@ -799,93 +918,138 @@ fun NoteThemeBackdropCanvas(
                 drawSakuraPetal(w * 0.819f, h * 0.632f, 0.65f * s, 24f, p2)
             }
             NoteTheme.MEADOW -> {
-                // Morning sun radial glow
-                val sunX = w * 0.819f
-                val sunY = h * 0.107f
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        0.0f to if (isDarkTheme) Color(0xD9FDE68A) else Color(0xF0FFFFFF),
-                        0.38f to if (isDarkTheme) Color(0x5CFBBF24) else Color(0x99FFF0A8),
-                        1.0f to Color.Transparent,
-                        center = Offset(sunX, sunY),
-                        radius = w * 0.178f
-                    ),
-                    radius = w * 0.178f,
-                    center = Offset(sunX, sunY)
-                )
-                drawCircle(
-                    color = if (isDarkTheme) Color(0xA6FDE68A) else Color(0xF0FFF7CE),
-                    radius = w * 0.052f,
-                    center = Offset(sunX, sunY)
-                )
-
-                // Soft clouds
-                drawFluffyCloud(
-                    cx = w * 0.220f,
-                    cy = h * 0.105f,
-                    scaleFactor = s * 1.28f,
-                    fill = if (isDarkTheme) Color(0x5C4F7A70) else Color(0xE6FFFFFF),
-                    shadowFill = if (isDarkTheme) Color(0xFF1B3832) else Color(0xFFC5ECF8)
-                )
-                drawFluffyCloud(
-                    cx = w * 0.578f,
-                    cy = h * 0.153f,
-                    scaleFactor = s * 0.86f,
-                    fill = if (isDarkTheme) Color(0x42486E65) else Color(0xBDFFFFFF),
-                    shadowFill = if (isDarkTheme) Color(0xFF1B3832) else Color(0xFFD4F2FB)
-                )
+                // Upper twilight stars or wispy cirrus clouds (NO top-right sun)
+                if (isDarkTheme) {
+                    listOf(
+                        Triple(0.120f, 0.065f, 1.7f to 0.72f),
+                        Triple(0.265f, 0.107f, 1.4f to 0.58f),
+                        Triple(0.485f, 0.053f, 1.9f to 0.78f),
+                        Triple(0.682f, 0.089f, 1.4f to 0.62f),
+                        Triple(0.835f, 0.058f, 1.6f to 0.66f),
+                        Triple(0.928f, 0.122f, 1.3f to 0.52f)
+                    ).forEach { (sx, sy, ra) ->
+                        drawCircle(Color(0xFFE2E8F0).copy(alpha = ra.second), radius = ra.first * s, center = Offset(w * sx, h * sy))
+                    }
+                } else {
+                    drawPath(
+                        Path().apply {
+                            moveTo(-24f * s, h * 0.116f)
+                            quadraticBezierTo(w * 0.206f, h * 0.089f, w * 0.450f, h * 0.113f)
+                            quadraticBezierTo(w * 0.569f, h * 0.125f, w * 0.681f, h * 0.102f)
+                            quadraticBezierTo(w * 0.550f, h * 0.115f, w * 0.435f, h * 0.100f)
+                            quadraticBezierTo(w * 0.198f, h * 0.076f, -24f * s, h * 0.104f)
+                            close()
+                        },
+                        Color.White.copy(alpha = 0.58f)
+                    )
+                    drawFluffyCloud(w * 0.760f, h * 0.115f, s * 0.94f, Color.White.copy(alpha = 0.80f), Color(0xFFCCE9F4))
+                    drawFluffyCloud(w * 0.232f, h * 0.158f, s * 0.72f, Color.White.copy(alpha = 0.66f), Color(0xFFD8F1F8))
+                }
 
                 // Distant meadow birds
-                val birdColor = if (isDarkTheme) Color(0x6199F6E4) else Color(0x6B3C7A6E)
+                val birdColor = if (isDarkTheme) Color(0x4D94A3B8) else Color(0x7040756D)
                 val birdStroke = Stroke(width = 2f * s, cap = StrokeCap.Round)
                 drawPath(Path().apply {
-                    moveTo(w * 0.672f, h * 0.111f)
-                    quadraticBezierTo(w * 0.684f, h * 0.103f, w * 0.695f, h * 0.111f)
-                    quadraticBezierTo(w * 0.706f, h * 0.103f, w * 0.718f, h * 0.111f)
+                    moveTo(w * 0.390f, h * 0.129f)
+                    quadraticBezierTo(w * 0.401f, h * 0.122f, w * 0.412f, h * 0.129f)
+                    quadraticBezierTo(w * 0.424f, h * 0.122f, w * 0.435f, h * 0.129f)
                 }, birdColor, style = birdStroke)
                 drawPath(Path().apply {
-                    moveTo(w * 0.728f, h * 0.133f)
-                    quadraticBezierTo(w * 0.735f, h * 0.127f, w * 0.742f, h * 0.133f)
-                    quadraticBezierTo(w * 0.750f, h * 0.127f, w * 0.758f, h * 0.133f)
+                    moveTo(w * 0.448f, h * 0.149f)
+                    quadraticBezierTo(w * 0.455f, h * 0.144f, w * 0.462f, h * 0.149f)
+                    quadraticBezierTo(w * 0.470f, h * 0.144f, w * 0.478f, h * 0.149f)
                 }, birdColor, style = birdStroke)
 
-                // Alpine mountain range with sunlit facets
+                // Soft horizon morning glow emerging behind left distant peaks
+                translate(left = w * 0.210f, top = h * 0.709f) {
+                    scale(scaleX = 1f, scaleY = 0.487f, pivot = Offset.Zero) {
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                0.0f to if (isDarkTheme) Color(0x2438BDF8) else Color(0x94FFF4C8),
+                                0.55f to if (isDarkTheme) Color(0x0F1E3A5F) else Color(0x38EBFCE5),
+                                1.0f to Color.Transparent,
+                                center = Offset.Zero,
+                                radius = w * 0.475f
+                            ),
+                            radius = w * 0.475f,
+                            center = Offset.Zero
+                        )
+                    }
+                }
+
+                // Far misty snow-dusted alpine peaks
+                val farMtn = Path().apply {
+                    moveTo(0f, h * 0.733f)
+                    lineTo(w * 0.140f, h * 0.665f)
+                    lineTo(w * 0.265f, h * 0.709f)
+                    lineTo(w * 0.422f, h * 0.647f)
+                    lineTo(w * 0.578f, h * 0.707f)
+                    lineTo(w * 0.732f, h * 0.658f)
+                    lineTo(w * 0.870f, h * 0.704f)
+                    lineTo(w, h * 0.662f)
+                    lineTo(w, h); lineTo(0f, h); close()
+                }
+                drawPath(
+                    farMtn,
+                    brush = Brush.verticalGradient(
+                        colors = if (isDarkTheme) listOf(Color(0xFF25394F), Color(0xFF182A3B)) else listOf(Color(0xFF9EC2CE), Color(0xFF79AAB1)),
+                        startY = h * 0.647f,
+                        endY = h
+                    )
+                )
+                val snowCol = (if (isDarkTheme) Color(0xFF47657A) else Color(0xFFEEF8F9)).copy(alpha = if (isDarkTheme) 0.42f else 0.78f)
+                listOf(
+                    listOf(0.140f to 0.665f, 0.178f to 0.682f, 0.155f to 0.680f, 0.140f to 0.689f, 0.120f to 0.681f),
+                    listOf(0.422f to 0.647f, 0.470f to 0.669f, 0.440f to 0.667f, 0.420f to 0.678f, 0.398f to 0.666f),
+                    listOf(0.732f to 0.658f, 0.775f to 0.678f, 0.748f to 0.676f, 0.730f to 0.687f, 0.708f to 0.675f),
+                    listOf(1.000f to 0.662f, 1.000f to 0.682f, 0.972f to 0.676f)
+                ).forEach { pts ->
+                    drawPath(Path().apply {
+                        pts.forEachIndexed { idx, (px, py) ->
+                            if (idx == 0) moveTo(w * px, h * py) else lineTo(w * px, h * py)
+                        }
+                        close()
+                    }, snowCol)
+                }
+
+                // Nearer alpine mountain range with faceted light
                 val mtn = Path().apply {
                     moveTo(0f, h * 0.765f)
-                    lineTo(w * 0.115f, h * 0.705f)
-                    lineTo(w * 0.220f, h * 0.744f)
-                    lineTo(w * 0.342f, h * 0.685f)
-                    lineTo(w * 0.478f, h * 0.745f)
-                    lineTo(w * 0.620f, h * 0.700f)
-                    lineTo(w * 0.760f, h * 0.747f)
-                    lineTo(w * 0.880f, h * 0.691f)
-                    lineTo(w, h * 0.738f)
+                    lineTo(w * 0.105f, h * 0.715f)
+                    lineTo(w * 0.230f, h * 0.749f)
+                    lineTo(w * 0.342f, h * 0.693f)
+                    lineTo(w * 0.490f, h * 0.749f)
+                    lineTo(w * 0.622f, h * 0.705f)
+                    lineTo(w * 0.778f, h * 0.753f)
+                    lineTo(w * 0.898f, h * 0.702f)
+                    lineTo(w, h * 0.744f)
                     lineTo(w, h); lineTo(0f, h); close()
                 }
                 drawPath(
                     mtn,
                     brush = Brush.verticalGradient(
-                        colors = if (isDarkTheme) listOf(Color(0xFF1F4244), Color(0xFF152F2E)) else listOf(Color(0xFF96C3BF), Color(0xFF6DA496)),
-                        startY = h * 0.685f,
+                        colors = if (isDarkTheme) listOf(Color(0xFF1F3B42), Color(0xFF132828)) else listOf(Color(0xFF7BA8A5), Color(0xFF588D82)),
+                        startY = h * 0.693f,
                         endY = h
                     )
                 )
-                val facetColor = if (isDarkTheme) Color(0x802B5654) else Color(0x9EC3E3DC)
+                val facetColor = (if (isDarkTheme) Color(0xFF2B4E52) else Color(0xFFBDDAD4)).copy(alpha = if (isDarkTheme) 0.44f else 0.62f)
                 listOf(
-                    Triple(0.115f to 0.705f, 0.220f to 0.744f, 0.160f to 0.744f),
-                    Triple(0.342f to 0.685f, 0.478f to 0.745f, 0.398f to 0.745f),
-                    Triple(0.620f to 0.700f, 0.760f to 0.747f, 0.672f to 0.747f),
-                    Triple(0.880f to 0.691f, 1.000f to 0.738f, 0.922f to 0.738f)
-                ).forEach { (a, b, c) ->
+                    listOf(0.105f to 0.715f, 0.230f to 0.749f, 0.185f to 0.785f, 0.148f to 0.785f),
+                    listOf(0.342f to 0.693f, 0.490f to 0.749f, 0.435f to 0.795f, 0.380f to 0.795f),
+                    listOf(0.622f to 0.705f, 0.778f to 0.753f, 0.720f to 0.795f, 0.660f to 0.795f),
+                    listOf(0.898f to 0.702f, 1.000f to 0.744f, 1.000f to 0.785f, 0.920f to 0.785f)
+                ).forEach { pts ->
                     drawPath(Path().apply {
-                        moveTo(w * a.first, h * a.second)
-                        lineTo(w * b.first, h * b.second)
-                        lineTo(w * c.first, h * c.second)
+                        moveTo(w * pts[0].first, h * pts[0].second)
+                        for (idx in 1 until pts.size) {
+                            lineTo(w * pts[idx].first, h * pts[idx].second)
+                        }
                         close()
                     }, facetColor)
                 }
 
-                // Forested foothills + pines seated right into the slopes
+                // Forested foothills + pines seated deeply into mountain slopes
                 val foothill = Path().apply {
                     moveTo(0f, h * 0.791f)
                     quadraticBezierTo(w * 0.175f, h * 0.738f, w * 0.362f, h * 0.780f)
@@ -893,18 +1057,20 @@ fun NoteThemeBackdropCanvas(
                     quadraticBezierTo(w * 0.894f, h * 0.731f, w, h * 0.765f)
                     lineTo(w, h); lineTo(0f, h); close()
                 }
-                drawPath(foothill, if (isDarkTheme) Color(0xFF194535) else Color(0xFF7EC88A))
+                drawPath(foothill, if (isDarkTheme) Color(0xFF163D30) else Color(0xFF7BC486))
 
-                val trunk = if (isDarkTheme) Color(0xFF3B2820) else Color(0xFF6D4C41)
-                val treeShadow = if (isDarkTheme) Color(0x85040C09) else Color(0x57164A28)
-                drawPineTree(w * 0.135f, h * 0.771f, s * 0.78f, if (isDarkTheme) Color(0xFF103125) else Color(0xFF2C7F4D), trunk, if (isDarkTheme) Color(0xFF265944) else Color(0xFF4BA36E))
-                drawPineTree(w * 0.195f, h * 0.764f, s * 0.94f, if (isDarkTheme) Color(0xFF0D291F) else Color(0xFF226E42), trunk, if (isDarkTheme) Color(0xFF265944) else Color(0xFF4BA36E))
-                drawPineTree(w * 0.260f, h * 0.780f, s * 0.68f, if (isDarkTheme) Color(0xFF12382A) else Color(0xFF328B56), trunk)
-                drawPineTree(w * 0.775f, h * 0.776f, s * 0.72f, if (isDarkTheme) Color(0xFF12382A) else Color(0xFF328B56), trunk)
-                drawPineTree(w * 0.840f, h * 0.762f, s * 0.92f, if (isDarkTheme) Color(0xFF0D291F) else Color(0xFF226E42), trunk, if (isDarkTheme) Color(0xFF265944) else Color(0xFF4BA36E))
-                drawPineTree(w * 0.908f, h * 0.755f, s * 0.80f, if (isDarkTheme) Color(0xFF103125) else Color(0xFF2C7F4D), trunk)
+                val trunk = if (isDarkTheme) Color(0xFF36241C) else Color(0xFF68473C)
+                val treeShadow = if (isDarkTheme) Color(0x8F040C09) else Color(0x57144222)
+                drawPineTree(w * 0.118f, h * 0.773f, s * 0.72f, if (isDarkTheme) Color(0xFF0D2A20) else Color(0xFF287A48), trunk, if (isDarkTheme) Color(0xFF245240) else Color(0xFF4BA36E))
+                drawPineTree(w * 0.178f, h * 0.765f, s * 0.92f, if (isDarkTheme) Color(0xFF0B241B) else Color(0xFF1F693E), trunk, if (isDarkTheme) Color(0xFF245240) else Color(0xFF4BA36E))
+                drawPineTree(w * 0.235f, h * 0.776f, s * 0.64f, if (isDarkTheme) Color(0xFF0F3226) else Color(0xFF2F8752), trunk)
+                drawPineTree(w * 0.290f, h * 0.784f, s * 0.56f, if (isDarkTheme) Color(0xFF123A2C) else Color(0xFF35915A), trunk)
+                drawPineTree(w * 0.765f, h * 0.778f, s * 0.66f, if (isDarkTheme) Color(0xFF0F3226) else Color(0xFF2F8752), trunk)
+                drawPineTree(w * 0.822f, h * 0.764f, s * 0.88f, if (isDarkTheme) Color(0xFF0B241B) else Color(0xFF1F693E), trunk, if (isDarkTheme) Color(0xFF245240) else Color(0xFF4BA36E))
+                drawPineTree(w * 0.882f, h * 0.756f, s * 0.78f, if (isDarkTheme) Color(0xFF0D2A20) else Color(0xFF287A48), trunk)
+                drawPineTree(w * 0.942f, h * 0.765f, s * 0.68f, if (isDarkTheme) Color(0xFF0F3226) else Color(0xFF2F8752), trunk)
 
-                // Rolling foreground meadow hills tucking hillside pine trunks into ground
+                // Rolling meadow hills with sunlit ridge highlight
                 val hillMid = Path().apply {
                     moveTo(0f, h * 0.805f)
                     quadraticBezierTo(w * 0.256f, h * 0.765f, w * 0.525f, h * 0.813f)
@@ -917,48 +1083,65 @@ fun NoteThemeBackdropCanvas(
                     quadraticBezierTo(w * 0.806f, h * 0.873f, w, h * 0.831f)
                     lineTo(w, h); lineTo(0f, h); close()
                 }
-                drawPath(hillMid, if (isDarkTheme) Color(0xFF133528) else Color(0xFF56B46B))
-                drawPath(hillFg, if (isDarkTheme) Color(0xFF0E291F) else Color(0xFF3B9654))
+                drawPath(hillMid, if (isDarkTheme) Color(0xFF113025) else Color(0xFF53AF67))
+                drawPath(
+                    Path().apply { moveTo(0f, h * 0.805f); quadraticBezierTo(w * 0.256f, h * 0.765f, w * 0.525f, h * 0.813f) },
+                    (if (isDarkTheme) Color(0xFF265E47) else Color(0xFF8AD986)).copy(alpha = 0.58f),
+                    style = Stroke(width = 2.5f * s, cap = StrokeCap.Round)
+                )
+                drawPath(hillFg, if (isDarkTheme) Color(0xFF0D251C) else Color(0xFF389050))
 
-                // Winding dirt road leading down to earthen bottom bank
+                // Winding dirt trail disappearing over the rolling meadow hill before the mountains
                 val roadShadow = Path().apply {
-                    moveTo(w * 0.495f, h * 0.833f)
-                    cubicTo(w * 0.535f, h * 0.858f, w * 0.415f, h * 0.889f, w * 0.330f, h * 0.927f)
-                    lineTo(w * 0.262f, h); lineTo(w * 0.669f, h)
-                    cubicTo(w * 0.640f, h * 0.920f, w * 0.565f, h * 0.884f, w * 0.542f, h * 0.835f); close()
+                    moveTo(w * 0.4975f, h * 0.8082f)
+                    quadraticBezierTo(w * 0.5150f, h * 0.8109f, w * 0.5325f, h * 0.8139f)
+                    cubicTo(w * 0.5600f, h * 0.8473f, w * 0.6200f, h * 0.9036f, w * 0.669f, h)
+                    lineTo(w * 0.262f, h)
+                    lineTo(w * 0.330f, h * 0.927f)
+                    cubicTo(w * 0.4150f, h * 0.8764f, w * 0.4850f, h * 0.8436f, w * 0.4975f, h * 0.8082f); close()
                 }
-                drawPath(roadShadow, if (isDarkTheme) Color(0x6B2B1F16) else Color(0x6B9B754B))
+                drawPath(roadShadow, if (isDarkTheme) Color(0x6B261B13) else Color(0x6B966F46))
                 val road = Path().apply {
-                    moveTo(w * 0.505f, h * 0.833f)
-                    cubicTo(w * 0.540f, h * 0.858f, w * 0.432f, h * 0.891f, w * 0.355f, h * 0.929f)
-                    lineTo(w * 0.295f, h); lineTo(w * 0.640f, h)
-                    cubicTo(w * 0.612f, h * 0.922f, w * 0.552f, h * 0.884f, w * 0.532f, h * 0.835f); close()
+                    moveTo(w * 0.5012f, h * 0.8087f)
+                    quadraticBezierTo(w * 0.5150f, h * 0.8109f, w * 0.5262f, h * 0.8129f)
+                    cubicTo(w * 0.5525f, h * 0.8473f, w * 0.6075f, h * 0.9055f, w * 0.640f, h)
+                    lineTo(w * 0.295f, h)
+                    lineTo(w * 0.352f, h * 0.929f)
+                    cubicTo(w * 0.4350f, h * 0.8782f, w * 0.4925f, h * 0.8436f, w * 0.5012f, h * 0.8087f); close()
                 }
                 drawPath(
                     road,
                     brush = Brush.verticalGradient(
-                        colors = if (isDarkTheme) listOf(Color(0xFF664B37), Color(0xFF463223)) else listOf(Color(0xFFDDB989), Color(0xFFBD8A54)),
-                        startY = h * 0.833f,
+                        colors = if (isDarkTheme) listOf(Color(0xFF5C4432), Color(0xFF3E2B1E)) else listOf(Color(0xFFDFBE8E), Color(0xFFBA8852)),
+                        startY = h * 0.8082f,
                         endY = h
                     )
                 )
                 drawPath(
                     Path().apply {
-                        moveTo(w * 0.518f, h * 0.836f)
-                        cubicTo(w * 0.545f, h * 0.860f, w * 0.455f, h * 0.893f, w * 0.392f, h * 0.929f)
+                        moveTo(w * 0.5112f, h * 0.8109f)
+                        cubicTo(w * 0.5075f, h * 0.8436f, w * 0.4550f, h * 0.8782f, w * 0.392f, h * 0.929f)
                         lineTo(w * 0.360f, h * 0.971f)
                     },
-                    if (isDarkTheme) Color(0x6B7B5E47) else Color(0x6BEACCA0),
-                    style = Stroke(width = 6f * s, cap = StrokeCap.Round)
+                    if (isDarkTheme) Color(0x6670553E) else Color(0x66ECCFA5),
+                    style = Stroke(width = 4.2f * s, cap = StrokeCap.Round)
                 )
 
-                // Foreground pines planted in ground with contact shadows
-                drawPineTree(w * 0.080f, h * 0.867f, s * 1.32f, if (isDarkTheme) Color(0xFF081B14) else Color(0xFF1A6138), trunk, if (isDarkTheme) Color(0xFF2A634A) else Color(0xFF4BA872), treeShadow)
-                drawPineTree(w * 0.160f, h * 0.882f, s * 1.04f, if (isDarkTheme) Color(0xFF0B241B) else Color(0xFF227444), trunk, if (isDarkTheme) Color(0xFF387B5C) else Color(0xFF68BF8B), treeShadow)
-                drawPineTree(w * 0.232f, h * 0.873f, s * 0.78f, if (isDarkTheme) Color(0xFF0F2E22) else Color(0xFF2B834F), trunk, null, treeShadow)
-                drawPineTree(w * 0.922f, h * 0.851f, s * 1.36f, if (isDarkTheme) Color(0xFF081B14) else Color(0xFF1A6138), trunk, if (isDarkTheme) Color(0xFF2A634A) else Color(0xFF4BA872), treeShadow)
-                drawPineTree(w * 0.835f, h * 0.867f, s * 1.06f, if (isDarkTheme) Color(0xFF0B241B) else Color(0xFF227444), trunk, if (isDarkTheme) Color(0xFF387B5C) else Color(0xFF68BF8B), treeShadow)
-                drawPineTree(w * 0.758f, h * 0.871f, s * 0.76f, if (isDarkTheme) Color(0xFF0F2E22) else Color(0xFF2B834F), trunk, null, treeShadow)
+                // Rustic split-rail wooden fence curving along trail
+                val fenceCol = if (isDarkTheme) Color(0xFF5A4637) else Color(0xFF8C6239)
+                drawLine(fenceCol, Offset(w * 0.582f, h * 0.853f), Offset(w * 0.581f, h * 0.876f), strokeWidth = 3.6f * s, cap = StrokeCap.Round)
+                drawLine(fenceCol, Offset(w * 0.620f, h * 0.871f), Offset(w * 0.618f, h * 0.898f), strokeWidth = 4.2f * s, cap = StrokeCap.Round)
+                drawLine(fenceCol, Offset(w * 0.665f, h * 0.891f), Offset(w * 0.661f, h * 0.922f), strokeWidth = 4.8f * s, cap = StrokeCap.Round)
+                drawLine(fenceCol, Offset(w * 0.581f, h * 0.858f), Offset(w * 0.664f, h * 0.898f), strokeWidth = 2.6f * s, cap = StrokeCap.Round)
+                drawLine(fenceCol, Offset(w * 0.581f, h * 0.868f), Offset(w * 0.662f, h * 0.910f), strokeWidth = 2.6f * s, cap = StrokeCap.Round)
+
+                // Foreground pine trees planted in the ground with contact shadows & turf collars
+                drawPineTree(w * 0.072f, h * 0.869f, s * 1.36f, if (isDarkTheme) Color(0xFF071912) else Color(0xFF185C35), trunk, if (isDarkTheme) Color(0xFF245842) else Color(0xFF49A26D), treeShadow)
+                drawPineTree(w * 0.158f, h * 0.884f, s * 1.02f, if (isDarkTheme) Color(0xFF0A2219) else Color(0xFF207041), trunk, if (isDarkTheme) Color(0xFF327054) else Color(0xFF65BC87), treeShadow)
+                drawPineTree(w * 0.230f, h * 0.875f, s * 0.74f, if (isDarkTheme) Color(0xFF0E2C20) else Color(0xFF2A804D), trunk, null, treeShadow)
+                drawPineTree(w * 0.928f, h * 0.853f, s * 1.38f, if (isDarkTheme) Color(0xFF071912) else Color(0xFF185C35), trunk, if (isDarkTheme) Color(0xFF245842) else Color(0xFF49A26D), treeShadow)
+                drawPineTree(w * 0.840f, h * 0.867f, s * 1.08f, if (isDarkTheme) Color(0xFF0A2219) else Color(0xFF207041), trunk, if (isDarkTheme) Color(0xFF327054) else Color(0xFF65BC87), treeShadow)
+                drawPineTree(w * 0.762f, h * 0.873f, s * 0.74f, if (isDarkTheme) Color(0xFF0E2C20) else Color(0xFF2A804D), trunk, null, treeShadow)
 
                 // Warm earthen dirt bottom bank + grass verge & pebbles
                 val dirtBank = Path().apply {
@@ -970,7 +1153,7 @@ fun NoteThemeBackdropCanvas(
                 drawPath(
                     dirtBank,
                     brush = Brush.verticalGradient(
-                        colors = if (isDarkTheme) listOf(Color(0xFF543C2B), Color(0xFF38261B)) else listOf(Color(0xFFB9844E), Color(0xFF8F6034)),
+                        colors = if (isDarkTheme) listOf(Color(0xFF4E3727), Color(0xFF332218)) else listOf(Color(0xFFB57F49), Color(0xFF8A5B31)),
                         startY = h * 0.902f,
                         endY = h
                     )
@@ -981,11 +1164,11 @@ fun NoteThemeBackdropCanvas(
                         quadraticBezierTo(w * 0.181f, h * 0.902f, w * 0.356f, h * 0.918f)
                         quadraticBezierTo(w * 0.600f, h * 0.931f, w, h * 0.909f)
                     },
-                    if (isDarkTheme) Color(0xB81B3E2A) else Color(0xB84BA05C),
+                    if (isDarkTheme) Color(0xB81A3B28) else Color(0xB8489C59),
                     style = Stroke(width = 4f * s, cap = StrokeCap.Round)
                 )
 
-                val pebbleCol = if (isDarkTheme) Color(0x8C785A43) else Color(0x737B512B)
+                val pebbleCol = if (isDarkTheme) Color(0x8F6D523D) else Color(0x70784E29)
                 listOf(
                     Triple(0.119f, 0.935f, 3f), Triple(0.220f, 0.945f, 2.4f),
                     Triple(0.372f, 0.938f, 2.8f), Triple(0.556f, 0.944f, 3.2f),
@@ -995,7 +1178,7 @@ fun NoteThemeBackdropCanvas(
                     drawCircle(pebbleCol, pr * s, Offset(w * px, h * py))
                 }
 
-                val tuftCol = if (isDarkTheme) Color(0xD12F6A4A) else Color(0xD13C8E4F)
+                val tuftCol = if (isDarkTheme) Color(0xD12A6043) else Color(0xD13A8B4C)
                 val tuftStroke = Stroke(width = 2.6f * s, cap = StrokeCap.Round)
                 drawPath(Path().apply { moveTo(w * 0.055f, h * 0.913f); quadraticBezierTo(w * 0.048f, h * 0.896f, w * 0.040f, h * 0.885f) }, tuftCol, style = tuftStroke)
                 drawPath(Path().apply { moveTo(w * 0.060f, h * 0.913f); quadraticBezierTo(w * 0.062f, h * 0.893f, w * 0.070f, h * 0.882f) }, tuftCol, style = tuftStroke)
@@ -1007,13 +1190,27 @@ fun NoteThemeBackdropCanvas(
                 drawPath(Path().apply { moveTo(w * 0.948f, h * 0.911f); quadraticBezierTo(w * 0.952f, h * 0.893f, w * 0.962f, h * 0.884f) }, tuftCol, style = tuftStroke)
 
                 // Wildflowers
-                drawCircle(Color(0xFFFFF8DC), 4.5f * s, Offset(w * 0.272f, h * 0.898f))
+                val daisyCol = if (isDarkTheme) Color(0xFFE2E8F0) else Color(0xFFFFF8DC)
+                drawCircle(daisyCol, 4.5f * s, Offset(w * 0.272f, h * 0.898f))
                 drawCircle(Color(0xFFF59E0B), 1.8f * s, Offset(w * 0.272f, h * 0.898f))
                 drawCircle(Color(0xFFFFE066), 4.0f * s, Offset(w * 0.320f, h * 0.907f))
-                drawCircle(Color(0xFFFFF8DC), 4.2f * s, Offset(w * 0.650f, h * 0.904f))
+                drawCircle(daisyCol, 4.2f * s, Offset(w * 0.650f, h * 0.904f))
                 drawCircle(Color(0xFFF59E0B), 1.8f * s, Offset(w * 0.650f, h * 0.904f))
                 drawCircle(Color(0xFFFFE066), 3.8f * s, Offset(w * 0.720f, h * 0.911f))
                 drawCircle(Color(0xFFFFCCD5), 3.5f * s, Offset(w * 0.785f, h * 0.900f))
+
+                // Dusk fireflies in Dark mode
+                if (isDarkTheme) {
+                    listOf(
+                        Triple(0.192f, 0.840f, 2.2f),
+                        Triple(0.262f, 0.856f, 1.8f),
+                        Triple(0.738f, 0.842f, 2.1f),
+                        Triple(0.802f, 0.829f, 1.6f),
+                        Triple(0.605f, 0.885f, 1.9f)
+                    ).forEach { (fx, fy, fr) ->
+                        drawCircle(Color(0xD1FDE68A), fr * s, Offset(w * fx, h * fy))
+                    }
+                }
             }
             NoteTheme.AURORA -> {
                 // Upper violet-magenta-teal northern lights curtain
@@ -1257,8 +1454,44 @@ fun NoteThemeMiniPreview(
                     )
                 }
                 NoteTheme.OCEAN -> {
-                    drawFluffyCloud(24f * ms, 10f * ms, ms * 0.22f, if (isDarkTheme) Color(0x997FAEC7) else Color.White)
-                    drawFluffyCloud(70f * ms, 13f * ms, ms * 0.18f, if (isDarkTheme) Color(0x8872A0BA) else Color.White)
+                    // Left crescent moon in Dark mode, wispy streak in Light mode (NO top-right sun)
+                    if (isDarkTheme) {
+                        drawCircle(Color(0xEBE0F2FE), radius = 3.8f * ms, center = Offset(16f * ms, 9f * ms))
+                        drawCircle(Color(0xFF07192C), radius = 3.2f * ms, center = Offset(17.5f * ms, 8f * ms))
+                    } else {
+                        drawPath(
+                            Path().apply { moveTo(2f * ms, 11f * ms); quadraticBezierTo(24f * ms, 7f * ms, 46f * ms, 11f * ms) },
+                            Color.White.copy(alpha = 0.62f),
+                            style = Stroke(width = 1.6f * ms, cap = StrokeCap.Round)
+                        )
+                    }
+                    drawFluffyCloud(70f * ms, 13f * ms, ms * 0.18f, if (isDarkTheme) Color(0x8858819C) else Color.White)
+                    // Left headland + miniature striped lighthouse
+                    drawPath(
+                        Path().apply {
+                            moveTo(0f, h * 0.56f); lineTo(0f, h * 0.42f)
+                            quadraticBezierTo(w * 0.16f, h * 0.38f, w * 0.28f, h * 0.54f)
+                            lineTo(0f, h * 0.56f); close()
+                        },
+                        if (isDarkTheme) Color(0xFF0E2538) else Color(0xFF5D9AB2)
+                    )
+                    drawPath(
+                        Path().apply {
+                            moveTo(15f * ms, h * 0.44f); lineTo(16f * ms, h * 0.24f)
+                            lineTo(18f * ms, h * 0.24f); lineTo(19f * ms, h * 0.44f); close()
+                        },
+                        if (isDarkTheme) Color(0xFFCBD5E1) else Color(0xFFFFFDF8)
+                    )
+                    drawRect(Color(0xFFDC4C46), Offset(15.6f * ms, h * 0.30f), Size(2.8f * ms, h * 0.06f))
+                    // Distant tiny sailboat
+                    drawPath(
+                        Path().apply { moveTo(64f * ms, h * 0.54f); lineTo(64f * ms, h * 0.36f); lineTo(70f * ms, h * 0.52f); close() },
+                        if (isDarkTheme) Color(0xFFCBD5E1) else Color(0xFFFFF9F0)
+                    )
+                    drawPath(
+                        Path().apply { moveTo(60f * ms, h * 0.54f); lineTo(71f * ms, h * 0.54f); lineTo(69f * ms, h * 0.58f); lineTo(62f * ms, h * 0.58f); close() },
+                        if (isDarkTheme) Color(0xFF1E3A52) else Color(0xFF335C75)
+                    )
                     val w1 = Path().apply {
                         moveTo(0f, h * 0.57f)
                         cubicTo(w * 0.18f, h * 0.44f, w * 0.35f, h * 0.67f, w * 0.54f, h * 0.54f)
@@ -1268,7 +1501,7 @@ fun NoteThemeMiniPreview(
                     drawPath(
                         w1,
                         brush = Brush.verticalGradient(
-                            colors = if (isDarkTheme) listOf(Color(0xFF1F5F82), Color(0xFF12415E)) else listOf(Color(0xFF7AD2EE), Color(0xFF42A8D6)),
+                            colors = if (isDarkTheme) listOf(Color(0xFF1A5373), Color(0xFF0F3853)) else listOf(Color(0xFF73C9E8), Color(0xFF40A6D4)),
                             startY = h * 0.44f,
                             endY = h
                         )
@@ -1287,7 +1520,7 @@ fun NoteThemeMiniPreview(
                     drawPath(
                         w2,
                         brush = Brush.verticalGradient(
-                            colors = if (isDarkTheme) listOf(Color(0xFF144868), Color(0xFF0A2C43)) else listOf(Color(0xFF3DA2D2), Color(0xFF166DA8)),
+                            colors = if (isDarkTheme) listOf(Color(0xFF134260), Color(0xFF0B2D45)) else listOf(Color(0xFF3DA4D2), Color(0xFF1E7CB8)),
                             startY = h * 0.60f,
                             endY = h
                         )
@@ -1297,7 +1530,7 @@ fun NoteThemeMiniPreview(
                         cubicTo(w * 0.28f, h * 0.75f, w * 0.55f, h * 0.92f, w, h * 0.81f)
                         lineTo(w, h); lineTo(0f, h); close()
                     }
-                    drawPath(w3, if (isDarkTheme) Color(0xFF072133) else Color(0xFF0D5287))
+                    drawPath(w3, if (isDarkTheme) Color(0xFF041422) else Color(0xFF093D6B))
                 }
                 NoteTheme.BLOSSOM -> {
                     val bark = if (isDarkTheme) Color(0xFF703E4E) else Color(0xFF7A4C55)
@@ -1314,32 +1547,49 @@ fun NoteThemeMiniPreview(
                     drawSakuraPetal(50f * ms, 31f * ms, 0.18f * ms, 48f, if (isDarkTheme) Color(0xFFFF8EC0) else Color(0xFFFF9AC6))
                 }
                 NoteTheme.MEADOW -> {
-                    drawCircle(
-                        color = if (isDarkTheme) Color(0xA6FDE68A) else Color(0xEBFFF7CE),
-                        radius = 5.5f * ms,
-                        center = Offset(76f * ms, h * 0.226f)
-                    )
-                    val mtn = Path().apply {
-                        moveTo(0f, h * 0.571f)
-                        lineTo(w * 0.146f, h * 0.333f)
-                        lineTo(w * 0.271f, h * 0.476f)
-                        lineTo(w * 0.417f, h * 0.286f)
-                        lineTo(w * 0.573f, h * 0.500f)
-                        lineTo(w * 0.729f, h * 0.310f)
-                        lineTo(w * 0.875f, h * 0.476f)
-                        lineTo(w, h * 0.357f)
+                    // Stars in Dark mode or wispy sky cloud in Light mode (NO top-right sun)
+                    if (isDarkTheme) {
+                        drawCircle(Color(0xCCE2E8F0), radius = 1.0f * ms, center = Offset(22f * ms, 8f * ms))
+                        drawCircle(Color(0xB8E2E8F0), radius = 0.9f * ms, center = Offset(58f * ms, 7f * ms))
+                        drawCircle(Color(0xA6E2E8F0), radius = 0.8f * ms, center = Offset(78f * ms, 11f * ms))
+                    } else {
+                        drawFluffyCloud(70f * ms, 9f * ms, ms * 0.16f, Color.White.copy(alpha = 0.80f))
+                    }
+                    val farMtn = Path().apply {
+                        moveTo(0f, h * 0.52f)
+                        lineTo(w * 0.18f, h * 0.24f)
+                        lineTo(w * 0.34f, h * 0.44f)
+                        lineTo(w * 0.50f, h * 0.20f)
+                        lineTo(w * 0.68f, h * 0.46f)
+                        lineTo(w * 0.84f, h * 0.26f)
+                        lineTo(w, h * 0.38f)
                         lineTo(w, h); lineTo(0f, h); close()
                     }
-                    drawPath(mtn, if (isDarkTheme) Color(0xFF1A3A3A) else Color(0xFF85B8AE))
+                    drawPath(farMtn, if (isDarkTheme) Color(0xFF25394F) else Color(0xFF9EC2CE))
+                    val snowCol = (if (isDarkTheme) Color(0xFF47657A) else Color(0xFFEEF8F9)).copy(alpha = if (isDarkTheme) 0.45f else 0.80f)
+                    drawPath(Path().apply { moveTo(w * 0.18f, h * 0.24f); lineTo(w * 0.23f, h * 0.32f); lineTo(w * 0.13f, h * 0.32f); close() }, snowCol)
+                    drawPath(Path().apply { moveTo(w * 0.50f, h * 0.20f); lineTo(w * 0.56f, h * 0.30f); lineTo(w * 0.44f, h * 0.30f); close() }, snowCol)
+                    val mtn = Path().apply {
+                        moveTo(0f, h * 0.60f)
+                        lineTo(w * 0.146f, h * 0.38f)
+                        lineTo(w * 0.271f, h * 0.50f)
+                        lineTo(w * 0.417f, h * 0.33f)
+                        lineTo(w * 0.573f, h * 0.52f)
+                        lineTo(w * 0.729f, h * 0.35f)
+                        lineTo(w * 0.875f, h * 0.50f)
+                        lineTo(w, h * 0.40f)
+                        lineTo(w, h); lineTo(0f, h); close()
+                    }
+                    drawPath(mtn, if (isDarkTheme) Color(0xFF1F3B42) else Color(0xFF7BA8A5))
                     val fh = Path().apply {
                         moveTo(0f, h * 0.667f)
                         quadraticBezierTo(w * 0.229f, h * 0.476f, w * 0.458f, h * 0.643f)
                         quadraticBezierTo(w * 0.729f, h * 0.786f, w, h * 0.548f)
                         lineTo(w, h); lineTo(0f, h); close()
                     }
-                    drawPath(fh, if (isDarkTheme) Color(0xFF173E30) else Color(0xFF73C282))
-                    drawPineTree(18f * ms, h * 0.595f, ms * 0.18f, if (isDarkTheme) Color(0xFF0D291F) else Color(0xFF226E42), Color(0xFF4E342E))
-                    drawPineTree(78f * ms, h * 0.571f, ms * 0.18f, if (isDarkTheme) Color(0xFF0D291F) else Color(0xFF226E42), Color(0xFF4E342E))
+                    drawPath(fh, if (isDarkTheme) Color(0xFF163D30) else Color(0xFF7BC486))
+                    drawPineTree(18f * ms, h * 0.595f, ms * 0.18f, if (isDarkTheme) Color(0xFF0B241B) else Color(0xFF1F693E), Color(0xFF4E342E))
+                    drawPineTree(78f * ms, h * 0.571f, ms * 0.18f, if (isDarkTheme) Color(0xFF0B241B) else Color(0xFF1F693E), Color(0xFF4E342E))
 
                     val fgHill = Path().apply {
                         moveTo(0f, h * 0.762f)
@@ -1347,22 +1597,24 @@ fun NoteThemeMiniPreview(
                         quadraticBezierTo(w * 0.823f, h * 0.833f, w, h * 0.690f)
                         lineTo(w, h); lineTo(0f, h); close()
                     }
-                    drawPath(fgHill, if (isDarkTheme) Color(0xFF0E291F) else Color(0xFF3B9654))
+                    drawPath(fgHill, if (isDarkTheme) Color(0xFF0D251C) else Color(0xFF389050))
 
                     val trail = Path().apply {
-                        moveTo(w * 0.490f, h * 0.714f)
+                        moveTo(w * 0.469f, h * 0.500f)
+                        cubicTo(w * 0.474f, h * 0.571f, w * 0.510f, h * 0.619f, w * 0.510f, h * 0.690f)
                         cubicTo(w * 0.510f, h * 0.786f, w * 0.417f, h * 0.857f, w * 0.344f, h)
                         lineTo(w * 0.594f, h)
-                        cubicTo(w * 0.562f, h * 0.857f, w * 0.521f, h * 0.786f, w * 0.510f, h * 0.714f)
+                        cubicTo(w * 0.562f, h * 0.857f, w * 0.542f, h * 0.762f, w * 0.521f, h * 0.667f)
+                        cubicTo(w * 0.510f, h * 0.607f, w * 0.495f, h * 0.560f, w * 0.484f, h * 0.519f)
                         close()
                     }
-                    drawPath(trail, if (isDarkTheme) Color(0xFF5C4230) else Color(0xFFD5AC78))
+                    drawPath(trail, if (isDarkTheme) Color(0xFF5C4432) else Color(0xFFDFBE8E))
 
-                    val shadowCol = if (isDarkTheme) Color(0x80040C09) else Color(0x57164A28)
-                    drawPineTree(13f * ms, h * 0.881f, ms * 0.25f, if (isDarkTheme) Color(0xFF081B14) else Color(0xFF1A6138), Color(0xFF4E342E), null, shadowCol)
-                    drawPineTree(25f * ms, h * 0.905f, ms * 0.19f, if (isDarkTheme) Color(0xFF0F3022) else Color(0xFF268049), Color(0xFF4E342E))
-                    drawPineTree(80f * ms, h * 0.857f, ms * 0.25f, if (isDarkTheme) Color(0xFF081B14) else Color(0xFF1A6138), Color(0xFF4E342E), null, shadowCol)
-                    drawPineTree(68f * ms, h * 0.905f, ms * 0.19f, if (isDarkTheme) Color(0xFF0F3022) else Color(0xFF268049), Color(0xFF4E342E))
+                    val shadowCol = if (isDarkTheme) Color(0x8F040C09) else Color(0x57144222)
+                    drawPineTree(13f * ms, h * 0.881f, ms * 0.25f, if (isDarkTheme) Color(0xFF071912) else Color(0xFF185C35), Color(0xFF4E342E), null, shadowCol)
+                    drawPineTree(25f * ms, h * 0.905f, ms * 0.19f, if (isDarkTheme) Color(0xFF0A2219) else Color(0xFF207041), Color(0xFF4E342E))
+                    drawPineTree(80f * ms, h * 0.857f, ms * 0.25f, if (isDarkTheme) Color(0xFF071912) else Color(0xFF185C35), Color(0xFF4E342E), null, shadowCol)
+                    drawPineTree(68f * ms, h * 0.905f, ms * 0.19f, if (isDarkTheme) Color(0xFF0A2219) else Color(0xFF207041), Color(0xFF4E342E))
 
                     val bank = Path().apply {
                         moveTo(0f, h * 0.917f)
@@ -1370,7 +1622,7 @@ fun NoteThemeMiniPreview(
                         quadraticBezierTo(w * 0.750f, h * 0.952f, w, h * 0.905f)
                         lineTo(w, h); lineTo(0f, h); close()
                     }
-                    drawPath(bank, if (isDarkTheme) Color(0xFF463223) else Color(0xFFA97845))
+                    drawPath(bank, if (isDarkTheme) Color(0xFF3E2B1E) else Color(0xFFA97845))
                 }
                 NoteTheme.AURORA -> {
                     val gRibbon = Path().apply {

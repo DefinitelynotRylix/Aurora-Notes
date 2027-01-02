@@ -1215,7 +1215,7 @@ fun SettingsScreen(
                                 color = MaterialTheme.colorScheme.onBackground
                             )
                             Text(
-                                text = "Uses Material You colors for background & buttons; keeps note colors",
+                                text = "Uses Material You colors for background & buttons",
                                 fontSize = 11.5.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

@@ -50,19 +50,22 @@ object LinkHelper {
     private val explicitSchemeRegex = Regex("^[a-zA-Z][a-zA-Z0-9+.-]*:")
 
     fun normalizeBrowserUrl(rawUrl: String): String {
-        val trimmed = rawUrl.trim().filter { it.code >= 0x20 && it.code != 0x7F }
-        if (trimmed.isEmpty()) return ""
-        val hasScheme = explicitSchemeRegex.containsMatchIn(trimmed)
+        val sanitized = rawUrl.trim().filter { it.code >= 0x20 && it.code != 0x7F }
+        if (sanitized.isEmpty()) return ""
+        val hasScheme = explicitSchemeRegex.containsMatchIn(sanitized)
         if (hasScheme &&
-            !trimmed.startsWith("http://", ignoreCase = true) &&
-            !trimmed.startsWith("https://", ignoreCase = true)
+            !sanitized.startsWith("http://", ignoreCase = true) &&
+            !sanitized.startsWith("https://", ignoreCase = true)
         ) {
             return ""
         }
-        val candidate = if (hasScheme) trimmed else "https://$trimmed"
+        val candidate = if (hasScheme) sanitized else "https://$sanitized"
         val parsed = runCatching { Uri.parse(candidate) }.getOrNull() ?: return ""
         val scheme = parsed.scheme?.lowercase().orEmpty()
         if ((scheme != "http" && scheme != "https") || parsed.host.isNullOrBlank()) {
+            return ""
+        }
+        if (!parsed.userInfo.isNullOrEmpty()) {
             return ""
         }
         return candidate

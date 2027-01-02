@@ -26,6 +26,94 @@ export const STORAGE_INSTALLED_BUILD_CODE_KEY = 'aurora-installed-build-code-v1'
 export const VERSION_CHANGE_EVENT = 'aurora-app-version-changed';
 export const GITHUB_REPO = 'DefinitelynotRylix/Aurora-Notes';
 
+const GITHUB_REPO_SLUG_REGEX = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/;
+const ALLOWED_GITHUB_API_HOSTS = new Set(['api.github.com']);
+const ALLOWED_GITHUB_DOWNLOAD_HOSTS = new Set([
+  'github.com',
+  'objects.githubusercontent.com',
+  'release-assets.githubusercontent.com',
+  'github-releases.githubusercontent.com',
+]);
+
+/**
+ * Validates a GitHub `owner/repo` slug and falls back to the official Aurora Notes repository.
+ */
+export function sanitizeGitHubRepoSlug(rawSlug?: string | null): string {
+  const cleaned = (rawSlug || '')
+    .trim()
+    .replace(/^https?:\/\/github\.com\//i, '')
+    .replace(/^\/+|\/+$/g, '');
+  if (!cleaned || cleaned.includes('..') || !GITHUB_REPO_SLUG_REGEX.test(cleaned)) {
+    return GITHUB_REPO;
+  }
+  return cleaned;
+}
+
+/**
+ * Returns true ONLY for HTTPS GitHub API release URLs on `api.github.com` with no credentials or custom ports.
+ */
+export function isAllowedGitHubApiUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'https:') return false;
+    if (parsed.username || parsed.password || parsed.port) return false;
+    if (!ALLOWED_GITHUB_API_HOSTS.has(parsed.hostname.toLowerCase())) return false;
+    return /^\/repos\/[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+\/releases(?:\/latest)?$/.test(parsed.pathname);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Returns true ONLY for HTTPS GitHub release/APK download URLs hosted on GitHub servers.
+ */
+export function isAllowedGitHubDownloadUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'https:') return false;
+    if (parsed.username || parsed.password || parsed.port) return false;
+    return ALLOWED_GITHUB_DOWNLOAD_HOSTS.has(parsed.hostname.toLowerCase());
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Builds a strictly validated GitHub Releases API URL for checking updates.
+ */
+export function buildGitHubReleasesApiUrl(
+  repoSlug: string | null | undefined,
+  mode: 'list' | 'latest' = 'list',
+  perPage = 10
+): string {
+  const safeSlug = sanitizeGitHubRepoSlug(repoSlug);
+  const clampedPerPage = Math.max(1, Math.min(20, Math.floor(perPage)));
+  const url =
+    mode === 'latest'
+      ? `https://api.github.com/repos/${safeSlug}/releases/latest`
+      : `https://api.github.com/repos/${safeSlug}/releases?per_page=${clampedPerPage}`;
+  if (!isAllowedGitHubApiUrl(url)) {
+    throw new Error('Blocked non-GitHub update endpoint');
+  }
+  return url;
+}
+
+/**
+ * Performs an isolated GitHub-only update check request, blocking redirects, cookies, and non-GitHub hosts.
+ */
+export async function fetchGitHubReleasesApi(url: string): Promise<Response> {
+  if (!isAllowedGitHubApiUrl(url)) {
+    throw new Error('Blocked network request outside GitHub update servers');
+  }
+  return fetch(url, {
+    method: 'GET',
+    headers: { Accept: 'application/vnd.github+json' },
+    credentials: 'omit',
+    referrerPolicy: 'no-referrer',
+    redirect: 'error',
+  });
+}
+
 function parseStoredBuildCode(raw: string | null): number | null {
   if (!raw) return null;
   const parsed = Number(raw);
@@ -129,9 +217,8 @@ export async function syncVersionWithGitHubReleases(): Promise<{
   }
 
   try {
-    const resp = await fetch(`https://api.github.com/repos/${GITHUB_REPO}/releases?per_page=5`, {
-      headers: { Accept: 'application/vnd.github+json' },
-    });
+    const apiUrl = buildGitHubReleasesApiUrl(GITHUB_REPO, 'list', 5);
+    const resp = await fetchGitHubReleasesApi(apiUrl);
     if (!resp.ok) {
       return { updated: false, version: getAppVersion(), buildCode: getAppBuildCode() };
     }

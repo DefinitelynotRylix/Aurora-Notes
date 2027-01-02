@@ -1245,24 +1245,24 @@ private fun WelcomeTourDialog(
 
     val titles = listOf(
         "Welcome to Aurora Notes",
-        "Handwriting Mode (Phone & Tablet)",
-        "Fast Rich Editor, Sort & Quick Undo",
-        "Offline Encryption & Portable Backups",
-        "Biometric Lock & Manage Data Guard"
+        "Compose, Illustrate & Sketch",
+        "Organize With Clarity",
+        "Offline Storage & Network Privacy",
+        "Hardware Lock & Hidden Space"
     )
     val subtitles = listOf(
-        "Swipe Menus, Moving Pill Glow & Rollable Views",
-        "Finger & Stylus Ink • Instant Save • 3-Size Circular Eraser",
-        "Word-Aware Undo/Redo, Sorting, Checklists & Undo Bar",
-        "Optional Encrypted Backup • Auto Passphrase • Safe Exports",
-        "Native Device Unlock + Danger Zone Roll-Down Guard"
+        "Refined Frosted Interface & Fluid Navigation",
+        "Rich Formatting, Scenic Themes, Templates & Precision Ink",
+        "Smart Sorting, Instant Search, Tags & On-Time Reminders",
+        "Encrypted Backups, Clean Exports & GitHub-Only Updates",
+        "Biometric Protection, Second Space & Safe Recovery"
     )
     val descriptions = listOf(
-        "Aurora Notes scales cleanly across phones and tablets with preloaded pages, interactive finger-swipe navigation, a smooth moving glow on the floating pill, and instant Grid-to-Column morphing.",
-        "Tap the Paintbrush button on any phone or tablet to draw with your finger or stylus on Blank, Ruled, or Grid paper. Lines save instantly on touch down with a 3-size circular area eraser, zero text conversion, and color-matched .png export.",
-        "Write faster with word-aware Undo & Redo, 3 text sizes, clickable purple links, line-isolated checklists, opening .md files directly, a rollable Sort menu (date, title, color), hold-to-drag reordering, and an Undo snackbar after archiving or trashing notes.",
-        "Every note, checklist, and vector ink stroke stays 100% offline under device encryption. Export or restore full backups in Settings as plain JSON or encrypted files using generated-only passphrases—save the passphrase .txt file first to unlock Export Encrypted.",
-        "Enable Biometric / System PIN Lock in Settings to protect app launch with your fingerprint, face unlock, or PIN—plus a collapsible Danger Zone Manage Data box guarding Erase Everything."
+        "Aurora Notes is a private, offline-first workspace crafted for phones and tablets. Swipe smoothly across Notes, Archive, Trash, and Settings with a translucent frosted navigation pill that refracts scrolling content beneath it, switch between Masonry Grid and Column views, and restore moved notes from the frosted droplet Undo pill.",
+        "Format notes with headings, inline styles, checklists, clickable links, 6 ready-to-use templates, live-preview card colors, and 5 scenic themes—or switch to Handwriting Mode to sketch with finger or stylus on Blank, Ruled, or Grid paper with instant stroke saving and a 3-size precision eraser.",
+        "Keep growing collections structured with custom tags, flexible sorting by date, title, or color, press-and-hold custom ordering, direct .md file opening, scheduled or repeating reminders, and real-time highlighted search across titles, content, and tags.",
+        "Every note, checklist, and handwritten stroke remains stored locally on your device. Export or restore full libraries anytime in Settings as plain or passphrase-encrypted backups, share Markdown, text, or themed PNG snapshots, and rely on strictly GitHub-only update connections.",
+        "Protect launch with Fingerprint, Face unlock, or system PIN, and pull down on Notes to enter your private Hidden Space. Archived and trashed notes stay safely read-only with one-tap restoration, while full library erasure remains guarded inside Manage Data."
     )
     val icons = listOf(
         Icons.Default.AutoAwesome,
@@ -1440,28 +1440,28 @@ private fun WhatsNewDialog(
     val features = remember {
         listOf(
             WhatsNewFeatureItem(
-                title = "Scenic Note Themes & Export Previews",
-                badge = "THEMES",
-                description = "Choose from Plain or 5 illustrated themes—Sunburst (beach lagoon, sunshades & lifeguard tower), Ocean (clouds & layered waves), Blossom (cherry blossom branches & petals), Meadow (alpine mountains, grounded pines, winding dirt trail & earthen bank), and Aurora (stars & northern lights)—shown across the editor, preview cards (clean of raw HTML), and PNG exports, with themes and flat colors mutually exclusive.",
+                title = "Frosted Glass Flow & Undo Droplet",
+                badge = "GLASS UI",
+                description = "More translucent frosted glass controls with subtle distortion as notes scroll beneath the navigation bar, a matching frosted Undo droplet pill, and a crisp 2D press animation on the Create Note button.",
                 icon = Icons.Default.AutoAwesome
             ),
             WhatsNewFeatureItem(
-                title = "6 Ready-to-Use Note Templates",
-                badge = "TEMPLATES",
-                description = "Start notes faster from More Options with Daily Journal, Meeting Notes, To-Do List, Study Notes, Weekly Plan, and Project Brief—supporting replace or append modes and dated titles.",
-                icon = Icons.Default.CheckCircle
-            ),
-            WhatsNewFeatureItem(
-                title = "Droplet Undo Pill & Paper Style Picker",
-                badge = "UI",
-                description = "Moving notes now triggers a compact Undo droplet that swims up from behind the navigation bar, expands, and drops neatly back down. Handwriting Paper Style stays opaque when tapped and opens a redesigned Blank, Ruled, and Grid swatch card.",
+                title = "Redesigned Ocean & Meadow Themes",
+                badge = "THEMES",
+                description = "Ocean and Meadow note themes feature fresh artwork—clouds and layered ocean waves for Ocean, and alpine mountains, grounded pines, and a winding dirt trail that stops naturally before the mountain for Meadow.",
                 icon = Icons.Default.Brush
             ),
             WhatsNewFeatureItem(
-                title = "Live Strikethrough & Reliable Numbered Lists",
+                title = "Live Note Color Picker & Settings Polish",
                 badge = "EDITOR",
-                description = "Strikethrough formatting now renders immediately while typing instead of appearing as underline until focus changes, and numbered lists stay intact during rapid line breaks or center and right text alignment.",
+                description = "Picking a note color now keeps the color selector open just like Themes so you can try every shade without reopening the menu, paired with a cleaner Follow System Colors description.",
                 icon = Icons.Default.Edit
+            ),
+            WhatsNewFeatureItem(
+                title = "GitHub-Only Update Network Lock",
+                badge = "PRIVACY",
+                description = "All app internet access is strictly limited to GitHub release servers for checking and downloading app updates, while clicked links in notes open cleanly in your default browser.",
+                icon = Icons.Default.Lock
             )
         )
     }

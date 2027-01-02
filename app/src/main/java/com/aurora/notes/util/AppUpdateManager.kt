@@ -61,19 +61,64 @@ object AppUpdateManager {
     private const val MIN_VALID_APK_BYTES = 100_000L
     private const val MAX_VALID_APK_BYTES = 150L * 1024L * 1024L
     private val REPO_SLUG_REGEX = Regex("^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$")
+    private val ALLOWED_API_HOSTS = setOf(
+        "api.github.com"
+    )
     private val ALLOWED_DOWNLOAD_HOSTS = setOf(
         "github.com",
         "objects.githubusercontent.com",
         "release-assets.githubusercontent.com",
-        "github-releases.githubusercontent.com",
-        "codeload.github.com"
+        "github-releases.githubusercontent.com"
     )
+
+    private fun isAllowedApiUrl(rawUrl: String): Boolean {
+        val parsed = runCatching { URL(rawUrl) }.getOrNull() ?: return false
+        if (!parsed.protocol.equals("https", ignoreCase = true)) return false
+        if (!parsed.userInfo.isNullOrEmpty() || parsed.port != -1) return false
+        val host = parsed.host?.lowercase().orEmpty()
+        return host in ALLOWED_API_HOSTS
+    }
 
     private fun isAllowedDownloadUrl(rawUrl: String): Boolean {
         val parsed = runCatching { URL(rawUrl) }.getOrNull() ?: return false
         if (!parsed.protocol.equals("https", ignoreCase = true)) return false
+        if (!parsed.userInfo.isNullOrEmpty() || parsed.port != -1) return false
         val host = parsed.host?.lowercase().orEmpty()
         return host in ALLOWED_DOWNLOAD_HOSTS
+    }
+
+    private fun openVerifiedGitHubApiConnection(initialUrl: String): HttpURLConnection? {
+        var currentUrl = initialUrl
+        var redirects = 0
+        while (redirects < 4) {
+            if (!isAllowedApiUrl(currentUrl)) return null
+            val url = URL(currentUrl)
+            val conn = (url.openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                instanceFollowRedirects = false
+                useCaches = false
+                connectTimeout = 10000
+                readTimeout = 10000
+                setRequestProperty("Accept", "application/vnd.github+json")
+                setRequestProperty("Cache-Control", "no-cache")
+                setRequestProperty("Pragma", "no-cache")
+                setRequestProperty("User-Agent", "AuroraNotes-Android-Updater/${BuildConfig.VERSION_NAME}")
+            }
+            conn.connect()
+            val code = conn.responseCode
+            if (code in 301..308) {
+                val location = conn.getHeaderField("Location")
+                conn.disconnect()
+                if (location.isNullOrBlank()) return null
+                val nextUrl = runCatching { URL(url, location).toString() }.getOrNull() ?: return null
+                if (!isAllowedApiUrl(nextUrl)) return null
+                currentUrl = nextUrl
+                redirects++
+            } else {
+                return conn
+            }
+        }
+        return null
     }
 
     val currentVersionName: String
@@ -285,64 +330,46 @@ object AppUpdateManager {
             candidates.add(obj)
         }
 
-        val latestUrl = URL("https://api.github.com/repos/$repoSlug/releases/latest")
-        val latestConn = (latestUrl.openConnection() as HttpURLConnection).apply {
-            requestMethod = "GET"
-            useCaches = false
-            connectTimeout = 10000
-            readTimeout = 10000
-            setRequestProperty("Accept", "application/vnd.github+json")
-            setRequestProperty("Cache-Control", "no-cache")
-            setRequestProperty("Pragma", "no-cache")
-            setRequestProperty("User-Agent", "AuroraNotes-Android-Updater/${BuildConfig.VERSION_NAME}")
-        }
-
-        try {
-            val code = latestConn.responseCode
-            if (code in 200..299) {
-                val body = latestConn.inputStream.bufferedReader().use { it.readText() }
-                val parsed = JsonParser.parseString(body)
-                if (parsed.isJsonObject) {
-                    addCandidate(parsed.asJsonObject)
+        val latestConn = openVerifiedGitHubApiConnection("https://api.github.com/repos/$repoSlug/releases/latest")
+        if (latestConn != null) {
+            try {
+                val code = latestConn.responseCode
+                if (code in 200..299) {
+                    val body = latestConn.inputStream.bufferedReader().use { it.readText() }
+                    val parsed = JsonParser.parseString(body)
+                    if (parsed.isJsonObject) {
+                        addCandidate(parsed.asJsonObject)
+                    }
+                } else {
+                    lastErrorStatus = code
                 }
-            } else {
-                lastErrorStatus = code
+            } catch (_: Exception) {
+            } finally {
+                latestConn.disconnect()
             }
-        } catch (_: Exception) {
-        } finally {
-            latestConn.disconnect()
         }
 
-        val listUrl = URL("https://api.github.com/repos/$repoSlug/releases?per_page=10")
-        val listConn = (listUrl.openConnection() as HttpURLConnection).apply {
-            requestMethod = "GET"
-            useCaches = false
-            connectTimeout = 10000
-            readTimeout = 10000
-            setRequestProperty("Accept", "application/vnd.github+json")
-            setRequestProperty("Cache-Control", "no-cache")
-            setRequestProperty("Pragma", "no-cache")
-            setRequestProperty("User-Agent", "AuroraNotes-Android-Updater/${BuildConfig.VERSION_NAME}")
-        }
-
-        try {
-            val code = listConn.responseCode
-            if (code in 200..299) {
-                val body = listConn.inputStream.bufferedReader().use { it.readText() }
-                val parsed = JsonParser.parseString(body)
-                if (parsed.isJsonArray) {
-                    for (item in parsed.asJsonArray) {
-                        if (item.isJsonObject) {
-                            addCandidate(item.asJsonObject)
+        val listConn = openVerifiedGitHubApiConnection("https://api.github.com/repos/$repoSlug/releases?per_page=10")
+        if (listConn != null) {
+            try {
+                val code = listConn.responseCode
+                if (code in 200..299) {
+                    val body = listConn.inputStream.bufferedReader().use { it.readText() }
+                    val parsed = JsonParser.parseString(body)
+                    if (parsed.isJsonArray) {
+                        for (item in parsed.asJsonArray) {
+                            if (item.isJsonObject) {
+                                addCandidate(item.asJsonObject)
+                            }
                         }
                     }
+                } else {
+                    lastErrorStatus = code
                 }
-            } else {
-                lastErrorStatus = code
+            } catch (_: Exception) {
+            } finally {
+                listConn.disconnect()
             }
-        } catch (_: Exception) {
-        } finally {
-            listConn.disconnect()
         }
 
         if (candidates.isEmpty()) {

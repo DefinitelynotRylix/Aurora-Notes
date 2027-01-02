@@ -94,6 +94,79 @@ fun createAuroraBackdropRenderEffect(
         .asComposeRenderEffect()
 }
 
+private const val AURORA_LIQUID_FLOW_AGSL = """
+uniform shader content;
+uniform float2 size;
+uniform float centerX;
+uniform float phase;
+uniform float strength;
+
+half4 main(float2 coord) {
+    float2 safeSize = max(size, float2(1.0));
+    float u = clamp(coord.x / safeSize.x, 0.0, 1.0);
+    float v = clamp(coord.y / safeSize.y, 0.0, 1.0);
+    float edgeFadeY = smoothstep(0.0, 0.24, v) * smoothstep(0.0, 0.24, 1.0 - v);
+    float edgeFadeX = smoothstep(0.0, 0.14, u) * smoothstep(0.0, 0.14, 1.0 - u);
+    float edgeFade = edgeFadeX * edgeFadeY;
+    float nx = (coord.x - centerX) / max(safeSize.x * 0.45, 1.0);
+    float falloff = exp(-nx * nx * 1.4);
+    float ny = v - 0.5;
+    float waveX = sin(coord.y * 0.068 + phase * 2.0) * cos(coord.x * 0.016 - phase * 1.4)
+                + 0.38 * sin(coord.x * 0.028 + coord.y * 0.042 + phase * 1.6);
+    float waveY = cos(coord.x * 0.036 + phase * 1.8) * sin(ny * 3.14159)
+                + 0.32 * cos(coord.y * 0.058 - phase * 1.2);
+    float2 offset = float2(waveX * 4.8, waveY * 3.8) * strength * edgeFade * (0.55 + 0.45 * falloff);
+    float2 samplePos = clamp(coord + offset, float2(0.0), safeSize - float2(1.0));
+    return content.eval(samplePos);
+}
+"""
+
+/**
+ * Builds an Android 13+ (API 33+) liquid-refraction RenderEffect chained with Gaussian blur
+ * and color saturation so UI beneath the frosted navigation bar and controls subtly flows
+ * as the user hovers/presses/scrubs across them. Falls back to standard frosted blur on API 31-32.
+ */
+fun createAuroraLiquidFlowRenderEffect(
+    blurRadiusPx: Float,
+    saturation: Float = 1.50f,
+    widthPx: Float = 360f,
+    heightPx: Float = 62f,
+    centerXPx: Float = 180f,
+    phase: Float = 0f,
+    strength: Float = 0f
+): RenderEffect? {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return null
+    val safeRadius = blurRadiusPx.coerceAtLeast(1f)
+    val blur = android.graphics.RenderEffect.createBlurEffect(
+        safeRadius,
+        safeRadius,
+        android.graphics.Shader.TileMode.CLAMP
+    )
+    val saturated = if (abs(saturation - 1f) < 0.01f) {
+        blur
+    } else {
+        val saturationMatrix = android.graphics.ColorMatrix().apply {
+            setSaturation(saturation)
+        }
+        android.graphics.RenderEffect.createColorFilterEffect(
+            android.graphics.ColorMatrixColorFilter(saturationMatrix),
+            blur
+        )
+    }
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && strength > 0.01f) {
+        val shader = android.graphics.RuntimeShader(AURORA_LIQUID_FLOW_AGSL)
+        shader.setFloatUniform("size", widthPx.coerceAtLeast(1f), heightPx.coerceAtLeast(1f))
+        shader.setFloatUniform("centerX", centerXPx)
+        shader.setFloatUniform("phase", phase)
+        shader.setFloatUniform("strength", strength.coerceIn(0f, 1.5f))
+        val ripple = android.graphics.RenderEffect.createRuntimeShaderEffect(shader, "content")
+        return android.graphics.RenderEffect
+            .createChainEffect(ripple, saturated)
+            .asComposeRenderEffect()
+    }
+    return saturated.asComposeRenderEffect()
+}
+
 /**
  * Draws a feathered Gaussian outer glow/shadow around [shape] without triggering Compose's
  * hardware shadow-caster octagon artifacts on translucent glass fills.
